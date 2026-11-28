@@ -7,7 +7,11 @@ import Fastify from "fastify";
 import { createDatabase, migrate, sql, assertSchema } from "@runoza/db";
 import { newSession, authenticate, secretBox } from "@runoza/auth";
 import { createRun, executeRun, eventsAfter } from "@runoza/chat";
-import { PiAgentRuntime, generationBudget } from "@runoza/agent";
+import {
+  PiAgentRuntime,
+  generationBudget,
+  remainingRunTime,
+} from "@runoza/agent";
 import { summaryWriter } from "@runoza/providers";
 import { FakeExecutor, type EnvironmentProvider } from "@runoza/execution";
 import type { StorageService } from "@runoza/storage";
@@ -26,6 +30,7 @@ const scenarios = [
   "cancel",
   "summary",
   "long-task",
+  "approval-wait",
 ];
 test(
   "durable generation recovery: plain chat, Pi, shared budgets, live cancellation and transcript",
@@ -56,7 +61,7 @@ test(
       const tool =
         (body.model === "long-task" && n <= 70) ||
         body.model === "tool-limit" ||
-        (body.model === "after-tool" && n === 1) ||
+        (["after-tool", "approval-wait"].includes(body.model) && n === 1) ||
         (body.model === "forged" && n === 2);
       if (
         n > 1 &&
@@ -362,6 +367,128 @@ test(
           assert.equal(result.generation_calls, 71);
           assert.equal(calls.get("long-task"), 71);
           assert.equal((await attempts(run.id)).length, 71);
+        },
+      );
+      await t.test(
+        "approval wait survives the former hour timers and resumes exactly once",
+        async (context) => {
+          const run = await setup("approval-wait", "code", 0);
+          await sql`UPDATE chat_runs SET approval_mode='ask' WHERE id=${run.id}::uuid`.execute(
+            db,
+          );
+          const timeout = AbortSignal.timeout.bind(AbortSignal);
+          context.mock.method(AbortSignal, "timeout", (ms: number) =>
+            timeout(ms === 3600000 ? 1 : ms),
+          );
+          const before = commands;
+          const execution = executeRun(db, key, run.id, runtime);
+          try {
+            let action: { id: string } | undefined;
+            for (let n = 0; n < 200 && !action; n++) {
+              action = (
+                await sql<{
+                  id: string;
+                }>`SELECT id FROM code_actions WHERE run_id=${run.id}::uuid AND status='pending'`.execute(
+                  db,
+                )
+              ).rows[0];
+              if (!action) await delay(25);
+            }
+            assert.ok(action, "runtime reaches the approval gate");
+            await db.transaction().execute(async (trx) => {
+              await sql`UPDATE chat_runs SET generation_started_at=now()-interval '2 hours' WHERE id=${run.id}::uuid`.execute(
+                trx,
+              );
+              await sql`UPDATE code_actions SET created_at=now()-interval '119 minutes' WHERE id=${action.id}::uuid`.execute(
+                trx,
+              );
+            });
+            await delay(1300); // exercise the worker heartbeat while approval is pending
+            assert.equal((await state(run.id)).status, "running");
+            assert.equal(commands, before, "no execution before approval");
+            await sql`UPDATE code_actions SET status='approved',decided_at=now() WHERE id=${action.id}::uuid AND status='pending'`.execute(
+              db,
+            );
+            await execution;
+            const finished = await state(run.id);
+            assert.equal(
+              finished.status,
+              "completed",
+              finished.error_code ?? "",
+            );
+            assert.equal(commands, before + 1);
+            assert.equal(finished.generation_calls, 2);
+            assert.ok(
+              (await eventsAfter(db, run.id, 0)).some(
+                (event) =>
+                  event.type === "run.completed" &&
+                  event.content.includes("Continuation."),
+              ),
+            );
+          } finally {
+            await sql`UPDATE chat_runs SET status='cancelled' WHERE id=${run.id}::uuid AND status='running'`.execute(
+              db,
+            );
+            await execution;
+            context.mock.restoreAll();
+          }
+        },
+      );
+      await t.test(
+        "overlapping decisions do not multiply approval credit; metadata is not waiting",
+        async () => {
+          const run = await setup("summary", "code", 0);
+          await sql`UPDATE chat_runs SET status='running',generation_started_at=now()-interval '2 hours' WHERE id=${run.id}::uuid`.execute(
+            db,
+          );
+          await sql`INSERT INTO code_actions(run_id,tool,input,status,created_at,decided_at) VALUES
+          (${run.id}::uuid,'execute','first','completed',now()-interval '90 minutes',now()-interval '50 minutes'),
+          (${run.id}::uuid,'execute','second','denied',now()-interval '80 minutes',now()-interval '40 minutes'),
+          (${run.id}::uuid,'mcp_schema','{}','completed',now()-interval '2 hours',NULL)`.execute(
+            db,
+          );
+          const remaining = (
+            await sql<{
+              ms: number;
+            }>`SELECT (${remainingRunTime("r")})::double precision AS ms FROM chat_runs r WHERE id=${run.id}::uuid`.execute(
+              db,
+            )
+          ).rows[0]!.ms;
+          assert.ok(
+            remaining < -590000 && remaining > -610000,
+            String(remaining),
+          );
+          await assert.rejects(
+            () =>
+              generationBudget(db, run.id, {
+                lease: null,
+                authorize: async () => {},
+              }).begin({
+                kind: "model",
+                contextLimit: 32768,
+                outputLimit: 128,
+              }),
+            /AGENT_TIMEOUT/,
+          );
+        },
+      );
+      await t.test(
+        "active-work expiration cancels a live request with AGENT_TIMEOUT, not a provider error",
+        async () => {
+          const run = await setup("summary", "code", 0);
+          await executeRun(db, key, run.id, {
+            async run(input) {
+              await sql`UPDATE chat_runs SET generation_started_at=now()-interval '2 hours' WHERE id=${run.id}::uuid`.execute(
+                db,
+              );
+              await delay(10000, undefined, { signal: input.signal });
+              assert.fail("active deadline must abort the request");
+            },
+          });
+          const finished = await state(run.id);
+          assert.equal(finished.status, "failed");
+          assert.equal(finished.error_code, "AGENT_TIMEOUT");
+          assert.equal(finished.model_recovery_count, 0);
         },
       );
       await t.test(

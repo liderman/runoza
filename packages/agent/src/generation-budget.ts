@@ -1,3 +1,4 @@
+import { remainingRunTime } from "./run-deadline.ts";
 import { RESEARCH_LIMITS } from "@runoza/contracts";
 import { sql, type Database } from "@runoza/db";
 import { ProviderError, type GenerationHooks } from "@runoza/providers";
@@ -30,7 +31,7 @@ export function generationBudget(
             generation_tool_seen: boolean;
             max_agent_steps: number;
             expired: boolean;
-          }>`SELECT status,lease,generation_calls,recovery_count,(generation_tool_seen OR EXISTS(SELECT 1 FROM code_actions a WHERE a.run_id=chat_runs.id)) AS generation_tool_seen,max_agent_steps,(mode='code' AND NOT compaction_only AND generation_started_at IS NOT NULL AND generation_started_at < now() - interval '1 hour') AS expired FROM chat_runs WHERE id=${runId}::uuid FOR UPDATE`.execute(
+          }>`SELECT status,lease,generation_calls,recovery_count,(generation_tool_seen OR EXISTS(SELECT 1 FROM code_actions a WHERE a.run_id=chat_runs.id)) AS generation_tool_seen,max_agent_steps,(${remainingRunTime("chat_runs")} <= 0) AS expired FROM chat_runs WHERE id=${runId}::uuid FOR UPDATE`.execute(
             trx,
           )
         ).rows[0];

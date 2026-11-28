@@ -7,6 +7,7 @@ import {
   queueModelRecovery,
   modelRecoveryInstructions,
   generationBudget,
+  remainingRunTime,
 } from "@runoza/agent";
 import { readRunPlan, assertRollbackIdle } from "@runoza/resources";
 import { type RunPlan, type PlanTarget } from "@runoza/contracts";
@@ -978,19 +979,26 @@ async function executeRunInternal(
   let content = "";
   let thoughts = "";
   let lost = false;
+  let deadlineExpired = false;
   let lastFlush = 0;
   const stop = () => controller.abort();
   let validateReferences: (() => Promise<void>) | undefined;
   const refresh = async () => {
     await validateReferences?.();
     const ok = (
-      await sql`UPDATE chat_runs r SET heartbeat_at=now() FROM users u,conversations c,feature_flags f,provider_connections p WHERE r.id=${id}::uuid AND r.lease=${lease}::uuid AND r.status='running' AND u.id=r.owner_id AND NOT u.disabled AND EXISTS(SELECT 1 FROM memberships membership WHERE membership.user_id=u.id AND membership.organization_id=c.organization_id) AND (NOT EXISTS(SELECT 1 FROM schedule_runs sr WHERE sr.chat_run_id=r.id) OR f.flags->>'schedules'='true') AND c.id=r.conversation_id AND NOT EXISTS(SELECT 1 FROM conversation_queued_inputs qi WHERE qi.run_id=r.id AND ((qi.snapshot->>'desktopWorkspaceId') IS DISTINCT FROM c.desktop_workspace_id::text OR (qi.snapshot->>'projectId') IS DISTINCT FROM c.project_id::text)) AND (r.plan_target IS NULL OR (r.plan_target->>'desktopWorkspaceId') IS NOT DISTINCT FROM c.desktop_workspace_id::text) AND (c.project_id IS NULL OR EXISTS(SELECT 1 FROM projects pr LEFT JOIN project_members pm ON pm.project_id=pr.id AND pm.user_id=r.owner_id WHERE pr.id=c.project_id AND (pr.owner_id=r.owner_id OR pm.role='editor'))) AND f.organization_id=c.organization_id AND f.flags->>'chat'='true' AND p.id=r.provider_id AND p.enabled AND p.models ? r.model RETURNING r.id`.execute(
+      await sql<{
+        remaining_ms: number | null;
+      }>`UPDATE chat_runs r SET heartbeat_at=now() FROM users u,conversations c,feature_flags f,provider_connections p WHERE r.id=${id}::uuid AND r.lease=${lease}::uuid AND r.status='running' AND u.id=r.owner_id AND NOT u.disabled AND EXISTS(SELECT 1 FROM memberships membership WHERE membership.user_id=u.id AND membership.organization_id=c.organization_id) AND (NOT EXISTS(SELECT 1 FROM schedule_runs sr WHERE sr.chat_run_id=r.id) OR f.flags->>'schedules'='true') AND c.id=r.conversation_id AND NOT EXISTS(SELECT 1 FROM conversation_queued_inputs qi WHERE qi.run_id=r.id AND ((qi.snapshot->>'desktopWorkspaceId') IS DISTINCT FROM c.desktop_workspace_id::text OR (qi.snapshot->>'projectId') IS DISTINCT FROM c.project_id::text)) AND (r.plan_target IS NULL OR (r.plan_target->>'desktopWorkspaceId') IS NOT DISTINCT FROM c.desktop_workspace_id::text) AND (c.project_id IS NULL OR EXISTS(SELECT 1 FROM projects pr LEFT JOIN project_members pm ON pm.project_id=pr.id AND pm.user_id=r.owner_id WHERE pr.id=c.project_id AND (pr.owner_id=r.owner_id OR pm.role='editor'))) AND f.organization_id=c.organization_id AND f.flags->>'chat'='true' AND p.id=r.provider_id AND p.enabled AND p.models ? r.model RETURNING (${remainingRunTime("r")})::double precision AS remaining_ms`.execute(
         db,
       )
-    ).rows.length;
+    ).rows[0];
     if (!ok) {
       lost = true;
       stop();
+    } else if (ok.remaining_ms !== null && ok.remaining_ms <= 0) {
+      deadlineExpired = true;
+      controller.abort(new ProviderError("AGENT_TIMEOUT"));
+      throw new ProviderError("AGENT_TIMEOUT");
     }
   };
   try {
@@ -1065,7 +1073,7 @@ async function executeRunInternal(
       );
     timer = setInterval(() => {
       void refresh().catch(() => {
-        lost = true;
+        if (!deadlineExpired) lost = true;
         stop();
       });
     }, 1000);
@@ -1098,13 +1106,9 @@ async function executeRunInternal(
       null,
       lease,
     );
-    // Compaction can need several healthy model requests. Do not impose the
-    // former ten-minute chat timer on that sequence; Stop and live lease checks
-    // still cancel it. The existing code-execution ceiling remains unchanged.
-    const signal =
-      run.mode === "code" && !run.compaction_only
-        ? AbortSignal.any([controller.signal, AbortSignal.timeout(3600000)])
-        : controller.signal;
+    // The heartbeat enforces the durable active-work budget. A wall-clock
+    // AbortSignal timeout would incorrectly charge human approval waits.
+    const signal = controller.signal;
     const c = {
       ...p,
       key: secretBox(providerKey).open(p.secret_ciphertext, "provider:" + p.id),
@@ -1390,8 +1394,9 @@ async function executeRunInternal(
     }
     if (!completed && !lost) throw new ProviderError("STREAM_INTERRUPTED");
   } catch (e) {
-    const code =
-      e instanceof ProviderError || e instanceof ExecutionError
+    const code = deadlineExpired
+      ? "AGENT_TIMEOUT"
+      : e instanceof ProviderError || e instanceof ExecutionError
         ? e.code
         : "PROVIDER_UNAVAILABLE";
     if (
@@ -1406,24 +1411,14 @@ async function executeRunInternal(
       (await queueModelRecovery(db, id, { lease, reason: code }))
     )
       return;
-    failure(
-      lost
-        ? "RUN_CANCELLED"
-        : e instanceof ProviderError || e instanceof ExecutionError
-          ? e.code
-          : "PROVIDER_UNAVAILABLE",
-    );
+    failure(lost ? "RUN_CANCELLED" : code);
     await runEvent(
       db,
       id,
       "run.failed",
       content,
       "failed",
-      lost
-        ? "RUN_CANCELLED"
-        : e instanceof ProviderError || e instanceof ExecutionError
-          ? e.code
-          : "PROVIDER_UNAVAILABLE",
+      lost ? "RUN_CANCELLED" : code,
       null,
       lease,
       thoughts,
@@ -1497,7 +1492,9 @@ export async function startChatWorker(
             id: r.model_dispatch_id ?? r.id,
             singletonKey: r.model_dispatch_id ?? r.id,
             retryLimit: 0,
-            expireInSeconds: 3900,
+            // Queue lease is an operational ceiling, independent of the
+            // one-hour active-work budget (human approval waits are excluded).
+            expireInSeconds: 24 * 60 * 60,
           },
         );
     } finally {

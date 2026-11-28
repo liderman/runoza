@@ -434,6 +434,31 @@ test(
           );
         },
       );
+      await t.test(
+        "approval time remains excluded after durable recovery",
+        async () => {
+          const f = await setup();
+          await start(f);
+          await finish(f, "a");
+          await finish(f, "b");
+          await db.transaction().execute(async (trx) => {
+            await sql`UPDATE chat_runs SET generation_started_at=now()-interval '2 hours' WHERE id=${f.id}::uuid`.execute(
+              trx,
+            );
+            await sql`INSERT INTO code_actions(run_id,tool,input,status,created_at,decided_at) VALUES (${f.id}::uuid,'execute','approved fixture','completed',now()-interval '119 minutes',now())`.execute(
+              trx,
+            );
+          });
+          assert.equal(
+            await queueModelRecovery(db, f.id, {
+              reason: "WORKER_INTERRUPTED",
+            }),
+            true,
+          );
+          const next = await claim(f);
+          assert.equal((await next.restore())?.blocked, undefined);
+        },
+      );
       for (const ceiling of ["recovery", "model", "time", "tools"])
         await t.test(ceiling + " limit survives recovery", async () => {
           const f = await setup();
@@ -930,8 +955,9 @@ test(
               send: async (
                 _name: string,
                 data: { runId: string },
-                options: { id: string },
+                options: { id: string; expireInSeconds: number },
               ) => {
+                assert.equal(options.expireInSeconds, 86400);
                 sent.push({ runId: data.runId, jobId: options.id });
               },
             } as unknown as Parameters<typeof startChatWorker>[1];

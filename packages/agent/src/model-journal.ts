@@ -1,3 +1,4 @@
+import { remainingRunTime } from "./run-deadline.ts";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { createHash } from "node:crypto";
 import { sql, type Database } from "@runoza/db";
@@ -62,7 +63,7 @@ function fingerprint(configuration: unknown) {
 }
 async function locked(db: Database, runId: string) {
   return (
-    await sql<Run>`SELECT r.*,m.content,COALESCE(m.reasoning,'') AS reasoning,(r.generation_started_at IS NOT NULL AND r.generation_started_at<now()-CASE WHEN r.mode='code' THEN interval '1 hour' ELSE interval '10 minutes' END) AS expired FROM chat_runs r JOIN messages m ON m.id=r.assistant_message_id WHERE r.id=${runId}::uuid FOR UPDATE OF r`.execute(
+    await sql<Run>`SELECT r.*,m.content,COALESCE(m.reasoning,'') AS reasoning,(${remainingRunTime("r")} <= 0) AS expired FROM chat_runs r JOIN messages m ON m.id=r.assistant_message_id WHERE r.id=${runId}::uuid FOR UPDATE OF r`.execute(
       db,
     )
   ).rows[0];

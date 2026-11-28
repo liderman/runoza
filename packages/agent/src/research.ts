@@ -1,3 +1,4 @@
+import { remainingRunTime } from "./run-deadline.ts";
 import { Agent, type AgentTool } from "@earendil-works/pi-agent-core";
 import type { Model, Usage } from "@earendil-works/pi-ai";
 import {
@@ -77,7 +78,7 @@ export function createResearchTool(options: {
         lease: string | null;
         coding_config: { research?: boolean; modelJournal?: boolean };
         remaining_ms: number | null;
-      }>`SELECT status,lease,coding_config,(extract(epoch FROM (generation_started_at+CASE WHEN mode='code' THEN interval '1 hour' ELSE interval '10 minutes' END-now()))*1000)::double precision AS remaining_ms FROM chat_runs WHERE id=${runId}::uuid FOR UPDATE`.execute(
+      }>`SELECT status,lease,coding_config,(${remainingRunTime("chat_runs")})::double precision AS remaining_ms FROM chat_runs WHERE id=${runId}::uuid FOR UPDATE`.execute(
         trx,
       )
     ).rows[0];

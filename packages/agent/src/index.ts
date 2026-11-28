@@ -1,3 +1,5 @@
+import { remainingRunTime } from "./run-deadline.ts";
+export { remainingRunTime } from "./run-deadline.ts";
 import { createResearchTool, RESEARCH_PARENT_PROMPT } from "./research.ts";
 import { modelJournal, type ModelJournal } from "./model-journal.ts";
 export {
@@ -33,7 +35,7 @@ import { agentFiles, createFileTools } from "./agent-files.ts";
 import { limitToolResult, resultText, textPage } from "./result-budget.ts";
 import { historyTool } from "./history-tools.ts";
 export const AGENT_SYSTEM_PROMPT =
-  "You are Runoza assistant. Answer conversational questions directly without tools. Use tools when the task needs execution or file work. Work in the selected workspace; commands start in its root. This conversation has a persistent workspace: inspect existing files before changing them. Files persist between messages and environment restarts. Attached text is included in conversation; use it to create input files as needed. Server environments can access public HTTP/HTTPS through a restricted proxy. Server Python packages may be installed with python -m pip. Desktop commands run on the selected computer, which may be macOS, Windows or Linux. Inspect the operating system, available interpreters and dependencies before choosing commands. Prefer a workspace virtual environment (python3 -m venv .venv), then its python -m pip; creating a venv bootstraps pip even if the global interpreter lacks pip; never change global Xcode or system settings. Do not hide installation errors with tail. If a command fails, diagnose its output, recover where possible and clearly explain any remaining blocker in the user’s language. Use files_list/read/search/create/write/delete for persistent conversation scratch files even without code execution. Tool responses above 50000 characters are saved completely under virtual runoza-files/ paths. Read small pages or search relevant passages, not the whole file. Virtual paths are not shell paths: use files_export in code mode to copy to the selected workspace, then grep/jq or other commands with bounded output. Never repeat a state-changing tool just to recover its output. Execute commands only through execute; return results with publish_file. Do not claim a command or test succeeded without its result. Workspace execution, workspace file changes, exports and MCP calls require user approval, a scoped remembered permission, the configured full-access mode, or approval from the independent reviewer. Conversation scratch-file operations and metadata reads do not require an execution environment or host permission. Never claim that your own risk assessment grants permission. Execution has a configured step budget and a one-hour time limit.\n";
+  "You are Runoza assistant. Answer conversational questions directly without tools. Use tools when the task needs execution or file work. Work in the selected workspace; commands start in its root. This conversation has a persistent workspace: inspect existing files before changing them. Files persist between messages and environment restarts. Attached text is included in conversation; use it to create input files as needed. Server environments can access public HTTP/HTTPS through a restricted proxy. Server Python packages may be installed with python -m pip. Desktop commands run on the selected computer, which may be macOS, Windows or Linux. Inspect the operating system, available interpreters and dependencies before choosing commands. Prefer a workspace virtual environment (python3 -m venv .venv), then its python -m pip; creating a venv bootstraps pip even if the global interpreter lacks pip; never change global Xcode or system settings. Do not hide installation errors with tail. If a command fails, diagnose its output, recover where possible and clearly explain any remaining blocker in the user’s language. Use files_list/read/search/create/write/delete for persistent conversation scratch files even without code execution. Tool responses above 50000 characters are saved completely under virtual runoza-files/ paths. Read small pages or search relevant passages, not the whole file. Virtual paths are not shell paths: use files_export in code mode to copy to the selected workspace, then grep/jq or other commands with bounded output. Never repeat a state-changing tool just to recover its output. Execute commands only through execute; return results with publish_file. Do not claim a command or test succeeded without its result. Workspace execution, workspace file changes, exports and MCP calls require user approval, a scoped remembered permission, the configured full-access mode, or approval from the independent reviewer. Conversation scratch-file operations and metadata reads do not require an execution environment or host permission. Never claim that your own risk assessment grants permission. Execution uses the configured step budget and a one-hour active-work budget; waiting for action approval does not consume that time.\n";
 import { skillResource } from "./skill-resource.ts";
 import { createMcpDiscovery } from "./mcp-discovery.ts";
 import { createSkillTools } from "./skill-tools.ts";
@@ -148,11 +150,7 @@ export class PiAgentRuntime implements AgentRuntime {
     >();
     const workspaceMcpSessions = new Map<string, ExecutorStdioMcp>();
     const controller = new AbortController();
-    const signal = AbortSignal.any([
-      input.signal,
-      controller.signal,
-      AbortSignal.timeout(3600000),
-    ]);
+    const signal = AbortSignal.any([input.signal, controller.signal]);
     let roundJournal: ModelJournal | undefined;
     const originalOnTool = input.onTool;
     input = {
@@ -188,6 +186,7 @@ export class PiAgentRuntime implements AgentRuntime {
       signal.throwIfAborted();
       const r = (
         await sql<{
+          remaining_ms: number | null;
           owner_id: string;
           organization_id: string;
           project_id: string | null;
@@ -200,12 +199,17 @@ export class PiAgentRuntime implements AgentRuntime {
           coding_config: CodingConfig | null;
           desktop_workspace_id: string | null;
           loop_guard: { tool?: LoopState };
-        }>`SELECT r.owner_id,c.organization_id,c.project_id,r.assistant_message_id,r.mode,r.intent,r.lease,r.plan_target,r.coding_config,r.loop_guard,c.desktop_workspace_id,f.flags FROM chat_runs r JOIN conversations c ON c.id=r.conversation_id JOIN users u ON u.id=r.owner_id JOIN feature_flags f ON f.organization_id=c.organization_id JOIN provider_connections p ON p.id=r.provider_id WHERE r.id=${input.id}::uuid AND r.status='running' AND NOT u.disabled AND EXISTS(SELECT 1 FROM memberships m WHERE m.user_id=u.id AND m.organization_id=c.organization_id) AND f.flags->>'chat'='true' AND p.enabled AND p.models ? r.model`.execute(
+        }>`SELECT (${remainingRunTime("r")})::double precision AS remaining_ms,r.owner_id,c.organization_id,c.project_id,r.assistant_message_id,r.mode,r.intent,r.lease,r.plan_target,r.coding_config,r.loop_guard,c.desktop_workspace_id,f.flags FROM chat_runs r JOIN conversations c ON c.id=r.conversation_id JOIN users u ON u.id=r.owner_id JOIN feature_flags f ON f.organization_id=c.organization_id JOIN provider_connections p ON p.id=r.provider_id WHERE r.id=${input.id}::uuid AND r.status='running' AND NOT u.disabled AND EXISTS(SELECT 1 FROM memberships m WHERE m.user_id=u.id AND m.organization_id=c.organization_id) AND f.flags->>'chat'='true' AND p.enabled AND p.models ? r.model`.execute(
           db,
         )
       ).rows[0];
       if (!r || (runLease !== undefined && r.lease !== runLease))
         throw new ExecutionError("RUN_CANCELLED");
+      if (r.remaining_ms !== null && r.remaining_ms <= 0) {
+        fatal = "AGENT_TIMEOUT";
+        controller.abort(new ExecutionError(fatal));
+        throw new ExecutionError(fatal);
+      }
       if (
         r.plan_target &&
         r.plan_target.desktopWorkspaceId !== r.desktop_workspace_id
