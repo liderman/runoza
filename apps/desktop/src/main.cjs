@@ -13,6 +13,7 @@ const path = require("node:path"),
   os = require("node:os"),
   crypto = require("node:crypto");
 const { createHost } = require("./host.cjs");
+const { registerDesktopExit } = require("./unload-guard.cjs");
 const { createExtensionSources } = require("./extension-sources.cjs");
 app.setName("Runóza");
 // Keep the established profile directory while changing the display name.
@@ -289,6 +290,15 @@ app.whenReady().then(async () => {
       webSecurity: true,
     },
   });
+  registerDesktopExit({
+    app,
+    window: win,
+    dialog,
+    stop: () => {
+      stopping = true;
+      host.stop();
+    },
+  });
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https?:/.test(url)) void shell.openExternal(url);
     return { action: "deny" };
@@ -401,9 +411,5 @@ app.whenReady().then(async () => {
 app.on("second-instance", () => {
   win?.show();
   win?.focus();
-});
-app.on("before-quit", () => {
-  stopping = true;
-  host.stop();
 });
 app.on("window-all-closed", () => app.quit());
