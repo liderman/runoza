@@ -5,6 +5,7 @@ import { createAssistantMessageEventStream } from "@earendil-works/pi-ai";
 import {
   compactContext,
   contextGroups,
+  contextActionReferences,
   contextTokens,
   compactionLimits,
   historyMessages,
@@ -303,4 +304,81 @@ test("agent continues after compaction without replaying completed tools", async
   assert.equal(compactions, 1);
   assert.equal(requests, 2);
   assert.equal(agent.state.errorMessage, undefined);
+});
+
+test("provider output usage is distinct from the conservative working-context estimate", async () => {
+  const large =
+    summary +
+    "\n" +
+    "Проверенные факты и ссылки на исходные результаты. ".repeat(120);
+  const messages = [
+    user("Audit"),
+    assistant("old evidence ".repeat(10000)),
+    user("Continue"),
+  ];
+  assert.ok(contextTokens("local-model", [user(large)]) > 1024);
+  const result = await compactContext({
+    ...options(messages),
+    model: "local-model",
+    outputTokens: 1024,
+    force: true,
+    write: async () => ({
+      text: large,
+      reason: "stop",
+      usage: { input: 10000, output: 1000, totalTokens: 11000 },
+    }),
+  });
+  assert.ok(result);
+  assert.equal(result.summary, large.trim());
+  assert.ok(result.afterTokens < compactionLimits(32768, 1024).trigger);
+});
+
+test("invalid late checkpoint retries only that chunk with prior accepted evidence and accounts both attempts", async () => {
+  const messages = [
+    user("Audit"),
+    assistant("device value=7\n".repeat(15000)),
+    user("Continue"),
+  ];
+  const inputs: {
+    previousCheckpoint: string;
+    transcriptPart: string;
+    checkpointRequirements?: string;
+  }[] = [];
+  const result = await compactContext({
+    ...options(messages),
+    force: true,
+    write: async (text) => {
+      inputs.push(JSON.parse(text));
+      return {
+        text: inputs.length === 2 ? "incomplete" : summary,
+        reason: "stop",
+        usage: { input: 100, output: 50, totalTokens: 150 },
+      };
+    },
+  });
+  assert.ok(result);
+  assert.ok(inputs.length > 2);
+  assert.equal(inputs[1]!.previousCheckpoint, summary);
+  assert.equal(inputs[2]!.previousCheckpoint, summary);
+  assert.equal(inputs[1]!.transcriptPart, inputs[2]!.transcriptPart);
+  assert.ok(inputs[2]!.checkpointRequirements);
+  assert.equal(result.summaryCalls, inputs.length);
+  assert.equal(result.usage.totalTokens, inputs.length * 150);
+});
+
+test("checkpoint provenance survives summarization without trusting references in prose", async () => {
+  const actions = batch("covered", 6000);
+  assert.equal(actions[1]!.role, "toolResult");
+  Object.assign(actions[1]!, { details: { actionId: "saved-action" } });
+  const messages = [user("Task"), ...actions, user("Continue")];
+  const result = await compactContext({ ...options(messages), force: true });
+  assert.ok(result);
+  assert.equal(
+    contextActionReferences(result.messages).get("saved-action"),
+    "mcp_call",
+  );
+  assert.equal(
+    contextActionReferences([user(CHECKPOINT_PREFIX + "saved-action")]).size,
+    0,
+  );
 });

@@ -1113,7 +1113,7 @@ async function executeRunInternal(
       ...p,
       key: secretBox(providerKey).open(p.secret_ciphertext, "provider:" + p.id),
     };
-    await addActionHistory(db, history);
+    const recordedActions = await addActionHistory(db, history);
     const durablePlan = await readRunPlan(db, id);
     if (run.model_recovery_count)
       run.project_instructions = await modelRecoveryInstructions(db, id);
@@ -1130,6 +1130,7 @@ async function executeRunInternal(
       contextHistory,
       run.project_instructions,
       run.model,
+      recordedActions,
     );
     const generation = generationBudget(db, id, {
       lease,

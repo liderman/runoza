@@ -1,3 +1,7 @@
+import {
+  addActionHistory,
+  contextSourceHash,
+} from "../../packages/chat/src/context.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -5,8 +9,8 @@ import { Pool } from "pg";
 import Fastify from "fastify";
 import { createDatabase, migrate, sql } from "@runoza/db";
 import { newSession } from "@runoza/auth";
-import { executeRun, eventsAfter } from "@runoza/chat";
-import { SUMMARY_SECTIONS } from "@runoza/providers";
+import { executeRun, eventsAfter, branch, messagesFor } from "@runoza/chat";
+import { CHECKPOINT_PREFIX, SUMMARY_SECTIONS } from "@runoza/providers";
 import { historyTool } from "../../packages/agent/src/history-tools.ts";
 import { createApp } from "../../apps/server/src/app.ts";
 const rootUrl = process.env.TEST_DATABASE_URL;
@@ -272,6 +276,78 @@ test(
           assert.equal((await stored(fork.id)).status, "completed");
           assert.ok(
             !JSON.stringify(payloads.at(-1)).includes("Context checkpoint"),
+          );
+        },
+      );
+      await t.test(
+        "resuming a mid-run checkpoint does not duplicate completed tool results or lose later evidence",
+        async () => {
+          const c = await conversation(),
+            first = await run(c.id, "Audit fixture");
+          const source = (
+            await sql<{
+              user_message_id: string;
+              assistant_message_id: string;
+            }>`SELECT user_message_id,assistant_message_id FROM chat_runs WHERE id=${first.id}::uuid`.execute(
+              db,
+            )
+          ).rows[0]!;
+          const prefix = branch(
+            await messagesFor(db, c.id),
+            source.user_message_id,
+          );
+          await addActionHistory(db, prefix);
+          const old = randomUUID(),
+            fresh = randomUUID(),
+            uncertain = randomUUID();
+          await sql`INSERT INTO code_actions(id,run_id,tool,input,output,status) VALUES
+          (${old}::uuid,${first.id}::uuid,'execute','old','ALREADY_COVERED_RESULT','completed'),
+          (${fresh}::uuid,${first.id}::uuid,'execute','new','NEW_RESULT_AFTER_CHECKPOINT','completed'),
+          (${uncertain}::uuid,${first.id}::uuid,'execute','uncertain','UNKNOWN_OUTCOME_MUST_REMAIN','unknown')`.execute(
+            db,
+          );
+          const checkpointMessages = [
+            {
+              role: "user",
+              content:
+                CHECKPOINT_PREFIX + checkpoint + "\nALREADY_COVERED_RESULT",
+              timestamp: 1,
+              runozaCheckpoint: true,
+              runozaCoveredActions: [
+                [old, "execute"],
+                [uncertain, "execute"],
+              ],
+            },
+          ];
+          await sql`INSERT INTO chat_compactions(conversation_id,owner_id,run_id,anchor_message_id,source_hash,summary,model_messages,model,before_tokens,after_tokens,usage) VALUES (${c.id}::uuid,${alice.id}::uuid,${first.id}::uuid,${source.user_message_id}::uuid,${contextSourceHash(prefix, "")},${checkpoint},${JSON.stringify(checkpointMessages)}::jsonb,'fixture',20000,2000,'{}')`.execute(
+            db,
+          );
+          await sql`UPDATE messages SET content='ASSISTANT_PROSE_AFTER_CHECKPOINT' WHERE id=${source.assistant_message_id}::uuid`.execute(
+            db,
+          );
+          await sql`UPDATE chat_runs SET status='completed' WHERE id=${first.id}::uuid`.execute(
+            db,
+          );
+          const next = await run(
+            c.id,
+            "Continue without repeating completed work",
+          );
+          await executeRun(db, key, next.id);
+          assert.equal((await stored(next.id)).status, "completed");
+          const request = JSON.stringify(payloads.at(-1));
+          assert.equal(request.split("ALREADY_COVERED_RESULT").length - 1, 1);
+          assert.ok(request.includes("NEW_RESULT_AFTER_CHECKPOINT"));
+          assert.ok(request.includes("UNKNOWN_OUTCOME_MUST_REMAIN"));
+          assert.ok(request.includes("ASSISTANT_PROSE_AFTER_CHECKPOINT"));
+          assert.equal(
+            (
+              await sql<{
+                n: number;
+              }>`SELECT count(*)::int AS n FROM code_actions WHERE run_id=${first.id}::uuid`.execute(
+                db,
+              )
+            ).rows[0]!.n,
+            3,
           );
         },
       );

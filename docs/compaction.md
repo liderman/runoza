@@ -36,8 +36,13 @@ Oversized transcripts are processed in token-bounded chunks with a rolling
 checkpoint. Each summary request uses at most 90% of a 49,152-token input budget
 (or the smaller model budget), including the checkpoint, recent context and
 instruction allowance; input is never silently clipped. At most 32 summary calls are allowed
-per compaction. Empty, unstructured, truncated, cancelled and non-shrinking
-summaries are rejected. A checkpoint is installed only after complete generation,
+per compaction, including validation retries. An invalid chunk is retried once
+against the same evidence and previous accepted checkpoint; earlier chunks are
+not regenerated. Empty, unstructured, truncated, cancelled and non-shrinking
+summaries are never installed. Reported provider output tokens enforce the
+requested output limit; the conservative local tokenizer independently bounds
+the resulting working context, rather than rejecting a valid response merely
+because the tokenizers differ. A checkpoint is installed only after complete generation,
 size validation and a second authorization/lease check. If proactive summarization
 fails while the original request still fits, work can continue with that unchanged
 context. If no safe context fits, the run stops with a specific error.
@@ -53,7 +58,11 @@ text preserve the provider error rather than claiming a partial answer exists.
 
 Migration `036_compaction` appends checkpoints and manual requests; original
 messages and tool actions remain untouched. The model receives the checkpoint plus
-recent messages; the UI retains the full transcript. `history_read` lets an agent
+recent messages; the UI retains the full transcript. Internal action references
+survive full and microcompaction. On continuation, completed action results
+already represented by the checkpoint are not appended a second time. Later
+actions, uncertain outcomes and assistant prose remain in context; original
+messages and action evidence are unchanged. `history_read` lets an agent
 retrieve an original action result by ID in pages, within its authorized
 conversation, without re-running the action.
 
