@@ -147,8 +147,11 @@ test(
     };
     try {
       expect(project).toHaveBeenCalledTimes(500);
-      fireEvent.click(screen.getByRole("button", { name: "Actions: 1" }));
-      fireEvent.click(screen.getByText("Command"));
+      fireEvent.click(screen.getByRole("button", { name: "Work done" }));
+      fireEvent.click(screen.getByRole("button", { name: "Commands · 1" }));
+      fireEvent.click(
+        screen.getByRole("button", { name: /Ran command · echo fixture/ }),
+      );
       const toolOutput = screen.getByText("Preserved tool output");
       expect(toolOutput.closest("[hidden]")).toBeNull();
       fireEvent.click(screen.getByText("Reasoning"));

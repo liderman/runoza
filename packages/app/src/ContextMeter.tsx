@@ -29,12 +29,14 @@ export function ContextMeter({
   run,
   locale,
   sameModel = true,
+  configuredWindow,
   onCompact,
   disabled = false,
 }: {
   run?: ChatRun;
   locale: "ru" | "en";
   sameModel?: boolean;
+  configuredWindow?: number;
   onCompact?: () => void;
   disabled?: boolean;
 }) {
@@ -148,13 +150,31 @@ export function ContextMeter({
                   {f(estimate.inputBudget)}
                 </Text>
                 <Text variant="caption-2" color="secondary">
-                  {ru ? "Окно модели" : "Model window"}:{" "}
-                  {f(estimate.contextTokens)} ·{" "}
-                  {ru ? "Резерв вне входа" : "Reserve outside input"}:{" "}
-                  {f(estimate.contextTokens - estimate.inputBudget)}
+                  {ru ? "Окно этого запроса" : "Window for this request"}:{" "}
+                  {f(estimate.contextTokens)}
+                </Text>
+                <Text variant="caption-2" color="secondary">
+                  {finite(estimate.outputTokens) &&
+                  finite(estimate.safetyTokens)
+                    ? ru
+                      ? `На ответ: ${f(estimate.outputTokens)} · запас для оценки: ${f(estimate.safetyTokens)}`
+                      : `Response: ${f(estimate.outputTokens)} · estimation margin: ${f(estimate.safetyTokens)}`
+                    : ru
+                      ? `Резерв на ответ и подсчёт: ${f(estimate.contextTokens - estimate.inputBudget)}`
+                      : `Response and estimation reserve: ${f(estimate.contextTokens - estimate.inputBudget)}`}
                 </Text>
               </>
             ) : null}
+            {sameModel &&
+              configuredWindow &&
+              estimate &&
+              configuredWindow !== estimate.contextTokens && (
+                <Text variant="caption-2" color="secondary">
+                  {ru
+                    ? `Окно по текущим настройкам: ${f(configuredWindow)} токенов. Оно будет учтено в новом запуске.`
+                    : `Current configured window: ${f(configuredWindow)} tokens. It applies to a new run.`}
+                </Text>
+              )}
             <Text variant="caption-2">
               {ru
                 ? "Последний запрос · данные провайдера"

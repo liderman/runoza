@@ -19,7 +19,7 @@ for (const theme of ["light", "dark"] as const)
           enabled: false,
           provider_id: null as string | null,
           model: null as string | null,
-          max_calls: 20,
+          max_calls: 0,
         },
         saves = 0;
       const transport: typeof fetch = async (_url, options) => {
@@ -66,9 +66,16 @@ for (const theme of ["light", "dark"] as const)
       await user.clear(budget);
       expect((budget as HTMLInputElement).value).toBe("");
       expect((save as HTMLButtonElement).disabled).toBe(true);
-      await user.type(budget, "21");
+      await user.type(budget, "1000");
       await user.click(save);
       await waitFor(() => expect(saves).toBe(1));
+      await waitFor(() =>
+        expect((save as HTMLButtonElement).disabled).toBe(true),
+      );
+      expect(cfg.max_calls).toBe(1000);
+      await user.clear(budget);
+      await user.click(save);
+      await waitFor(() => expect(cfg.max_calls).toBe(0));
       await waitFor(() =>
         expect((save as HTMLButtonElement).disabled).toBe(true),
       );

@@ -50,8 +50,8 @@ export function useConversationQueue(
     ).values(),
   ];
   const latest = items
-    .filter((i) => i.run_id)
-    .sort((a, b) => b.ordinal - a.ordinal)[0]?.run_id;
+    .filter((i) => i.status === "claimed")
+    .sort((a, b) => b.ordinal - a.ordinal)[0]?.id;
   const seen = useRef(new Map<string, string>()),
     callback = useRef(onClaim);
   callback.current = onClaim;
@@ -236,7 +236,7 @@ export function ConversationQueuePanel({
         onClick={() => setOpen(true)}
         aria-label={title}
       >
-        {ru ? "Очередь" : "Queue"} {pending.length}
+        {ru ? "Неотправленные сообщения" : "Pending messages"} {pending.length}
         {q?.paused ? (ru ? " · пауза" : " · paused") : ""}
         {submission.error ||
         submission.pending?.uncertain ||
@@ -281,8 +281,8 @@ export function ConversationQueuePanel({
           <Flex direction="column" gap="spacing-2" paddingBlock="spacing-2">
             <Text variant="caption-2" color="secondary">
               {ru
-                ? "Запросы запускаются по порядку после завершения текущего. Остановка или ошибка приостанавливает очередь."
-                : "Requests start in order after the current run finishes. Stopping or an error pauses the queue."}
+                ? "Уточнения передаются агенту между шагами. Сообщения с другими настройками запускаются после завершения текущей работы."
+                : "Updates reach the agent between steps. Messages with different settings start after the current run."}
             </Text>
             {queue.query.isError && (
               <Flex gap="spacing-2">
@@ -364,7 +364,13 @@ export function ConversationQueuePanel({
                           needs_attention: ru
                             ? "Требует внимания"
                             : "Needs attention",
-                          claimed: ru ? "Запуск создан" : "Run created",
+                          claimed: item.run_id
+                            ? ru
+                              ? "Запуск создан"
+                              : "Run created"
+                            : ru
+                              ? "Добавлено в текущую беседу"
+                              : "Added to the current chat",
                           cancelled: ru
                             ? "Удалён из очереди"
                             : "Removed from queue",

@@ -194,7 +194,7 @@ export async function registerSchedules(
       await scheduleOwned(db, u, req.params.id);
       return {
         runs: (
-          await sql`SELECT s.*,r.status AS chat_status,r.code_state FROM schedule_runs s LEFT JOIN chat_runs r ON r.id=s.chat_run_id WHERE s.schedule_id=${req.params.id}::uuid ORDER BY s.created_at DESC LIMIT 100`.execute(
+          await sql`SELECT s.*,r.conversation_id,r.status AS chat_status,r.code_state FROM schedule_runs s LEFT JOIN chat_runs r ON r.id=s.chat_run_id WHERE s.schedule_id=${req.params.id}::uuid ORDER BY s.created_at DESC LIMIT 100`.execute(
             db,
           )
         ).rows,

@@ -10,7 +10,8 @@ import {
   transcriptRegistry,
   type ActionPart,
 } from "../../packages/app/src/MessageTranscript";
-import type { ChatMessage } from "../../packages/contracts/src/chat";
+import { AppDataProvider } from "../../packages/app/src/data-client";
+import type { ChatMessage, ChatRun } from "../../packages/contracts/src/chat";
 const message: ChatMessage = {
   id: "message",
   parent_id: null,
@@ -92,19 +93,23 @@ for (const theme of ["light", "dark"] as const)
       const user = userEvent.setup();
       await user.click(
         screen.getAllByRole("button", {
-          name: locale === "ru" ? "Действия: 2" : "Actions: 2",
+          name: locale === "ru" ? "Ход работы" : "Work done",
         })[0]!,
       );
-      const tools = screen.getAllByText(
-        locale === "ru" ? "Команда" : "Command",
+      await user.click(
+        screen.getAllByRole("button", {
+          name: locale === "ru" ? "Команды · 1" : "Commands · 1",
+        })[0]!,
       );
-      await user.click(tools[0]!);
-      expect(await screen.findByText("python3 inspect.py")).toBeTruthy();
+      await user.click(
+        screen.getByRole("button", { name: /python3 inspect.py/ }),
+      );
+      expect(await screen.findAllByText("python3 inspect.py")).not.toHaveLength(
+        0,
+      );
+      expect(screen.getByText("2 files")).toBeTruthy();
       expect(
-        screen.getByText("python3 verify.py").closest("[hidden]"),
-      ).not.toBeNull();
-      expect(
-        screen.getByText("python3 inspect.py").closest("[hidden]"),
+        screen.queryByRole("button", { name: /python3 verify.py/ }),
       ).toBeNull();
     });
 
@@ -165,62 +170,109 @@ test("70 MCP calls and interleaved reasoning collapse into one group without los
       </TranscriptProvider>
     </ThemeProvider>,
   );
-  const group = screen.getByRole("button", { name: "Actions: 70" });
+  const group = screen.getByRole("button", { name: "Work done" });
   expect(group.getAttribute("aria-expanded")).toBe("false");
   expect(screen.queryByRole("button", { name: /MCP · get_states/ })).toBeNull();
   expect(screen.getByText("The full audit is complete.")).toBeTruthy();
   await userEvent.setup().click(group);
-  expect(screen.getAllByText("MCP · get_states")).toHaveLength(70);
+  expect(screen.getAllByRole("button", { name: "MCP calls · 1" })).toHaveLength(
+    70,
+  );
+  expect(screen.queryByRole("button", { name: /MCP · get_states/ })).toBeNull();
+  await userEvent
+    .setup()
+    .click(screen.getAllByRole("button", { name: "MCP calls · 1" })[0]!);
+  expect(screen.getByRole("button", { name: /MCP · get_states/ })).toBeTruthy();
 });
 
-test("finishing a focused action keeps the work group collapsed and does not steal composer focus", async () => {
-  const api = createIdentityClient("http://frozen.test", async () => {
-    throw Error("No requests");
-  });
+test("streaming keeps reasoning and an opened batch stable, then collapses activity as the answer starts", async () => {
   const snapshot = message.parts![1]!;
   if (snapshot.type !== "tool" || !snapshot.snapshot) throw Error("fixture");
-  const show = (status: "running" | "completed") => (
-    <ThemeProvider theme="dark">
-      <TranscriptProvider api={api} runs={[]} locale="en">
-        <MessageList<ActionPart>
-          messages={[
-            {
-              id: "focus",
-              role: "assistant",
-              content: transcriptContent(
-                {
-                  ...message,
-                  parts: [
-                    {
-                      ...snapshot,
-                      snapshot: { ...snapshot.snapshot!, status },
-                    },
-                  ],
-                },
-                undefined,
-                "en",
-              ),
-            },
-          ]}
-          messageRendererRegistry={transcriptRegistry}
-          scrollMode="external"
-        />
-      </TranscriptProvider>
-    </ThemeProvider>
+  const calls = [
+    snapshot,
+    {
+      ...snapshot,
+      id: "read",
+      actionId: "read",
+      snapshot: {
+        ...snapshot.snapshot,
+        id: "read",
+        tool: "read_file",
+        input: '{"path":"src/config.ts"}',
+      },
+    },
+  ];
+  const run: ChatRun = {
+    id: "run",
+    conversation_id: "chat",
+    user_message_id: "user",
+    assistant_message_id: message.id,
+    status: "running",
+    mode: "code",
+    model: "fixture",
+    provider_id: "provider",
+    seq: 1,
+    error_code: null,
+    usage: null,
+  };
+  const api = createIdentityClient("http://fixture.test", async () =>
+    Response.json({
+      actions: calls.map((part) => part.snapshot),
+      canApprove: false,
+    }),
   );
-  const view = render(show("running"));
-  const action = screen
-    .getAllByText("Command")
-    .find((e) => !e.closest("[hidden]"))!;
-  await userEvent.setup().click(action);
-  expect(document.activeElement).not.toBe(document.body);
-  view.rerender(show("completed"));
+  function renderStream(text: string, answer?: string) {
+    const parts: NonNullable<ChatMessage["parts"]> = [
+      { id: "thought", type: "thinking", text },
+      ...calls,
+      ...(answer
+        ? [{ id: "answer", type: "text" as const, text: answer }]
+        : []),
+    ];
+    return (
+      <ThemeProvider theme="dark">
+        <AppDataProvider>
+          <TranscriptProvider api={api} runs={[run]} locale="en">
+            <MessageList<ActionPart>
+              messages={[
+                {
+                  id: message.id,
+                  role: "assistant",
+                  content: transcriptContent({ ...message, parts }, run, "en"),
+                },
+              ]}
+              messageRendererRegistry={transcriptRegistry}
+              scrollMode="external"
+              status="streaming"
+            />
+          </TranscriptProvider>
+        </AppDataProvider>
+      </ThemeProvider>
+    );
+  }
+  const view = render(renderStream("Check"));
+  const summary = screen.getByRole("button", { name: "Working…" });
+  expect(summary.getAttribute("aria-expanded")).toBe("true");
+  const group = screen.getByRole("button", {
+    name: "Commands · File reads · 2",
+  });
+  expect(group.getAttribute("aria-expanded")).toBe("false");
+  await userEvent.setup().click(group);
+  expect(
+    screen.getByRole("button", { name: /Read file · src\/config.ts/ }),
+  ).toBeTruthy();
+  view.rerender(renderStream("Check the fixture"));
+  expect(screen.getByText("Check the fixture").closest("[hidden]")).toBeNull();
+  expect(
+    screen.getByRole("button", { name: /Read file · src\/config.ts/ }),
+  ).toBeTruthy();
+  view.rerender(renderStream("Check the fixture", "The check is complete."));
   expect(
     screen
-      .getByRole("button", { name: "Actions: 1" })
+      .getByRole("button", { name: "Work done" })
       .getAttribute("aria-expanded"),
   ).toBe("false");
   expect(
-    document.activeElement?.classList.contains("transcript-work-group"),
-  ).toBe(true);
+    screen.getByText("The check is complete.").closest("[hidden]"),
+  ).toBeNull();
 });

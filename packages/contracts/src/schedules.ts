@@ -2,7 +2,8 @@ import { z } from "zod";
 export const scheduleConfigSchema = z.strictObject({
   skillVersionIds: z.array(z.uuid()).max(10).optional(),
   mcpConnectionIds: z.array(z.uuid()).max(256).optional(),
-  conversationId: z.uuid(),
+  conversationId: z.uuid().nullable(),
+  projectId: z.uuid().nullable().optional(),
   providerId: z.uuid(),
   model: z.string().min(1).max(300),
   prompt: z.string().min(1).max(32000),
@@ -17,7 +18,7 @@ export const scheduleConfigSchema = z.strictObject({
   concurrency: z.enum(["skip", "wait"]),
   offline: z.enum(["skip", "wait"]),
   waitMinutes: z.int().min(1).max(1440),
-  approvalMode: z.enum(["ask", "arbiter"]).optional(),
+  approvalMode: z.enum(["ask", "arbiter", "full"]).optional(),
   maxRuns: z.int().min(1).max(10000).nullable().optional(),
   stopOnFailure: z.boolean().optional(),
   notifyOnCompletion: z.boolean().optional(),
@@ -50,6 +51,7 @@ export interface ScheduleRunView {
     | "cancelled"
     | "skipped";
   chat_run_id: string | null;
+  conversation_id?: string | null;
   chat_status?: string | null;
   code_state?: string | null;
   error_code: string | null;

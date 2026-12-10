@@ -136,7 +136,7 @@ for (const locale of ["ru", "en"] as const)
       const history = screen.getByTestId("history");
       history.scrollTop = 170;
       const trigger = screen.getByRole("button", {
-        name: locale === "ru" ? "Изменения запуска" : "Run changes",
+        name: locale === "ru" ? "Изменения файлов" : "File changes",
       });
       expect(calls).toHaveLength(0);
       trigger.focus();
@@ -213,7 +213,7 @@ test("metadata paginates; unavailable and partial entries never read current wor
       </AppDataProvider>
     </ThemeProvider>,
   );
-  await user.click(screen.getByText("Run changes"));
+  await user.click(screen.getByText("File changes"));
   await user.click(
     await screen.findByRole("button", { name: "Shell observation" }),
   );
@@ -225,7 +225,7 @@ test("metadata paginates; unavailable and partial entries never read current wor
   expect(calls).toHaveLength(2);
   await user.keyboard("{Escape}");
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-  await user.click(screen.getByText("Run changes"));
+  await user.click(screen.getByText("File changes"));
   await screen.findByText(/were not saved or have expired/);
   expect(
     screen
@@ -253,7 +253,7 @@ test("action jump filters on the server and can switch to all run entries", asyn
       </AppDataProvider>
     </ThemeProvider>,
   );
-  await user.click(screen.getByText("Action changes"));
+  await user.click(screen.getByText("File changes"));
   await screen.findByRole("region", { name: "Saved diff" });
   expect(urls[0]?.searchParams.get("actionId")).toBe("action-a");
   await user.click(screen.getByRole("button", { name: "All run changes" }));
@@ -270,7 +270,7 @@ test("action jump filters on the server and can switch to all run entries", asyn
   await screen.findByRole("region", { name: "Saved diff" });
   await user.keyboard("{Escape}");
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-  await user.click(screen.getByText("Action changes"));
+  await user.click(screen.getByText("File changes"));
   await screen.findByRole("region", { name: "Saved diff" });
   expect(screen.queryByRole("button", { name: "All run changes" })).toBeNull();
   expect(
@@ -299,7 +299,7 @@ test("a late revision cannot replace the selected entry; a scope switch closes t
     </ThemeProvider>
   );
   const view = render(content(run));
-  await user.click(screen.getByText("Run changes"));
+  await user.click(screen.getByText("File changes"));
   await user.click(await screen.findByRole("button", { name: entry.path }));
   await user.click(screen.getByRole("button", { name: second.path }));
   await screen.findByText("Revision contents are identical.");
@@ -332,7 +332,7 @@ test("live metadata denial hides previously displayed revisions; retry does not 
       </AppDataProvider>
     </ThemeProvider>,
   );
-  await user.click(screen.getByText("Run changes"));
+  await user.click(screen.getByText("File changes"));
   await user.click(await screen.findByRole("button", { name: entry.path }));
   await screen.findByText("old source");
   revoked = true;
@@ -371,7 +371,7 @@ test.each(["binary", "too_large", "invalid", "unavailable"])(
         </AppDataProvider>
       </ThemeProvider>,
     );
-    await user.click(screen.getByText("Run changes"));
+    await user.click(screen.getByText("File changes"));
     await user.click(await screen.findByRole("button", { name: entry.path }));
     await screen.findByText(
       state === "binary"
@@ -436,7 +436,7 @@ for (const locale of ["en", "ru"] as const)
         </ThemeProvider>,
       );
       await user.click(
-        screen.getByText(locale === "ru" ? "Изменения запуска" : "Run changes"),
+        screen.getByText(locale === "ru" ? "Изменения файлов" : "File changes"),
       );
       await user.click(await screen.findByRole("button", { name: entry.path }));
       const line = await screen.findByRole("button", {
@@ -503,7 +503,7 @@ test("late resolved reference is ignored after switching the run and unavailable
     </ThemeProvider>
   );
   const view = render(tree(run));
-  await user.click(screen.getByText("Run changes"));
+  await user.click(screen.getByText("File changes"));
   await user.click(await screen.findByRole("button", { name: entry.path }));
   await user.click(await screen.findByRole("button", { name: "After line 1" }));
   await user.click(screen.getByText("Discuss selection"));

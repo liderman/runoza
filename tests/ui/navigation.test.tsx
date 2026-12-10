@@ -95,3 +95,76 @@ for (const theme of ["light", "dark"] as const)
       });
     });
   }
+
+test("closing personal files and opening a clean project never trips the route guard", async () => {
+  const { Resources } = await import("../../packages/app/src/Resources");
+  const { AppDataProvider } = await import(
+    "../../packages/app/src/data-client"
+  );
+  const { createIdentityClient } = await import(
+    "../../packages/api-client/src/index"
+  );
+  const { useNavigationGuard } = await import(
+    "../../packages/app/src/NavigationGuard"
+  );
+  const user = userEvent.setup();
+  const project = {
+    id: "project",
+    name: "Fixture project",
+    instructions: "Saved instructions",
+    owner_id: "owner",
+    role: "owner",
+  };
+  const api = createIdentityClient(
+    "http://project-fixture.test",
+    async (url) => {
+      const path = new URL(String(url)).pathname;
+      if (path.endsWith("/projects"))
+        return Response.json({ projects: [project] });
+      if (path.endsWith("/members")) return Response.json({ members: [] });
+      if (path.endsWith("/files")) return Response.json({ files: [] });
+      if (path.endsWith("/collections"))
+        return Response.json({ collections: [] });
+      return Response.json({ flags: {} });
+    },
+  );
+  const opened: string[] = [];
+  function Editor() {
+    const guard = useNavigationGuard();
+    return (
+      <Resources
+        api={api}
+        locale="en"
+        onExpired={() => {}}
+        onCurrentProject={(id) => {
+          if (id) guard.navigate(() => opened.push(id));
+        }}
+      />
+    );
+  }
+  render(
+    <ThemeProvider theme="light">
+      <AppDataProvider>
+        <NavigationGuard>
+          <Editor />
+          <UnsavedDialog locale="en" />
+        </NavigationGuard>
+      </AppDataProvider>
+    </ThemeProvider>,
+  );
+  await user.click(
+    await screen.findByRole("button", { name: "Personal files" }),
+  );
+  await screen.findByRole("dialog");
+  await user.keyboard("{Escape}");
+  await user.click(await screen.findByRole("button", { name: "Open project" }));
+  await waitFor(() => expect(opened).toEqual(["project"]));
+  expect(screen.queryByText("Unsaved changes")).toBeNull();
+  await user.click(screen.getByRole("tab", { name: "Instructions" }));
+  await user.type(
+    screen.getByRole("textbox", { name: "Project name" }),
+    " draft",
+  );
+  await user.click(screen.getByRole("button", { name: "← All projects" }));
+  expect(await screen.findByText("Unsaved changes")).toBeTruthy();
+});

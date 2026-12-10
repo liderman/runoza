@@ -43,7 +43,7 @@ export async function registerPermissions(
       )
         fail(400, "MODEL_UNAVAILABLE");
       await db.transaction().execute(async (trx) => {
-        await sql`INSERT INTO permission_settings(organization_id,enabled,provider_id,model,max_calls,timeout_seconds,output_tokens) VALUES (${u.organization_id}::uuid,${b.enabled},${b.providerId}::uuid,${b.model},${b.maxCalls},${b.timeoutSeconds ?? 30},${b.outputTokens ?? 1024}) ON CONFLICT(organization_id) DO UPDATE SET enabled=EXCLUDED.enabled,provider_id=EXCLUDED.provider_id,model=EXCLUDED.model,max_calls=EXCLUDED.max_calls,timeout_seconds=EXCLUDED.timeout_seconds,output_tokens=EXCLUDED.output_tokens,version=gen_random_uuid()`.execute(
+        await sql`INSERT INTO permission_settings(organization_id,enabled,provider_id,model,max_calls,timeout_seconds,output_tokens) VALUES (${u.organization_id}::uuid,${b.enabled},${b.providerId}::uuid,${b.model},${b.maxCalls ?? 0},${b.timeoutSeconds ?? 30},${b.outputTokens ?? 1024}) ON CONFLICT(organization_id) DO UPDATE SET enabled=EXCLUDED.enabled,provider_id=EXCLUDED.provider_id,model=EXCLUDED.model,max_calls=EXCLUDED.max_calls,timeout_seconds=EXCLUDED.timeout_seconds,output_tokens=EXCLUDED.output_tokens,version=gen_random_uuid()`.execute(
           trx,
         );
         // A changed policy invalidates approvals that have not begun execution.

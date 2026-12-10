@@ -244,10 +244,8 @@ test.each([false, true])(
     await waitFor(() => expect(input.disabled).toBe(false));
     await user.type(input, "Explain the change");
     input.setSelectionRange(3, 7);
+    await user.click(screen.getByRole("button", { name: "Files & terminal" }));
     if (compact) {
-      await user.click(
-        screen.getByRole("button", { name: "Files & terminal" }),
-      );
       await user.click(await screen.findByRole("radio", { name: "Files" }));
       await user.click(
         await screen.findByRole("menuitemcheckbox", { name: "unsaved.ts" }),
@@ -258,11 +256,9 @@ test.each([false, true])(
       );
     }
     const reviewTrigger = () =>
-      compact
-        ? within(
-            screen.getByRole("region", { name: "Conversation workspace" }),
-          ).getByRole("button", { name: "Run changes" })
-        : screen.getAllByRole("button", { name: "Run changes" })[0]!;
+      within(
+        screen.getByRole("region", { name: "Conversation workspace" }),
+      ).getByRole("button", { name: "File changes" });
     await user.click(reviewTrigger());
     await user.click(await screen.findByRole("button", { name: entry.path }));
     await user.click(

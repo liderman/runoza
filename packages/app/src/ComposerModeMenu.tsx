@@ -18,26 +18,35 @@ const icons = {
 export function ComposerModeMenu({
   locale,
   approval,
-  canSetApproval,
+  canSetApproval = true,
   arbiterEnabled,
-  planAvailable,
-  planning,
-  disabled,
+  planAvailable = false,
+  planning = false,
+  disabled = false,
+  context = "chat",
   onApproval,
   onPlanToggle,
 }: {
   locale: "en" | "ru";
   approval: Approval;
-  canSetApproval: boolean;
+  canSetApproval?: boolean;
   arbiterEnabled: boolean;
-  planAvailable: boolean;
-  planning: boolean;
-  disabled: boolean;
+  planAvailable?: boolean;
+  planning?: boolean;
+  disabled?: boolean;
+  context?: "chat" | "task";
   onApproval: (approval: Approval) => void;
-  onPlanToggle: () => void;
+  onPlanToggle?: () => void;
 }) {
   const ru = locale === "ru";
-  const title = ru ? "Режим агента" : "Agent mode";
+  const task = context === "task";
+  const title = task
+    ? ru
+      ? "Подтверждение действий задания"
+      : "Task action approval"
+    : ru
+      ? "Режим агента"
+      : "Agent mode";
   const labels = {
     plan: ru ? "Режим плана" : "Plan mode",
     ask: ru ? "Спрашивать" : "Ask me",
@@ -72,14 +81,14 @@ export function ComposerModeMenu({
   return (
     <Menu
       aria-label={title}
-      placement="top-start"
+      placement={task ? "bottom-start" : "top-start"}
       disabled={disabled}
       trigger={
         <Button
-          view="flat-secondary"
+          view={task ? "outlined" : "flat-secondary"}
           size="m"
           width="auto"
-          className="composer-mode-trigger"
+          className={task ? undefined : "composer-mode-trigger"}
           disabled={disabled}
           aria-label={`${title}: ${labels[current]}`}
           title={labels[current]}

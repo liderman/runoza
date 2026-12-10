@@ -107,12 +107,10 @@ export async function registerConversationQueue(
     {
       schema: {
         params,
-        body: object({ ...inputProperties, requestId: uuid }, [
-          "requestId",
-          "content",
-          "providerId",
-          "model",
-        ]),
+        body: object(
+          { ...inputProperties, requestId: uuid, steerRunId: uuid },
+          ["requestId", "content", "providerId", "model"],
+        ),
       },
     },
     async (req) => {

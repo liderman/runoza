@@ -20,11 +20,7 @@ import {
   type ProviderConnectionInput,
 } from "@runoza/contracts";
 import { registerModels, refreshCatalog } from "./models.ts";
-import {
-  modelDetails,
-  type ModelMetadata,
-  type ModelOverride,
-} from "@runoza/contracts";
+import { type ModelMetadata, type ModelOverride } from "@runoza/contracts";
 import {
   projectAccess,
   revisionDiff,
@@ -39,6 +35,7 @@ import {
   owned,
   branch,
   assistantSettings,
+  servedModelDetails,
   chatEnabled,
   messagesFor,
   createRun,
@@ -360,7 +357,13 @@ export async function registerChat(
         providerName: m.providerName,
         providerBrand: referenceProviderId(m.base_url),
         reference: withCatalogReference(m.base_url, m.id, m.metadata).reference,
-        ...modelDetails(m.id, m.kind, m.metadata, m.overrides),
+        ...servedModelDetails(
+          m.base_url,
+          m.id,
+          m.kind,
+          m.metadata,
+          m.overrides,
+        ),
       })),
     };
   });
@@ -439,7 +442,8 @@ export async function registerChat(
                 latest.id,
                 latest.metadata ?? {},
               ).reference,
-              ...modelDetails(
+              ...servedModelDetails(
+                latest.base_url,
                 latest.id,
                 latest.kind,
                 latest.metadata ?? {},

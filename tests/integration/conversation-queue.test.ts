@@ -24,6 +24,7 @@ import {
   setConversationQueuePaused,
   startChatWorker,
 } from "@runoza/chat";
+import { PiAgentRuntime } from "@runoza/agent";
 import { createJobs, migrateJobs } from "@runoza/jobs";
 import type { StorageService } from "@runoza/storage";
 import type {
@@ -50,6 +51,7 @@ test(
       provider = randomUUID(),
       key = "cd".repeat(32),
       origin = "http://localhost:53021";
+    let beforeReply: ((content: string) => Promise<void>) | undefined;
     const fixture = Fastify(),
       calls: string[] = [],
       objects = new Map<string, Buffer>();
@@ -57,9 +59,10 @@ test(
       const body = req.body as {
         messages: { role: string; content: string }[];
       };
-      calls.push(
-        body.messages.filter((m) => m.role === "user").at(-1)?.content ?? "",
-      );
+      const prompt =
+        body.messages.filter((m) => m.role === "user").at(-1)?.content ?? "";
+      calls.push(prompt);
+      await beforeReply?.(prompt);
       reply.hijack();
       reply.raw.writeHead(200, { "content-type": "text/event-stream" });
       reply.raw.end(
@@ -184,6 +187,94 @@ test(
           db,
         );
       });
+      await t.test(
+        "an update reaches the next Pi turn in the same run and stays in the conversation",
+        async () => {
+          const { id, run } = await setup();
+          let received!: () => void;
+          let resumeModel!: () => void;
+          const entered = new Promise<void>((resolve) => {
+            received = resolve;
+          });
+          const release = new Promise<void>((resolve) => {
+            resumeModel = resolve;
+          });
+          beforeReply = async (prompt) => {
+            if (prompt === "Initial fixture") {
+              received();
+              await release;
+            }
+          };
+          const before = calls.length;
+          const runtime = new PiAgentRuntime(
+            db,
+            {
+              async acquire() {
+                throw Error("Chat must not acquire a workspace");
+              },
+              async sweep() {},
+            },
+            storage,
+            key,
+          );
+          const running = executeRun(db, key, run!.id, runtime);
+          try {
+            await Promise.race([
+              entered,
+              running.then(() => {
+                throw Error(
+                  "Run ended before the provider received the initial prompt",
+                );
+              }),
+            ]);
+            for (const content of ["First update", "Second update"]) {
+              const result = await app.inject({
+                method: "POST",
+                url: `/api/v1/conversations/${id}/queue`,
+                headers,
+                payload: {
+                  ...input(content),
+                  requestId: randomUUID(),
+                  steerRunId: run!.id,
+                },
+              });
+              assert.equal(result.statusCode, 200, result.body);
+            }
+            assert.deepEqual(await counts(id), { runs: 1, messages: 2 });
+          } finally {
+            beforeReply = undefined;
+            resumeModel();
+            await running;
+          }
+          assert.deepEqual(calls.slice(before), [
+            "Initial fixture",
+            "Second update",
+          ]);
+          const snapshot = (
+            await app.inject({ url: `/api/v1/conversations/${id}`, headers })
+          ).json();
+          assert.equal(snapshot.runs.length, 1);
+          assert.equal(snapshot.runs[0].status, "completed");
+          const assistant = snapshot.messages.find(
+            (m: { id: string }) => m.id === run!.assistant_message_id,
+          );
+          const last = snapshot.messages.find(
+            (m: { id: string }) => m.id === assistant.parent_id,
+          );
+          assert.equal(last.content, "Second update");
+          assert.equal(
+            snapshot.messages.find(
+              (m: { id: string }) => m.id === last.parent_id,
+            ).content,
+            "First update",
+          );
+          assert.deepEqual(
+            (await queue(id)).items.map((item) => item.status),
+            ["claimed", "claimed"],
+          );
+          assert.equal(await claimConversationInput(db, id), null);
+        },
+      );
       await t.test(
         "two clients and a lost ACK accept one intent without creating another active run",
         async () => {

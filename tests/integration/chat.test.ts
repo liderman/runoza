@@ -1021,6 +1021,33 @@ test("chat: owner ACL, durable runs, branching, streaming and provider controls"
         assert.equal(updated?.override.contextLength, 16384);
         assert.equal(updated.maxOutputTokens, 2048);
         assert.equal(updated.metadata.contextLength, 32768);
+        const choices = (await call(alice, "/models")).models;
+        for (const [model, limit] of [
+          [shortId, first.metadata.reference.contextLength],
+          [longId, 16384],
+        ] as const) {
+          assert.equal(
+            choices.find((choice: { id: string }) => choice.id === model)
+              .contextLength,
+            limit,
+          );
+          const chat = await call(alice, "/conversations", "POST", {
+            title: "Context limits",
+          });
+          const run = await call(
+            alice,
+            "/conversations/" + chat.id + "/runs",
+            "POST",
+            {
+              requestId: randomUUID(),
+              providerId: local.id,
+              model,
+              content: "Hi",
+            },
+          );
+          assert.equal(run.context_limit, limit);
+          await call(alice, "/runs/" + run.id + "/cancel", "POST");
+        }
       },
     );
   } finally {

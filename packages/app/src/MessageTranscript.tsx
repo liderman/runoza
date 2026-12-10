@@ -1,5 +1,11 @@
-import { Disclosure, Text } from "@gravity-ui/uikit";
+import { Disclosure, Icon, Text } from "@gravity-ui/uikit";
+import {
+  RunActivity as Activity,
+  type RunActivityState,
+} from "@gravity-ui/aikit/experimental";
+import { Gear } from "@gravity-ui/icons";
 import { useRunActivity } from "./useRunActivity.ts";
+import { RunErrorNotice } from "./RunActivity.tsx";
 import { ReadBatchActivity } from "./ReadBatchActivity.tsx";
 import {
   createContext,
@@ -28,11 +34,16 @@ import {
   CodeActivity,
   codeActionLabel,
   codeActionTitle,
+  actionKind,
+  actionIcon,
 } from "./CodeActivity.tsx";
 import {
   actionAnchor,
   actionInput,
   revealRunEvent,
+  runAnchor,
+  runPresentation,
+  runDuration,
 } from "./run-presentation.ts";
 import { ActionVerification } from "./ActionVerification.tsx";
 type SingleActionPart = TMessageContent<
@@ -53,7 +64,7 @@ type WorkPart =
     >;
 type ActionGroupPart = TMessageContent<
   "runoza-tools",
-  { runId?: string; parts: WorkPart[] }
+  { runId?: string; parts: WorkPart[]; answering: boolean }
 >;
 export type ActionPart = SingleActionPart | ActionGroupPart;
 const Context = createContext<{
@@ -61,6 +72,7 @@ const Context = createContext<{
   runs: ReadonlyMap<string, ChatRun>;
   locale: "ru" | "en";
   targetLabel?: string;
+  onDismissError?: (runId: string) => void;
 } | null>(null);
 export function TranscriptProvider({
   children,
@@ -68,20 +80,22 @@ export function TranscriptProvider({
   runs,
   locale,
   targetLabel,
+  onDismissError,
 }: {
   children: ReactNode;
   api: IdentityClient;
   runs: ChatRun[];
   locale: "ru" | "en";
   targetLabel?: string;
+  onDismissError?: (runId: string) => void;
 }) {
   const indexed = useMemo(
     () => new Map(runs.map((run) => [run.id, run])),
     [runs],
   );
   const value = useMemo(
-    () => ({ api, runs: indexed, locale, targetLabel }),
-    [api, indexed, locale, targetLabel],
+    () => ({ api, runs: indexed, locale, targetLabel, onDismissError }),
+    [api, indexed, locale, targetLabel, onDismissError],
   );
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }
@@ -122,6 +136,7 @@ const ToolPartBody = memo(function ToolPartBody({
         <ToolMessage
           view="compact"
           toolName={codeActionTitle(data.snapshot, locale)}
+          toolIcon={<Icon data={actionIcon(data.snapshot.tool)} size={14} />}
           secondaryText={codeActionLabel(data.snapshot.status, locale)}
           status={
             data.snapshot.status === "completed"
@@ -164,126 +179,329 @@ function ToolGroup({ part }: { part: TMessageContent }) {
   const context = useContext(Context);
   const data = part.data as ActionGroupPart["data"];
   const run = data.runId ? context?.runs.get(data.runId) : undefined;
-  return context ? (
-    run ? (
-      <LiveToolGroup context={context} data={data} run={run} />
-    ) : (
-      <ToolGroupBody context={context} data={data} />
-    )
+  return context && run ? (
+    <LiveToolGroup context={context} data={data} run={run} />
+  ) : context ? (
+    <Activity
+      id={part.id ?? "work"}
+      durationMs={0}
+      state="completed"
+      label={context.locale === "ru" ? "Ход работы" : "Work done"}
+      steps={[
+        {
+          id: "work",
+          kind: "commentary",
+          content: (
+            <WorkDetails
+              parts={data.parts}
+              locale={context.locale}
+              actions={new Map()}
+            />
+          ),
+        },
+      ]}
+      renderStep={(step) => (step.kind === "commentary" ? step.content : null)}
+    />
   ) : null;
 }
-type GroupProps = {
-  context: NonNullable<React.ContextType<typeof Context>>;
-  data: ActionGroupPart["data"];
-};
-function LiveToolGroup({ context, data, run }: GroupProps & { run: ChatRun }) {
-  const activity = useRunActivity(context.api, run, run.mode === "code");
-  return (
-    <ToolGroupBody
-      context={context}
-      data={data}
-      actionsData={activity.data?.actions}
-    />
-  );
-}
-function ToolGroupBody({
+
+function LiveToolGroup({
   context,
   data,
-  actionsData,
-}: GroupProps & { actionsData?: CodeAction[] }) {
-  const { locale } = context;
-  const [expanded, setExpanded] = useState(false);
-  const tools = data.parts.filter(
-    (p): p is SingleActionPart => p.type === "runoza-tool",
+  run,
+}: {
+  context: NonNullable<React.ContextType<typeof Context>>;
+  data: ActionGroupPart["data"];
+  run: ChatRun;
+}) {
+  const { api, locale } = context;
+  const ru = locale === "ru";
+  const activity = useRunActivity(
+    api,
+    run,
+    run.mode === "code" || data.parts.some((p) => p.type === "runoza-tool"),
   );
-  const ids = tools.map((p) => p.data.actionId);
-  const identity = ids.join(",");
+  const model = runPresentation(run, locale, activity.data);
+  const actions = new Map(
+    activity.data?.actions.map((action) => [action.id, action]),
+  );
+  const pending = new Set(
+    activity.data?.actions
+      .filter((action) => model.active && action.status === "pending")
+      .map((action) => action.id),
+  );
+  for (const question of activity.data?.questions ?? []) {
+    if (model.active) pending.add(question.actionId);
+  }
+  const state: RunActivityState =
+    pending.size ||
+    model.state === "waiting_approval" ||
+    model.state === "reviewing"
+      ? "needs-input"
+      : run.status === "failed" ||
+          (!model.active && Boolean(run.error_code || model.uncertainAction))
+        ? "error"
+        : run.status === "cancelled"
+          ? "cancelled"
+          : data.answering || !model.active
+            ? "completed"
+            : "running";
+  const autoExpanded = state === "running";
+  const [disclosure, setDisclosure] = useState<{
+    phase: RunActivityState;
+    expanded: boolean;
+    actionId?: string;
+  }>();
+  const root = useRef<HTMLDivElement>(null);
+  const attentionFocus = useRef<Element | null>(null);
+  useLayoutEffect(() => {
+    if (
+      attentionFocus.current &&
+      !attentionFocus.current.isConnected &&
+      document.activeElement === document.body
+    ) {
+      root.current?.focus({ preventScroll: true });
+      attentionFocus.current = null;
+    }
+  });
+  const expanded =
+    disclosure?.phase === state ? disclosure.expanded : autoExpanded;
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    if (!autoExpanded) return;
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [autoExpanded]);
   useEffect(() => {
     const reveal = (event: Event) => {
-      const detail = (event as CustomEvent<{ actionId?: string }>).detail;
-      if (detail?.actionId && ids.includes(detail.actionId)) setExpanded(true);
+      const detail = (
+        event as CustomEvent<{ runId?: string; actionId?: string }>
+      ).detail;
+      if (detail?.runId === run.id)
+        setDisclosure({
+          phase: state,
+          expanded: true,
+          actionId: detail.actionId,
+        });
     };
     window.addEventListener(revealRunEvent, reveal);
     return () => window.removeEventListener(revealRunEvent, reveal);
-  }, [identity]);
-  const actions = new Map(actionsData?.map((a) => [a.id, a]));
-  const status = (p: SingleActionPart) =>
-    p.data.snapshot?.status ?? actions.get(p.data.actionId)?.status;
-  // Approval forms and uncertain results remain immediately reachable while
-  // completed calls are collapsed. Never hide an outstanding decision.
-  const attention = new Set(
-    tools
-      .filter((p) =>
-        ["pending", "approved", "running", "unknown"].includes(status(p) ?? ""),
-      )
-      .map((p) => p.id),
+  }, [run.id, state]);
+  const parts = data.parts.filter(
+    (part) => part.type !== "runoza-tool" || !pending.has(part.data.actionId),
   );
-  const errors = tools.filter((p) =>
-    ["failed", "unknown"].includes(status(p) ?? ""),
-  ).length;
-  const ru = locale === "ru";
-  const focusedAction = useRef<HTMLElement | null>(null);
-  const groupRoot = useRef<HTMLDivElement | null>(null);
-  useLayoutEffect(() => {
-    const previous = focusedAction.current;
-    if (
-      !previous ||
-      previous.isConnected ||
-      document.activeElement !== document.body
-    )
-      return;
-    focusedAction.current = null;
-    // The approval card moved into collapsed history. Keep keyboard focus in
-    // this group without undoing the user's disclosure choice or scrolling.
-    groupRoot.current?.focus({ preventScroll: true });
-  }, [actionsData, data.parts]);
+  const label =
+    state === "needs-input"
+      ? ru
+        ? "Нужно подтверждение"
+        : "Needs your input"
+      : state === "running"
+        ? model.state === "running"
+          ? ru
+            ? "Выполняю…"
+            : "Working…"
+          : model.label
+        : state === "error"
+          ? ru
+            ? "Ошибка выполнения"
+            : "Run error"
+          : state === "cancelled"
+            ? ru
+              ? "Остановлено"
+              : "Stopped"
+            : ru
+              ? "Ход работы"
+              : "Work done";
+  const durationMs = run.created_at
+    ? Math.max(
+        0,
+        (run.finished_at ? Date.parse(run.finished_at) : now) -
+          Date.parse(run.created_at),
+      )
+    : 0;
+  if (!parts.length && state === "completed") return null;
   return (
     <div
-      className="transcript-work-group"
-      ref={groupRoot}
+      id={runAnchor(run.id)}
       tabIndex={-1}
-      onFocusCapture={(event) => {
-        focusedAction.current = (
-          event.target as HTMLElement
-        ).closest<HTMLElement>(".run-action-anchor");
-      }}
+      className="run-history-anchor transcript-work-group"
+      ref={root}
     >
-      <Disclosure
-        keepMounted
-        expanded={expanded}
-        onUpdate={setExpanded}
-        summary={
-          <Text color={errors ? "warning" : "secondary"}>
-            {ru ? "Действия" : "Actions"}: {tools.length}
-            {errors ? ` · ${ru ? "ошибок" : "errors"}: ${errors}` : ""}
-          </Text>
+      <Activity
+        id={run.id}
+        steps={
+          parts.length
+            ? [
+                {
+                  id: "work",
+                  kind: "commentary",
+                  content: (
+                    <WorkDetails
+                      parts={parts}
+                      locale={locale}
+                      actions={actions}
+                      actionId={disclosure?.actionId}
+                    />
+                  ),
+                },
+              ]
+            : []
         }
-      >
-        <div className="transcript-work-details" hidden={!expanded}>
-          {data.parts
-            .filter((p) => !attention.has(p.id))
-            .map((p) =>
-              p.type === "runoza-tool" ? (
-                <ToolPart key={p.id} part={p} />
-              ) : p.type === "text" ? (
-                <MarkdownRenderer
-                  key={p.id}
-                  content={p.data.text}
-                  transformOptions={{ html: false }}
-                  openLinksInNewTab
+        renderStep={(step) =>
+          step.kind === "commentary" ? step.content : null
+        }
+        className="transcript-activity"
+        state={state}
+        durationMs={durationMs}
+        label={[label, runDuration(run, locale, now)]
+          .filter(Boolean)
+          .join(" · ")}
+        currentAction={{ label, icon: <Icon data={Gear} size={14} /> }}
+        expanded={expanded}
+        onExpandedChange={(value) =>
+          setDisclosure({ phase: state, expanded: value })
+        }
+        attention={
+          pending.size || (run.error_code && !run.dismissed) ? (
+            <div
+              className="transcript-attention"
+              onFocusCapture={(event) => {
+                attentionFocus.current = event.target;
+              }}
+            >
+              {[...pending].map((id) => (
+                <CodeActivity
+                  key={id}
+                  api={api}
+                  run={run}
+                  locale={locale}
+                  actionId={id}
+                  targetLabel={context.targetLabel}
                 />
-              ) : (
-                <ThoughtPart key={p.id} part={p} />
-              ),
-            )}
-        </div>
-      </Disclosure>
-      {tools
-        .filter((p) => attention.has(p.id))
-        .map((p) => (
-          <ToolPart key={p.id} part={p} />
-        ))}
+              ))}
+              <RunErrorNotice
+                run={run}
+                locale={locale}
+                onDismiss={context.onDismissError}
+              />
+            </div>
+          ) : undefined
+        }
+      />
     </div>
+  );
+}
+
+function WorkDetails({
+  parts,
+  locale,
+  actions,
+  actionId,
+}: {
+  parts: WorkPart[];
+  locale: "ru" | "en";
+  actions: ReadonlyMap<string, CodeAction>;
+  actionId?: string;
+}) {
+  const groups: (SingleActionPart[] | Exclude<WorkPart, SingleActionPart>)[] =
+    [];
+  for (const part of parts) {
+    const last = groups.at(-1);
+    if (part.type !== "runoza-tool") groups.push(part);
+    else if (Array.isArray(last)) last.push(part);
+    else groups.push([part]);
+  }
+  return (
+    <div className="transcript-work-details">
+      {groups.map((part) =>
+        Array.isArray(part) ? (
+          <OperationGroup
+            key={part[0]!.id}
+            parts={part}
+            locale={locale}
+            actions={actions}
+            actionId={actionId}
+          />
+        ) : (
+          <MarkdownRenderer
+            key={part.id}
+            content={part.type === "text" ? part.data.text : part.data.content}
+            transformOptions={{ html: false }}
+            openLinksInNewTab
+          />
+        ),
+      )}
+    </div>
+  );
+}
+
+const operationLabels = {
+  ru: {
+    command: "Команды",
+    mcp: "Вызовы MCP",
+    read: "Чтение файлов",
+    write: "Запись файлов",
+    agent: "Субагенты",
+    other: "Операции",
+  },
+  en: {
+    command: "Commands",
+    mcp: "MCP calls",
+    read: "File reads",
+    write: "File writes",
+    agent: "Subagents",
+    other: "Operations",
+  },
+};
+function OperationGroup({
+  parts,
+  locale,
+  actions,
+  actionId,
+}: {
+  parts: SingleActionPart[];
+  locale: "ru" | "en";
+  actions: ReadonlyMap<string, CodeAction>;
+  actionId?: string;
+}) {
+  const revealed = Boolean(
+    actionId && parts.some((p) => p.data.actionId === actionId),
+  );
+  const [expanded, setExpanded] = useState<boolean>();
+  const open = expanded ?? revealed;
+  const calls = parts.map(
+    (p) => p.data.snapshot ?? actions.get(p.data.actionId),
+  );
+  const kinds = [...new Set(calls.map((call) => actionKind(call?.tool)))];
+  const running = calls.some(
+    (call) => call?.status === "running" || call?.status === "approved",
+  );
+  const failures = calls.filter(
+    (call) => call?.status === "failed" || call?.status === "unknown",
+  ).length;
+  const ru = locale === "ru";
+  return (
+    <Disclosure
+      expanded={open}
+      keepMounted={false}
+      onUpdate={setExpanded}
+      summary={
+        <Text color={failures ? "warning" : "secondary"}>
+          <Icon data={actionIcon(calls[0]?.tool)} size={14} />{" "}
+          {kinds.map((kind) => operationLabels[locale][kind]).join(" · ")}
+          {" · "}
+          {parts.length}
+          {running ? (ru ? " · выполняются" : " · running") : ""}
+          {failures
+            ? ru
+              ? ` · ошибок: ${failures}`
+              : ` · errors: ${failures}`
+            : ""}
+        </Text>
+      }
+    >
+      {open && parts.map((p) => <ToolPart key={p.id} part={p} />)}
+    </Disclosure>
   );
 }
 function ThoughtPart({ part }: { part: TMessageContent }) {
@@ -360,22 +578,25 @@ export function transcriptContent(
       ];
     },
   );
-  let lastTool = -1;
-  parts.forEach((p, index) => {
-    if (p.type === "runoza-tool") lastTool = index;
-  });
-  if (lastTool < 0) return parts;
-  // Progress paragraphs belong to the same work disclosure as the calls they
-  // introduce. Keep the current/final response after the last call visible.
+  // Keep the prefix mounted as tokens arrive. Only the trailing response
+  // is outside the activity. A subsequent tool call makes it commentary.
+  let boundary = parts.length;
+  while (boundary > 0 && parts[boundary - 1]?.type === "text") boundary--;
+  if (
+    !boundary &&
+    (!run || (!active && !run.error_code && run.status !== "cancelled"))
+  )
+    return parts;
   return [
     {
-      id: "work-" + parts[0]!.id,
+      id: "work-" + message.id,
       type: "runoza-tools",
       data: {
         runId: run?.id,
-        parts: parts.slice(0, lastTool + 1) as WorkPart[],
+        parts: parts.slice(0, boundary) as WorkPart[],
+        answering: boundary < parts.length,
       },
     },
-    ...parts.slice(lastTool + 1),
+    ...parts.slice(boundary),
   ];
 }

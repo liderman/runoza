@@ -35,13 +35,11 @@ import { ComposerModeMenu } from "./ComposerModeMenu.tsx";
 import { ComposerModelPicker } from "./ComposerModelPicker.tsx";
 import { ConversationInfo } from "./ConversationInfo.tsx";
 import { CodeWorkspace } from "./CodeWorkspace.tsx";
-import { RunStatusStrip } from "./RunStatusStrip.tsx";
 import { ContextMeter } from "./ContextMeter.tsx";
 import {
   Xmark,
   ArrowUp,
   CircleStop,
-  ListTimeline,
   ChevronDown,
   LayoutSplitSideContentRight,
   CircleInfo,
@@ -89,6 +87,7 @@ export function ChatWorkspace({
   initialChat,
   initialProject = "",
   onConversationsChange,
+  conversationTitle,
   onSelect,
 }: {
   api: IdentityClient;
@@ -97,6 +96,7 @@ export function ChatWorkspace({
   onConfigure?: () => void;
   initialChat: string | null;
   initialProject?: string;
+  conversationTitle?: string;
   onConversationsChange: (chats: Conversation[]) => void;
   onSelect: (id: string | null) => void;
 }) {
@@ -320,6 +320,8 @@ export function ChatWorkspace({
       );
     }
   }, [snapshot?.conversation.id]);
+  const title =
+    conversationTitle ?? snapshot?.conversation.title ?? t("newChat");
   const scopeProject = id
     ? (snapshot?.conversation.project_id ?? "")
     : projectId;
@@ -402,7 +404,7 @@ export function ChatWorkspace({
         revisionReferences.length ||
         searchProject ||
         (dialog === "edit" && draft !== (editing?.content ?? "")) ||
-        (dialog === "rename" && draft !== (snapshot?.conversation.title ?? "")),
+        (dialog === "rename" && draft !== title),
     ),
     () => {
       setPrompt("");
@@ -428,10 +430,15 @@ export function ChatWorkspace({
   const queueSubmission = useQueueSubmission(api, id, draftKey, (chatId) => {
     if (current.current === chatId) setSubscription((n) => n + 1);
   });
-  const queueWaiting = queue.items.some(
+  const pendingMessages = queue.items.filter(
     (item) => item.status === "queued" || item.status === "needs_attention",
   );
-  const queueLabel = locale === "ru" ? "Добавить следующим" : "Add next";
+  const queueWaiting = pendingMessages.length > 0;
+  const waitingForLater = pendingMessages.some(
+    (item) =>
+      !active || queue.state?.paused || item.input.steerRunId !== active.id,
+  );
+  const followupLabel = locale === "ru" ? "Отправить уточнение" : "Send update";
   const queueSelection: Partial<QueuedInputContent> = {
     ...(selected
       ? {
@@ -459,6 +466,16 @@ export function ChatWorkspace({
       return false;
     await queueSubmission.submit({
       ...queueSelection,
+      steerRunId:
+        active &&
+        !active.compaction_only &&
+        !searchProject &&
+        !fileIds.length &&
+        !revisionReferences.length &&
+        queueSelection.providerId === active.provider_id &&
+        queueSelection.model === active.model
+          ? active.id
+          : undefined,
       content,
       providerId: JSON.parse(selected)[0] as string,
       model: JSON.parse(selected)[1] as string,
@@ -936,7 +953,7 @@ export function ChatWorkspace({
         gap={headerHost ? "spacing-3" : "spacing-1"}
       >
         <Text variant={headerHost ? "body-2" : "subheader-2"} ellipsis>
-          {snapshot?.conversation.title || t("newChat")}
+          {title}
         </Text>
         {scopeProject && (
           <Text variant="caption-2" color="secondary" ellipsis>
@@ -998,7 +1015,7 @@ export function ChatWorkspace({
             <MenuItem
               disabled={readOnly || busy}
               onClick={() => {
-                setDraft(snapshot?.conversation.title ?? "");
+                setDraft(title);
                 setDialog("rename");
               }}
             >
@@ -1275,15 +1292,6 @@ export function ChatWorkspace({
             maxWidth="54rem"
             marginInline="auto"
           >
-            {active && (
-              <RunStatusStrip
-                key={"status-" + active.id}
-                run={active}
-                api={api}
-                locale={locale}
-                targetLabel={targetLabel}
-              />
-            )}
             <Card view="outlined" padding="spacing-3">
               <Flex direction="column" gap="spacing-2">
                 {searchProject && scopeProject && (
@@ -1550,30 +1558,6 @@ export function ChatWorkspace({
                     />
                   )}
                   <div className="agent-composer-actions">
-                    {active && !isCompactionPrompt && (
-                      <Tooltip content={queueLabel}>
-                        <Button
-                          view="flat-secondary"
-                          size="m"
-                          aria-label={queueLabel}
-                          disabled={
-                            readOnly ||
-                            busy ||
-                            !modelAvailable ||
-                            approvalUnavailable ||
-                            !prompt.trim() ||
-                            Boolean(queueSubmission.pending)
-                          }
-                          loading={Boolean(
-                            queueSubmission.pending &&
-                              !queueSubmission.pending.uncertain,
-                          )}
-                          onClick={() => void enqueueDraft(prompt)}
-                        >
-                          <Icon data={ListTimeline} size={16} />
-                        </Button>
-                      </Tooltip>
-                    )}
                     <ComposerModelPicker
                       locale={locale}
                       models={models}
@@ -1594,54 +1578,59 @@ export function ChatWorkspace({
                         persistChoice({ reasoning: value });
                       }}
                     />
-                    <Tooltip
-                      content={
-                        active
-                          ? t("stop")
-                          : queueWaiting
-                            ? queueLabel
-                            : t("send")
-                      }
-                    >
-                      <Button
-                        className="agent-composer-submit"
-                        view="action"
-                        size="m"
-                        aria-label={
-                          active && !isCompactionPrompt
-                            ? t("stop")
-                            : queueWaiting
-                              ? queueLabel
-                              : t("send")
-                        }
-                        disabled={
-                          readOnly ||
-                          busy ||
-                          (!active &&
-                            (Boolean(queueSubmission.pending) ||
-                              !modelAvailable ||
-                              approvalUnavailable ||
-                              !prompt.trim()))
-                        }
-                        onClick={() => {
-                          if (active && !isCompactionPrompt)
+                    {active && (
+                      <Tooltip content={t("stop")}>
+                        <Button
+                          className="agent-composer-submit"
+                          view={prompt.trim() ? "flat-secondary" : "action"}
+                          size="m"
+                          aria-label={t("stop")}
+                          disabled={readOnly || busy}
+                          onClick={() =>
                             void action(async () => {
                               await api.request(
                                 "/runs/" + active.id + "/cancel",
                                 "POST",
                               );
                               if (id) await load(id);
-                            });
-                          else void send(prompt);
-                        }}
-                      >
-                        <Icon
-                          data={
-                            active && !isCompactionPrompt ? CircleStop : ArrowUp
+                            })
                           }
-                        />
-                      </Button>
-                    </Tooltip>
+                        >
+                          <Icon data={CircleStop} />
+                        </Button>
+                      </Tooltip>
+                    )}
+                    {(!active || Boolean(prompt.trim())) && (
+                      <Tooltip
+                        content={
+                          active && !isCompactionPrompt
+                            ? followupLabel
+                            : t("send")
+                        }
+                      >
+                        <Button
+                          className="agent-composer-submit"
+                          view="action"
+                          size="m"
+                          aria-label={
+                            active && !isCompactionPrompt
+                              ? followupLabel
+                              : t("send")
+                          }
+                          disabled={
+                            readOnly ||
+                            busy ||
+                            Boolean(queueSubmission.pending) ||
+                            !modelAvailable ||
+                            approvalUnavailable ||
+                            !prompt.trim()
+                          }
+                          onClick={() => void send(prompt)}
+                        >
+                          <Icon data={ArrowUp} />
+                        </Button>
+                      </Tooltip>
+                    )}
                   </div>
                 </div>
               </Flex>
@@ -1726,6 +1715,7 @@ export function ChatWorkspace({
                   key={(active ?? lastRun)?.id ?? "empty"}
                   run={active ?? lastRun}
                   locale={locale}
+                  configuredWindow={selectedModel?.contextLength}
                   sameModel={Boolean(
                     (active ?? lastRun) &&
                       selectedModel?.id === (active ?? lastRun)?.model &&
@@ -1743,18 +1733,21 @@ export function ChatWorkspace({
                       : undefined
                   }
                 />
-                {id && (
-                  <ConversationQueuePanel
-                    key={id}
-                    api={api}
-                    id={id}
-                    locale={locale}
-                    readOnly={readOnly}
-                    queue={queue}
-                    submission={queueSubmission}
-                    selection={modelAvailable ? queueSelection : undefined}
-                  />
-                )}
+                {id &&
+                  (waitingForLater ||
+                    queueSubmission.pending?.uncertain ||
+                    queueSubmission.error) && (
+                    <ConversationQueuePanel
+                      key={id}
+                      api={api}
+                      id={id}
+                      locale={locale}
+                      readOnly={readOnly}
+                      queue={queue}
+                      submission={queueSubmission}
+                      selection={modelAvailable ? queueSelection : undefined}
+                    />
+                  )}
               </Flex>
             </Flex>
             <Flex justifyContent="center" paddingBlockStart="spacing-2">

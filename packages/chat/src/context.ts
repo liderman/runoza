@@ -250,7 +250,7 @@ export function contextManager(options: {
           await sql`INSERT INTO chat_compactions(conversation_id,owner_id,run_id,anchor_message_id,source_hash,summary,model_messages,model,before_tokens,after_tokens,usage) VALUES (${options.conversation}::uuid,${options.owner}::uuid,${runId}::uuid,${options.anchor}::uuid,${options.sourceHash},'Saved result projection; original action evidence retained.',${JSON.stringify(micro.messages.filter((m) => m.role !== "system"))}::jsonb,${options.model},${micro.before},${micro.after},${JSON.stringify({ kind: "microcompaction", cleared: micro.cleared, input: 0, output: 0, totalTokens: 0 })}::jsonb)`.execute(
             trx,
           );
-          await sql`UPDATE chat_runs SET microcompaction_count=microcompaction_count+1,context_estimate=${JSON.stringify({ tokens: micro.after, inputBudget: limits.inputBudget, contextTokens: limits.contextTokens, method: "estimated" })}::jsonb WHERE id=${runId}::uuid`.execute(
+          await sql`UPDATE chat_runs SET microcompaction_count=microcompaction_count+1,context_estimate=${JSON.stringify({ tokens: micro.after, inputBudget: limits.inputBudget, contextTokens: limits.contextTokens, outputTokens: limits.outputTokens, safetyTokens: limits.safetyTokens, method: "estimated" })}::jsonb WHERE id=${runId}::uuid`.execute(
             trx,
           );
         });
@@ -263,7 +263,7 @@ export function contextManager(options: {
         await options.notify("context.microcompaction.completed");
       }
     }
-    await sql`UPDATE chat_runs SET context_estimate=${JSON.stringify({ tokens: size, inputBudget: limits.inputBudget, contextTokens: limits.contextTokens, method: "estimated" })}::jsonb WHERE id=${runId}::uuid AND lease=${lease}::uuid AND status='running'`.execute(
+    await sql`UPDATE chat_runs SET context_estimate=${JSON.stringify({ tokens: size, inputBudget: limits.inputBudget, contextTokens: limits.contextTokens, outputTokens: limits.outputTokens, safetyTokens: limits.safetyTokens, method: "estimated" })}::jsonb WHERE id=${runId}::uuid AND lease=${lease}::uuid AND status='running'`.execute(
       db,
     );
     if (
@@ -334,7 +334,7 @@ export function contextManager(options: {
           await sql`UPDATE compaction_requests SET status='completed' WHERE id IN (${sql.join(requests.map((r) => sql`${r.id}::uuid`))})`.execute(
             trx,
           );
-        await sql`UPDATE chat_runs SET context_estimate=${JSON.stringify({ tokens: result ? contextTokens(options.model, result.messages) : size, inputBudget: limits.inputBudget, contextTokens: limits.contextTokens, method: "estimated" })}::jsonb,compaction_state=${result ? "completed" : "unchanged"},compaction_count=compaction_count+${result ? 1 : 0} WHERE id=${runId}::uuid`.execute(
+        await sql`UPDATE chat_runs SET context_estimate=${JSON.stringify({ tokens: result ? contextTokens(options.model, result.messages) : size, inputBudget: limits.inputBudget, contextTokens: limits.contextTokens, outputTokens: limits.outputTokens, safetyTokens: limits.safetyTokens, method: "estimated" })}::jsonb,compaction_state=${result ? "completed" : "unchanged"},compaction_count=compaction_count+${result ? 1 : 0} WHERE id=${runId}::uuid`.execute(
           trx,
         );
       });

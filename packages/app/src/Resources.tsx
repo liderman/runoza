@@ -499,8 +499,6 @@ export function Resources(
     t = resourceText(locale),
     u = uxText(locale);
   const [id, setId] = useState(props.initialProject ?? ""),
-    [name, setName] = useState(""),
-    [instructions, setInstructions] = useState(""),
     [creating, setCreating] = useState(false),
     [personalFiles, setPersonalFiles] = useState(false),
     [deleting, setDeleting] = useState(false),
@@ -508,7 +506,6 @@ export function Resources(
     [loading, setLoading] = useState(true),
     [error, setError] = useState(""),
     [notice, setNotice] = useState(""),
-    [email, setEmail] = useState(""),
     [role, setRole] = useState("viewer"),
     [section, setSection] = useState("chats"),
     [pending, setPending] = useState<string | null>(null),
@@ -533,14 +530,33 @@ export function Resources(
     ).projects;
   const projectsQuery = useQuery({ queryKey, queryFn });
   const projects = projectsQuery.data ?? [];
-  const p = projects.find((p) => p.id === id),
-    dirty = Boolean(p && (name !== p.name || instructions !== p.instructions));
+  const p = projects.find((project) => project.id === id);
+  const [projectDraft, setProjectDraft] = useState<{
+    id: string;
+    name?: string;
+    instructions?: string;
+    email?: string;
+  }>();
+  const edits = projectDraft?.id === p?.id ? projectDraft : undefined;
+  const name = edits?.name ?? p?.name ?? "";
+  const instructions = edits?.instructions ?? p?.instructions ?? "";
+  const email = edits?.email ?? "";
+  const dirty = Boolean(
+    p && edits && (name !== p.name || instructions !== p.instructions),
+  );
   const guard = useNavigationGuard();
-  useDirtyGuard(dirty || Boolean(email), () => {
-    setName(p?.name ?? "");
-    setInstructions(p?.instructions ?? "");
-    setEmail("");
-  });
+  useDirtyGuard(dirty || Boolean(email), () => setProjectDraft(undefined));
+  const editProject = (patch: {
+    name?: string;
+    instructions?: string;
+    email?: string;
+  }) => {
+    setProjectDraft((current) => ({
+      ...(current?.id === id ? current : {}),
+      ...patch,
+      id,
+    }));
+  };
   async function refresh() {
     props.onProjectsChange?.();
     await queryClient.invalidateQueries({ queryKey, refetchType: "none" });
@@ -573,8 +589,6 @@ export function Resources(
     void action(refresh).finally(() => setLoading(false));
   }, []);
   useEffect(() => {
-    setName(p?.name ?? "");
-    setInstructions(p?.instructions ?? "");
     setMembers([]);
     setNotice("");
     setError("");
@@ -700,6 +714,10 @@ export function Resources(
                             instructions,
                           });
                           await refresh();
+                          editProject({
+                            name: undefined,
+                            instructions: undefined,
+                          });
                           setNotice(u("projectSaved"));
                         });
                       }}
@@ -708,7 +726,7 @@ export function Resources(
                         label={t("name")}
                         value={name}
                         onChange={(v) => {
-                          setName(v);
+                          editProject({ name: v });
                           setNameError("");
                         }}
                         maxLength={160}
@@ -721,7 +739,9 @@ export function Resources(
                         description={u("instructionsShort")}
                         placeholder={u("instructionsExample")}
                         value={instructions}
-                        onChange={setInstructions}
+                        onChange={(value) =>
+                          editProject({ instructions: value })
+                        }
                         disabled={busy}
                       />
                       <Flex gap="spacing-3" wrap="wrap">
@@ -736,8 +756,10 @@ export function Resources(
                         <Button
                           disabled={busy || !dirty}
                           onClick={() => {
-                            setName(p.name);
-                            setInstructions(p.instructions);
+                            editProject({
+                              name: undefined,
+                              instructions: undefined,
+                            });
                             setNameError("");
                           }}
                         >
@@ -793,7 +815,7 @@ export function Resources(
                             "PUT",
                             { email: email.trim(), role },
                           );
-                          setEmail("");
+                          editProject({ email: "" });
                           await loadMembers();
                           setNotice(u("saved"));
                         });
@@ -803,7 +825,7 @@ export function Resources(
                         label={t("email")}
                         type="email"
                         value={email}
-                        onChange={setEmail}
+                        onChange={(value) => editProject({ email: value })}
                         maxLength={254}
                         disabled={busy}
                       />

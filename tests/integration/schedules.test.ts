@@ -1,4 +1,4 @@
-import { scheduleTick } from "@runoza/chat";
+import { runEvent, scheduleTick } from "@runoza/chat";
 import type { ScheduleConfig } from "@runoza/contracts";
 import Fastify from "fastify";
 import { PiAgentRuntime } from "@runoza/agent";
@@ -108,7 +108,7 @@ test(
         })
       ).id;
       const base: ScheduleConfig = {
-        conversationId: "",
+        conversationId: null,
         providerId: provider,
         model: "fixture",
         prompt: "Background check",
@@ -222,6 +222,77 @@ test(
       h = await history(once.id);
       assert.equal(h.filter((x: any) => x.status === "pending").length, 0);
       assert.equal(h.filter((x: any) => x.status === "dispatched").length, 1);
+      // Fresh results are scoped to their project and never reuse a prior chat.
+      const freshProject = await call(alice, "/projects", "POST", {
+        name: "Fresh task results",
+      });
+      await sql`INSERT INTO project_members(project_id,user_id,role) VALUES (${freshProject.id}::uuid,${bob.id}::uuid,'viewer')`.execute(
+        db,
+      );
+      const freshConfig = {
+        ...base,
+        conversationId: null,
+        projectId: freshProject.id,
+        mode: "code",
+        approvalMode: "full",
+        cadence: "manual",
+      };
+      await call(
+        bob,
+        "/schedules",
+        "POST",
+        { name: "Viewer", config: freshConfig },
+        403,
+      );
+      await call(
+        alice,
+        "/schedules",
+        "POST",
+        {
+          name: "Ambiguous",
+          config: { ...freshConfig, conversationId: a.config.conversationId },
+        },
+        400,
+      );
+      for (const projectId of [freshProject.id, null]) {
+        const task = await call(alice, "/schedules", "POST", {
+          name: "Fresh results",
+          config: { ...freshConfig, projectId },
+        });
+        const chats = [];
+        for (let occurrence = 0; occurrence < 2; occurrence++) {
+          const queued = await call(
+            alice,
+            "/schedules/" + task.id + "/run",
+            "POST",
+            {},
+          );
+          await Promise.all([tick(), tick()]);
+          const result = (await history(task.id)).find(
+            (r: { id: string }) => r.id === queued.id,
+          );
+          assert.equal(result.status, "dispatched");
+          const chat = await call(
+            alice,
+            "/conversations/" + result.conversation_id,
+          );
+          assert.equal(chat.conversation.project_id, projectId);
+          assert.equal(chat.runs.length, 1);
+          assert.equal(chat.runs[0].approval_mode, "full");
+          assert.equal(chat.messages.length, 2);
+          chats.push(chat.conversation.id);
+          await runEvent(
+            db,
+            result.chat_run_id,
+            "run.completed",
+            "Done",
+            "completed",
+          );
+          await tick();
+        }
+        assert.notEqual(chats[0], chats[1]);
+      }
+
       // Deleted project membership blocks a pending launch; no chat message is created.
       const project = (
         await sql<{

@@ -526,6 +526,24 @@ test("scoped permissions and independent reviewer preserve human control, ACL, b
       },
     );
     await t.test(
+      "reviewer defaults to unlimited and accepts limits greater than 100",
+      async () => {
+        for (const maxCalls of [10000, undefined]) {
+          await call("/admin/permission-settings", "PUT", {
+            ...settings,
+            maxCalls,
+          });
+          const saved = await call("/admin/permission-settings");
+          assert.equal(saved.settings.max_calls, maxCalls ?? 0);
+        }
+        const run = await makeRun("arbiter");
+        const before = calls;
+        await review(await action(run.id));
+        await review(await action(run.id, "ls"));
+        assert.equal(calls, before + 2);
+      },
+    );
+    await t.test(
       "review budget exhaustion requires a human without another model call",
       async () => {
         await call("/admin/permission-settings", "PUT", {

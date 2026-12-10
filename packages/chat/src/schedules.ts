@@ -8,6 +8,7 @@ import type {
   ScheduleView,
   ScheduleRunView,
 } from "@runoza/contracts";
+import { projectAccess } from "@runoza/resources";
 import { createRun, owned } from "./index.ts";
 import { nextOccurrence, occurrenceKey, validRule } from "./schedule-time.ts";
 export async function schedulesEnabled(db: Database, u: Identity) {
@@ -37,13 +38,22 @@ export async function validateSchedule(
       !(await permissionSettings(db, u.organization_id)).enabled)
   )
     fail(400, "ARBITER_UNAVAILABLE");
-  const conv = await owned(db, u, c.conversationId, true);
   if (
-    checkTarget &&
-    (conv.desktop_workspace_id ?? null) !== c.desktopWorkspaceId
+    (c.conversationId && c.projectId) ||
+    (!c.conversationId && c.desktopWorkspaceId) ||
+    (c.mode === "chat" && (c.desktopWorkspaceId || c.approvalMode === "full"))
   )
-    fail(409, "WORKSPACE_CHANGED");
-  if (c.mode === "chat" && c.desktopWorkspaceId) fail(400, "SCHEDULE_INVALID");
+    fail(400, "SCHEDULE_INVALID");
+  if (c.conversationId) {
+    const conv = await owned(db, u, c.conversationId, true);
+    if (
+      checkTarget &&
+      (conv.desktop_workspace_id ?? null) !== c.desktopWorkspaceId
+    )
+      fail(409, "WORKSPACE_CHANGED");
+  } else if (c.projectId) {
+    await projectAccess(db, u, c.projectId, "write", true);
+  }
   if (
     c.desktopWorkspaceId &&
     !(
@@ -68,7 +78,6 @@ export async function validateSchedule(
     ).rows.length
   )
     fail(403, "CODE_DISABLED");
-  return conv;
 }
 export async function scheduleOwned(
   db: Database,
@@ -234,6 +243,7 @@ export async function scheduleTick(db: Database, now = new Date()) {
           owner_id: string;
           organization_id: string;
           config: ScheduleConfig;
+          name: string;
         }>`SELECT * FROM schedules WHERE id=${candidate.schedule_id}::uuid FOR UPDATE SKIP LOCKED`.execute(
           trx,
         )
@@ -293,7 +303,18 @@ export async function scheduleTick(db: Database, now = new Date()) {
           )
         ).rows.length;
         if (other) fail(409, "RUN_ACTIVE");
-        const run = await createRun(trx, user, r.config.conversationId, {
+        // Creation and dispatch share the savepoint, so a failed attempt
+        // leaves no empty chat. The occurrence remains the run's request ID.
+        const conversationId =
+          r.config.conversationId ??
+          (
+            await sql<{
+              id: string;
+            }>`INSERT INTO conversations(organization_id,owner_id,project_id,title,title_state) VALUES (${user.organization_id}::uuid,${user.id}::uuid,${r.config.projectId ?? null}::uuid,${s.name},'manual') RETURNING id`.execute(
+              trx,
+            )
+          ).rows[0]!.id;
+        const run = await createRun(trx, user, conversationId, {
           requestId: r.id,
           providerId: r.config.providerId,
           model: r.config.model,

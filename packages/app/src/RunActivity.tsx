@@ -1,11 +1,6 @@
-import { ResearchActivity } from "./ResearchActivity.tsx";
-import { ModelBoundary } from "./ModelBoundary.tsx";
-import { RunExtensions } from "./RunExtensions.tsx";
-import { GenerationActivity } from "./GenerationActivity.tsx";
 import { RunPlanPanel } from "./RunPlan.tsx";
-import { RunChangesButton } from "./RunChanges.tsx";
 import { useEffect, useState } from "react";
-import { Button, Disclosure, Flex, Text } from "@gravity-ui/uikit";
+import { Alert, Button, Disclosure, Flex, Text } from "@gravity-ui/uikit";
 import type { ChatRun, RunPlan } from "@runoza/contracts";
 import type { IdentityClient } from "@runoza/api-client";
 import { CodeActivity } from "./CodeActivity.tsx";
@@ -42,7 +37,7 @@ export function RunActivity({
   onContinue?: () => void;
   onDismissError?: (runId: string) => void;
 }) {
-  const activity = useRunActivity(api, run, run.mode === "code");
+  const activity = useRunActivity(api, run, !ordered && run.mode === "code");
   const model = runPresentation(run, locale, activity.data);
   const active = model.active;
   const [expanded, setExpanded] = useState(active && !ordered);
@@ -54,27 +49,22 @@ export function RunActivity({
     return () => anchor?.removeEventListener(revealRunEvent, reveal);
   }, [run.id]);
   useEffect(() => {
-    if (!active) return;
+    if (!active || ordered) return;
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
-  }, [active]);
+  }, [active, ordered]);
   const ru = locale === "ru";
   const summary = [model.label, runDuration(run, locale, now)]
     .filter(Boolean)
     .join(" · ");
   return (
-    <div id={runAnchor(run.id)} tabIndex={-1} className="run-history-anchor">
-      {run.error_code && !run.dismissed && (
-        <Flex gap="spacing-2" alignItems="center" wrap="wrap">
-          <Text variant="caption-2" color="danger">
-            {chatText(locale)(run.error_code)}
-          </Text>
-          {onDismissError && (
-            <Button size="s" view="flat" onClick={() => onDismissError(run.id)}>
-              {ru ? "Скрыть ошибку" : "Dismiss error"}
-            </Button>
-          )}
-        </Flex>
+    <div
+      id={ordered ? undefined : runAnchor(run.id)}
+      tabIndex={-1}
+      className="run-history-anchor"
+    >
+      {!ordered && (
+        <RunErrorNotice run={run} locale={locale} onDismiss={onDismissError} />
       )}
       {onContinue && (
         <Button size="s" disabled={planDisabled} onClick={onContinue}>
@@ -93,46 +83,53 @@ export function RunActivity({
           />
         </>
       )}
-      <Disclosure
-        summary={<Text color={model.tone}>{summary}</Text>}
-        expanded={expanded}
-        onUpdate={setExpanded}
-      >
-        <Flex direction="column" gap="spacing-3" paddingBlock="spacing-3">
-          {run.mode === "code" && (
-            <RunChangesButton api={api} run={run} locale={locale} />
-          )}
-          <GenerationActivity api={api} run={run} locale={locale} />
-          <ModelBoundary run={run} locale={locale} />
-          {run.coding_config?.research && run.coding_config.modelJournal && (
-            <ResearchActivity api={api} run={run} locale={locale} />
-          )}
-
-          {Boolean(run.compaction_count) && (
-            <Text color="secondary">
-              {ru ? "Сжатий контекста: " : "Context compactions: "}
-              {run.compaction_count}
-            </Text>
-          )}
-          <RunExtensions run={run} locale={locale} />
-          {!ordered && reasoning?.trim() && (
-            <Disclosure
-              summary={ru ? "Рассуждения" : "Reasoning"}
-              defaultExpanded={active}
-            >
+      {!ordered && (reasoning?.trim() || run.mode === "code") && (
+        <Disclosure
+          keepMounted
+          summary={<Text color={model.tone}>{summary}</Text>}
+          expanded={expanded}
+          onUpdate={setExpanded}
+        >
+          <Flex direction="column" gap="spacing-3" paddingBlock="spacing-3">
+            {reasoning?.trim() && (
               <pre className="reasoning-text">{reasoning}</pre>
-            </Disclosure>
-          )}
-          {!ordered && run.mode === "code" && (
-            <CodeActivity
-              api={api}
-              run={run}
-              locale={locale}
-              targetLabel={targetLabel}
-            />
-          )}
-        </Flex>
-      </Disclosure>
+            )}
+            {run.mode === "code" && (
+              <CodeActivity
+                api={api}
+                run={run}
+                locale={locale}
+                targetLabel={targetLabel}
+              />
+            )}
+          </Flex>
+        </Disclosure>
+      )}
     </div>
+  );
+}
+
+export function RunErrorNotice({
+  run,
+  locale,
+  onDismiss,
+}: {
+  run: ChatRun;
+  locale: "ru" | "en";
+  onDismiss?: (runId: string) => void;
+}) {
+  if (!run.error_code || run.dismissed) return null;
+  return (
+    <Alert
+      theme={run.status === "completed" ? "warning" : "danger"}
+      title={chatText(locale)(run.error_code)}
+      actions={
+        onDismiss && (
+          <Button size="s" view="flat" onClick={() => onDismiss(run.id)}>
+            {locale === "ru" ? "Скрыть ошибку" : "Dismiss error"}
+          </Button>
+        )
+      }
+    />
   );
 }

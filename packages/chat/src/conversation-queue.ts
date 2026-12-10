@@ -330,6 +330,95 @@ export async function setConversationQueuePaused(
     return { ok: true };
   });
 }
+/**
+ * The queue remains the durable fallback. Only compatible text from the run
+ * owner is eligible for inline delivery, in FIFO order.
+ */
+export async function takeRunInputs(db: Database, id: string, lease: string) {
+  return db.transaction().execute(async (trx) => {
+    const run = (
+      await sql<
+        ChatRun & { owner_id: string }
+      >`SELECT * FROM chat_runs WHERE id=${id}::uuid AND status='running' AND lease=${lease}::uuid AND NOT compaction_only FOR UPDATE`.execute(
+        trx,
+      )
+    ).rows[0];
+    if (!run) return [];
+    const queue = (
+      await sql<QueueState>`SELECT q.* FROM conversation_queues q JOIN conversations c ON c.id=q.conversation_id WHERE q.conversation_id=${run.conversation_id}::uuid AND NOT q.paused AND q.expected_head_id=c.head_id AND c.head_id=${run.assistant_message_id}::uuid AND NOT EXISTS(SELECT 1 FROM code_actions a WHERE a.run_id=${id}::uuid AND a.status='unknown') FOR UPDATE OF q`.execute(
+        trx,
+      )
+    ).rows[0];
+    if (!queue) return [];
+
+    const items = (
+      await sql<ConversationQueuedInput>`SELECT ${fields} FROM conversation_queued_inputs WHERE conversation_id=${run.conversation_id}::uuid AND status IN ('queued','needs_attention') ORDER BY ordinal LIMIT 100 FOR UPDATE`.execute(
+        trx,
+      )
+    ).rows;
+    if (!items.length || items[0]!.input.steerRunId !== id) return [];
+    const current = await snapshot(trx, id, run.conversation_id);
+    const assistant = (
+      await sql<{
+        parent_id: string;
+      }>`SELECT parent_id FROM messages WHERE id=${run.assistant_message_id}::uuid`.execute(
+        trx,
+      )
+    ).rows[0]!;
+    let parent = assistant.parent_id;
+    const accepted: { content: string; created_at: Date }[] = [];
+    for (const item of items) {
+      const input = item.input;
+      if (
+        item.status !== "queued" ||
+        item.author_id !== run.owner_id ||
+        input.steerRunId !== id ||
+        input.providerId !== run.provider_id ||
+        input.model !== run.model ||
+        item.snapshot.fingerprint !== current.fingerprint ||
+        input.searchProject ||
+        input.fileIds?.length ||
+        input.revisionReferences?.length
+      )
+        break;
+      const message = (
+        await sql<{
+          content: string;
+          created_at: Date;
+        }>`INSERT INTO messages(id,conversation_id,parent_id,role,content,created_at) VALUES (${item.id}::uuid,${run.conversation_id}::uuid,${parent}::uuid,'user',${input.content.trim()},clock_timestamp()) RETURNING content,created_at`.execute(
+          trx,
+        )
+      ).rows[0]!;
+      accepted.push(message);
+      parent = item.id;
+    }
+    if (!accepted.length) return accepted;
+    const claimed = items.slice(0, accepted.length).map((item) => item.id);
+    await sql`UPDATE conversation_queued_inputs SET status='claimed',revision=revision+1,updated_at=now() WHERE id=ANY(${claimed}::uuid[])`.execute(
+      trx,
+    );
+    await sql`UPDATE messages SET parent_id=${parent}::uuid WHERE id=${run.assistant_message_id}::uuid`.execute(
+      trx,
+    );
+    await sql`UPDATE conversation_queues SET revision=revision+1,updated_at=now() WHERE conversation_id=${run.conversation_id}::uuid`.execute(
+      trx,
+    );
+    return accepted;
+  });
+}
+
+/** Recover accepted turns that were saved just before a worker stopped. */
+export async function recoverRunInputs(db: Database, run: ChatRun) {
+  return (
+    await sql<{
+      content: string;
+      created_at: Date;
+    }>`SELECT m.content,m.created_at FROM conversation_queued_inputs i JOIN messages m ON m.id=i.id WHERE i.conversation_id=${run.conversation_id}::uuid AND i.status='claimed' AND i.run_id IS NULL AND i.input->>'steerRunId'=${run.id} AND m.created_at > (SELECT max(created_at) FROM model_rounds WHERE run_id=${run.id}::uuid) ORDER BY i.ordinal`.execute(
+      db,
+    )
+  ).rows;
+}
+
 export async function claimConversationInput(
   db: Database,
   id: string,

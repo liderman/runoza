@@ -1,6 +1,8 @@
 import {
   dispatchConversationQueues,
   pauseConversationQueue,
+  recoverRunInputs,
+  takeRunInputs,
 } from "./conversation-queue.ts";
 export * from "./conversation-queue.ts";
 import {
@@ -20,12 +22,15 @@ import {
 } from "./context.ts";
 import { permissionSettings } from "@runoza/permissions";
 import { currentTraceParent, inSpan, failure } from "@runoza/telemetry";
-export { assistantSettings } from "./assistant-settings.ts";
-import { assistantSettings, generateTitle } from "./assistant-settings.ts";
+export { assistantSettings, servedModelDetails } from "./assistant-settings.ts";
+import {
+  assistantSettings,
+  generateTitle,
+  servedModelDetails,
+} from "./assistant-settings.ts";
 import {
   appendTranscript,
   type MessagePart,
-  modelDetails,
   reasoningPayload,
   skillArguments,
   type ModelMetadata,
@@ -475,8 +480,9 @@ export async function createRun(
     const connection = (
       await sql<{
         models: string[];
+        base_url: string;
         kind: string;
-      }>`SELECT models,kind FROM provider_connections WHERE id=${input.providerId}::uuid AND organization_id=${u.organization_id}::uuid AND enabled`.execute(
+      }>`SELECT models,kind,base_url FROM provider_connections WHERE id=${input.providerId}::uuid AND organization_id=${u.organization_id}::uuid AND enabled`.execute(
         trx,
       )
     ).rows[0];
@@ -492,7 +498,8 @@ export async function createRun(
     ).rows[0];
     const settings = await assistantSettings(trx, u.organization_id);
     let reasoning: Record<string, unknown>;
-    const effectiveModel = modelDetails(
+    const effectiveModel = servedModelDetails(
+      connection.base_url,
       input.model,
       connection.kind,
       catalog?.metadata,
@@ -503,14 +510,8 @@ export async function createRun(
       effectiveModel.maxOutputTokens,
     );
     try {
-      const details = modelDetails(
-        input.model,
-        connection.kind,
-        catalog?.metadata,
-        catalog?.overrides,
-      );
       reasoning = reasoningPayload(
-        details.reasoning,
+        effectiveModel.reasoning,
         input.reasoning,
         limits.outputTokens,
       );
@@ -1210,6 +1211,9 @@ async function executeRunInternal(
       run.mcp_connections?.length
     ) {
       if (!runtime) throw new ExecutionError("CODE_NOT_CONFIGURED");
+      let restoredInputs = run.model_recovery_count
+        ? await recoverRunInputs(db, run)
+        : [];
       const result = await runtime.run({
         generation,
         id,
@@ -1223,6 +1227,20 @@ async function executeRunInternal(
           prepareContext(messages, false, "", onlyPending),
         reasoning: run.reasoning_config,
         maxSteps: run.max_agent_steps,
+        takeInputs: async () => {
+          await refresh();
+          if (lost) throw new ExecutionError("RUN_CANCELLED");
+          const inputs = [
+            ...restoredInputs,
+            ...(await takeRunInputs(db, id, lease)),
+          ];
+          restoredInputs = [];
+          return inputs.map((item) => ({
+            role: "user" as const,
+            content: item.content,
+            timestamp: item.created_at.getTime(),
+          }));
+        },
         onTool: async (actionId) => {
           if (
             !(await runEvent(

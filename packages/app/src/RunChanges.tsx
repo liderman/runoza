@@ -110,14 +110,7 @@ export function RunChangesButton({
     setOpen(false);
     position.current = {};
   }, [api, run.id, run.conversation_id, actionId]);
-  const title =
-    locale === "ru"
-      ? actionId
-        ? "Изменения действия"
-        : "Изменения запуска"
-      : actionId
-        ? "Action changes"
-        : "Run changes";
+  const title = locale === "ru" ? "Изменения файлов" : "File changes";
   return (
     <>
       <Button
@@ -272,8 +265,8 @@ function RunChanges({
     <Flex direction="column" gap="spacing-3">
       <Text variant="caption-2" color="secondary">
         {s(
-          "Сохранённая история этого запуска. Текущие файлы читаются только по отдельному запросу предпросмотра отката; Git не запрашивается.",
-          "Saved history of this run. Current files are read only when you request a rollback preview; Git is not queried.",
+          "Здесь можно сравнить версии файлов и подготовить откат управляемых правок.",
+          "Compare file versions and preview a rollback of managed edits.",
         )}
       </Text>
       {query.data.pages[0]?.canPreviewRollback && !active && !filter && (

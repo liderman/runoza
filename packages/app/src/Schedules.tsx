@@ -1,3 +1,4 @@
+import { ComposerModeMenu } from "./ComposerModeMenu.tsx";
 import { LoadingPanel } from "@runoza/ui";
 import { WorkComposerSteps } from "./WorkComposer.tsx";
 import { scheduleConfigSchema } from "@runoza/contracts";
@@ -25,6 +26,7 @@ import type { IdentityClient } from "@runoza/api-client";
 import type {
   Conversation,
   ModelChoice,
+  ProjectView,
   ScheduleConfig,
   ScheduleView,
   ScheduleRunView,
@@ -35,17 +37,20 @@ export function Schedules({
   api,
   locale,
   chats,
+  projects = [],
   onOpenChat,
 }: {
   api: IdentityClient;
   locale: "ru" | "en";
   chats: Conversation[];
+  projects?: ProjectView[];
   onOpenChat: (id: string) => void;
 }) {
   const ru = locale === "ru",
     s = (a: string, b: string) => (ru ? a : b),
     guard = useNavigationGuard();
   const [step, setStep] = useState(0);
+  const [confirmFullAccess, setConfirmFullAccess] = useState(false);
   const permissionOptions = useQuery({
     queryKey: ["permissions", "options"],
     queryFn: ({ signal }) =>
@@ -267,7 +272,8 @@ export function Schedules({
       : {
           name: "",
           config: {
-            conversationId: chats[0]?.id ?? "",
+            conversationId: null,
+            projectId: null,
             providerId: models[0]?.providerId ?? "",
             model: models[0]?.id ?? "",
             prompt: "",
@@ -284,10 +290,6 @@ export function Schedules({
             waitMinutes: 60,
           },
         };
-    if (!task && chats[0]?.desktop_workspace_id) {
-      value.config.mode = "code";
-      value.config.desktopWorkspaceId = chats[0].desktop_workspace_id;
-    }
     value.config = {
       ...value.config,
       maxRuns: value.config.maxRuns ?? null,
@@ -320,6 +322,36 @@ export function Schedules({
           }
         : d,
     );
+  const targetKey =
+    draft?.config.conversationId ??
+    (draft?.config.projectId
+      ? "project:" + draft.config.projectId
+      : "personal");
+  const targetChat = chats.find(
+    (chat) => chat.id === draft?.config.conversationId,
+  );
+  const targetOptions = [
+    {
+      value: "personal",
+      content: s("Новая беседа вне проекта", "New chat outside a project"),
+    },
+    ...projects
+      .filter((project) => project.role !== "viewer")
+      .map((project) => ({
+        value: "project:" + project.id,
+        content: s("Новая беседа · ", "New chat · ") + project.name,
+      })),
+    ...chats
+      .filter(
+        (chat) =>
+          chat.accessRole !== "viewer" &&
+          !projects.some(
+            (project) =>
+              project.id === chat.project_id && project.role === "viewer",
+          ),
+      )
+      .map((chat) => ({ value: chat.id, content: chat.title })),
+  ];
   const date = (v: string | null, zone?: string) =>
     v
       ? new Intl.DateTimeFormat(locale, {
@@ -372,7 +404,6 @@ export function Schedules({
   const valid =
     draft?.name.trim() &&
     draft.config.prompt.trim() &&
-    draft.config.conversationId &&
     draft.config.model &&
     draft.config.waitMinutes >= 1 &&
     draft.config.waitMinutes <= 1440 &&
@@ -397,11 +428,7 @@ export function Schedules({
             )}
           </Text>
         </Flex>
-        <Button
-          view="action"
-          onClick={() => edit()}
-          disabled={!models.length || !chats.length}
-        >
+        <Button view="action" onClick={() => edit()} disabled={!models.length}>
           {s("Создать задание", "Create task")}
         </Button>
       </Flex>
@@ -421,11 +448,11 @@ export function Schedules({
       {error && !draft && (
         <Alert theme="danger" message={error} onClose={() => setError("")} />
       )}
-      {!models.length || !chats.length ? (
+      {!models.length ? (
         <Text color="secondary">
           {s(
-            "Для задания нужна беседа и включённая модель. Создайте беседу в чате.",
-            "A task needs a conversation and an enabled model. Create a conversation in chat.",
+            "Для задания нужна включённая модель.",
+            "A task needs an enabled model.",
           )}
         </Text>
       ) : null}
@@ -459,8 +486,8 @@ export function Schedules({
           </Text>
           <Text color="secondary">
             {s(
-              "Команды и MCP требуют подтверждения в беседе. Закрытие этого экрана не останавливает задание.",
-              "Commands and MCP require approval in the conversation. Closing this screen does not stop the task.",
+              "Действия выполняются с выбранным режимом подтверждения. Запуск продолжается после закрытия этого экрана.",
+              "Actions use the selected approval mode. The run continues after closing this screen.",
             )}
           </Text>
           {!runs.length && (
@@ -468,89 +495,92 @@ export function Schedules({
               {s("Запусков пока нет.", "No runs yet.")}
             </Text>
           )}
-          {runs.map((r) => (
-            <Card key={r.id}>
-              <Box padding="spacing-4">
-                <Flex gap="spacing-3" direction="column">
-                  <Flex
-                    justifyContent="space-between"
-                    alignItems="center"
-                    gap="spacing-3"
-                    wrap="wrap"
-                  >
-                    <Flex gap="spacing-3" alignItems="center" wrap="wrap">
-                      <Label
-                        theme={
-                          r.status === "failed"
-                            ? "danger"
-                            : r.status === "completed"
-                              ? "success"
-                              : r.status === "pending" ||
-                                  r.status === "dispatched"
-                                ? "info"
-                                : "normal"
-                        }
-                      >
-                        {status(r)}
-                      </Label>
-                      <Text>{date(r.scheduled_at, task.config.timezone)}</Text>
-                      <Text color="secondary">
-                        {r.source === "schedule"
-                          ? s("По расписанию", "Scheduled")
-                          : r.source === "retry"
-                            ? s("Повторный запуск", "Manual retry")
-                            : s("Вручную", "Manual")}
-                      </Text>
-                    </Flex>
-                    <Flex gap="spacing-2" wrap="wrap">
-                      {r.chat_run_id && (
-                        <Button
-                          onClick={() => onOpenChat(r.config.conversationId)}
-                        >
-                          {s("Открыть беседу", "Open conversation")}
-                        </Button>
-                      )}
-                      {["pending", "dispatched"].includes(r.status) ? (
-                        <Button
-                          disabled={busy}
-                          onClick={() =>
-                            void act(async () => {
-                              await api.request(
-                                "/schedules/" +
-                                  task.id +
-                                  "/runs/" +
-                                  r.id +
-                                  "/cancel",
-                                "POST",
-                              );
-                            })
+          {runs.map((r) => {
+            const result = r.conversation_id ?? r.config.conversationId;
+            return (
+              <Card key={r.id}>
+                <Box padding="spacing-4">
+                  <Flex gap="spacing-3" direction="column">
+                    <Flex
+                      justifyContent="space-between"
+                      alignItems="center"
+                      gap="spacing-3"
+                      wrap="wrap"
+                    >
+                      <Flex gap="spacing-3" alignItems="center" wrap="wrap">
+                        <Label
+                          theme={
+                            r.status === "failed"
+                              ? "danger"
+                              : r.status === "completed"
+                                ? "success"
+                                : r.status === "pending" ||
+                                    r.status === "dispatched"
+                                  ? "info"
+                                  : "normal"
                           }
                         >
-                          {s("Остановить", "Stop")}
-                        </Button>
-                      ) : ["failed", "cancelled", "skipped"].includes(
-                          r.status,
-                        ) ? (
-                        <Button
-                          disabled={busy || task.active_count > 0}
-                          onClick={() => setConfirm({ task, run: r })}
-                        >
-                          {s("Повторить", "Retry")}
-                        </Button>
-                      ) : null}
+                          {status(r)}
+                        </Label>
+                        <Text>
+                          {date(r.scheduled_at, task.config.timezone)}
+                        </Text>
+                        <Text color="secondary">
+                          {r.source === "schedule"
+                            ? s("По расписанию", "Scheduled")
+                            : r.source === "retry"
+                              ? s("Повторный запуск", "Manual retry")
+                              : s("Вручную", "Manual")}
+                        </Text>
+                      </Flex>
+                      <Flex gap="spacing-2" wrap="wrap">
+                        {r.chat_run_id && result && (
+                          <Button onClick={() => onOpenChat(result)}>
+                            {s("Открыть беседу", "Open conversation")}
+                          </Button>
+                        )}
+                        {["pending", "dispatched"].includes(r.status) ? (
+                          <Button
+                            disabled={busy}
+                            onClick={() =>
+                              void act(async () => {
+                                await api.request(
+                                  "/schedules/" +
+                                    task.id +
+                                    "/runs/" +
+                                    r.id +
+                                    "/cancel",
+                                  "POST",
+                                );
+                              })
+                            }
+                          >
+                            {s("Остановить", "Stop")}
+                          </Button>
+                        ) : ["failed", "cancelled", "skipped"].includes(
+                            r.status,
+                          ) ? (
+                          <Button
+                            disabled={busy || task.active_count > 0}
+                            onClick={() => setConfirm({ task, run: r })}
+                          >
+                            {s("Повторить", "Retry")}
+                          </Button>
+                        ) : null}
+                      </Flex>
                     </Flex>
+                    {r.error_code && (
+                      <Text
+                        color={r.status === "failed" ? "danger" : "secondary"}
+                      >
+                        {describe(r.error_code)}
+                      </Text>
+                    )}
                   </Flex>
-                  {r.error_code && (
-                    <Text
-                      color={r.status === "failed" ? "danger" : "secondary"}
-                    >
-                      {describe(r.error_code)}
-                    </Text>
-                  )}
-                </Flex>
-              </Box>
-            </Card>
-          ))}
+                </Box>
+              </Card>
+            );
+          })}
         </>
       ) : (
         <>
@@ -808,8 +838,7 @@ export function Schedules({
                     api={api}
                     locale={locale}
                     projectId={
-                      chats.find((c) => c.id === draft.config.conversationId)
-                        ?.project_id ?? ""
+                      draft.config.projectId ?? targetChat?.project_id ?? ""
                     }
                     conversationId={draft.config.conversationId ?? null}
                     disabled={busy}
@@ -827,26 +856,33 @@ export function Schedules({
                         "Result conversation",
                       )}
                       filterable
-                      value={[draft.config.conversationId]}
-                      options={chats.map((c) => ({
-                        value: c.id,
-                        content: c.title,
-                      }))}
-                      onUpdate={(v) => {
-                        const c = chats.find((x) => x.id === v[0]);
+                      value={[targetKey]}
+                      options={targetOptions}
+                      onUpdate={([value]) => {
+                        if (!value) return;
+                        const chat = chats.find((item) => item.id === value);
                         update({
-                          conversationId: v[0] ?? "",
-                          desktopWorkspaceId: c?.desktop_workspace_id ?? null,
-                          ...(c?.desktop_workspace_id
-                            ? { mode: "code" as const }
+                          conversationId: chat?.id ?? null,
+                          projectId: value.startsWith("project:")
+                            ? value.slice(8)
+                            : null,
+                          desktopWorkspaceId:
+                            chat?.desktop_workspace_id ?? null,
+                          ...(chat?.desktop_workspace_id
+                            ? { mode: "code" }
                             : {}),
                         });
                       }}
                     />,
-                    s(
-                      "Используется рабочая область этой беседы. При её изменении задание потребует перенастройки.",
-                      "Uses this conversation’s workspace. If it changes, edit the task before running it again.",
-                    ),
+                    draft.config.conversationId
+                      ? s(
+                          "Задание продолжит выбранную беседу.",
+                          "The task continues the selected chat.",
+                        )
+                      : s(
+                          "Каждый запуск создаёт отдельную беседу.",
+                          "Each run creates a separate chat.",
+                        ),
                   )}
 
                   <Card view="outlined">
@@ -875,10 +911,15 @@ export function Schedules({
                                 )}
                         </Text>
                         <Text color="secondary">
-                          {s(
-                            "Место фиксируется из беседы. Чтобы сменить папку или устройство, сначала измените «Работать в» в этой беседе.",
-                            "The place is pinned from the conversation. To change folders or devices, update Work in in that conversation first.",
-                          )}
+                          {draft.config.conversationId
+                            ? s(
+                                "Место фиксируется из беседы. Чтобы сменить папку или устройство, измените «Работать в» в этой беседе.",
+                                "The location is pinned from the chat. To change folders or devices, update Work in there.",
+                              )
+                            : s(
+                                "У каждой новой беседы своя рабочая область на сервере.",
+                                "Each new chat has its own server workspace.",
+                              )}
                         </Text>
                       </Flex>
                     </Box>
@@ -886,42 +927,28 @@ export function Schedules({
                   {draft.config.mode === "code" &&
                     label(
                       s("Подтверждение действий", "Action approval"),
-                      <Select
-                        aria-label={s(
-                          "Подтверждение действий задания",
-                          "Task action approval",
+                      <ComposerModeMenu
+                        context="task"
+                        locale={locale}
+                        approval={draft.config.approvalMode ?? "ask"}
+                        disabled={busy}
+                        arbiterEnabled={Boolean(
+                          permissionOptions.data?.arbiterEnabled,
                         )}
-                        value={[draft.config.approvalMode ?? "ask"]}
-                        options={[
-                          {
-                            value: "ask",
-                            content: s(
-                              "Спрашивать, учитывая сохранённые правила",
-                              "Ask me, honoring saved rules",
-                            ),
-                          },
-                          ...(permissionOptions.data?.arbiterEnabled
-                            ? [
-                                {
-                                  value: "arbiter",
-                                  content: s(
-                                    "Подтверждать за меня",
-                                    "Approve for me",
-                                  ),
-                                },
-                              ]
-                            : []),
-                        ]}
-                        onUpdate={(v) =>
-                          update({
-                            approvalMode:
-                              v[0] === "arbiter" ? "arbiter" : "ask",
-                          })
-                        }
+                        onApproval={(approvalMode) => {
+                          if (
+                            approvalMode === "full" &&
+                            draft.config.approvalMode !== "full"
+                          ) {
+                            setConfirmFullAccess(true);
+                          } else {
+                            update({ approvalMode });
+                          }
+                        }}
                       />,
                       s(
-                        "Задание не получает дополнительных прав. Недоступность арбитра возвращает запрос человеку.",
-                        "A task gains no extra permissions. An unavailable reviewer returns the action to a human.",
+                        "Режим применяется ко всем запускам задания.",
+                        "This mode applies to all task runs.",
                       ),
                     )}
                   <Checkbox
@@ -1090,9 +1117,9 @@ export function Schedules({
                         </Text>
                         <Text>
                           {s("Результат: ", "Result: ") +
-                            (chats.find(
-                              (c) => c.id === draft.config.conversationId,
-                            )?.title ?? "—")}
+                            (targetOptions.find(
+                              (option) => option.value === targetKey,
+                            )?.content ?? "—")}
                         </Text>
                         <Text color="secondary">
                           {draft.config.mode === "chat"
@@ -1102,10 +1129,15 @@ export function Schedules({
                                   "Инструменты с проверкой арбитра",
                                   "Tools with reviewer approval",
                                 )
-                              : s(
-                                  "Инструменты с вашим подтверждением и точными правилами",
-                                  "Tools with your approval and exact saved rules",
-                                )}
+                              : draft.config.approvalMode === "full"
+                                ? s(
+                                    "Полный доступ · без подтверждений",
+                                    "Full access · no approvals",
+                                  )
+                                : s(
+                                    "Инструменты с вашим подтверждением и точными правилами",
+                                    "Tools with your approval and exact saved rules",
+                                  )}
                         </Text>
                       </Flex>
                     </Box>
@@ -1259,9 +1291,7 @@ export function Schedules({
                       draft.config.prompt.trim() &&
                       draft.config.model
                     )
-                  : step === 1
-                    ? !draft?.config.conversationId
-                    : previewError,
+                  : step === 2 && previewError,
           }}
           onClickButtonApply={() => {
             if (step < 3) {
@@ -1285,6 +1315,36 @@ export function Schedules({
             </Button>
           )}
         </Dialog.Footer>
+      </Dialog>
+      <Dialog
+        open={confirmFullAccess}
+        onOpenChange={setConfirmFullAccess}
+        maxWidth="s"
+      >
+        <Dialog.Header
+          caption={s(
+            "Полный доступ для задания?",
+            "Full access for this task?",
+          )}
+        />
+        <Dialog.Body>
+          <Text>
+            {s(
+              "При каждом запуске агент сможет выполнять доступные команды, менять файлы и вызывать инструменты MCP без вашего подтверждения.",
+              "On every run, the agent can execute available commands, modify files, and call MCP tools without your approval.",
+            )}
+          </Text>
+        </Dialog.Body>
+        <Dialog.Footer
+          textButtonCancel={s("Отмена", "Cancel")}
+          textButtonApply={s("Выбрать полный доступ", "Choose full access")}
+          propsButtonApply={{ view: "outlined-danger" }}
+          onClickButtonCancel={() => setConfirmFullAccess(false)}
+          onClickButtonApply={() => {
+            update({ approvalMode: "full" });
+            setConfirmFullAccess(false);
+          }}
+        />
       </Dialog>
       <Dialog
         open={Boolean(confirm)}

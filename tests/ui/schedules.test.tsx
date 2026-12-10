@@ -171,3 +171,101 @@ for (const theme of ["light", "dark"] as const)
       client.clear();
     });
   }
+
+test("a task can create a project chat with full access without an existing chat", async () => {
+  const user = userEvent.setup();
+  const projectId = "59a4993d-ae3c-4c55-9066-e91889fd6d83";
+  const configWrites: unknown[] = [];
+  const api = createIdentityClient(
+    "http://task-fixture.test",
+    async (url, options) => {
+      const path = new URL(String(url)).pathname;
+      if (path.endsWith("/permissions/options"))
+        return Response.json({ arbiterEnabled: true });
+      if (path.endsWith("/models"))
+        return Response.json({
+          models: [
+            {
+              id: "fixture",
+              providerId: "71844246-9e90-42de-9a9d-b34405016eec",
+              providerName: "Local",
+            },
+          ],
+        });
+      if (path.endsWith("/preview")) return Response.json({ next: null });
+      if (path.endsWith("/schedules") && options?.method === "POST") {
+        configWrites.push(JSON.parse(String(options.body)).config);
+        return Response.json({ id: "task" });
+      }
+      return Response.json({ schedules: [] });
+    },
+  );
+  const client = createDataClient();
+  render(
+    <ThemeProvider theme="dark">
+      <QueryClientProvider client={client}>
+        <NavigationGuard>
+          <Schedules
+            api={api}
+            locale="en"
+            chats={[]}
+            projects={[
+              {
+                id: projectId,
+                name: "Fixture project",
+                instructions: "",
+                role: "owner",
+                owner_id: "user",
+              },
+            ]}
+            onOpenChat={() => {}}
+          />
+        </NavigationGuard>
+      </QueryClientProvider>
+    </ThemeProvider>,
+  );
+  const create = screen.getByRole("button", { name: "Create task" });
+  await waitFor(() =>
+    expect((create as HTMLButtonElement).disabled).toBe(false),
+  );
+  await user.click(create);
+  await user.type(screen.getByRole("textbox", { name: "Name" }), "Fresh chat");
+  await user.type(
+    screen.getByRole("textbox", { name: "Task instructions" }),
+    "Read a fixture",
+  );
+  await user.click(screen.getByRole("combobox", { name: "Task tools" }));
+  await user.click(
+    screen.getByRole("option", { name: "Commands on the Runóza server" }),
+  );
+  const next = () => user.click(screen.getByRole("button", { name: "Next" }));
+  await next();
+  await user.click(
+    screen.getByRole("combobox", { name: "Result conversation" }),
+  );
+  await user.click(
+    screen.getByRole("option", { name: "New chat · Fixture project" }),
+  );
+  await user.click(
+    screen.getByRole("menuitem", { name: "Task action approval: Ask me" }),
+  );
+  expect(screen.queryByText("Plan mode")).toBeNull();
+  expect(screen.getByText("Approve for me")).toBeTruthy();
+  await user.click(screen.getByText("Full access", { exact: true }));
+  await user.click(
+    await screen.findByRole("button", { name: "Choose full access" }),
+  );
+  expect(
+    screen.getByRole("menuitem", { name: "Task action approval: Full access" }),
+  ).toBeTruthy();
+  await next();
+  await next();
+  await user.click(screen.getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(configWrites).toHaveLength(1));
+  expect(configWrites[0]).toMatchObject({
+    conversationId: null,
+    projectId,
+    approvalMode: "full",
+    desktopWorkspaceId: null,
+  });
+});

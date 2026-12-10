@@ -691,6 +691,7 @@ function RunozaAppContent({
               api={api}
               locale={locale}
               chats={sidebarChats}
+              projects={sidebarProjects}
               onOpenChat={openChat}
             />
           ) : tab === "extensions" ? (
@@ -726,6 +727,9 @@ function RunozaAppContent({
                 }
                 initialProject={destination.projectId ?? ""}
                 onConversationsChange={setSidebarChats}
+                conversationTitle={
+                  sidebarChats.find((c) => c.id === chatId)?.title
+                }
                 api={api}
                 locale={locale}
                 initialChat={chatId}

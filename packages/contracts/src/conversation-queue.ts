@@ -2,6 +2,8 @@ import type { RevisionReferenceInput } from "./revision-references.ts";
 
 export interface QueuedInputContent {
   content: string;
+  /** Prefer delivery to this run at its next model turn when compatible. */
+  steerRunId?: string;
   providerId: string;
   model: string;
   reasoning?: string;

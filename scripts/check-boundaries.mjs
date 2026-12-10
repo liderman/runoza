@@ -105,6 +105,7 @@ async function walk(dir) {
           !spec.startsWith(".") &&
           !spec.startsWith("@runoza/") &&
           !(owner === "contracts" && spec === "fflate") &&
+          !(owner === "app" && spec === "@gravity-ui/aikit/experimental") &&
           ![
             "@tanstack/react-router",
             "@tanstack/react-hotkeys",

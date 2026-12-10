@@ -90,7 +90,14 @@ export function runDuration(run: ChatRun, locale: "ru" | "en", now: number) {
 export function actionResource(action: CodeAction): string {
   try {
     const args = JSON.parse(action.input) as Record<string, unknown>;
-    for (const key of ["destination", "path", "command", "tool", "query"])
+    for (const key of [
+      "task",
+      "destination",
+      "path",
+      "command",
+      "tool",
+      "query",
+    ])
       if (typeof args[key] === "string" && args[key]) return args[key];
     if (action.tool.startsWith("mcp_"))
       return typeof args.connection === "string"

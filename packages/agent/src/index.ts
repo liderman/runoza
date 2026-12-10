@@ -84,6 +84,7 @@ export interface RuntimeInput {
   onText(text: string): Promise<void>;
   onThinking?(text: string): Promise<void>;
   onTool?(actionId: string): Promise<void>;
+  takeInputs?(): Promise<import("@earendil-works/pi-ai").UserMessage[]>;
   maxSteps?: number;
   generation?: GenerationHooks;
 }
@@ -1593,10 +1594,6 @@ export class PiAgentRuntime implements AgentRuntime {
         measured.cacheWrite = recovered.cacheWrite;
         measured.lastInputTokens =
           recovered.lastInputTokens ?? measured.lastInputTokens;
-        if (recovered.final) {
-          retain = true;
-          return { usage: measured };
-        }
         if (text.trim() && !text.endsWith("\n\n")) text += "\n\n";
       }
       const agent = new Agent({
@@ -1606,6 +1603,7 @@ export class PiAgentRuntime implements AgentRuntime {
           systemPrompt,
         },
         toolExecution: "sequential",
+        steeringMode: "all",
         streamFn: (m, c, o) => {
           const span = startSpan("model.generate", {
             "runoza.provider_kind": input.connection.kind,
@@ -1676,6 +1674,18 @@ export class PiAgentRuntime implements AgentRuntime {
           );
           return stream;
         },
+        finishTurn: async ({ message }) => {
+          if (
+            fatal ||
+            signal.aborted ||
+            !["stop", "toolUse"].includes(message.stopReason)
+          )
+            return;
+          const additions = (await input.takeInputs?.()) ?? [];
+          for (const addition of additions) agent.steer(addition);
+          if (additions.length && text.trim() && !text.endsWith("\n\n"))
+            text += "\n\n";
+        },
         prepareRequest: async ({ context }) => {
           await authorized();
           if (fatal) throw new ExecutionError(fatal);
@@ -1698,7 +1708,7 @@ export class PiAgentRuntime implements AgentRuntime {
               input.contextLimit,
               Number(input.reasoning?.max_tokens) || undefined,
             );
-            await sql`UPDATE chat_runs SET context_estimate=${JSON.stringify({ tokens: contextTokens(input.model, messages), inputBudget: budget.inputBudget, contextTokens: budget.contextTokens, method: "estimated" })}::jsonb WHERE id=${input.id}::uuid AND status='running' AND lease IS NOT DISTINCT FROM ${runLease ?? null}::uuid`.execute(
+            await sql`UPDATE chat_runs SET context_estimate=${JSON.stringify({ tokens: contextTokens(input.model, messages), inputBudget: budget.inputBudget, contextTokens: budget.contextTokens, outputTokens: budget.outputTokens, safetyTokens: budget.safetyTokens, method: "estimated" })}::jsonb WHERE id=${input.id}::uuid AND status='running' AND lease IS NOT DISTINCT FROM ${runLease ?? null}::uuid`.execute(
               db,
             );
             await journalOperation(async () => roundJournal?.begin(messages));
@@ -1785,6 +1795,12 @@ export class PiAgentRuntime implements AgentRuntime {
         }
       });
       try {
+        const additions = (await input.takeInputs?.()) ?? [];
+        if (recovered?.final && !additions.length) {
+          retain = true;
+          return { usage: measured };
+        }
+        for (const addition of additions) agent.steer(addition);
         if (recovered) {
           agent.state.messages = recovered.messages;
           await agent.continue();

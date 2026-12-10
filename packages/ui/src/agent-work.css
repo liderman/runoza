@@ -1,18 +1,22 @@
-.run-status-strip {
+.transcript-work-details,
+.transcript-attention {
+  display: grid;
   min-width: 0;
-  padding-block: var(--g-spacing-2);
+  gap: var(--g-spacing-2);
 }
-.run-status-link {
+.transcript-work-details > *,
+.transcript-attention > * {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.transcript-attention {
+  margin-block-start: var(--g-spacing-2);
+}
+.agent-approval-card {
+  border-inline-start: 2px solid var(--g-color-line-warning);
+}
+.agent-approval-scope {
   max-width: 100%;
-}
-.run-status-link-label {
-  display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.run-status-details {
-  min-width: 0;
-  --g-disclosure-text-color: var(--g-color-text-secondary);
 }
 .agent-wrap,
 .run-verification {

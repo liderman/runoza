@@ -473,9 +473,7 @@ test("new run stop reasons are translated and remain visible with details closed
       </ThemeProvider>,
     );
     expect(screen.getByText(chatText(locale)("AGENT_LOOP_LIMIT"))).toBeTruthy();
-    expect(screen.getByRole("button").getAttribute("aria-expanded")).toBe(
-      "false",
-    );
+    expect(screen.queryByRole("button")).toBeNull();
     view.unmount();
   }
 });
@@ -619,7 +617,7 @@ test("incoming approval preserves the real composer draft and focus; compacting 
       signal.addEventListener("abort", () => resolve(), { once: true }),
     );
   };
-  const view = render(
+  const renderChat = (conversationTitle?: string) => (
     <ThemeProvider theme="dark">
       <AppDataProvider>
         <NavigationGuard>
@@ -627,14 +625,16 @@ test("incoming approval preserves the real composer draft and focus; compacting 
             api={api}
             locale="en"
             initialChat="chat"
+            conversationTitle={conversationTitle}
             onExpired={vi.fn()}
             onConversationsChange={vi.fn()}
             onSelect={vi.fn()}
           />
         </NavigationGuard>
       </AppDataProvider>
-    </ThemeProvider>,
+    </ThemeProvider>
   );
+  const view = render(renderChat());
   try {
     const input = (await screen.findByRole("textbox", {
       name: "Message Runóza…",
@@ -644,6 +644,10 @@ test("incoming approval preserves the real composer draft and focus; compacting 
     const user = userEvent.setup();
     await user.type(input, "Keep this next request");
     input.setSelectionRange(5, 9);
+    view.rerender(renderChat("Generated conversation title"));
+    expect(screen.getByText("Generated conversation title")).toBeTruthy();
+    expect(screen.queryByText("Fixture")).toBeNull();
+
     currentActivity = activity;
     act(() =>
       emit!({
@@ -664,10 +668,10 @@ test("incoming approval preserves the real composer draft and focus; compacting 
     expect(document.activeElement).toBe(input);
     expect(input.value).toBe("Keep this next request");
     expect([input.selectionStart, input.selectionEnd]).toEqual([5, 9]);
-    const strip = screen.getByRole("region", { name: "Current work" });
-    expect(within(strip).getByRole("status").textContent).toBe(
-      "Awaiting approval",
-    );
+    expect(
+      screen.getByRole("button", { name: /Needs your input/ }),
+    ).toBeTruthy();
+    expect(screen.queryByRole("region", { name: "Current work" })).toBeNull();
     await user.click(screen.getByRole("button", { name: /^Context ≈/ }));
     await user.click(screen.getByRole("button", { name: "Compact context" }));
     await waitFor(() => expect(compactCalls).toHaveLength(1));

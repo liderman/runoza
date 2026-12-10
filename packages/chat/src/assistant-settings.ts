@@ -1,6 +1,28 @@
+import {
+  modelDetails,
+  type ModelMetadata,
+  type ModelOverride,
+} from "@runoza/contracts";
 import { sql, type Database } from "@runoza/db";
 import { secretBox } from "@runoza/auth";
-import { generate } from "@runoza/providers";
+import { generate, referenceModel } from "@runoza/providers";
+export function servedModelDetails(
+  baseUrl: string,
+  id: string,
+  kind: string,
+  metadata?: ModelMetadata,
+  override?: ModelOverride,
+) {
+  const details = modelDetails(id, kind, metadata, override);
+  return {
+    ...details,
+    contextLength:
+      details.contextLength ??
+      (kind === "compatible"
+        ? referenceModel(baseUrl, id)?.contextLength
+        : undefined),
+  };
+}
 export interface AssistantSettings {
   title_mode: "auto" | "manual" | "off";
   title_provider_id: string | null;

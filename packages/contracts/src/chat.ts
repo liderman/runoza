@@ -33,6 +33,8 @@ export interface ContextEstimate {
   tokens: number;
   inputBudget: number;
   contextTokens: number;
+  outputTokens?: number;
+  safetyTokens?: number;
   method: "estimated";
 }
 export interface CodingConfig {

@@ -63,7 +63,7 @@ export function PermissionSettings({
     enabled: false,
     providerId: null,
     model: null,
-    maxCalls: "20",
+    maxCalls: "",
     timeoutSeconds: "30",
     outputTokens: "1024",
   });
@@ -78,7 +78,7 @@ export function PermissionSettings({
         enabled: cfg.enabled,
         providerId: cfg.provider_id,
         model: cfg.model,
-        maxCalls: String(cfg.max_calls),
+        maxCalls: cfg.max_calls ? String(cfg.max_calls) : "",
         timeoutSeconds: String(cfg.timeout_seconds ?? 30),
         outputTokens: String(cfg.output_tokens ?? 1024),
       };
@@ -103,7 +103,7 @@ export function PermissionSettings({
   });
   const parsed = permissionSettingsSchema.safeParse({
     ...values,
-    maxCalls: /^\d+$/.test(values.maxCalls) ? Number(values.maxCalls) : NaN,
+    maxCalls: /^\d*$/.test(values.maxCalls) ? Number(values.maxCalls) : NaN,
     timeoutSeconds: /^\d+$/.test(values.timeoutSeconds)
       ? Number(values.timeoutSeconds)
       : NaN,
@@ -212,16 +212,22 @@ export function PermissionSettings({
       </Flex>
       <NumericField
         label={s("Проверок арбитра на запуск", "Reviewer calls per run")}
+        required={false}
+        placeholder={s("Без ограничения", "Unlimited")}
         value={values.maxCalls}
         onChange={(v) => form.setFieldValue("maxCalls", v)}
         disabled={save.isPending}
         help={s(
-          "От 1 до 100, по умолчанию 20. После исчерпания бюджета действия подтверждает человек.",
-          "1–100, default 20. When the budget is exhausted, a human approves further actions.",
+          "Пустое поле или 0 означает без ограничения. Если задан лимит, дальнейшие действия подтверждает человек.",
+          "Leave blank or enter 0 for unlimited reviews. After a configured limit, a human approves further actions.",
         )}
         error={
-          !parsed.success
-            ? s("Проверьте число от 1 до 100.", "Enter a number from 1 to 100.")
+          !/^\d*$/.test(values.maxCalls) ||
+          !Number.isSafeInteger(Number(values.maxCalls))
+            ? s(
+                "Введите целое число или оставьте поле пустым.",
+                "Enter a whole number or leave the field blank.",
+              )
             : undefined
         }
       />

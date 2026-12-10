@@ -147,7 +147,7 @@ export const ChatHistory = memo(function ChatHistory({
       const run = runs.get(m.id);
       const versions =
         m.role === "assistant"
-          ? (siblings.get(m.parent_id ?? "") ?? noRuns)
+          ? (siblings.get(run?.user_message_id ?? m.parent_id ?? "") ?? noRuns)
           : noRuns;
       const prior = cache.current.get(m.id);
       if (
@@ -480,6 +480,7 @@ export const ChatHistory = memo(function ChatHistory({
         runs={snapshot.runs}
         locale={locale}
         targetLabel={targetLabel}
+        onDismissError={onDismissError}
       >
         <MessageList<ActionPart>
           mdxProps={mdxProps}

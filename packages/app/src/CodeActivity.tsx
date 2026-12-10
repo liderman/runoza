@@ -1,3 +1,11 @@
+import {
+  FileText,
+  Gear,
+  PencilToLine,
+  PersonWorker,
+  PlugConnection,
+  Terminal,
+} from "@gravity-ui/icons";
 import { ReadBatchActivity } from "./ReadBatchActivity.tsx";
 import { RunChangesButton, changeTools } from "./RunChanges.tsx";
 import { ToolQuestionForm } from "./ToolQuestionForm.tsx";
@@ -19,6 +27,7 @@ import {
   Disclosure,
   Flex,
   Loader,
+  Icon,
   Text,
   Select,
 } from "@gravity-ui/uikit";
@@ -29,6 +38,7 @@ const labels = {
     title: "Выполнение кода",
     execute: "Команда",
     write_file: "Запись файла",
+    edit_file: "Правка файла",
     read_file: "Чтение файла",
     workspace_list: "Список файлов",
     plan_update: "Обновление плана",
@@ -52,7 +62,7 @@ const labels = {
       "Файл из рабочей области будет сохранён в Runóza и доступен для скачивания участникам этой беседы.",
     queued: "В очереди",
     read_batch: "Параллельные чтения",
-    research_readonly: "Исследователь: только чтение",
+    research_readonly: "Субагент",
     history_read: "Сохранённый результат",
     skills_search: "Поиск скиллов",
     skills_read: "Чтение скилла",
@@ -72,6 +82,7 @@ const labels = {
     title: "Code execution",
     execute: "Command",
     write_file: "Write file",
+    edit_file: "Edit file",
     read_file: "Read file",
     workspace_list: "List files",
     plan_update: "Update plan",
@@ -95,7 +106,7 @@ const labels = {
       "The file will be saved from the workspace to Runóza and available for conversation participants to download.",
     queued: "Queued",
     read_batch: "Parallel reads",
-    research_readonly: "Read-only researcher",
+    research_readonly: "Subagent",
     history_read: "Saved result",
     skills_search: "Search skills",
     skills_read: "Read skill",
@@ -316,37 +327,34 @@ export function CodeActivity({
             className="run-action-anchor"
             tabIndex={-1}
           >
-            <Card view="outlined">
+            <Card view="outlined" className="agent-approval-card">
               <Box padding="spacing-4">
                 <Flex direction="column" gap="spacing-3">
-                  <Text variant="subheader-2">
-                    {pending.review_state === "reviewing" &&
-                    takeover !== pending.id
-                      ? locale === "ru"
-                        ? "Проверка действия"
-                        : "Reviewing action"
-                      : t("pending")}{" "}
-                    · {t(pending.tool)}
-                  </Text>
-                  <Text variant="caption-2" className="agent-wrap">
-                    {locale === "ru" ? "Место: " : "Location: "}
-                    {pending.tool.startsWith("mcp_")
-                      ? locale === "ru"
-                        ? "Подключение MCP · параметры ниже"
-                        : "MCP connection · see parameters below"
-                      : (targetLabel ??
-                        (data?.localWorkspace
-                          ? locale === "ru"
-                            ? "Выбранная локальная папка"
-                            : "Selected local folder"
-                          : locale === "ru"
-                            ? "Сервер Runóza"
-                            : "Runóza server"))}
-                  </Text>
-                  <Text as="div" className="agent-approval-resource">
-                    {locale === "ru" ? "Ресурс: " : "Resource: "}
-                    {actionResource(pending)}
-                  </Text>
+                  <Flex gap="spacing-1" direction="column">
+                    <Text
+                      as="div"
+                      variant="subheader-2"
+                      className="agent-approval-resource"
+                    >
+                      {codeActionTitle(pending, locale)}
+                    </Text>
+                    {!pending.tool.startsWith("mcp_") && (
+                      <Text
+                        color="secondary"
+                        variant="caption-2"
+                        className="agent-wrap"
+                      >
+                        {targetLabel ??
+                          (data?.localWorkspace
+                            ? locale === "ru"
+                              ? "Выбранная локальная папка"
+                              : "Selected local folder"
+                            : locale === "ru"
+                              ? "Сервер Runóza"
+                              : "Runóza server")}
+                      </Text>
+                    )}
+                  </Flex>
                   {pending.tool === "publish_file" && (
                     <Text color="secondary" variant="caption-2">
                       {t("fileHelp")}
@@ -388,6 +396,7 @@ export function CodeActivity({
                         }
                         disabled={busy}
                         width="max"
+                        className="agent-approval-scope"
                         value={[scope]}
                         options={[
                           {
@@ -491,6 +500,8 @@ export function CodeActivity({
                         : t(a.status)
                     }
                     toolName={codeActionTitle(a, locale)}
+                    toolIcon={<Icon data={actionIcon(a.tool)} size={14} />}
+                    className="transcript-operation"
                     status={
                       a.status === "completed"
                         ? "success"
@@ -598,18 +609,62 @@ export function approvalReason(reason: string, locale: "ru" | "en") {
   );
 }
 
+export function actionKind(tool?: string) {
+  if (tool === "execute") return "command";
+  if (tool?.startsWith("mcp_")) return "mcp";
+  if (tool === "research_readonly") return "agent";
+  if (tool === "write_file" || tool === "edit_file" || tool === "skills_copy")
+    return "write";
+  if (
+    tool === "read_file" ||
+    tool === "read_batch" ||
+    tool === "workspace_list"
+  )
+    return "read";
+  return "other";
+}
+const actionIcons = {
+  command: Terminal,
+  mcp: PlugConnection,
+  agent: PersonWorker,
+  write: PencilToLine,
+  read: FileText,
+  other: Gear,
+};
+export function actionIcon(tool?: string) {
+  return actionIcons[actionKind(tool)];
+}
+
 export function codeActionTitle(action: CodeAction, locale: "ru" | "en") {
+  const ru = locale === "ru";
+  const label = codeActionLabel(action.tool, locale);
+  const completed = action.status === "completed";
+  const preview = (value: string) => {
+    const line = value.trim().replace(/\s+/g, " ");
+    return line.length > 100 ? line.slice(0, 100) + "…" : line;
+  };
   if (action.tool === "mcp_call" || action.tool === "mcp_schema") {
-    try {
-      const input = JSON.parse(action.input) as {
-        tool?: unknown;
-        connection?: unknown;
-      };
-      if (typeof input.tool === "string")
-        return `MCP · ${input.tool.slice(0, 120)}`;
-    } catch {
-      /* Legacy actions retain their generic label. */
-    }
+    const method = actionResource(action);
+    return method && method !== action.tool
+      ? `MCP · ${preview(method)}`
+      : label;
   }
-  return codeActionLabel(action.tool, locale);
+  if (action.tool === "execute") {
+    const verb = completed ? (ru ? "Выполнена команда" : "Ran command") : label;
+    return `${verb} · ${preview(actionResource(action))}`;
+  }
+  if (
+    action.tool === "research_readonly" ||
+    action.tool === "read_file" ||
+    action.tool === "write_file" ||
+    action.tool === "edit_file" ||
+    action.tool === "publish_file" ||
+    action.tool === "workspace_list"
+  ) {
+    const resource = actionResource(action);
+    return resource && resource !== action.tool
+      ? `${label} · ${preview(resource)}`
+      : label;
+  }
+  return label;
 }

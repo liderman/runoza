@@ -297,7 +297,7 @@ for (const enabled of [false, true])
         </ThemeProvider>
       </AppDataProvider>,
     );
-    await user.click(screen.getByRole("button", { name: "Run changes" }));
+    await user.click(screen.getByRole("button", { name: "File changes" }));
     await screen.findByText(
       "No saved entries. This does not prove the workspace was unchanged.",
     );

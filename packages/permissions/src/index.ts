@@ -34,14 +34,14 @@ export async function permissionSettings(db: Database, org: string) {
         timeout_seconds: number;
         output_tokens: number;
         version: string;
-      }>`SELECT enabled,provider_id,model,max_calls,timeout_seconds,output_tokens,version FROM permission_settings WHERE organization_id=${org}::uuid`.execute(
+      }>`SELECT enabled,provider_id,model,max_calls::double precision AS max_calls,timeout_seconds,output_tokens,version FROM permission_settings WHERE organization_id=${org}::uuid`.execute(
         db,
       )
     ).rows[0] ?? {
       enabled: false,
       provider_id: null,
       model: null,
-      max_calls: 20,
+      max_calls: 0,
       timeout_seconds: 30,
       output_tokens: 1024,
       version: "",
@@ -194,14 +194,17 @@ export async function attemptAutomaticApproval(
   let reason = "POLICY_REQUIRES_HUMAN",
     decision: "allow" | "deny" | "human" = "human";
   if (eligibleForArbiter(a.tool, a.input)) {
-    const count = (
-      await sql<{
-        n: number;
-      }>`SELECT count(*)::int AS n FROM permission_decisions d JOIN code_actions a ON a.id=d.action_id WHERE a.run_id=${a.run_id}::uuid AND d.source='arbiter'`.execute(
-        db,
-      )
-    ).rows[0]!.n;
-    if (count >= cfg.max_calls) reason = "ARBITER_BUDGET";
+    const count =
+      cfg.max_calls > 0
+        ? (
+            await sql<{
+              n: number;
+            }>`SELECT count(*)::int AS n FROM permission_decisions d JOIN code_actions a ON a.id=d.action_id WHERE a.run_id=${a.run_id}::uuid AND d.source='arbiter'`.execute(
+              db,
+            )
+          ).rows[0]!.n
+        : 0;
+    if (cfg.max_calls > 0 && count >= cfg.max_calls) reason = "ARBITER_BUDGET";
     else {
       const p = (
         await sql<{
