@@ -48,6 +48,22 @@ export interface Connection {
   kind: string;
   key: string;
 }
+type DiscoveredModel = {
+  id: string;
+  name?: string;
+  description?: string;
+  context_length?: number;
+  supported_parameters?: string[];
+  top_provider?: { max_completion_tokens?: number | null };
+  max_output_tokens?: number;
+  max_completion_tokens?: number;
+  reasoning?: {
+    supported_efforts?: string[] | null;
+    default_effort?: string;
+    default_enabled?: boolean;
+    mandatory?: boolean;
+  };
+};
 export function validateEndpoint(base: string, kind: string) {
   const u = new URL(base);
   if (
@@ -88,49 +104,22 @@ export async function discoverCatalog(c: Connection) {
     if (text.length > 4_000_000) throw new ProviderError("PROVIDER_INVALID");
     const body = JSON.parse(text);
     if (!Array.isArray(body.data)) throw new ProviderError("PROVIDER_INVALID");
-    return (
-      body.data as {
-        id: string;
-        name?: string;
-        context_length?: number;
-        supported_parameters?: string[];
-        top_provider?: { max_completion_tokens?: number | null };
-        max_output_tokens?: number;
-        max_completion_tokens?: number;
-        reasoning?: {
-          supported_efforts?: string[] | null;
-          default_effort?: string;
-          default_enabled?: boolean;
-          mandatory?: boolean;
-        };
-      }[]
-    )
-      .filter(
-        (m: { id?: unknown }) => typeof m.id === "string" && m.id.length <= 200,
-      )
+    return (body.data as DiscoveredModel[])
+      .filter((m) => typeof m?.id === "string" && m.id.length <= 200)
       .slice(0, 2000)
-      .map(
-        (m: {
-          id: string;
-          name?: string;
-          context_length?: number;
-          supported_parameters?: string[];
-          top_provider?: { max_completion_tokens?: number | null };
-          max_output_tokens?: number;
-          max_completion_tokens?: number;
-          reasoning?: {
-            supported_efforts?: string[] | null;
-            default_effort?: string;
-            default_enabled?: boolean;
-            mandatory?: boolean;
-          };
-        }) => ({
+      .map((m) => {
+        const reference = referenceModel(c.base_url, m.id);
+        return {
           id: m.id,
           name:
-            typeof m.name === "string"
+            typeof m.name === "string" && m.name.trim() && m.name !== m.id
               ? m.name.slice(0, 300)
-              : (referenceModel(c.base_url, m.id)?.name ?? m.id),
-          reference: referenceModel(c.base_url, m.id),
+              : (reference?.name ?? m.id),
+          description:
+            typeof m.description === "string"
+              ? m.description.trim().slice(0, 1000) || undefined
+              : undefined,
+          reference,
           contextLength: m.context_length,
           supportedParameters: Array.isArray(m.supported_parameters)
             ? m.supported_parameters
@@ -142,8 +131,8 @@ export async function discoverCatalog(c: Connection) {
             m.max_output_tokens ??
             m.max_completion_tokens,
           reasoning: m.reasoning,
-        }),
-      );
+        };
+      });
   } catch (e) {
     throw e instanceof ProviderError
       ? e

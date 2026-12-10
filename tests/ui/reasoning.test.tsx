@@ -1,61 +1,158 @@
-import { test, expect } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { useState } from "react";
+import { afterEach, beforeEach, test, expect, vi } from "vitest";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ThemeProvider } from "@gravity-ui/uikit";
-import { ReasoningControl } from "../../packages/app/src/ReasoningControl";
+import type { ModelChoice } from "@runoza/contracts";
+import { ComposerModelPicker } from "../../packages/app/src/ComposerModelPicker";
+
+beforeEach(() => {
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  );
+});
+afterEach(() => vi.unstubAllGlobals());
+
+const models: ModelChoice[] = [
+  {
+    id: "gpt-5.5",
+    name: "GPT 5.5",
+    providerId: "provider",
+    providerName: "Provider",
+    group: "OpenAI",
+    reasoning: {
+      transport: "reasoning_effort",
+      levels: ["low", "medium", "high"],
+      defaultLevel: "medium",
+    },
+  },
+  {
+    id: "vision-without-effort",
+    name: "Vision",
+    providerId: "local",
+    providerName: "Local",
+    group: "Other",
+    reasoning: null,
+  },
+];
+
+function Picker({ locale }: { locale: "en" | "ru" }) {
+  const [model, setModel] = useState(models[0]!);
+  const [effort, setEffort] = useState("default");
+  return (
+    <ComposerModelPicker
+      models={models}
+      selectedModel={model}
+      reasoning={effort}
+      locale={locale}
+      disabled={false}
+      onModel={(next) => {
+        setModel(next);
+        setEffort("default");
+      }}
+      onReasoning={setEffort}
+    />
+  );
+}
 for (const theme of ["light", "dark"] as const)
   for (const locale of ["en", "ru"] as const) {
-    test(`${theme}/${locale}: effective effort and recommended level are keyboard accessible`, async () => {
+    test(`${theme}/${locale}: the picker keeps effort and model selection in one keyboard flow`, async () => {
+      const ru = locale === "ru";
       render(
         <ThemeProvider theme={theme}>
-          <ReasoningControl
-            profile={{
-              transport: "reasoning_effort",
-              levels: ["low", "medium", "high"],
-              defaultLevel: "medium",
-            }}
-            value="default"
-            onChange={() => {}}
-            locale={locale}
-            disabled={false}
-          />
+          <div style={{ maxWidth: 375 }}>
+            <Picker locale={locale} />
+          </div>
         </ThemeProvider>,
       );
       const user = userEvent.setup();
-      const button = screen.getByRole("button", {
-        name: locale === "ru" ? "Усилие: Средне" : "Effort: Medium",
+      const trigger = screen.getByRole("button", {
+        name: ru ? "Модель: GPT 5.5, средне" : "Model: GPT 5.5, medium",
       });
       await user.tab();
-      expect(document.activeElement).toBe(button);
+      expect(document.activeElement).toBe(trigger);
       await user.keyboard("{Enter}");
-      expect(button.getAttribute("aria-expanded")).toBe("true");
+      const filter = screen.getByRole("combobox", {
+        name: ru ? "Найти модель…" : "Find a model…",
+      });
+      await waitFor(() => expect(document.activeElement).toBe(filter));
+      const slider = screen.getByRole("slider", {
+        name: ru ? "Усилие рассуждений Средне" : "Reasoning effort Medium",
+      });
+      await user.tab();
+      expect(document.activeElement).toBe(slider);
+      fireEvent.input(slider, { target: { value: "2" } });
+      expect(slider.getAttribute("aria-valuetext")).toBe(
+        ru ? "Высоко" : "High",
+      );
+      expect(trigger.getAttribute("aria-label")).toBe(
+        ru ? "Модель: GPT 5.5, средне" : "Model: GPT 5.5, medium",
+      );
+      fireEvent.change(slider);
+      expect(trigger.getAttribute("aria-label")).toBe(
+        ru ? "Модель: GPT 5.5, высоко" : "Model: GPT 5.5, high",
+      );
       expect(
-        await screen.findByText(
-          locale === "ru" ? "Рекомендуется" : "Recommended",
-        ),
+        screen.getByRole("dialog").querySelector(".reasoning-slider-rail--max"),
       ).toBeTruthy();
-      expect(screen.getByRole("slider").getAttribute("aria-valuenow")).toBe(
-        "1",
+      fireEvent.input(slider, { target: { value: "0" } });
+      fireEvent.change(slider);
+      expect(trigger.getAttribute("aria-label")).toBe(
+        ru ? "Модель: GPT 5.5, низко" : "Model: GPT 5.5, low",
       );
-    });
-    test(`${theme}/${locale}: disabled effort cannot open a dialog`, async () => {
-      render(
-        <ThemeProvider theme={theme}>
-          <ReasoningControl
-            profile={{
-              transport: "reasoning_effort",
-              levels: ["low", "medium", "high"],
-              defaultLevel: "medium",
-            }}
-            value="default"
-            onChange={() => {}}
-            locale={locale}
-            disabled
-          />
-        </ThemeProvider>,
+      expect(
+        screen
+          .getByRole("dialog")
+          .querySelector(".reasoning-slider-rail[data-min='true']"),
+      ).toBeTruthy();
+
+      await user.click(screen.getByRole("button", { name: "Local" }));
+      expect(screen.queryByRole("option", { name: /GPT 5.5/ })).toBeNull();
+      await user.click(filter);
+      await user.type(filter, "WITHOUT-EFFORT");
+      await user.keyboard("{ArrowDown}{Enter}");
+      expect(trigger.getAttribute("aria-label")).toBe(
+        ru ? "Модель: Vision" : "Model: Vision",
       );
-      const user = userEvent.setup();
-      await user.click(screen.getByRole("button"));
-      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(trigger.getAttribute("aria-expanded")).toBe("true");
+      expect(screen.queryByRole("slider")).toBeNull();
+      await user.keyboard("{Escape}");
+      await waitFor(() =>
+        expect(trigger.getAttribute("aria-expanded")).toBe("false"),
+      );
+      await waitFor(() => expect(document.activeElement).toBe(trigger));
     });
   }
+
+test("provider auto remains distinct when no default effort is reported", async () => {
+  const user = userEvent.setup();
+  render(
+    <ThemeProvider theme="light">
+      <ComposerModelPicker
+        models={models}
+        selectedModel={{
+          ...models[0]!,
+          reasoning: { transport: "reasoning_effort", levels: ["low", "high"] },
+        }}
+        locale="en"
+        reasoning="default"
+        disabled={false}
+        onModel={() => {}}
+        onReasoning={() => {}}
+      />
+    </ThemeProvider>,
+  );
+  await user.click(
+    screen.getByRole("button", { name: "Model: GPT 5.5, auto" }),
+  );
+  const slider = screen.getByRole<HTMLInputElement>("slider", {
+    name: "Reasoning effort Auto",
+  });
+  expect(slider.value).toBe("0");
+  expect(slider.max).toBe("2");
+});

@@ -119,10 +119,6 @@ body {
   padding-inline-start: var(--g-spacing-3);
   border-inline-start: 1px solid var(--g-color-line-generic);
 }
-.model-trigger {
-  max-width: min(24rem, 55vw);
-  min-width: 0;
-}
 .model-brand-logo {
   flex: none;
   object-fit: contain;
@@ -156,15 +152,6 @@ body {
 .settings-trigger {
   justify-content: flex-start;
 }
-/* Inherit the native button line-height; Typography.Text overrides it. */
-.model-trigger-label {
-  display: block;
-  max-width: min(20rem, 36vw);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .code-activity {
   width: 100%;
   max-width: 52rem;
@@ -289,21 +276,6 @@ body:has(.desktop-titlebar) .conversation-main {
   max-height: 24rem;
   overflow: auto;
 }
-.reasoning-power {
-  color: var(--g-color-text-warning);
-  animation: reasoning-power-pulse 2.4s ease-in-out 3;
-}
-@keyframes reasoning-power-pulse {
-  50% {
-    box-shadow: 0 0 0 3px var(--g-color-base-warning-light);
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .reasoning-power {
-    animation: none;
-  }
-}
-
 .brand-logo {
   display: inline-flex;
   align-items: center;
@@ -342,21 +314,6 @@ body:has(.desktop-titlebar) .conversation-main {
 body:has([role="listbox"], [role="menu"], [role="dialog"]) .desktop-titlebar {
   -webkit-app-region: no-drag;
 }
-.model-picker-content {
-  max-height: min(28rem, calc(100dvh - 120px));
-  min-height: 0;
-  overflow: hidden;
-  -webkit-app-region: no-drag;
-}
-.model-provider-filters {
-  flex-shrink: 0;
-  overflow-x: auto;
-}
-.reasoning-popover {
-  width: min(280px, calc(100vw - 32px));
-  box-sizing: border-box;
-}
-
 .chat-activity-dot {
   display: inline-block;
   width: var(--g-spacing-2);

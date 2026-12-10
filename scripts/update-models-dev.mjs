@@ -3,6 +3,21 @@ import { format } from "prettier";
 import { readFile, writeFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
 const source = "https://models.dev/api.json";
+const output = "packages/providers/src/models-dev.snapshot.json";
+const previous = JSON.parse(
+  await readFile(output, "utf8").catch((error) => {
+    if (error.code === "ENOENT") return "{}";
+    throw error;
+  }),
+);
+// Upstream changes JSON key order between exports. Keep existing entries in
+// place so snapshot updates show changes to the data.
+const ordered = (records, oldRecords) =>
+  Object.fromEntries(
+    [...new Set([...Object.keys(oldRecords ?? {}), ...Object.keys(records)])]
+      .filter((key) => Object.hasOwn(records, key))
+      .map((key) => [key, records[key]]),
+  );
 const response = process.argv[2]
   ? null
   : await fetch(source, {
@@ -57,6 +72,10 @@ for (const [id, p] of Object.entries(input)) {
       );
     models[modelId] = {
       name: m.name.slice(0, 300),
+      description:
+        typeof m.description === "string"
+          ? m.description.trim().slice(0, 1000) || undefined
+          : undefined,
       canonicalId:
         typeof m.canonical_model_id === "string"
           ? m.canonical_model_id
@@ -111,7 +130,7 @@ for (const [id, p] of Object.entries(input)) {
       p.npm === "@ai-sdk/openai-compatible" ||
       id === "openai" ||
       id === "openrouter",
-    models,
+    models: ordered(models, previous.providers?.[id]?.models),
   };
 }
 if (Object.keys(providers).length < 50)
@@ -120,10 +139,10 @@ const snapshot = {
   source,
   capturedAt: new Date().toISOString(),
   sha256: createHash("sha256").update(raw).digest("hex"),
-  providers,
+  providers: ordered(providers, previous.providers),
 };
 await writeFile(
-  "packages/providers/src/models-dev.snapshot.json",
+  output,
   await format(JSON.stringify(snapshot), { parser: "json" }),
 );
 console.log(

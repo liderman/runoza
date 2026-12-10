@@ -13,7 +13,7 @@ import {
 } from "@runoza/chat";
 import { createJobs, migrateJobs } from "@runoza/jobs";
 import { createApp } from "../../apps/server/src/app.ts";
-import type { ChatRun, ChatSnapshot } from "@runoza/contracts";
+import type { CatalogModel, ChatRun, ChatSnapshot } from "@runoza/contracts";
 const url = process.env.TEST_DATABASE_URL;
 if (!url) throw Error("TEST_DATABASE_URL required");
 const delay = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -35,6 +35,17 @@ test("chat: owner ACL, durable runs, branching, streaming and provider controls"
       { id: "fixture", top_provider: { max_completion_tokens: 32768 } },
       { id: "slow" },
       { id: "broken" },
+    ],
+  }));
+  fixture.get("/local/v1/models", async () => ({
+    data: [
+      { id: "qwen4-35b-a3b" },
+      {
+        id: "Qwen/Qwen4-35B-A3B",
+        description: "Local runtime configuration",
+        context_length: 32768,
+        max_output_tokens: 4096,
+      },
     ],
   }));
   fixture.post("/v1/chat/completions", async (req, reply) => {
@@ -964,6 +975,52 @@ test("chat: owner ACL, durable runs, branching, streaming and provider controls"
             .max_agent_steps,
           0,
         );
+      },
+    );
+    await t.test(
+      "local Qwen4 IDs share catalog facts and retain serving limits",
+      async () => {
+        const shortId = "qwen4-35b-a3b";
+        const longId = "Qwen/Qwen4-35B-A3B";
+        const local = await call(admin, "/admin/providers", "POST", {
+          name: "Local models",
+          kind: "compatible",
+          baseUrl: endpoint + "/local/v1",
+          models: [shortId, longId],
+          enabled: true,
+        });
+        assert.equal(local.catalog.count, 2);
+        const list = async () => {
+          const { models } = await call(admin, "/admin/models");
+          return models.filter(
+            (m: CatalogModel) => m.providerId === local.id,
+          ) as CatalogModel[];
+        };
+        const models = await list();
+        const first = models.find((m) => m.id === shortId);
+        const last = models.find((m) => m.id === longId);
+        assert.ok(first && last);
+        assert.equal(first.name, last.name);
+        assert.deepEqual(first.metadata.reference, last.metadata.reference);
+        assert.ok(first.metadata.reference?.description);
+        assert.ok(first.metadata.reference.contextLength);
+        assert.equal(first.metadata.reference.cost, undefined);
+        assert.equal(first.metadata.contextLength, undefined);
+        assert.equal(first.maxOutputTokens, undefined);
+        assert.equal(first.reasoning, null);
+        assert.equal(last.metadata.contextLength, 32768);
+        assert.equal(last.maxOutputTokens, 4096);
+        assert.equal(last.metadata.description, "Local runtime configuration");
+        await call(admin, "/admin/models/settings", "PUT", {
+          providerId: local.id,
+          id: longId,
+          override: { contextLength: 16384, maxOutputTokens: 2048 },
+        });
+        await call(admin, "/admin/providers/" + local.id + "/catalog", "POST");
+        const updated = (await list()).find((m) => m.id === longId);
+        assert.equal(updated?.override.contextLength, 16384);
+        assert.equal(updated.maxOutputTokens, 2048);
+        assert.equal(updated.metadata.contextLength, 32768);
       },
     );
   } finally {

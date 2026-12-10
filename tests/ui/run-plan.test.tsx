@@ -327,14 +327,30 @@ test("composer start sends only accepted version and preserves draft, file and r
     screen.getByRole("button", { name: /Remove reference: src.ts/ }),
   ).toBeTruthy();
   await screen.findByText("draft.txt");
-  const choice = screen.getByRole("combobox", {
-    name: "Work mode",
+  const choice = screen.getByRole("button", {
+    name: "Agent mode: Ask me",
   });
   await waitFor(() =>
-    expect((choice as HTMLInputElement).disabled).toBe(false),
+    expect((choice as HTMLButtonElement).disabled).toBe(false),
   );
   await user.click(choice);
-  await user.click(screen.getByText("Plan only"));
+  await user.click(screen.getByRole("menuitemcheckbox", { name: /Plan mode/ }));
+  expect(
+    screen.getByRole("button", { name: "Agent mode: Plan mode" }),
+  ).toBeTruthy();
+  await user.click(
+    screen.getByRole("button", { name: "Agent mode: Plan mode" }),
+  );
+  await user.click(
+    screen.getByRole("menuitemcheckbox", { name: /Full access/ }),
+  );
+  expect(
+    await screen.findByText(/This mode stays on for this conversation/),
+  ).toBeTruthy();
+  await user.click(screen.getByRole("button", { name: "Cancel" }));
+  expect(
+    screen.getByRole("button", { name: "Agent mode: Plan mode" }),
+  ).toBeTruthy();
   await user.click(screen.getByRole("button", { name: "Send" }));
   await waitFor(() => expect(requests).toHaveLength(2));
   expect(requests[1]?.intent).toBe("plan");

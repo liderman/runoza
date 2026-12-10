@@ -1,4 +1,4 @@
-import { test, expect } from "vitest";
+import { afterEach, test, expect, vi } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { RunozaApp } from "../../packages/app/src/RunozaApp";
@@ -35,6 +35,7 @@ const session = {
   csrfToken: "test",
 };
 const requests: string[] = [];
+afterEach(() => vi.unstubAllGlobals());
 const transport: typeof fetch = async (url, options) => {
   const p = new URL(String(url)).pathname.replace("/api/v1", "");
   requests.push(p);
@@ -90,6 +91,14 @@ test(
   "recovery: enable capabilities, clear saved notice and retain the model through actual shell navigation",
   { timeout: 45000 },
   async () => {
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      },
+    );
     const mm = window.matchMedia;
     window.matchMedia = (q) => ({ ...mm(q), matches: q.includes("min-width") });
     window.history.replaceState(null, "", "/admin/features");
@@ -133,14 +142,18 @@ test(
     if (screen.queryByRole("button", { name: "Open navigation" }))
       await u.click(screen.getByRole("button", { name: "Open navigation" }));
     await u.click(await screen.findByText("Audit chat", { exact: true }));
-    await screen.findByRole("combobox", { name: "Model" }, { timeout: 15000 });
-
+    const model = await screen.findByRole(
+      "button",
+      { name: "Model: Model A" },
+      { timeout: 15000 },
+    );
     expect(screen.queryByText("Changes saved.")).toBeNull();
-    await u.click(screen.getByRole("combobox", { name: "Model" }));
-    await u.click(await screen.findByText("Model B", { exact: true }));
+    await u.click(model);
+    await u.click(await screen.findByRole("option", { name: /Model B/ }));
     expect(
-      screen.getByRole("combobox", { name: "Model" }).textContent,
-    ).toContain("Model B");
+      screen.getByRole("button", { name: "Model: Model B" }).textContent,
+    ).toBe("Model B");
+    await u.keyboard("{Escape}");
     if (screen.queryByRole("button", { name: "Open navigation" }))
       await u.click(screen.getByRole("button", { name: "Open navigation" }));
     await u.click(await screen.findByText("Projects", { exact: true }));
@@ -148,11 +161,10 @@ test(
     if (screen.queryByRole("button", { name: "Open navigation" }))
       await u.click(screen.getByRole("button", { name: "Open navigation" }));
     await u.click(await screen.findByText("Audit chat", { exact: true }));
-    await screen.findByRole("combobox", { name: "Model" }, { timeout: 15000 });
-    await waitFor(() =>
-      expect(
-        screen.getByRole("combobox", { name: "Model" }).textContent,
-      ).toContain("Model B"),
+    await screen.findByRole(
+      "button",
+      { name: "Model: Model B" },
+      { timeout: 15000 },
     );
 
     view.unmount();

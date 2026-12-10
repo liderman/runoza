@@ -245,10 +245,12 @@ existing Runoza APIs; roles, ACLs, and desktop devices remain domains. SSO secre
 verification state are encrypted. No external identity platform is needed. Migrations 015-018
 retain existing IDs, conversations, and settings.
 
-models.dev comes with a local MIT image on the server: accurate endpoint/model matching, manual
-overrides above provider metadata and directory. Connection template does not support all
-APIs/models of the provider. OpenTelemetry is enabled optionally; manual spans and trace
-propagation do not contain prompts, commands, paths or keys. Local Jaeger is a separate profile.
+The server bundles an MIT snapshot of models.dev. An exact endpoint and model ID are required
+for reference prices. Unknown endpoints can show model specifications when a complete ID or bare
+slug identifies one canonical model without regard to case. These specifications are informational.
+Manual overrides take priority over serving limits reported by the provider. A connection
+template can cover only some APIs and models of the provider. OpenTelemetry is enabled optionally;
+manual spans and trace propagation do not contain prompts, commands, paths or keys. Local Jaeger is a separate profile.
 
 Permissions: one-time or exact action for 30 days in a conversation/local work folder. The
 arbitrator is turned off by default, activated by the administrator and separately selected by

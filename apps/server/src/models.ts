@@ -59,7 +59,9 @@ export async function refreshCatalog(
                 (v) => efforts.includes(v) && !(v === "none" && r?.mandatory),
               )
             : [];
-          const ref = m.reference;
+          // A model match describes the weights, not the serving configuration.
+          const ref =
+            m.reference?.match === "provider" ? m.reference : undefined;
           const metadata: ModelMetadata = {
             supportedParameters: m.supportedParameters,
             reference: ref
@@ -74,6 +76,7 @@ export async function refreshCatalog(
                 }
               : undefined,
             name: m.name,
+            description: m.description,
             maxOutputTokens:
               Number.isSafeInteger(m.maxOutputTokens) && m.maxOutputTokens! > 0
                 ? m.maxOutputTokens!

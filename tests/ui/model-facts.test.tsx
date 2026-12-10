@@ -28,3 +28,32 @@ for (const theme of ["dark", "light"] as const) {
     expect(screen.getByText("Справочные цены не найдены")).toBeTruthy();
   });
 }
+test("local model facts label reference limits and prioritize reported limits and description", () => {
+  const reference = {
+    source: "https://models.dev/api.json",
+    providerId: "alibaba",
+    capturedAt: "2026-12-10",
+    match: "model" as const,
+    description: "Qwen4 reference description",
+    contextLength: 1000000,
+    maxOutputTokens: 262144,
+  };
+  const view = render(<ModelFacts locale="ru" reference={reference} />);
+  expect(screen.getByText("Qwen4 reference description")).toBeTruthy();
+  expect(screen.getByText(/^Справочный контекст:/)).toBeTruthy();
+  expect(screen.getByText(/^Справочный лимит ответа:/)).toBeTruthy();
+  expect(screen.queryByText(/цены/)).toBeNull();
+  view.rerender(
+    <ModelFacts
+      locale="en"
+      reference={reference}
+      contextLength={32768}
+      maxOutputTokens={4096}
+      description="Local provider description"
+    />,
+  );
+  expect(screen.getByText("Context: 32,768")).toBeTruthy();
+  expect(screen.getByText("Output limit: 4,096")).toBeTruthy();
+  expect(screen.getByText("Local provider description")).toBeTruthy();
+  expect(screen.queryByText(/^Reference (context|output limit):/)).toBeNull();
+});

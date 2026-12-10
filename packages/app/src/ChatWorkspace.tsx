@@ -31,9 +31,9 @@ import { SourceEvidence, type SourceSelection } from "./SourceEvidence.tsx";
 import { ComposerAddMenu } from "./ComposerAddMenu.tsx";
 import { useSkillCommands, SkillCommandList } from "./SkillCommands.tsx";
 import { ConversationHeader } from "./ConversationHeader.tsx";
-import { ReasoningControl } from "./ReasoningControl.tsx";
+import { ComposerModeMenu } from "./ComposerModeMenu.tsx";
+import { ComposerModelPicker } from "./ComposerModelPicker.tsx";
 import { ConversationInfo } from "./ConversationInfo.tsx";
-import { ModelLogo, modelSummary } from "./ModelFacts.tsx";
 import { CodeWorkspace } from "./CodeWorkspace.tsx";
 import { RunStatusStrip } from "./RunStatusStrip.tsx";
 import { ContextMeter } from "./ContextMeter.tsx";
@@ -41,6 +41,7 @@ import {
   Xmark,
   ArrowUp,
   CircleStop,
+  ListTimeline,
   ChevronDown,
   LayoutSplitSideContentRight,
   CircleInfo,
@@ -50,7 +51,7 @@ import { uxText } from "./ux-locales.ts";
 import { FilesPanel } from "./Resources.tsx";
 import { resourceText } from "./resource-locales.ts";
 import type { ProjectView } from "@runoza/contracts";
-import { useContext, useEffect, useRef, useState, type Ref } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import {
   Portal,
   Button,
@@ -170,6 +171,7 @@ export function ChatWorkspace({
   );
   const choiceChanged = useRef(hasChoice);
   const hydrated = useRef<string | null>(null);
+  const choiceWrites = useRef(Promise.resolve());
   const persistChoice = (value: Record<string, unknown>) => {
     choiceChanged.current = true;
     const tuple = selected
@@ -178,15 +180,16 @@ export function ChatWorkspace({
           return { providerId, model };
         })()
       : {};
-    void api
-      .request(
-        initialChat
-          ? "/conversations/" + initialChat + "/preferences"
-          : "/chat/preferences",
-        "PATCH",
-        { ...tuple, ...value },
-      )
-      .catch(report);
+    const path = initialChat
+      ? "/conversations/" + initialChat + "/preferences"
+      : "/chat/preferences";
+    choiceWrites.current = choiceWrites.current.then(async () => {
+      try {
+        await api.request(path, "PATCH", { ...tuple, ...value });
+      } catch (error) {
+        report(error);
+      }
+    });
   };
   const [skillVersionIds, setSkillVersionIds] = useConversationDraft<string[]>(
     draftKey + ":skills",
@@ -245,7 +248,6 @@ export function ChatWorkspace({
     [extensionKind, setExtensionKind] = useState<"skill" | "mcp" | null>(null);
 
   const [chats, setChats] = useState<Conversation[]>([]),
-    [providerFilter, setProviderFilter] = useState(""),
     [keyboardMode, setKeyboardMode] = useState(false),
     [snapshot, setSnapshot] = useState<ChatSnapshot | null>(null),
     [id, setId] = useState(initialChat),
@@ -534,6 +536,7 @@ export function ChatWorkspace({
           approvalMode: value,
         });
       setApprovalMode(value);
+      setPlanning(false);
       setConfirmFullAccess(false);
     });
   }
@@ -694,6 +697,7 @@ export function ChatWorkspace({
         current.current = chatId;
         setId(chatId);
       }
+      await choiceWrites.current;
       await api.request("/conversations/" + chatId + "/preferences", "PATCH", {
         providerId,
         model,
@@ -1490,333 +1494,156 @@ export function ChatWorkspace({
                     }
                   }}
                 />
-                <Flex
-                  className="agent-composer-toolbar"
-                  gap="spacing-2"
-                  alignItems="flex-end"
-                  justifyContent="space-between"
-                  minWidth="0"
-                >
-                  <Flex
-                    className="agent-composer-controls"
-                    gap="spacing-2"
-                    alignItems="center"
-                    minWidth="0"
-                    wrap="wrap"
-                  >
-                    {executionEnabled && (
-                      <Select
-                        size="s"
-                        aria-label={
-                          locale === "ru" ? "Режим работы" : "Work mode"
-                        }
-                        value={[planning ? "plan" : "execute"]}
-                        disabled={busy || readOnly}
-                        onUpdate={(v) => setPlanning(v[0] === "plan")}
-                        options={[
-                          {
-                            value: "execute",
-                            content: locale === "ru" ? "Выполнить" : "Execute",
-                          },
-                          {
-                            value: "plan",
-                            content:
-                              locale === "ru" ? "Только план" : "Plan only",
-                          },
-                        ]}
-                      />
-                    )}
-                    <ComposerAddMenu
+                <div className="agent-composer-toolbar">
+                  <ComposerAddMenu
+                    locale={locale}
+                    onSearchProject={
+                      scopeProject &&
+                      capabilities.flags.projectSearch !== false &&
+                      !searchProject
+                        ? () => {
+                            setCollection("");
+                            setSearchProject(true);
+                          }
+                        : undefined
+                    }
+                    attachmentCount={fileIds.length}
+                    disabled={readOnly || busy}
+                    onChoose={(item) => {
+                      if (item === "attachments") {
+                        setAttachmentDraft(fileIds);
+                        setShowFiles(true);
+                      } else setExtensionKind(item);
+                    }}
+                  />
+                  {(executionEnabled ||
+                    codeEnabled ||
+                    capabilities.flags.mcp === true) && (
+                    <ComposerModeMenu
                       locale={locale}
-                      onSearchProject={
-                        scopeProject &&
-                        capabilities.flags.projectSearch !== false &&
-                        !searchProject
-                          ? () => {
-                              setCollection("");
-                              setSearchProject(true);
-                            }
-                          : undefined
+                      approval={active?.approval_mode ?? effectiveApprovalMode}
+                      arbiterEnabled={
+                        permissionOptions.data?.arbiterEnabled === true
                       }
-                      attachmentCount={fileIds.length}
-                      disabled={readOnly || busy}
-                      onChoose={(item) => {
-                        if (item === "attachments") {
-                          setAttachmentDraft(fileIds);
-                          setShowFiles(true);
-                        } else setExtensionKind(item);
+                      planAvailable={executionEnabled}
+                      planning={executionEnabled && planning}
+                      canSetApproval={
+                        !active && (!id || snapshot?.conversation.id === id)
+                      }
+                      disabled={
+                        busy ||
+                        readOnly ||
+                        (!executionEnabled &&
+                          (Boolean(active) ||
+                            Boolean(id && snapshot?.conversation.id !== id)))
+                      }
+                      onPlanToggle={() => setPlanning(!planning)}
+                      onApproval={(value) => {
+                        if (
+                          value === effectiveApprovalMode &&
+                          value === approvalMode
+                        )
+                          setPlanning(false);
+                        else if (value === "full") setConfirmFullAccess(true);
+                        else chooseApproval(value);
                       }}
                     />
-                    <Select
-                      aria-label={t("model")}
-                      value={selected ? [selected] : []}
-                      filterable
-                      filterPlaceholder={
-                        locale === "ru" ? "Найти модель…" : "Find a model…"
-                      }
-                      popupWidth={320}
-                      popupClassName="model-picker-popup"
-                      options={[
-                        ...new Set(models.map((m) => m.group || "Other")),
-                      ]
-                        .sort()
-                        .map((group) => ({
-                          label:
-                            group === "Other" && locale === "ru"
-                              ? "Другие"
-                              : group,
-                          options: models
-                            .filter(
-                              (m) =>
-                                (m.group || "Other") === group &&
-                                (!providerFilter ||
-                                  m.providerId === providerFilter),
-                            )
-                            .map((m) => ({
-                              value: JSON.stringify([m.providerId, m.id]),
-                              content: m.name || m.id,
-                              data: m,
-                            })),
-                        }))
-                        .filter((g) => g.options.length)}
-                      renderPopup={({ renderFilter, renderList }) => (
-                        <Flex
-                          direction="column"
-                          className="model-picker-content"
-                        >
-                          <Flex
-                            className="model-provider-filters"
-                            padding="spacing-2"
-                            gap="spacing-1"
-                          >
-                            <Button
-                              size="s"
-                              view={providerFilter ? "flat" : "outlined"}
-                              onClick={() => setProviderFilter("")}
-                            >
-                              {locale === "ru" ? "Все" : "All"}
-                            </Button>
-                            {[
-                              ...new Map(
-                                models.map((m) => [m.providerId, m] as const),
-                              ).entries(),
-                            ].map(([provider, model]) => (
-                              <Button
-                                key={provider}
-                                size="s"
-                                view={
-                                  providerFilter === provider
-                                    ? "outlined"
-                                    : "flat"
-                                }
-                                onClick={() => setProviderFilter(provider)}
-                              >
-                                {model.providerName}
-                              </Button>
-                            ))}
-                          </Flex>
-                          {renderFilter()}
-                          {renderList()}
-                        </Flex>
-                      )}
-                      onUpdate={(v) => {
-                        setSelected(v[0] ?? "");
-                        setReasoning("default");
-                        if (v[0]) {
-                          const [providerId, model] = JSON.parse(v[0]);
-                          persistChoice({
-                            providerId,
-                            model,
-                            reasoning: "default",
-                          });
-                        }
-                      }}
-                      filterOption={(option, filter) => {
-                        const model = option.data;
-                        return [
-                          option.content,
-                          model?.id,
-                          model?.providerName,
-                          ...modelSummary(model?.reference, locale),
-                        ]
-                          .join(" ")
-                          .toLocaleLowerCase(locale)
-                          .includes(filter.trim().toLocaleLowerCase(locale));
-                      }}
-                      getOptionHeight={() => 52}
-                      renderOption={(option) => (
-                        <Flex alignItems="center" gap="spacing-2" minWidth="0">
-                          <ModelLogo
-                            brand={option.data?.reference?.modelBrand}
-                            fallback={option.data?.providerBrand}
-                          />
-                          <Flex direction="column" minWidth="0">
-                            <Text ellipsis>{option.content}</Text>
-                            <Text
-                              ellipsis
-                              variant="caption-2"
-                              color="secondary"
-                            >
-                              {[
-                                option.data?.providerName,
-                                ...modelSummary(option.data?.reference, locale),
-                              ]
-                                .filter(Boolean)
-                                .join(" · ")}
-                            </Text>
-                          </Flex>
-                        </Flex>
-                      )}
-                      renderControl={({ triggerProps, ref }) => (
+                  )}
+                  <div className="agent-composer-actions">
+                    {active && !isCompactionPrompt && (
+                      <Tooltip content={queueLabel}>
                         <Button
-                          {...triggerProps}
-                          ref={ref as Ref<HTMLButtonElement>}
-                          view="flat"
-                          className="model-trigger"
+                          view="flat-secondary"
+                          size="m"
+                          aria-label={queueLabel}
+                          disabled={
+                            readOnly ||
+                            busy ||
+                            !modelAvailable ||
+                            approvalUnavailable ||
+                            !prompt.trim() ||
+                            Boolean(queueSubmission.pending)
+                          }
+                          loading={Boolean(
+                            queueSubmission.pending &&
+                              !queueSubmission.pending.uncertain,
+                          )}
+                          onClick={() => void enqueueDraft(prompt)}
                         >
-                          <span className="model-trigger-label">
-                            {selectedModel?.name ||
-                              selectedModel?.id ||
-                              t("model")}
-                          </span>
-                          <Icon data={ChevronDown} size={12} />
+                          <Icon data={ListTimeline} size={16} />
                         </Button>
-                      )}
-                    />
-                    <ReasoningControl
-                      profile={selectedModel?.reasoning}
-                      value={reasoning}
-                      onChange={(value) => {
+                      </Tooltip>
+                    )}
+                    <ComposerModelPicker
+                      locale={locale}
+                      models={models}
+                      selectedModel={selectedModel}
+                      reasoning={reasoning}
+                      disabled={busy || readOnly}
+                      onModel={({ providerId, id: model }) => {
+                        setSelected(JSON.stringify([providerId, model]));
+                        setReasoning("default");
+                        persistChoice({
+                          providerId,
+                          model,
+                          reasoning: "default",
+                        });
+                      }}
+                      onReasoning={(value) => {
                         setReasoning(value);
                         persistChoice({ reasoning: value });
                       }}
-                      locale={locale}
-                      disabled={busy || readOnly}
                     />
-                    {(codeEnabled || capabilities.flags.mcp === true) && (
-                      <Select
-                        aria-label={
-                          locale === "ru"
-                            ? "Подтверждение действий"
-                            : "Action approval"
-                        }
-                        value={[active?.approval_mode ?? effectiveApprovalMode]}
-                        disabled={
-                          busy ||
-                          Boolean(active) ||
-                          readOnly ||
-                          Boolean(id && snapshot?.conversation.id !== id)
-                        }
-                        options={[
-                          {
-                            value: "ask",
-                            content: locale === "ru" ? "Спрашивать" : "Ask me",
-                          },
-                          ...(permissionOptions.data?.arbiterEnabled
-                            ? [
-                                {
-                                  value: "arbiter",
-                                  content:
-                                    locale === "ru"
-                                      ? "Подтверждать за меня"
-                                      : "Approve for me",
-                                },
-                              ]
-                            : []),
-                          { value: "full", content: fullAccessLabel },
-                        ]}
-                        onUpdate={(v) => {
-                          if (v[0] === "full") {
-                            if (approvalMode !== "full")
-                              setConfirmFullAccess(true);
-                            return;
-                          }
-                          const value = v[0] === "arbiter" ? "arbiter" : "ask";
-                          chooseApproval(value);
-                        }}
-                        renderOption={(option) =>
-                          option.value === "full" ? (
-                            <Text color="danger">{option.content}</Text>
-                          ) : (
-                            <Text>{option.content}</Text>
-                          )
-                        }
-                        renderSelectedOptions={(options) =>
-                          options[0]?.value === "full" ? (
-                            <Text color="danger">{fullAccessLabel}</Text>
-                          ) : (
-                            options[0]?.content
-                          )
-                        }
-                      />
-                    )}
-                  </Flex>
-                  {active && !isCompactionPrompt && (
-                    <Button
-                      view="action"
-                      size="l"
-                      disabled={
-                        readOnly ||
-                        busy ||
-                        !modelAvailable ||
-                        approvalUnavailable ||
-                        !prompt.trim() ||
-                        Boolean(queueSubmission.pending)
-                      }
-                      loading={Boolean(
-                        queueSubmission.pending &&
-                          !queueSubmission.pending.uncertain,
-                      )}
-                      onClick={() => void enqueueDraft(prompt)}
-                    >
-                      {queueLabel}
-                    </Button>
-                  )}
-                  <Tooltip
-                    content={
-                      active ? t("stop") : queueWaiting ? queueLabel : t("send")
-                    }
-                  >
-                    <Button
-                      className="agent-composer-submit"
-                      view="action"
-                      size="l"
-                      aria-label={
-                        active && !isCompactionPrompt
+                    <Tooltip
+                      content={
+                        active
                           ? t("stop")
                           : queueWaiting
                             ? queueLabel
                             : t("send")
                       }
-                      disabled={
-                        readOnly ||
-                        busy ||
-                        (!active &&
-                          (Boolean(queueSubmission.pending) ||
-                            !modelAvailable ||
-                            approvalUnavailable ||
-                            !prompt.trim()))
-                      }
-                      onClick={() => {
-                        if (active && !isCompactionPrompt)
-                          void action(async () => {
-                            await api.request(
-                              "/runs/" + active.id + "/cancel",
-                              "POST",
-                            );
-                            if (id) await load(id);
-                          });
-                        else void send(prompt);
-                      }}
                     >
-                      <Icon
-                        data={
-                          active && !isCompactionPrompt ? CircleStop : ArrowUp
+                      <Button
+                        className="agent-composer-submit"
+                        view="action"
+                        size="m"
+                        aria-label={
+                          active && !isCompactionPrompt
+                            ? t("stop")
+                            : queueWaiting
+                              ? queueLabel
+                              : t("send")
                         }
-                      />
-                    </Button>
-                  </Tooltip>
-                </Flex>
+                        disabled={
+                          readOnly ||
+                          busy ||
+                          (!active &&
+                            (Boolean(queueSubmission.pending) ||
+                              !modelAvailable ||
+                              approvalUnavailable ||
+                              !prompt.trim()))
+                        }
+                        onClick={() => {
+                          if (active && !isCompactionPrompt)
+                            void action(async () => {
+                              await api.request(
+                                "/runs/" + active.id + "/cancel",
+                                "POST",
+                              );
+                              if (id) await load(id);
+                            });
+                          else void send(prompt);
+                        }}
+                      >
+                        <Icon
+                          data={
+                            active && !isCompactionPrompt ? CircleStop : ArrowUp
+                          }
+                        />
+                      </Button>
+                    </Tooltip>
+                  </div>
+                </div>
               </Flex>
             </Card>
             <Flex

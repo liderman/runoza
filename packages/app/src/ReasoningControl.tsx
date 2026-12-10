@@ -1,15 +1,52 @@
-import { useState } from "react";
-import {
-  Box,
-  Label,
-  Button,
-  Flex,
-  Popup,
-  Slider,
-  Text,
-  Select,
-} from "@gravity-ui/uikit";
+import { useEffect, useId, useRef, useState, type CSSProperties } from "react";
+import { Button, Flex, Text } from "@gravity-ui/uikit";
 import { reasoningLevels, type ReasoningProfile } from "@runoza/contracts";
+import { useEventCallback } from "./useEventCallback.ts";
+
+const labels = {
+  ru: {
+    default: "Авто",
+    none: "Выключено",
+    minimal: "Минимально",
+    low: "Низко",
+    medium: "Средне",
+    high: "Высоко",
+    xhigh: "Очень высоко",
+    max: "Максимально",
+  },
+  en: {
+    default: "Auto",
+    none: "Off",
+    minimal: "Minimal",
+    low: "Low",
+    medium: "Medium",
+    high: "High",
+    xhigh: "Very high",
+    max: "Maximum",
+  },
+};
+
+function effortOptions(profile?: ReasoningProfile | null) {
+  const levels = reasoningLevels.filter((level) =>
+    profile?.levels.includes(level),
+  );
+  const defaultLevel = levels.find((level) => level === profile?.defaultLevel);
+  const options =
+    levels.length && !defaultLevel ? (["default", ...levels] as const) : levels;
+  return { options, defaultLevel };
+}
+
+export function effortLabel(
+  profile: ReasoningProfile | null | undefined,
+  value: string,
+  locale: "ru" | "en",
+) {
+  const { options, defaultLevel } = effortOptions(profile);
+  if (!options.length) return undefined;
+  const level = options.find((option) => option === value);
+  return labels[locale][level ?? defaultLevel ?? "default"];
+}
+
 export function ReasoningControl({
   profile,
   value,
@@ -23,139 +60,109 @@ export function ReasoningControl({
   locale: "ru" | "en";
   disabled: boolean;
 }) {
-  const [anchor, setAnchor] = useState<HTMLButtonElement | null>(null),
-    [open, setOpen] = useState(false),
-    ru = locale === "ru";
-  if (!profile?.levels.length) return null;
-  const levels: string[] = [
-    ...reasoningLevels.filter((l) => profile.levels.includes(l)),
-  ];
-  const names: Record<string, string> = ru
-    ? {
-        default: "По умолчанию",
-        none: "Выключено",
-        minimal: "Минимально",
-        low: "Низко",
-        medium: "Средне",
-        high: "Высоко",
-        xhigh: "Очень высоко",
-        max: "Максимально",
-      }
-    : {
-        default: "Default",
-        none: "Off",
-        minimal: "Minimal",
-        low: "Low",
-        medium: "Medium",
-        high: "High",
-        xhigh: "Very high",
-        max: "Maximum",
-      };
-  const effective = value === "default" ? profile.defaultLevel : value;
-  const index = effective ? levels.indexOf(effective) : -1;
-  const label = effective ? names[effective] : ru ? "Авто" : "Auto";
-  const powerful = levels.length > 3 && index === levels.length - 1;
+  const titleId = useId();
+  const control = useRef<HTMLInputElement>(null);
+  const [preview, setPreview] = useState<number>();
+  const ru = locale === "ru";
+  const { options, defaultLevel } = effortOptions(profile);
+  const hasSlider = options.length > 1;
+  const effective =
+    options.find((option) => option === value) ?? defaultLevel ?? "default";
+  const selected = Math.max(
+    0,
+    options.findIndex((option) => option === effective),
+  );
+  const index = Math.min(preview ?? selected, options.length - 1);
+  const level = options[index] ?? "default";
+  const label = labels[locale][level];
+  const isMax =
+    options.length > 1 && index === options.length - 1 && level !== "none";
+  const title = ru ? "Усилие рассуждений" : "Reasoning effort";
+  const commitEffort = useEventCallback((next: number) => {
+    setPreview(undefined);
+    const option = options[next];
+    if (option !== undefined && next !== selected) onChange(option);
+  });
+  useEffect(() => {
+    const input = control.current;
+    if (!input) return;
+    // Native input events preview movement. Native change commits at the end of a drag.
+    const commit = () => commitEffort(input.valueAsNumber);
+    input.addEventListener("change", commit);
+    return () => input.removeEventListener("change", commit);
+  }, [hasSlider, commitEffort]);
+  if (!options.length) return null;
 
   return (
-    <>
-      <Button
-        className={powerful ? "reasoning-power" : undefined}
-        ref={setAnchor}
-        view="flat"
-        disabled={disabled}
-        aria-expanded={open}
-        aria-label={(ru ? "Усилие: " : "Effort: ") + label}
-        onClick={() => setOpen((v) => !v)}
+    <Flex className="model-picker-effort" direction="column" gap="spacing-2">
+      <Flex
+        alignItems="center"
+        justifyContent="space-between"
+        gap="spacing-2"
+        wrap="wrap"
       >
-        {label}
-      </Button>
-      <Popup
-        anchorElement={anchor}
-        open={open}
-        onOpenChange={setOpen}
-        placement="top-start"
-        role="dialog"
-        aria-label={ru ? "Усилие рассуждений" : "Reasoning effort"}
-      >
-        <Box className="reasoning-popover" padding="spacing-4">
-          <Flex direction="column" gap="spacing-2">
-            <Text variant="body-1" color="secondary">
-              {ru ? "Усилие рассуждений" : "Reasoning effort"}
-            </Text>
-            <Flex
-              alignItems="center"
-              justifyContent="space-between"
-              gap="spacing-2"
-            >
-              <Text
-                variant="subheader-2"
-                color={powerful ? "warning" : "primary"}
-              >
-                {label}
-              </Text>
-              {effective && effective === profile.defaultLevel && (
-                <Label size="xs" theme="normal">
-                  {ru ? "Рекомендуется" : "Recommended"}
-                </Label>
-              )}
-            </Flex>
-            {index < 0 && (
-              <Text color="secondary">
-                {ru
-                  ? "Провайдер не сообщает исходный уровень. Выберите усилие ниже, чтобы задать его явно."
-                  : "The provider does not report its initial effort. Choose a level below to set it explicitly."}
-              </Text>
-            )}
-            {index < 0 ? (
-              <Select
-                aria-label={ru ? "Выберите усилие" : "Choose effort"}
-                placeholder={ru ? "Выберите усилие" : "Choose effort"}
-                options={levels.map((value) => ({
-                  value,
-                  content: names[value],
-                }))}
-                onUpdate={(v) => onChange(v[0]!)}
-              />
-            ) : (
-              <Slider
-                value={index < 0 ? 0 : index}
-                min={0}
-                max={levels.length - 1}
-                step={1}
-                marks={[]}
-                tooltipDisplay="off"
-                tooltipFormat={(i) => names[levels[i]!] ?? ""}
-                aria-label={ru ? "Усилие рассуждений" : "Reasoning effort"}
-                onUpdate={(i) => onChange(levels[i]!)}
-                autoFocus
-              />
-            )}
-            <Text variant="caption-2" color="secondary">
-              {ru
-                ? "Больше усилий может увеличить время ответа и расход токенов."
-                : "Higher effort may increase response time and token usage."}
-            </Text>
-            {powerful && (
-              <Text color="warning">
-                {ru
-                  ? "Максимальное усилие · больше времени и токенов"
-                  : "Maximum effort · more time and tokens"}
-              </Text>
-            )}
-            {profile.defaultLevel && effective !== profile.defaultLevel && (
-              <Button
-                size="s"
-                view="flat-secondary"
-                onClick={() => onChange("default")}
-              >
-                {ru
-                  ? `Рекомендуется: ${names[profile.defaultLevel]}`
-                  : `Recommended: ${names[profile.defaultLevel]}`}
-              </Button>
-            )}
-          </Flex>
-        </Box>
-      </Popup>
-    </>
+        <Text id={titleId} color="secondary">
+          {title}{" "}
+          <Text as="span" color="primary">
+            {label}
+          </Text>
+        </Text>
+        {value !== "default" && (
+          <Button
+            size="xs"
+            view="flat-secondary"
+            disabled={disabled}
+            onClick={() => onChange("default")}
+          >
+            {ru ? "По умолчанию" : "Default"}
+          </Button>
+        )}
+      </Flex>
+      {hasSlider && (
+        <div
+          className="reasoning-slider"
+          onDragStart={(event) => event.preventDefault()}
+          style={
+            {
+              "--effort-position": index / (options.length - 1),
+            } as CSSProperties
+          }
+        >
+          <div
+            className={
+              isMax
+                ? "reasoning-slider-rail reasoning-slider-rail--max"
+                : "reasoning-slider-rail"
+            }
+            data-min={index === 0}
+            aria-hidden="true"
+          >
+            <div className="reasoning-slider-fill" />
+            <div className="reasoning-slider-marks">
+              {options.map((option) => (
+                <span key={option} />
+              ))}
+            </div>
+          </div>
+          <input
+            ref={control}
+            className="reasoning-slider-control"
+            type="range"
+            draggable={false}
+            value={index}
+            min={0}
+            max={options.length - 1}
+            step={1}
+            aria-labelledby={titleId}
+            aria-valuetext={label}
+            disabled={disabled}
+            onChange={(event) => {
+              if (event.nativeEvent.type === "input")
+                setPreview(event.currentTarget.valueAsNumber);
+            }}
+          />
+        </div>
+      )}
+    </Flex>
   );
 }

@@ -448,6 +448,7 @@ export function ModelSettings({
             {editing && (
               <ModelFacts
                 reference={editing.metadata.reference}
+                description={editing.metadata.description}
                 contextLength={
                   editing.override.contextLength ??
                   editing.metadata.contextLength

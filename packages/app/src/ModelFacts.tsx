@@ -85,11 +85,13 @@ export function modelSummary(reference: Reference, locale: Locale) {
 
 export function ModelFacts({
   reference,
+  description = reference?.description,
   contextLength,
   maxOutputTokens,
   locale,
 }: {
   reference?: Reference;
+  description?: string;
   contextLength?: number;
   maxOutputTokens?: number;
   locale: Locale;
@@ -107,6 +109,7 @@ export function ModelFacts({
     [ru ? "Чтение кеша" : "Cache read", reference?.cost?.cache_read],
     [ru ? "Запись кеша" : "Cache write", reference?.cost?.cache_write],
   ] as const;
+  const hasPrices = rates.some(([, value]) => value !== undefined);
   return (
     <Flex direction="column" gap="spacing-2">
       <Flex wrap="wrap" gap="spacing-2">
@@ -114,10 +117,20 @@ export function ModelFacts({
           <Label>
             {ru ? "Контекст" : "Context"}: {number(contextLength)}
           </Label>
+        ) : reference?.contextLength ? (
+          <Label>
+            {ru ? "Справочный контекст" : "Reference context"}:{" "}
+            {number(reference.contextLength)}
+          </Label>
         ) : null}
         {maxOutputTokens ? (
           <Label>
             {ru ? "Лимит ответа" : "Output limit"}: {number(maxOutputTokens)}
+          </Label>
+        ) : reference?.maxOutputTokens ? (
+          <Label>
+            {ru ? "Справочный лимит ответа" : "Reference output limit"}:{" "}
+            {number(reference.maxOutputTokens)}
           </Label>
         ) : null}
         {typeof reference?.tools === "boolean" && (
@@ -132,6 +145,7 @@ export function ModelFacts({
           </Label>
         )}
       </Flex>
+      {description && <Text wordBreak="break-word">{description}</Text>}
       {reference?.modalities?.input?.length ? (
         <Text>
           {ru ? "Принимает" : "Input types"}:{" "}
@@ -144,7 +158,7 @@ export function ModelFacts({
           {modalityNames(reference.modalities.output, locale)}
         </Text>
       ) : null}
-      {rates.some(([, value]) => value !== undefined) ? (
+      {hasPrices ? (
         <>
           <Text variant="body-2">
             {ru
@@ -158,17 +172,25 @@ export function ModelFacts({
               </Text>
             ),
           )}
-          <Text variant="caption-2" color="secondary">
-            models.dev ·{" "}
-            {new Date(reference!.capturedAt).toLocaleDateString(locale)} ·{" "}
-            {ru
-              ? "Базовые ставки, не фактические списания"
-              : "Base rates, not actual charges"}
-          </Text>
         </>
-      ) : (
+      ) : reference?.match !== "model" ? (
         <Text color="secondary">
           {ru ? "Справочные цены не найдены" : "No reference pricing found"}
+        </Text>
+      ) : null}
+      {reference && (
+        <Text variant="caption-2" color="secondary">
+          models.dev ·{" "}
+          {new Date(reference.capturedAt).toLocaleDateString(locale)}
+          {reference.match === "model"
+            ? ru
+              ? " · Характеристики модели по справочнику"
+              : " · Model specifications from the catalog"
+            : hasPrices
+              ? ru
+                ? " · Базовые ставки, не фактические списания"
+                : " · Base rates, not actual charges"
+              : ""}
         </Text>
       )}
     </Flex>

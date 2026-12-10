@@ -28,6 +28,10 @@ export interface ModelMetadata {
     capturedAt: string;
     providerId: string;
     modelBrand?: string;
+    description?: string;
+    match?: "provider" | "model";
+    contextLength?: number;
+    maxOutputTokens?: number;
     modalities?: ModelModalities;
     tools?: boolean;
     cost?: {
@@ -38,6 +42,7 @@ export interface ModelMetadata {
     };
   };
   name?: string;
+  description?: string;
   group?: string;
   contextLength?: number;
   maxOutputTokens?: number;

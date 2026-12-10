@@ -1,6 +1,7 @@
 import snapshot from "./models-dev.snapshot.json" with { type: "json" };
 type ReferenceModel = {
   name: string;
+  description?: string;
   canonicalId?: string;
   modalities?: { input?: string[]; output?: string[] };
   contextLength?: number;
@@ -34,7 +35,6 @@ export const catalogSnapshot = {
   capturedAt: snapshot.capturedAt,
   sha256: snapshot.sha256,
 };
-// Exact endpoint and exact provider ID only. Local aliases are never guessed.
 export function referenceProviderId(baseUrl: string) {
   const url = endpoint(baseUrl);
   if (!url) return undefined;
@@ -42,18 +42,56 @@ export function referenceProviderId(baseUrl: string) {
     ? "openai"
     : Object.keys(providers).find((key) => providers[key]?.api === url);
 }
+type CatalogEntry = { providerId: string; id: string; model: ReferenceModel };
+const modelsByCanonicalId = new Map<string, CatalogEntry>();
+const canonicalIdByAlias = new Map<string, string | null>();
+for (const [providerId, provider] of Object.entries(providers)) {
+  for (const [id, model] of Object.entries(provider.models)) {
+    const canonicalId = model.canonicalId?.toLowerCase();
+    const slug = canonicalId?.split("/").at(-1);
+    const alias = id.toLowerCase();
+    // Exclude routes that change the model slug, such as :tee or fine-tunes.
+    if (!canonicalId || !slug || alias.split("/").at(-1) !== slug) continue;
+    for (const key of [canonicalId, alias, slug]) {
+      const previous = canonicalIdByAlias.get(key);
+      canonicalIdByAlias.set(
+        key,
+        previous === undefined || previous === canonicalId ? canonicalId : null,
+      );
+    }
+    // Prefer the model publisher's record over a hosting provider's record.
+    if (
+      !modelsByCanonicalId.has(canonicalId) ||
+      providerId === canonicalId.split("/")[0]
+    )
+      modelsByCanonicalId.set(canonicalId, { providerId, id, model });
+  }
+}
+
 export function referenceModel(baseUrl: string, id: string) {
   const providerId = referenceProviderId(baseUrl);
-  if (!providerId) return undefined;
-  const provider = providers[providerId];
-  const model = provider?.models[id];
-  if (!model) return undefined;
+  const providerModels = providerId ? providers[providerId]?.models : undefined;
+  const exact =
+    providerId && providerModels && Object.hasOwn(providerModels, id)
+      ? { providerId, id, model: providerModels[id]! }
+      : undefined;
+  const canonicalId = providerId
+    ? undefined
+    : canonicalIdByAlias.get(id.toLowerCase());
+  const entry =
+    exact ?? (canonicalId ? modelsByCanonicalId.get(canonicalId) : undefined);
+  if (!entry) return undefined;
+  const { model } = entry;
   return {
     ...model,
-    providerId,
+    providerId: entry.providerId,
+    match: exact ? ("provider" as const) : ("model" as const),
+    cost: exact ? model.cost : undefined,
     modelBrand:
       model.canonicalId?.split("/")[0] ??
-      (providerId === "openrouter" ? id.split("/")[0] : providerId),
+      (entry.providerId === "openrouter"
+        ? entry.id.split("/")[0]
+        : entry.providerId),
     capturedAt: snapshot.capturedAt,
     source: snapshot.source,
   };
@@ -71,6 +109,10 @@ export function withCatalogReference<Metadata extends object>(
       capturedAt: ref.capturedAt,
       providerId: ref.providerId,
       modelBrand: ref.modelBrand,
+      description: ref.description,
+      match: ref.match,
+      contextLength: ref.match === "model" ? ref.contextLength : undefined,
+      maxOutputTokens: ref.match === "model" ? ref.maxOutputTokens : undefined,
       modalities: ref.modalities,
       cost: ref.cost,
       tools: ref.tools,
