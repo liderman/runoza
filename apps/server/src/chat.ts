@@ -683,6 +683,7 @@ export async function registerChat(
       approvalMode?: "ask" | "arbiter" | "full";
       intent?: "plan" | "execute";
       planAcceptance?: { runId: string; version: number };
+      browserGrant?: string;
       executionTarget?: "server";
       mode?: "chat" | "code";
       requestId: string;
@@ -712,6 +713,7 @@ export async function registerChat(
               ["runId", "version"],
             ),
             executionTarget: { enum: ["server"] },
+            browserGrant: uuid,
             mode: { enum: ["chat", "code"] },
             requestId: uuid,
             providerId: uuid,

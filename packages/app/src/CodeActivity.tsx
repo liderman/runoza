@@ -5,6 +5,7 @@ import {
   PersonWorker,
   PlugConnection,
   Terminal,
+  Globe,
 } from "@gravity-ui/icons";
 import { ReadBatchActivity } from "./ReadBatchActivity.tsx";
 import { RunChangesButton, changeTools } from "./RunChanges.tsx";
@@ -72,6 +73,11 @@ const labels = {
     mcp_schema: "Схема инструмента MCP",
     mcp_list: "MCP · список инструментов",
     mcp_call: "MCP · вызов инструмента",
+    browser_navigate: "Браузер · открыть страницу",
+    browser_snapshot: "Браузер · прочитать страницу",
+    browser_click: "Браузер · нажать элемент",
+    browser_fill: "Браузер · заполнить поле",
+    browser_screenshot: "Браузер · сделать снимок",
     owner: "Подтвердить действие может только автор запроса.",
     error: "Не удалось обновить журнал. Попробуйте ещё раз.",
     retry: "Обновить",
@@ -116,6 +122,11 @@ const labels = {
     mcp_schema: "MCP tool schema",
     mcp_list: "MCP · list tools",
     mcp_call: "MCP · call tool",
+    browser_navigate: "Browser · open page",
+    browser_snapshot: "Browser · read page",
+    browser_click: "Browser · click element",
+    browser_fill: "Browser · fill field",
+    browser_screenshot: "Browser · take screenshot",
     owner: "Only the person who started this run can approve.",
     error: "Could not refresh the activity. Please try again.",
     retry: "Refresh",
@@ -612,6 +623,7 @@ export function approvalReason(reason: string, locale: "ru" | "en") {
 export function actionKind(tool?: string) {
   if (tool === "execute") return "command";
   if (tool?.startsWith("mcp_")) return "mcp";
+  if (tool?.startsWith("browser_")) return "browser";
   if (tool === "research_readonly") return "agent";
   if (tool === "write_file" || tool === "edit_file" || tool === "skills_copy")
     return "write";
@@ -626,6 +638,7 @@ export function actionKind(tool?: string) {
 const actionIcons = {
   command: Terminal,
   mcp: PlugConnection,
+  browser: Globe,
   agent: PersonWorker,
   write: PencilToLine,
   read: FileText,
@@ -652,6 +665,12 @@ export function codeActionTitle(action: CodeAction, locale: "ru" | "en") {
   if (action.tool === "execute") {
     const verb = completed ? (ru ? "Выполнена команда" : "Ran command") : label;
     return `${verb} · ${preview(actionResource(action))}`;
+  }
+  if (action.tool === "browser_navigate") {
+    try {
+      const { url } = JSON.parse(action.input);
+      if (typeof url === "string") return `${label} · ${preview(url)}`;
+    } catch {}
   }
   if (
     action.tool === "research_readonly" ||

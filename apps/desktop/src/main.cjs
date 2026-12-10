@@ -15,6 +15,7 @@ const path = require("node:path"),
 const { createHost } = require("./host.cjs");
 const { registerDesktopExit } = require("./unload-guard.cjs");
 const { createExtensionSources } = require("./extension-sources.cjs");
+const { createBrowserPanel } = require("./browser.cjs");
 app.setName("Runóza");
 // Keep the established profile directory while changing the display name.
 app.setPath("userData", path.join(app.getPath("appData"), "Runoza"));
@@ -30,6 +31,7 @@ if (!app.requestSingleInstanceLock()) {
   process.exit(0);
 }
 let win,
+  browser,
   config = {},
   stopping = false,
   connectionCode = "",
@@ -198,7 +200,10 @@ async function poll() {
     while (!stopping && config.token === credentials.token) {
       try {
         const result = await request("/desktop/poll", {}, true, credentials);
-        for (const c of result.cancelled) host.cancel(c.id);
+        for (const c of result.cancelled) {
+          host.cancel(c.id);
+          browser?.cancel(c.id);
+        }
         for (const job of result.jobs) {
           if (seen.has(job.id) || active.has(job.id)) {
             await request(
@@ -218,13 +223,19 @@ async function poll() {
                 config.token === credentials.token
                   ? config.folders?.[job.workspace_id]
                   : undefined;
-              if (!root) throw Error("LOCAL_FOLDER_UNAVAILABLE");
-              result = await host.action(
-                root,
-                job.operation,
-                job.payload,
-                job.id,
-              );
+              if (job.operation === "browser.action") {
+                if (!browser || config.token !== credentials.token)
+                  throw Error("BROWSER_DEVICE_UNAVAILABLE");
+                result = await browser.action(job);
+              } else {
+                if (!root) throw Error("LOCAL_FOLDER_UNAVAILABLE");
+                result = await host.action(
+                  root,
+                  job.operation,
+                  job.payload,
+                  job.id,
+                );
+              }
             } catch (e) {
               error = /^[A-Z_]+$/.test(e.message)
                 ? e.message
@@ -249,6 +260,7 @@ async function poll() {
           config.token === credentials.token
         ) {
           host.stop();
+          browser?.close();
           config.token = null;
           await save();
           await win.loadFile(path.join(__dirname, "../dist/index.html"));
@@ -290,6 +302,12 @@ app.whenReady().then(async () => {
       webSecurity: true,
     },
   });
+  browser = createBrowserPanel(win);
+  win.on("closed", () => browser.close());
+  win.webContents.on("did-start-navigation", (event) => {
+    if (event.isMainFrame && !event.isInPlace) browser.close();
+  });
+  win.webContents.on("render-process-gone", () => browser.close());
   registerDesktopExit({
     app,
     window: win,
@@ -297,6 +315,7 @@ app.whenReady().then(async () => {
     stop: () => {
       stopping = true;
       host.stop();
+      browser.close();
     },
   });
   win.webContents.setWindowOpenHandler(({ url }) => {
@@ -349,6 +368,14 @@ app.whenReady().then(async () => {
     trusted(e);
     return openWorkspace();
   });
+  for (const method of ["open", "bounds", "close", "shared", "userAction"])
+    ipcMain.handle("desktop:browser:" + method, (e, ...args) => {
+      trusted(e);
+      if (!config.token) throw Error("BROWSER_DEVICE_UNAVAILABLE");
+      if (method === "close" && typeof args[0] !== "string")
+        throw Error("BROWSER_INPUT_INVALID");
+      return browser[method](...args);
+    });
   Menu.setApplicationMenu(
     Menu.buildFromTemplate([
       {
@@ -359,6 +386,7 @@ app.whenReady().then(async () => {
             label: "Change Server or Connect",
             click: async () => {
               host.stop();
+              browser.close();
               config.token = null;
               await save();
               await win.loadFile(path.join(__dirname, "../dist/index.html"));

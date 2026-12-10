@@ -64,7 +64,7 @@ type WorkPart =
     >;
 type ActionGroupPart = TMessageContent<
   "runoza-tools",
-  { runId?: string; parts: WorkPart[]; answering: boolean }
+  { runId?: string; parts: WorkPart[] }
 >;
 export type ActionPart = SingleActionPart | ActionGroupPart;
 const Context = createContext<{
@@ -233,22 +233,22 @@ function LiveToolGroup({
   for (const question of activity.data?.questions ?? []) {
     if (model.active) pending.add(question.actionId);
   }
-  const state: RunActivityState =
-    pending.size ||
+  const needsInput =
+    pending.size > 0 ||
     model.state === "waiting_approval" ||
-    model.state === "reviewing"
+    model.state === "reviewing";
+  const state: RunActivityState = model.active
+    ? needsInput
       ? "needs-input"
-      : run.status === "failed" ||
-          (!model.active && Boolean(run.error_code || model.uncertainAction))
+      : "running"
+    : run.status === "cancelled"
+      ? "cancelled"
+      : run.status === "failed" || run.error_code || model.uncertainAction
         ? "error"
-        : run.status === "cancelled"
-          ? "cancelled"
-          : data.answering || !model.active
-            ? "completed"
-            : "running";
-  const autoExpanded = state === "running";
+        : "completed";
+  const autoExpanded = model.active;
   const [disclosure, setDisclosure] = useState<{
-    phase: RunActivityState;
+    active: boolean;
     expanded: boolean;
     actionId?: string;
   }>();
@@ -265,7 +265,7 @@ function LiveToolGroup({
     }
   });
   const expanded =
-    disclosure?.phase === state ? disclosure.expanded : autoExpanded;
+    disclosure?.active === autoExpanded ? disclosure.expanded : autoExpanded;
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
     if (!autoExpanded) return;
@@ -279,39 +279,40 @@ function LiveToolGroup({
       ).detail;
       if (detail?.runId === run.id)
         setDisclosure({
-          phase: state,
+          active: autoExpanded,
           expanded: true,
           actionId: detail.actionId,
         });
     };
     window.addEventListener(revealRunEvent, reveal);
     return () => window.removeEventListener(revealRunEvent, reveal);
-  }, [run.id, state]);
+  }, [run.id, autoExpanded]);
   const parts = data.parts.filter(
     (part) => part.type !== "runoza-tool" || !pending.has(part.data.actionId),
   );
-  const label =
-    state === "needs-input"
+  const label = model.active
+    ? [
+        "queued",
+        "waiting_environment",
+        "waiting_device",
+        "compacting",
+        "compaction_pending",
+      ].includes(model.state)
+      ? model.label
+      : ru
+        ? "Выполняю…"
+        : "Working…"
+    : state === "error"
       ? ru
-        ? "Нужно подтверждение"
-        : "Needs your input"
-      : state === "running"
-        ? model.state === "running"
-          ? ru
-            ? "Выполняю…"
-            : "Working…"
-          : model.label
-        : state === "error"
-          ? ru
-            ? "Ошибка выполнения"
-            : "Run error"
-          : state === "cancelled"
-            ? ru
-              ? "Остановлено"
-              : "Stopped"
-            : ru
-              ? "Ход работы"
-              : "Work done";
+        ? "Ошибка выполнения"
+        : "Run error"
+      : state === "cancelled"
+        ? ru
+          ? "Остановлено"
+          : "Stopped"
+        : ru
+          ? "Ход работы"
+          : "Work done";
   const durationMs = run.created_at
     ? Math.max(
         0,
@@ -359,7 +360,7 @@ function LiveToolGroup({
         currentAction={{ label, icon: <Icon data={Gear} size={14} /> }}
         expanded={expanded}
         onExpandedChange={(value) =>
-          setDisclosure({ phase: state, expanded: value })
+          setDisclosure({ active: autoExpanded, expanded: value })
         }
         attention={
           pending.size || (run.error_code && !run.dismissed) ? (
@@ -439,6 +440,7 @@ const operationLabels = {
   ru: {
     command: "Команды",
     mcp: "Вызовы MCP",
+    browser: "Браузер",
     read: "Чтение файлов",
     write: "Запись файлов",
     agent: "Субагенты",
@@ -447,6 +449,7 @@ const operationLabels = {
   en: {
     command: "Commands",
     mcp: "MCP calls",
+    browser: "Browser",
     read: "File reads",
     write: "File writes",
     agent: "Subagents",
@@ -594,7 +597,6 @@ export function transcriptContent(
       data: {
         runId: run?.id,
         parts: parts.slice(0, boundary) as WorkPart[],
-        answering: boundary < parts.length,
       },
     },
     ...parts.slice(boundary),

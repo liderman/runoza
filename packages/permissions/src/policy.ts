@@ -1,4 +1,8 @@
-import { permissionPattern } from "@runoza/contracts";
+import {
+  isBrowserTool,
+  permissionPattern,
+  validBrowserInput,
+} from "@runoza/contracts";
 // Validate reviewable input; only the independent reviewer can approve shell effects.
 // Remembered command rules use a separate, deliberately narrower literal grammar.
 export function safeRelativePath(path: unknown) {
@@ -9,6 +13,13 @@ export function safeRelativePath(path: unknown) {
   );
 }
 export function eligibleForFullAccess(tool: string, input: string) {
+  if (isBrowserTool(tool)) {
+    try {
+      return validBrowserInput(tool, JSON.parse(input));
+    } catch {
+      return false;
+    }
+  }
   switch (tool) {
     case "skills_copy":
       try {
@@ -23,6 +34,17 @@ export function eligibleForFullAccess(tool: string, input: string) {
   }
 }
 export function eligibleForArbiter(tool: string, input: string) {
+  if (
+    tool === "browser_snapshot" ||
+    tool === "browser_screenshot" ||
+    tool === "browser_navigate"
+  ) {
+    try {
+      return validBrowserInput(tool, JSON.parse(input));
+    } catch {
+      return false;
+    }
+  }
   if (tool === "workspace_list") {
     try {
       const a = JSON.parse(input);

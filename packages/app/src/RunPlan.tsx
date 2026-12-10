@@ -22,6 +22,102 @@ import {
 import { IdentityApiError, type IdentityClient } from "@runoza/api-client";
 import { chatText } from "./chat-locales.ts";
 
+const planStatus = {
+  ru: {
+    pending: "Запланировано",
+    in_progress: "В работе",
+    completed: "Завершено",
+    blocked: "Заблокировано",
+  },
+  en: {
+    pending: "Pending",
+    in_progress: "In progress",
+    completed: "Completed",
+    blocked: "Blocked",
+  },
+};
+
+function useRunPlan(api: IdentityClient, run: ChatRun, progress = false) {
+  return useQuery({
+    queryKey: ["run-plan", run.id, run.plan_version ?? 0],
+    queryFn: ({ signal }) =>
+      api.request<{ plan: RunPlan | null }>(
+        "/runs/" + run.id + "/plan",
+        "GET",
+        undefined,
+        { signal },
+      ),
+    placeholderData: (previous) =>
+      previous?.plan?.runId === run.id ? previous : undefined,
+    refetchInterval: progress ? 1000 : false,
+    staleTime: 500,
+  });
+}
+
+function PlanSteps({ plan, locale }: { plan: RunPlan; locale: "ru" | "en" }) {
+  return (
+    <ol className="run-plan-steps">
+      {plan.steps.map((step) => (
+        <li
+          key={step.id}
+          aria-current={step.status === "in_progress" ? "step" : undefined}
+        >
+          <Text className="agent-wrap">{step.title}</Text>
+          {" · "}
+          <Text
+            color={
+              step.status === "blocked"
+                ? "warning"
+                : step.status === "in_progress"
+                  ? "brand"
+                  : "secondary"
+            }
+          >
+            {planStatus[locale][step.status]}
+          </Text>
+          {step.reason && (
+            <Text as="div" color="secondary" className="agent-wrap">
+              {step.reason}
+            </Text>
+          )}
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+export function RunPlanProgress({
+  api,
+  run,
+  locale,
+}: {
+  api: IdentityClient;
+  run: ChatRun;
+  locale: "ru" | "en";
+}) {
+  const query = useRunPlan(api, run, true);
+  const plan = query.data?.plan;
+  if (!plan) return null;
+  const done = plan.steps.filter((step) => step.status === "completed").length;
+  return (
+    <Card view="outlined" padding="spacing-2" className="run-plan-progress">
+      <Disclosure
+        summary={
+          locale === "ru"
+            ? `План · ${done} из ${plan.steps.length} шагов`
+            : `Plan · ${done} of ${plan.steps.length} steps`
+        }
+        arrowPosition="end"
+        keepMounted={false}
+      >
+        <div className="run-plan-progress-steps">
+          <PlanSteps plan={plan} locale={locale} />
+        </div>
+      </Disclosure>
+    </Card>
+  );
+}
+
 export function RunPlanPanel({
   api,
   run,
@@ -37,42 +133,17 @@ export function RunPlanPanel({
   onExecute?: (plan: RunPlan) => Promise<unknown>;
   disabled?: boolean;
 }) {
-  const ru = locale === "ru",
-    client = useQueryClient();
-  const active = run.status === "queued" || run.status === "running";
-  const query = useQuery({
-    queryKey: ["run-plan", run.id, run.status],
-    queryFn: ({ signal }) =>
-      api.request<{ plan: RunPlan | null }>(
-        "/runs/" + run.id + "/plan",
-        "GET",
-        undefined,
-        { signal },
-      ),
-    enabled:
-      run.mode === "code" &&
-      (run.intent === "plan" || (run.plan_version ?? 0) > 0),
-    refetchInterval: active ? 1000 : false,
-    staleTime: 500,
-  });
+  const ru = locale === "ru";
+  const client = useQueryClient();
+  const query = useRunPlan(api, run);
   const editTrigger = useRef<HTMLButtonElement>(null);
   const [editing, setEditing] = useState<RunPlan | null>(null);
+  const [expanded, setExpanded] = useState(true);
+  const [accepting, setAccepting] = useState(false);
   const [saving, setSaving] = useState(false),
     [error, setError] = useState("");
   const plan = query.data?.plan;
-  const labels: Record<PlanStep["status"], string> = ru
-    ? {
-        pending: "Запланировано",
-        in_progress: "В работе",
-        completed: "Завершено",
-        blocked: "Заблокировано",
-      }
-    : {
-        pending: "Pending",
-        in_progress: "In progress",
-        completed: "Completed",
-        blocked: "Blocked",
-      };
+  const labels = planStatus[locale];
   const change = (index: number, patch: Partial<PlanStep>) =>
     setEditing(
       (p) =>
@@ -81,7 +152,7 @@ export function RunPlanPanel({
           steps: p.steps.map((s, i) => (i === index ? { ...s, ...patch } : s)),
         },
     );
-  if (run.mode !== "code" || (!plan && run.intent !== "plan" && !query.isError))
+  if (run.intent !== "plan" || run.status !== "completed" || query.isPending)
     return null;
   async function save() {
     if (!editing || !validPlan(editing)) return;
@@ -114,14 +185,13 @@ export function RunPlanPanel({
     <Card view="outlined" padding="spacing-3" className="run-plan-panel">
       <Flex direction="column" gap="spacing-2">
         <Text variant="subheader-1">
-          {run.intent === "plan"
+          {plan && (editable || onExecute)
             ? ru
-              ? "Планирование · только чтение"
-              : "Planning · read only"
+              ? "Подтвердите план"
+              : "Review and approve the plan"
             : ru
               ? "План задачи"
               : "Task plan"}
-          {plan ? ` · v${plan.version}` : ""}
         </Text>
         {query.isError && (
           <Flex gap="spacing-2">
@@ -135,13 +205,7 @@ export function RunPlanPanel({
         )}
         {!plan && !query.isError && (
           <Text>
-            {active
-              ? ru
-                ? "Агент изучает задачу и готовит план…"
-                : "The agent is investigating and preparing a plan…"
-              : ru
-                ? "Сохранённого плана пока нет."
-                : "No saved plan yet."}
+            {ru ? "Сохранённого плана пока нет." : "No saved plan yet."}
           </Text>
         )}
         {plan && (
@@ -153,45 +217,18 @@ export function RunPlanPanel({
                   ? `Шаги: ${plan.steps.length}`
                   : `Steps: ${plan.steps.length}`
               }
-              defaultExpanded={false}
+              expanded={expanded && !accepting}
+              onUpdate={setExpanded}
             >
-              <ol className="run-plan-steps">
-                {plan.steps.map((s) => (
-                  <li
-                    key={s.id}
-                    aria-current={
-                      s.status === "in_progress" ? "step" : undefined
-                    }
-                  >
-                    <Text className="agent-wrap">{s.title}</Text>
-                    {" · "}
-                    <Text
-                      color={
-                        s.status === "blocked"
-                          ? "warning"
-                          : s.status === "in_progress"
-                            ? "brand"
-                            : "secondary"
-                      }
-                    >
-                      {labels[s.status]}
-                    </Text>
-                    {s.reason && (
-                      <Text as="div" className="agent-wrap">
-                        {s.reason}
-                      </Text>
-                    )}
-                  </li>
-                ))}
-              </ol>
+              <PlanSteps plan={plan} locale={locale} />
             </Disclosure>
           </>
         )}
         <Flex gap="spacing-2" wrap="wrap">
-          {editable && !active && (
+          {editable && (
             <Button
               ref={editTrigger}
-              disabled={disabled}
+              disabled={query.isError || accepting}
               onClick={() => {
                 setError("");
                 setEditing(
@@ -213,26 +250,25 @@ export function RunPlanPanel({
                   : "Create plan"}
             </Button>
           )}
-          {onExecute &&
-            plan &&
-            run.intent === "plan" &&
-            run.status === "completed" && (
-              <Button
-                view="action"
-                disabled={disabled || query.isError}
-                onClick={() => void onExecute(plan)}
-              >
-                {ru ? "Приступить" : "Start implementation"}
-              </Button>
-            )}
+          {onExecute && plan && (
+            <Button
+              view="action"
+              disabled={disabled || query.isError || Boolean(editing)}
+              loading={accepting}
+              onClick={async () => {
+                if (accepting) return;
+                setAccepting(true);
+                try {
+                  await onExecute(plan);
+                } finally {
+                  setAccepting(false);
+                }
+              }}
+            >
+              {ru ? "Подтвердить и начать" : "Approve and start"}
+            </Button>
+          )}
         </Flex>
-        {onExecute && plan && run.intent === "plan" && (
-          <Text variant="caption-2" color="secondary">
-            {ru
-              ? "Приступить — новый запуск этой версии плана с текущими разрешениями. Перед изменениями агент проверит актуальные файлы."
-              : "Starting creates a new run of this plan version with current permissions. The agent will inspect current files before changing them."}
-          </Text>
-        )}
       </Flex>
       <Dialog
         open={Boolean(editing)}
@@ -351,7 +387,7 @@ export function RunPlanPanel({
           propsButtonCancel={{ disabled: saving }}
           propsButtonApply={{
             loading: saving,
-            disabled: disabled || !validPlan(editing),
+            disabled: !validPlan(editing),
           }}
         />
       </Dialog>

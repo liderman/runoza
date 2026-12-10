@@ -2,9 +2,13 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { Pool } from "pg";
-import { createDatabase, migrate, sql } from "@runoza/db";
-import { newSession } from "@runoza/auth";
-import { desktopLease } from "@runoza/execution";
+import { createDatabase, migrate, migrator, sql } from "@runoza/db";
+import { newSession, secretBox } from "@runoza/auth";
+import { desktopLease, type EnvironmentProvider } from "@runoza/execution";
+import { executeRun } from "@runoza/chat";
+import { PiAgentRuntime } from "@runoza/agent";
+import type { StorageService } from "@runoza/storage";
+import Fastify from "fastify";
 import { createApp } from "../../apps/server/src/app.ts";
 test("desktop linking, ownership, queue fencing, offline and revocation", async () => {
   const root = new Pool({ connectionString: process.env.TEST_DATABASE_URL });
@@ -14,12 +18,14 @@ test("desktop linking, ownership, queue fencing, offline and revocation", async 
   uri.pathname = "/" + name;
   const db = createDatabase(uri.href);
   const origin = "http://localhost:53019";
+  const key = "cd".repeat(32);
+  const model = Fastify();
   const app = createApp(async () => {}, false, {
     db,
     config: {
       publicOrigin: origin,
       encryptionKey: "ab".repeat(32),
-      providerEncryptionKey: "cd".repeat(32),
+      providerEncryptionKey: key,
       bootstrapToken: "x".repeat(32),
       allowInsecureOidc: false,
     },
@@ -123,6 +129,205 @@ test("desktop linking, ownership, queue fencing, offline and revocation", async 
       dh,
     );
     assert.equal((await pending).output, "test");
+    const cookie = device.cookieName + "=" + device.cookie;
+    const identity = await app.inject({
+      url: "/api/v1/auth/me",
+      headers: { cookie },
+    });
+    const desktopHeaders = {
+      origin,
+      cookie,
+      "x-csrf-token": identity.json().csrfToken,
+    };
+    const browserChat = await call(
+      "/conversations",
+      { title: "Browser test" },
+      desktopHeaders,
+    );
+    await sql`INSERT INTO conversation_preferences(user_id,conversation_id,settings) VALUES (${user}::uuid,${browserChat.id}::uuid,'{"approvalMode":"full"}')`.execute(
+      db,
+    );
+    const provider = randomUUID();
+    const grantId = randomUUID();
+    const snapshot = randomUUID();
+    const calls = [
+      [
+        "browser_navigate",
+        { url: "https://example.test/" },
+        { url: "https://example.test/", title: "Fixture" },
+      ],
+      [
+        "browser_snapshot",
+        {},
+        {
+          snapshot,
+          text: "Visible fixture",
+          elements: [{ ref: 1, name: "Test", role: "textbox" }],
+        },
+      ],
+      ["browser_fill", { snapshot, ref: 1, text: "Example" }, { filled: true }],
+      [
+        "browser_snapshot",
+        {},
+        {
+          snapshot,
+          text: "Visible fixture",
+          elements: [{ ref: 2, name: "Submit", role: "button" }],
+        },
+      ],
+      ["browser_click", { snapshot, ref: 2 }, { clicked: true }],
+      [
+        "browser_screenshot",
+        {},
+        { jpeg: "/9j/2Q==", preview: "/9j/2Q==", width: 440, height: 510 },
+      ],
+    ] as const;
+    let round = 0;
+    model.post("/v1/chat/completions", async (req, reply) => {
+      const { tools } = req.body as { tools: { function: { name: string } }[] };
+      for (const [tool] of calls)
+        assert.ok(tools.some((entry) => entry.function.name === tool));
+      const next = calls[round++];
+      if (!next)
+        assert.match(
+          JSON.stringify(req.body),
+          /data:image\/jpeg;base64,\/9j\/2Q==/,
+        );
+      const chunk = (delta: object, finish_reason: string | null) =>
+        "data: " +
+        JSON.stringify({
+          id: "browser-fixture",
+          object: "chat.completion.chunk",
+          created: 1,
+          model: "fixture",
+          choices: [{ index: 0, delta, finish_reason }],
+        }) +
+        "\n\n";
+      reply.type("text/event-stream").send(
+        chunk(
+          next
+            ? {
+                tool_calls: [
+                  {
+                    index: 0,
+                    id: "call_" + round,
+                    type: "function",
+                    function: {
+                      name: next[0],
+                      arguments: JSON.stringify(next[1]),
+                    },
+                  },
+                ],
+              }
+            : { content: "Checked the shared tab." },
+          null,
+        ) +
+          chunk({}, next ? "tool_calls" : "stop") +
+          "data: [DONE]\n\n",
+      );
+    });
+    const endpoint = await model.listen({ host: "127.0.0.1", port: 0 });
+    await sql`INSERT INTO provider_connections(id,organization_id,name,kind,base_url,secret_ciphertext,models)
+      VALUES (${provider}::uuid,${org}::uuid,'Fixture','compatible',${endpoint + "/v1"},${secretBox(key).seal("fixture", "provider:" + provider)},'["fixture"]')`.execute(
+      db,
+    );
+    await sql`INSERT INTO provider_models(provider_id,id,enabled,metadata)
+      VALUES (${provider}::uuid,'fixture',true,'{"reference":{"modalities":{"input":["text","image"]}}}')`.execute(
+      db,
+    );
+    await sql`INSERT INTO assistant_settings(organization_id,title_mode) VALUES (${org}::uuid,'off')`.execute(
+      db,
+    );
+    const browserRunPayload = {
+      requestId: randomUUID(),
+      providerId: provider,
+      model: "fixture",
+      content: "Use the shared tab",
+      executionTarget: "server",
+      approvalMode: "full",
+      browserGrant: grantId,
+    };
+    const browserPath = "/conversations/" + browserChat.id + "/runs";
+    await call(browserPath, browserRunPayload, headers, 409);
+    await call(
+      browserPath,
+      { ...browserRunPayload, intent: "plan" },
+      desktopHeaders,
+      400,
+    );
+    const browserRun = await call(
+      browserPath,
+      browserRunPayload,
+      desktopHeaders,
+    );
+    const environments: EnvironmentProvider = {
+      async acquire() {
+        throw Error("Browser must not open a filesystem workspace");
+      },
+      async sweep() {},
+    };
+    let savedScreenshot = false;
+    const storage = {
+      async put() {
+        savedScreenshot = true;
+        return { sha256: "a".repeat(64) };
+      },
+    } as unknown as StorageService;
+    const completion = executeRun(
+      db,
+      key,
+      browserRun.id,
+      new PiAgentRuntime(db, environments, storage),
+    );
+    for (const [tool, args, result] of calls) {
+      let browserJobs = [];
+      for (let attempt = 0; attempt < 80 && !browserJobs.length; attempt++) {
+        browserJobs = (await call("/desktop/poll", {}, dh)).jobs;
+        if (!browserJobs.length)
+          await new Promise((resolve) => setTimeout(resolve, 50));
+      }
+      assert.equal(browserJobs.length, 1, tool);
+      const job = browserJobs[0];
+      assert.equal(job.browser_run_id, browserRun.id);
+      assert.equal(job.conversation_id, browserChat.id);
+      assert.equal(job.workspace_id, null);
+      assert.equal(job.operation, "browser.action");
+      assert.equal(job.payload.grantId, grantId);
+      assert.equal(job.payload.tool, tool);
+      assert.deepEqual(job.payload.args, args);
+      await call("/desktop/jobs/" + job.id + "/result", { result }, dh);
+    }
+    await completion;
+    const final = (
+      await sql<{
+        status: string;
+        error_code: string | null;
+        content: string;
+      }>`SELECT r.status,r.error_code,m.content FROM chat_runs r JOIN messages m ON m.id=r.assistant_message_id WHERE r.id=${browserRun.id}::uuid`.execute(
+        db,
+      )
+    ).rows[0]!;
+    assert.equal(
+      final.status,
+      "completed",
+      final.error_code ?? "Browser run did not complete",
+    );
+    assert.equal(final.content, "Checked the shared tab.");
+    assert.ok(savedScreenshot);
+    const attachments = (
+      await sql`SELECT f.id FROM chat_runs r JOIN message_attachments a ON a.message_id=r.assistant_message_id JOIN files f ON f.id=a.file_id WHERE r.id=${browserRun.id}::uuid AND f.media_type='image/jpeg' AND f.status='ready'`.execute(
+        db,
+      )
+    ).rows;
+    assert.equal(attachments.length, 1);
+    assert.equal(
+      (
+        await sql`SELECT id FROM desktop_jobs WHERE browser_run_id=${browserRun.id}::uuid AND result IS NOT NULL`.execute(
+          db,
+        )
+      ).rows.length,
+      0,
+    );
     await sql`UPDATE desktop_devices SET last_seen=now()-interval '1 minute' WHERE id=${device.deviceId}::uuid`.execute(
       db,
     );
@@ -135,7 +340,29 @@ test("desktop linking, ownership, queue fencing, offline and revocation", async 
       headers: { cookie: device.cookieName + "=" + device.cookie },
     });
     assert.equal(me.statusCode, 401);
+    assert.equal(
+      (await migrator(db).migrateTo("047_arbiter_budget")).error,
+      undefined,
+    );
+    assert.equal(
+      (
+        await sql`SELECT id FROM desktop_jobs WHERE id=${jobs[0].id}::uuid AND operation='execute'`.execute(
+          db,
+        )
+      ).rows.length,
+      1,
+    );
+    assert.equal(
+      (
+        await sql`SELECT id FROM code_actions WHERE run_id=${browserRun.id}::uuid AND tool='browser_screenshot'`.execute(
+          db,
+        )
+      ).rows.length,
+      1,
+    );
+    await migrate(db);
   } finally {
+    await model.close();
     await app.close();
     await db.destroy();
     await root.query("DROP DATABASE " + name + " WITH (FORCE)");

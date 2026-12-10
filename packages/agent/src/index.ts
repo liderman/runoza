@@ -16,6 +16,9 @@ import {
 } from "@runoza/providers";
 import {
   toolAllowedInIntent,
+  browserTools,
+  isBrowserTool,
+  validBrowserInput,
   planContentSchema,
   type PlanContent,
   type PlanTarget,
@@ -64,6 +67,7 @@ import {
   RemoteMcp,
   ExecutorStdioMcp,
   installResource,
+  desktopBrowserAction,
   type EnvironmentProvider,
   type EnvironmentLease,
 } from "@runoza/execution";
@@ -199,8 +203,9 @@ export class PiAgentRuntime implements AgentRuntime {
           flags: Record<string, boolean>;
           coding_config: CodingConfig | null;
           desktop_workspace_id: string | null;
+          browser_enabled: boolean;
           loop_guard: { tool?: LoopState };
-        }>`SELECT (${remainingRunTime("r")})::double precision AS remaining_ms,r.owner_id,c.organization_id,c.project_id,r.assistant_message_id,r.mode,r.intent,r.lease,r.plan_target,r.coding_config,r.loop_guard,c.desktop_workspace_id,f.flags FROM chat_runs r JOIN conversations c ON c.id=r.conversation_id JOIN users u ON u.id=r.owner_id JOIN feature_flags f ON f.organization_id=c.organization_id JOIN provider_connections p ON p.id=r.provider_id WHERE r.id=${input.id}::uuid AND r.status='running' AND NOT u.disabled AND EXISTS(SELECT 1 FROM memberships m WHERE m.user_id=u.id AND m.organization_id=c.organization_id) AND f.flags->>'chat'='true' AND p.enabled AND p.models ? r.model`.execute(
+        }>`SELECT (${remainingRunTime("r")})::double precision AS remaining_ms,r.owner_id,c.organization_id,c.project_id,r.assistant_message_id,r.mode,r.intent,r.lease,r.plan_target,r.coding_config,r.loop_guard,c.desktop_workspace_id,r.browser_device_id IS NOT NULL AS browser_enabled,f.flags FROM chat_runs r JOIN conversations c ON c.id=r.conversation_id JOIN users u ON u.id=r.owner_id JOIN feature_flags f ON f.organization_id=c.organization_id JOIN provider_connections p ON p.id=r.provider_id WHERE r.id=${input.id}::uuid AND r.status='running' AND NOT u.disabled AND EXISTS(SELECT 1 FROM memberships m WHERE m.user_id=u.id AND m.organization_id=c.organization_id) AND f.flags->>'chat'='true' AND p.enabled AND p.models ? r.model`.execute(
           db,
         )
       ).rows[0];
@@ -232,7 +237,12 @@ export class PiAgentRuntime implements AgentRuntime {
       if (lease) await lease.check();
       return r;
     };
-    const save = async (path: string, data: Buffer, attach = true) => {
+    const save = async (
+      path: string,
+      data: Buffer,
+      attach = true,
+      mediaType = "application/octet-stream",
+    ) => {
       const scope = await authorized(),
         id = randomUUID(),
         key = "files/" + id;
@@ -250,7 +260,7 @@ export class PiAgentRuntime implements AgentRuntime {
         ).rows[0]!;
         if (Number(q.total) + data.length > 1073741824 || q.count >= 1000)
           throw new ExecutionError("FILE_QUOTA");
-        await sql`INSERT INTO files(id,organization_id,owner_id,project_id,name,size,media_type,object_key,is_revision) VALUES (${id}::uuid,${scope.organization_id}::uuid,${scope.owner_id}::uuid,${attach ? scope.project_id : null}::uuid,${path.split("/").at(-1)!},${data.length},'application/octet-stream',${key},${!attach})`.execute(
+        await sql`INSERT INTO files(id,organization_id,owner_id,project_id,name,size,media_type,object_key,is_revision) VALUES (${id}::uuid,${scope.organization_id}::uuid,${scope.owner_id}::uuid,${attach ? scope.project_id : null}::uuid,${path.split("/").at(-1)!},${data.length},${mediaType},${key},${!attach})`.execute(
           trx,
         );
       });
@@ -303,6 +313,17 @@ export class PiAgentRuntime implements AgentRuntime {
       )
     ).rows;
     const initialScope = await authorized();
+    const browserVision =
+      initialScope.browser_enabled &&
+      Boolean(
+        (
+          await sql<{
+            supported: boolean;
+          }>`SELECT pm.metadata->'reference'->'modalities'->'input' ? 'image' AS supported
+          FROM chat_runs r JOIN provider_models pm ON pm.provider_id=r.provider_id AND pm.id=r.model
+          WHERE r.id=${input.id}::uuid`.execute(db)
+        ).rows[0]?.supported,
+      );
     const generation =
       input.generation ??
       generationBudget(db, input.id, {
@@ -383,11 +404,18 @@ export class PiAgentRuntime implements AgentRuntime {
         ? ["skills_copy"]
         : []),
       ...(connections.length ? ["mcp_list", "mcp_call"] : []),
+      ...(initialScope.mode === "code" &&
+      initialScope.flags.code &&
+      initialScope.intent === "execute" &&
+      initialScope.browser_enabled
+        ? Object.keys(browserTools)
+        : []),
     ].map((name) => ({
       name,
       label: name,
-      description:
-        name === "workspace_list"
+      description: isBrowserTool(name)
+        ? browserTools[name].description
+        : name === "workspace_list"
           ? "List up to 200 entries in a relative workspace directory. Empty path lists the root. Requires approval. Never follows symlinks."
           : name === "edit_file"
             ? "Replace exactly one unique UTF-8 fragment in a relative workspace file, preserving all other bytes. Requires current SHA-256, approval and an exact match. Maximum 1 MiB file, 60000 bytes per fragment. Never force a stale edit."
@@ -406,8 +434,9 @@ export class PiAgentRuntime implements AgentRuntime {
                         : name === "read_file"
                           ? "Read a relative workspace file and its SHA-256 for conflict-safe edits. Up to 1 MiB; returns a bounded page with nextOffset (UTF-16 characters), total size and hash. Requires approval."
                           : "Save a relative regular workspace file as a downloadable artifact. Maximum 1 MiB. Requires approval.",
-      parameters:
-        name === "workspace_list"
+      parameters: isBrowserTool(name)
+        ? browserTools[name].parameters
+        : name === "workspace_list"
           ? {
               type: "object",
               properties: { path: { type: "string", maxLength: 200 } },
@@ -553,6 +582,9 @@ export class PiAgentRuntime implements AgentRuntime {
           { "runoza.tool": name, "runoza.run_id": input.id },
           async () => {
             await authorized(name.startsWith("mcp_") ? "mcp" : "code");
+            const browser = isBrowserTool(name) ? name : undefined;
+            if (browser && !validBrowserInput(browser, args))
+              throw new ExecutionError("BROWSER_INPUT_INVALID");
             const resourceArgs = args as {
               versionId: string;
               path: string;
@@ -636,44 +668,46 @@ export class PiAgentRuntime implements AgentRuntime {
                 details: { actionId: action.id },
               };
             }
-            const value = mc
-              ? JSON.stringify({
-                  connection: mc.name,
-                  transport: mc.transport,
-                  endpoint: mc.endpoint,
-                  command: mc.command,
-                  cwd: mc.cwd,
-                  envRefs: mc.env_refs,
-                  ...(args as Record<string, unknown>),
-                })
-              : resource
+            const value = browser
+              ? JSON.stringify(args)
+              : mc
                 ? JSON.stringify({
-                    ...resourceArgs,
-                    source: {
-                      name: resource.name,
-                      version: resource.version,
-                      sha256: resource.sha256,
-                      size: Number(resource.size),
-                    },
+                    connection: mc.name,
+                    transport: mc.transport,
+                    endpoint: mc.endpoint,
+                    command: mc.command,
+                    cwd: mc.cwd,
+                    envRefs: mc.env_refs,
+                    ...(args as Record<string, unknown>),
                   })
-                : exportFile
+                : resource
                   ? JSON.stringify({
-                      ...(args as object),
+                      ...resourceArgs,
                       source: {
-                        sha256: exportFile.sha256,
-                        bytes: exportFile.size,
+                        name: resource.name,
+                        version: resource.version,
+                        sha256: resource.sha256,
+                        size: Number(resource.size),
                       },
                     })
-                  : [
-                        "write_file",
-                        "edit_file",
-                        "workspace_search",
-                        "workspace_list",
-                      ].includes(name)
-                    ? JSON.stringify(args)
-                    : (args as { command?: string; path?: string })[
-                        name === "execute" ? "command" : "path"
-                      ]!;
+                  : exportFile
+                    ? JSON.stringify({
+                        ...(args as object),
+                        source: {
+                          sha256: exportFile.sha256,
+                          bytes: exportFile.size,
+                        },
+                      })
+                    : [
+                          "write_file",
+                          "edit_file",
+                          "workspace_search",
+                          "workspace_list",
+                        ].includes(name)
+                      ? JSON.stringify(args)
+                      : (args as { command?: string; path?: string })[
+                          name === "execute" ? "command" : "path"
+                        ]!;
 
             const a = (
               await sql<{
@@ -749,10 +783,85 @@ export class PiAgentRuntime implements AgentRuntime {
               }
               return lease!.executor;
             };
-            if (!mc) await acquire();
+            if (!mc && !browser) await acquire();
             await state("running");
             let observed: Map<string, string> | undefined;
             try {
+              if (browser) {
+                const scope = await authorized("code");
+                const result = await desktopBrowserAction(
+                  db,
+                  input.id,
+                  scope.lease,
+                  browser,
+                  args,
+                  signal,
+                );
+                await authorized("code");
+                let fileId: string | null = null;
+                let image:
+                  | { type: "image"; data: string; mimeType: string }
+                  | undefined;
+                let output: string;
+                if (browser === "browser_screenshot") {
+                  const { jpeg, width, height, preview } = (result ?? {}) as {
+                    jpeg?: unknown;
+                    width?: number;
+                    height?: number;
+                    preview?: unknown;
+                  };
+                  if (
+                    typeof jpeg !== "string" ||
+                    jpeg.length > 1_400_000 ||
+                    !/^[A-Za-z0-9+/]+={0,2}$/.test(jpeg)
+                  )
+                    throw new ExecutionError("BROWSER_SCREENSHOT_FAILED");
+                  const bytes = Buffer.from(jpeg, "base64");
+                  if (
+                    bytes.length > 1_048_576 ||
+                    bytes[0] !== 0xff ||
+                    bytes[1] !== 0xd8
+                  )
+                    throw new ExecutionError("BROWSER_SCREENSHOT_FAILED");
+                  fileId = await save(
+                    "browser-screenshot.jpg",
+                    bytes,
+                    true,
+                    "image/jpeg",
+                  );
+                  if (
+                    browserVision &&
+                    typeof preview === "string" &&
+                    preview.length <= 16000 &&
+                    /^[A-Za-z0-9+/]+={0,2}$/.test(preview)
+                  ) {
+                    const bytes = Buffer.from(preview, "base64");
+                    if (bytes[0] === 0xff && bytes[1] === 0xd8)
+                      image = {
+                        type: "image",
+                        data: preview,
+                        mimeType: "image/jpeg",
+                      };
+                  }
+                  output = JSON.stringify({
+                    fileId,
+                    width,
+                    height,
+                    message:
+                      "Screenshot saved to the chat. Use browser_snapshot to inspect page text and controls.",
+                  });
+                } else output = JSON.stringify(result);
+                await sql`UPDATE code_actions SET status='completed',output=${output},file_id=${fileId}::uuid WHERE id=${a.id}::uuid AND status='running'`.execute(
+                  db,
+                );
+                return {
+                  content: [
+                    { type: "text", text: output },
+                    ...(image ? [image] : []),
+                  ],
+                  details: { actionId: a.id, fileId },
+                };
+              }
               if (config?.structuredTools && name === "execute")
                 observed = await observeWorkspace(lease!.executor, signal);
               if (mc) {
@@ -1104,6 +1213,25 @@ export class PiAgentRuntime implements AgentRuntime {
                 e instanceof ExecutionError || e instanceof McpError
                   ? e.code
                   : "EXECUTION_UNKNOWN";
+              if (browser) {
+                if (signal.aborted) throw e;
+                const unknown = [
+                  "BROWSER_ACTION_UNKNOWN",
+                  "EXECUTION_UNKNOWN",
+                  "BROWSER_DEVICE_UNAVAILABLE",
+                ].includes(code);
+                const output = unknown
+                  ? `${code}. The action may have taken effect. Inspect a fresh snapshot before repeating it.`
+                  : `${code}. Read a fresh snapshot for a stale reference. The user must keep the original browser panel open to share it.`;
+                await sql`UPDATE code_actions SET status=${unknown ? "unknown" : "failed"},output=${output} WHERE id=${a.id}::uuid AND status='running'`.execute(
+                  db,
+                );
+                return {
+                  content: [{ type: "text", text: output }],
+                  details: { actionId: a.id },
+                  isError: true,
+                };
+              }
               const commandIsUncertain =
                 name === "execute" &&
                 e instanceof ExecutionError &&
@@ -1456,7 +1584,7 @@ export class PiAgentRuntime implements AgentRuntime {
             : "runoza-compatible",
         baseUrl: input.connection.base_url,
         reasoning: false,
-        input: ["text"],
+        input: browserVision ? ["text", "image"] : ["text"],
         cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
         contextWindow: input.contextLimit ?? 131072,
         maxTokens:

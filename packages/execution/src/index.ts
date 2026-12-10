@@ -7,6 +7,10 @@ import WebSocket from "ws";
 import { inSpan, failure } from "@runoza/telemetry";
 import { desktopScope, desktopLease } from "./desktop.ts";
 export { desktopScope, desktopLease } from "./desktop.ts";
+export {
+  desktopBrowserAction,
+  desktopBrowserScope,
+} from "./desktop-browser.ts";
 import { secretBox } from "@runoza/auth";
 import {
   fileOperation,

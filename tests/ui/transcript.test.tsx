@@ -185,7 +185,7 @@ test("70 MCP calls and interleaved reasoning collapse into one group without los
   expect(screen.getByRole("button", { name: /MCP · get_states/ })).toBeTruthy();
 });
 
-test("streaming keeps reasoning and an opened batch stable, then collapses activity as the answer starts", async () => {
+test("streaming keeps the heading and an open batch stable through approval and commentary", async () => {
   const snapshot = message.parts![1]!;
   if (snapshot.type !== "tool" || !snapshot.snapshot) throw Error("fixture");
   const calls = [
@@ -221,7 +221,7 @@ test("streaming keeps reasoning and an opened batch stable, then collapses activ
       canApprove: false,
     }),
   );
-  function renderStream(text: string, answer?: string) {
+  function renderStream(text: string, answer?: string, current = run) {
     const parts: NonNullable<ChatMessage["parts"]> = [
       { id: "thought", type: "thinking", text },
       ...calls,
@@ -232,13 +232,17 @@ test("streaming keeps reasoning and an opened batch stable, then collapses activ
     return (
       <ThemeProvider theme="dark">
         <AppDataProvider>
-          <TranscriptProvider api={api} runs={[run]} locale="en">
+          <TranscriptProvider api={api} runs={[current]} locale="en">
             <MessageList<ActionPart>
               messages={[
                 {
                   id: message.id,
                   role: "assistant",
-                  content: transcriptContent({ ...message, parts }, run, "en"),
+                  content: transcriptContent(
+                    { ...message, parts },
+                    current,
+                    "en",
+                  ),
                 },
               ]}
               messageRendererRegistry={transcriptRegistry}
@@ -266,7 +270,26 @@ test("streaming keeps reasoning and an opened batch stable, then collapses activ
   expect(
     screen.getByRole("button", { name: /Read file · src\/config.ts/ }),
   ).toBeTruthy();
+  view.rerender(
+    renderStream("Check the fixture", "A preliminary result.", {
+      ...run,
+      code_state: "waiting_approval",
+    }),
+  );
+  expect(screen.getByRole("button", { name: "Working…" })).toBe(summary);
+  expect(summary.getAttribute("aria-expanded")).toBe("true");
+  expect(screen.queryByRole("button", { name: "Work done" })).toBeNull();
   view.rerender(renderStream("Check the fixture", "The check is complete."));
+  expect(screen.getByRole("button", { name: "Working…" })).toBe(summary);
+  expect(
+    screen.getByRole("button", { name: /Read file · src\/config.ts/ }),
+  ).toBeTruthy();
+  view.rerender(
+    renderStream("Check the fixture", "The check is complete.", {
+      ...run,
+      status: "completed",
+    }),
+  );
   expect(
     screen
       .getByRole("button", { name: "Work done" })

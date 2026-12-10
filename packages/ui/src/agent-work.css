@@ -320,6 +320,31 @@
   margin-block: var(--g-spacing-2);
   min-width: 0;
 }
+.run-plan-progress {
+  width: fit-content;
+  max-width: 100%;
+  margin-block-end: var(--g-spacing-2);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .run-plan-progress {
+    animation: run-plan-progress-in 160ms ease-out both;
+  }
+}
+@keyframes run-plan-progress-in {
+  from {
+    opacity: 0;
+    transform: translateY(var(--g-spacing-1));
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+.run-plan-progress-steps {
+  max-height: min(16rem, 27vh);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
 .run-plan-steps {
   padding-inline-start: var(--g-spacing-5);
   margin-block: var(--g-spacing-2);

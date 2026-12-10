@@ -1,3 +1,4 @@
+import { RunPlanProgress } from "./RunPlan.tsx";
 import type { RunPlan } from "@runoza/contracts";
 import {
   ConversationQueuePanel,
@@ -35,6 +36,7 @@ import { ComposerModeMenu } from "./ComposerModeMenu.tsx";
 import { ComposerModelPicker } from "./ComposerModelPicker.tsx";
 import { ConversationInfo } from "./ConversationInfo.tsx";
 import { CodeWorkspace } from "./CodeWorkspace.tsx";
+import { BrowserPanel } from "./BrowserPanel.tsx";
 import { ContextMeter } from "./ContextMeter.tsx";
 import {
   Xmark,
@@ -43,6 +45,7 @@ import {
   ChevronDown,
   LayoutSplitSideContentRight,
   CircleInfo,
+  Globe,
 } from "@gravity-ui/icons";
 import { useDirtyGuard, useNavigationGuard } from "./NavigationGuard.tsx";
 import { uxText } from "./ux-locales.ts";
@@ -393,6 +396,24 @@ export function ChatWorkspace({
     return () => query.removeEventListener("change", update);
   }, []);
   const panelTrigger = useRef<HTMLButtonElement>(null);
+  const browserTrigger = useRef<HTMLButtonElement>(null);
+  const browserBridge = window.runozaDesktop?.browser;
+  const [openBrowserOnEntry, setOpenBrowserOnEntry] = useConversationDraft(
+    draftKey + ":browser-open-on-entry",
+    false,
+  );
+  const [browserConversation, setBrowserConversation] = useState<
+    string | undefined
+  >(() => (openBrowserOnEntry ? (initialChat ?? undefined) : undefined));
+  useEffect(() => {
+    if (openBrowserOnEntry) setOpenBrowserOnEntry(false);
+  }, [openBrowserOnEntry]);
+  const [browserGrant, setBrowserGrant] = useState<string | null>(null);
+  const browserOpen = Boolean(id && browserConversation === id);
+  useEffect(() => {
+    if (browserConversation && browserConversation !== id)
+      setBrowserConversation(undefined);
+  }, [browserConversation, id]);
   const codeEnabled = capabilities.flags.code === true;
   const executionEnabled =
     codeEnabled &&
@@ -721,9 +742,17 @@ export function ChatWorkspace({
         reasoning,
         ...(!initialChat ? { approvalMode } : {}),
       });
+      const sharedBrowser =
+        !command &&
+        !retryMessageId &&
+        browserOpen &&
+        codeEnabled &&
+        (!planning || options.planAcceptance)
+          ? browserGrant
+          : null;
       const signature = JSON.stringify([
         chatId,
-        executionEnabled ? "server" : null,
+        executionEnabled || sharedBrowser ? "server" : null,
         planning,
         options.planAcceptance,
         providerId,
@@ -739,15 +768,17 @@ export function ChatWorkspace({
         sendingReferences,
         searchProject,
         collectionId,
+        sharedBrowser,
       ]);
       if (pending.current?.signature !== signature)
         pending.current = { signature, requestId: crypto.randomUUID() };
       await api
         .request<ChatRun>("/conversations/" + chatId + "/runs", "POST", {
           requestId: pending.current.requestId,
-          ...(executionEnabled && !command
+          ...((executionEnabled || sharedBrowser) && !command
             ? { executionTarget: "server" }
             : {}),
+          ...(sharedBrowser ? { browserGrant: sharedBrowser } : {}),
           ...(options.planAcceptance
             ? { planAcceptance: options.planAcceptance }
             : executionEnabled && planning && !command
@@ -930,9 +961,31 @@ export function ChatWorkspace({
         setId(c.id);
         await list();
       }
+      setBrowserConversation(undefined);
       setInfoOpen(false);
       setPanelOpen(true);
       if (current.current) selectConversation(current.current);
+    });
+  }
+  async function openBrowser() {
+    await action(async () => {
+      let conversationId = id;
+      if (!conversationId) {
+        const c = await api.request<Conversation>("/conversations", "POST", {
+          title: t("newChat"),
+          ...(projectId ? { projectId } : {}),
+        });
+        conversationId = c.id;
+        current.current = c.id;
+        setId(c.id);
+        await list();
+      }
+      setInfoOpen(false);
+      setPanelOpen(false);
+      setBrowserConversation(conversationId);
+      if (!initialChat)
+        patchDraft(conversationId, { "browser-open-on-entry": true });
+      selectConversation(conversationId);
     });
   }
   const headerHost = useContext(ConversationHeader);
@@ -967,6 +1020,29 @@ export function ChatWorkspace({
         alignItems="center"
         flexShrink={0}
       >
+        {browserBridge && !readOnly && (
+          <Button
+            ref={browserTrigger}
+            view="flat"
+            selected={browserOpen}
+            disabled={busy}
+            aria-label={
+              locale === "ru" ? "Встроенный браузер" : "Embedded browser"
+            }
+            title={locale === "ru" ? "Встроенный браузер" : "Embedded browser"}
+            onClick={() => {
+              if (browserOpen) setBrowserConversation(undefined);
+              else if (panelOpen)
+                navigation.navigate(
+                  () => void openBrowser(),
+                  fileGuard.current,
+                );
+              else void openBrowser();
+            }}
+          >
+            <Icon data={Globe} />
+          </Button>
+        )}
         {codeEnabled && !readOnly && (
           <Button
             ref={panelTrigger}
@@ -1001,6 +1077,7 @@ export function ChatWorkspace({
           }
           onClick={() => {
             const toggle = () => {
+              setBrowserConversation(undefined);
               setPanelOpen(false);
               setInfoOpen(!infoOpen);
             };
@@ -1292,6 +1369,17 @@ export function ChatWorkspace({
             maxWidth="54rem"
             marginInline="auto"
           >
+            {active?.mode === "code" &&
+              active.intent !== "plan" &&
+              !active.compaction_only &&
+              Boolean(active.plan_version || active.accepted_plan) && (
+                <RunPlanProgress
+                  key={active.id}
+                  api={api}
+                  run={active}
+                  locale={locale}
+                />
+              )}
             <Card view="outlined" padding="spacing-3">
               <Flex direction="column" gap="spacing-2">
                 {searchProject && scopeProject && (
@@ -1947,6 +2035,20 @@ export function ChatWorkspace({
             onClose={() => {
               setPanelOpen(false);
               panelTrigger.current?.focus();
+            }}
+          />
+        )}
+        {browserBridge && browserOpen && id && !readOnly && (
+          <BrowserPanel
+            key={id}
+            bridge={browserBridge}
+            conversationId={id}
+            locale={locale}
+            allowSharing={codeEnabled}
+            onGrant={setBrowserGrant}
+            onClose={() => {
+              setBrowserConversation(undefined);
+              browserTrigger.current?.focus();
             }}
           />
         )}

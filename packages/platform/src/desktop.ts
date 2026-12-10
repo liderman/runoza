@@ -4,7 +4,34 @@ export interface DesktopFolder {
   name: string;
   path: string;
 }
+export interface DesktopBrowserState {
+  id: string;
+  conversationId: string;
+  grantId: string | null;
+  url: string;
+  title: string;
+  loading: boolean;
+  canGoBack: boolean;
+  canGoForward: boolean;
+  error: string | null;
+}
+export interface DesktopBrowser {
+  open(conversationId: string): Promise<DesktopBrowserState>;
+  bounds(
+    id: string,
+    rect: { x: number; y: number; width: number; height: number } | null,
+  ): Promise<void>;
+  close(id: string): Promise<void>;
+  shared(id: string, enabled: boolean): Promise<DesktopBrowserState>;
+  userAction(
+    id: string,
+    command: "navigate" | "back" | "forward" | "reload",
+    argument?: string,
+  ): Promise<void>;
+  onState(listener: (state: DesktopBrowserState) => void): () => void;
+}
 export interface DesktopBridge {
+  readonly browser?: DesktopBrowser;
   readonly platform?: string;
   status(): Promise<{
     deviceId?: string;

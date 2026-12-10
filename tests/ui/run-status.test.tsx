@@ -668,9 +668,7 @@ test("incoming approval preserves the real composer draft and focus; compacting 
     expect(document.activeElement).toBe(input);
     expect(input.value).toBe("Keep this next request");
     expect([input.selectionStart, input.selectionEnd]).toEqual([5, 9]);
-    expect(
-      screen.getByRole("button", { name: /Needs your input/ }),
-    ).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Working/ })).toBeTruthy();
     expect(screen.queryByRole("region", { name: "Current work" })).toBeNull();
     await user.click(screen.getByRole("button", { name: /^Context ≈/ }));
     await user.click(screen.getByRole("button", { name: "Compact context" }));

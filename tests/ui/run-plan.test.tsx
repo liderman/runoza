@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { ThemeProvider } from "@gravity-ui/uikit";
 import { createIdentityClient } from "../../packages/api-client/src/index";
 import { AppDataProvider } from "../../packages/app/src/data-client";
-import { RunPlanPanel } from "../../packages/app/src/RunPlan";
+import { RunPlanPanel, RunPlanProgress } from "../../packages/app/src/RunPlan";
 import { ChatWorkspace } from "../../packages/app/src/ChatWorkspace";
 import { NavigationGuard } from "../../packages/app/src/NavigationGuard";
 import { useDraftPatch } from "../../packages/app/src/conversation-drafts";
@@ -85,8 +85,7 @@ for (const theme of ["dark", "light"] as const)
       const steps = screen.getByRole("button", {
         name: locale === "ru" ? "Шаги: 3" : "Steps: 3",
       });
-      expect(steps.getAttribute("aria-expanded")).toBe("false");
-      await user.click(steps);
+      expect(steps.getAttribute("aria-expanded")).toBe("true");
       expect(
         screen
           .getByText("Apply fix")
@@ -97,7 +96,7 @@ for (const theme of ["dark", "light"] as const)
       expect(execute).not.toHaveBeenCalled();
       await user.click(
         screen.getByRole("button", {
-          name: locale === "ru" ? "Приступить" : "Start implementation",
+          name: locale === "ru" ? "Подтвердить и начать" : "Approve and start",
         }),
       );
       expect(execute).toHaveBeenCalledWith(saved);
@@ -143,13 +142,16 @@ for (const theme of ["dark", "light"] as const)
       );
       await screen.findByText("Updated task");
       expect(
+        screen.getByText(locale === "ru" ? "План задачи" : "Task plan"),
+      ).toBeTruthy();
+      expect(
         screen.queryByRole("button", {
-          name: locale === "ru" ? "Приступить" : "Start implementation",
+          name: locale === "ru" ? "Подтвердить и начать" : "Approve and start",
         }),
       ).toBeNull();
     });
   }
-test("active and cancelled planning cannot start implementation; conflict preserves unsaved edit", async () => {
+test("active or cancelled planning has no approval or editor; conflict preserves unsaved edit", async () => {
   const user = userEvent.setup(),
     execute = vi.fn();
   const api = createIdentityClient("http://plan.test", async (_url, o) =>
@@ -171,15 +173,16 @@ test("active and cancelled planning cannot start implementation; conflict preser
     </ThemeProvider>
   );
   const v = render(wrapper({ ...run, status: "running" }));
-  await screen.findByText("Fix arithmetic");
   expect(
-    screen.queryByRole("button", { name: "Start implementation" }),
+    screen.queryByRole("button", { name: "Approve and start" }),
   ).toBeNull();
   expect(screen.queryByRole("button", { name: "Edit plan" })).toBeNull();
   v.rerender(wrapper({ ...run, status: "cancelled" }));
   expect(
-    screen.queryByRole("button", { name: "Start implementation" }),
+    screen.queryByRole("button", { name: "Approve and start" }),
   ).toBeNull();
+  expect(screen.queryByRole("button", { name: "Edit plan" })).toBeNull();
+  v.rerender(wrapper(run));
   await user.click(await screen.findByRole("button", { name: "Edit plan" }));
   await user.type(screen.getByRole("textbox", { name: "Task" }), " changed");
   await user.click(screen.getByRole("button", { name: "Save" }));
@@ -316,7 +319,7 @@ test("composer start sends only accepted version and preserves draft, file and r
     }),
   );
   await user.click(
-    await screen.findByRole("button", { name: "Start implementation" }),
+    await screen.findByRole("button", { name: "Approve and start" }),
   );
   await waitFor(() => expect(requests).toHaveLength(1));
   expect(requests[0]?.planAcceptance).toEqual({ runId: "run", version: 1 });
@@ -356,4 +359,46 @@ test("composer start sends only accepted version and preserves draft, file and r
   expect(requests[1]?.intent).toBe("plan");
   expect(requests[1]?.planAcceptance).toBeUndefined();
   expect(requests[1]?.fileIds).toEqual(["file"]);
+});
+
+test("the execution plan starts compact and updates its expanded progress across revisions", async () => {
+  let plan: RunPlan = { ...saved, runId: "execution" };
+  const api = createIdentityClient("http://plan-progress.test", async () =>
+    Response.json({ plan }),
+  );
+  const executing: ChatRun = {
+    ...run,
+    id: plan.runId,
+    intent: "execute",
+    status: "running",
+  };
+  const progress = (current: ChatRun) => (
+    <ThemeProvider theme="dark">
+      <AppDataProvider>
+        <RunPlanProgress api={api} run={current} locale="en" />
+      </AppDataProvider>
+    </ThemeProvider>
+  );
+  const view = render(progress(executing));
+  const pill = await screen.findByRole("button", {
+    name: "Plan · 1 of 3 steps",
+  });
+  expect(pill.getAttribute("aria-expanded")).toBe("false");
+  await userEvent.setup().click(pill);
+  expect(screen.getByText("Apply fix")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Edit plan" })).toBeNull();
+
+  plan = {
+    ...plan,
+    version: 2,
+    steps: plan.steps.map((step) =>
+      step.id === "fix" ? { ...step, status: "completed" } : step,
+    ),
+  };
+  view.rerender(progress({ ...executing, plan_version: 2 }));
+  const advanced = await screen.findByRole("button", {
+    name: "Plan · 2 of 3 steps",
+  });
+  expect(advanced).toBe(pill);
+  expect(advanced.getAttribute("aria-expanded")).toBe("true");
 });

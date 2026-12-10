@@ -215,6 +215,8 @@ export const chatDictionaries = {
     COMPACTION_NO_ACTIVE_RUN:
       "The run has already finished. Send /compaction again.",
     RUN_ACTIVE: "This conversation already has a response in progress.",
+    BROWSER_DEVICE_UNAVAILABLE:
+      "The linked desktop device is unavailable. Reconnect Runóza or turn off tab sharing before sending.",
     RECOVERY_LIMIT:
       "Response recovery reached its attempt limit. Any received text remains in the conversation.",
     RECOVERY_TOOL_CALL:
@@ -498,6 +500,8 @@ export const chatDictionaries = {
     COMPACTION_NO_ACTIVE_RUN:
       "Задание уже завершилось. Отправьте /compaction ещё раз.",
     RUN_ACTIVE: "В этой беседе уже генерируется ответ.",
+    BROWSER_DEVICE_UNAVAILABLE:
+      "Связанное устройство недоступно. Переподключите Runóza или выключите доступ к вкладке перед отправкой.",
     RECOVERY_LIMIT:
       "Исчерпаны попытки восстановления ответа. Полученный текст, если он был, остаётся в беседе.",
     RECOVERY_TOOL_CALL:

@@ -271,6 +271,7 @@ export async function createRun(
   input: {
     intent?: "plan" | "execute";
     planAcceptance?: { runId: string; version: number };
+    browserGrant?: string;
     approvalMode?: "ask" | "arbiter" | "full";
     mode?: "chat" | "code";
     executionTarget?: "server";
@@ -347,6 +348,7 @@ export async function createRun(
       ...(input.revisionReferences?.length ? [input.revisionReferences] : []),
       ...(input.intent ? ["intent", input.intent] : []),
       ...(input.planAcceptance ? ["planAcceptance", input.planAcceptance] : []),
+      ...(input.browserGrant ? ["browserGrant", input.browserGrant] : []),
     ]),
   );
   const create = async (trx: Database) => {
@@ -356,19 +358,47 @@ export async function createRun(
     const c = await owned(trx, u, conversationId, true);
     const existing = (
       await sql<
-        ChatRun & { request_hash: string }
+        ChatRun & {
+          request_hash: string;
+          browser_grant_id?: string;
+          browser_device_id?: string;
+        }
       >`SELECT * FROM chat_runs WHERE owner_id=${u.id}::uuid AND request_id=${input.requestId}::uuid`.execute(
         trx,
       )
     ).rows[0];
     if (existing) {
       if (existing.request_hash !== hash) fail(409, "IDEMPOTENCY_CONFLICT");
-      return existing;
+      const {
+        browser_grant_id: _grant,
+        browser_device_id: _device,
+        ...run
+      } = existing;
+      return run;
     }
     if (queued !== "preview") await assertRollbackIdle(trx, c.id);
     let intent = input.intent ?? "execute";
     let acceptedPlan: RunPlan | null = null;
     let planTarget: PlanTarget | null = null;
+    let browserDevice: string | undefined;
+    if (input.browserGrant) {
+      if (
+        queued ||
+        input.mode !== "code" ||
+        intent === "plan" ||
+        input.retryMessageId ||
+        compactionCommand
+      )
+        fail(400, "INVALID_REQUEST");
+      browserDevice = (
+        await sql<{
+          id: string;
+        }>`SELECT d.id FROM sessions s JOIN desktop_devices d ON d.id=s.desktop_device_id WHERE s.id=${u.session_id}::uuid AND s.user_id=${u.id}::uuid AND s.expires_at>now() AND d.owner_id=s.user_id AND d.revoked_at IS NULL AND d.last_seen>now()-interval '15 seconds'`.execute(
+          trx,
+        )
+      ).rows[0]?.id;
+      if (!browserDevice) fail(409, "BROWSER_DEVICE_UNAVAILABLE");
+    }
     if (input.retryMessageId) {
       const planned = (
         await sql<ChatRun>`SELECT * FROM chat_runs WHERE conversation_id=${c.id}::uuid AND user_message_id=${input.retryMessageId}::uuid AND intent='plan' ORDER BY created_at DESC LIMIT 1`.execute(
@@ -903,6 +933,10 @@ export async function createRun(
         trx,
       );
     }
+    if (browserDevice)
+      await sql`UPDATE chat_runs SET browser_device_id=${browserDevice}::uuid,browser_grant_id=${input.browserGrant}::uuid WHERE id=${r.id}::uuid`.execute(
+        trx,
+      );
     if (compactionCommand)
       await sql`UPDATE chat_runs SET compaction_only=true,compaction_focus=${compactionCommand[1]?.slice(0, 2000) ?? ""} WHERE id=${r.id}::uuid`.execute(
         trx,

@@ -31,6 +31,7 @@ import { extensionsMigration } from "./extensions-migration.ts";
 import { chatExperienceMigration } from "./chat-experience-migration.ts";
 import { modelsMigration } from "./models-migration.ts";
 import { desktopMigration } from "./desktop-migration.ts";
+import { browserMigration } from "./browser-migration.ts";
 import { conversationWorkspaceMigration } from "./conversation-workspace-migration.ts";
 import { Kysely, PostgresDialect, sql } from "kysely";
 import { Migrator, type Migration } from "kysely/migration";
@@ -45,7 +46,7 @@ import { mcpNetworkMigration } from "./mcp-network-migration.ts";
 import { agentFilesMigration } from "./agent-files-migration.ts";
 import { codingFoundationMigration } from "./coding-foundation-migration.ts";
 import { revisionReferencesMigration } from "./revision-references-migration.ts";
-export const SCHEMA_VERSION = "047_arbiter_budget";
+export const SCHEMA_VERSION = "048_browser";
 export function createDatabase(connectionString: string) {
   const pool = new Pool({
     connectionString,
@@ -129,6 +130,7 @@ export const migrations: Record<string, Migration> = {
   "045_managed_rollback": rollbackMigration,
   "046_agent_budget": agentBudgetMigration,
   "047_arbiter_budget": arbiterBudgetMigration,
+  "048_browser": browserMigration,
 };
 export function migrator(db: Database) {
   return new Migrator({

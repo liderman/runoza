@@ -19,6 +19,7 @@ export function RunActivity({
   locale,
   ordered = false,
   targetLabel,
+  showPlan = false,
   editablePlan = false,
   onExecutePlan,
   planDisabled = false,
@@ -31,6 +32,7 @@ export function RunActivity({
   locale: "ru" | "en";
   ordered?: boolean;
   targetLabel?: string;
+  showPlan?: boolean;
   editablePlan?: boolean;
   onExecutePlan?: (plan: RunPlan) => Promise<unknown>;
   planDisabled?: boolean;
@@ -71,8 +73,10 @@ export function RunActivity({
           {ru ? "Продолжить задачу" : "Continue task"}
         </Button>
       )}
-      {run.mode === "code" && (
-        <>
+      {showPlan &&
+        run.mode === "code" &&
+        run.intent === "plan" &&
+        run.status === "completed" && (
           <RunPlanPanel
             api={api}
             run={run}
@@ -81,8 +85,7 @@ export function RunActivity({
             onExecute={onExecutePlan}
             disabled={planDisabled}
           />
-        </>
-      )}
+        )}
       {!ordered && (reasoning?.trim() || run.mode === "code") && (
         <Disclosure
           keepMounted

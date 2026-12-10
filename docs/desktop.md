@@ -43,13 +43,21 @@ In the connection window, specify your installation address (`http://127.0.0.1:5
 
 ## The Boundary of Trust
 
-- Renderer: sandbox, contextIsolation, webSecurity; Node integration is turned off. Preload only provides status/connect/chooseFolder. There is no command line via IPC; sender, main frame and origin are checked.
+- The app renderer uses sandboxing, context isolation and web security. The typed preload methods verify the sender, main frame and configured server origin. The embedded page runs in a separate sandboxed Chromium view with its own in-memory site data.
 - Main stores the device token and UUID compliance → the real path through Electron safeStorage. Without system encryption, it is forbidden to save the connection. The server receives the UUID and the folder name, not its absolute path. The content of the files read and the results of the commands naturally pass through the server and, if necessary, to the selected LLM provider.
 - The server verifies the user, membership, feature flags and device owner, commands are delivered only by outgoing client requests. The local listener does not open.
 - Shell tools are confirmed in the conversation. The desktop once requests the trust of the selected work folder and saves it with the connection through safeStorage; there is no repeated native dialogue for each command / PTY. In the Runoza menu, you can revoke all folder permissions: active processes stop, waiting for confirmation are disabled. Manual input to the open PTY is performed immediately. MacOS's own permissions for protected folders are managed separately; unsigned new builds can cause a repeated request of the OS.
 - **Selected folder is a working directory, not OS isolation.** The confirmed shell command has user rights and can go beyond the folder. Use server environment for untrusted code. Browser file operations limit relative paths and refuse to work with simlinks; it is not a replacement for VM/OS sandbox against hostile processes on the host.
 - The server outputs each task once. The tasks issued after the cliff are not replayed. The uncertain outcome requires a new explicit action. The cancellation/revocation stops the current command on the next exchange; the separate watchdog completes the group of processes at the loss of a parent or after 60 seconds. The server task lives 70 seconds, including waiting for local resolution. Desktop is considered offline after 15 seconds without heartbeat.
 - The recall deletes the device's sessions, blocks new tasks, and cancels the queue. Files on the computer are not deleted. Completed queue records are deleted after the storage period; the history of the conversation and approved actions is stored separately.
+
+## Embedded browser
+
+Open the browser from the conversation header. To use the tab in an agent run, enable **Share tab with agent** and send a request from that conversation. Closing the panel or disabling sharing revokes its grant. Browser actions follow the run's approval mode, and the shared tab stays on the linked desktop even when the code workspace runs on the server.
+
+The agent can navigate to HTTP or HTTPS pages, read visible text and controls, click or fill an element identified by a current page snapshot, and capture the viewport. Screenshots are chat attachments. A bounded preview is also available to models with image input in the catalog.
+
+Run `node_modules/.bin/electron tests/electron/browser.cjs` to exercise the same visible tab with a local test page. The desktop integration test verifies browser operations through the server and worker.
 
 ## Files, terminal and statistics
 

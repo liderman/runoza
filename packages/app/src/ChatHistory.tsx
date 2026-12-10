@@ -388,6 +388,16 @@ export const ChatHistory = memo(function ChatHistory({
     }),
     [onSource],
   );
+  const currentPlan = snapshot.runs.find(
+    (run) =>
+      run.assistant_message_id === snapshot.conversation.head_id &&
+      run.intent === "plan",
+  );
+  const proposalId =
+    currentPlan &&
+    !snapshot.runs.some((run) => run.accepted_plan?.runId === currentPlan.id)
+      ? currentPlan.id
+      : undefined;
   const renderAssistantFooter = useMemo(
     () => (message: TChatMessage<ActionPart>) => {
       const { run, original } = message as HistoryMessage;
@@ -433,14 +443,9 @@ export const ChatHistory = memo(function ChatHistory({
               ordered={Boolean(original.parts)}
               reasoning={original.reasoning}
               onDismissError={onDismissError}
-              editablePlan={
-                !readOnly && original.id === snapshot.conversation.head_id
-              }
-              onExecutePlan={
-                original.id === snapshot.conversation.head_id
-                  ? onExecutePlan
-                  : undefined
-              }
+              showPlan={run.id === proposalId}
+              editablePlan={!readOnly && run.id === proposalId}
+              onExecutePlan={run.id === proposalId ? onExecutePlan : undefined}
               planDisabled={planDisabled}
               onContinue={
                 original.id === snapshot.conversation.head_id &&
@@ -465,6 +470,7 @@ export const ChatHistory = memo(function ChatHistory({
       readOnly,
       snapshot.conversation.head_id,
       onExecutePlan,
+      proposalId,
       planDisabled,
       onContinue,
       onDismissError,

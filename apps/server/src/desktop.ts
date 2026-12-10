@@ -4,7 +4,7 @@ import { sql } from "@runoza/db";
 import { digest, fail, rateLimit } from "@runoza/auth";
 import { object, uuid } from "@runoza/contracts";
 import { owned } from "@runoza/chat";
-import { workspaceOwner } from "@runoza/execution";
+import { desktopBrowserScope, workspaceOwner } from "@runoza/execution";
 import type { AuthContext } from "./auth.ts";
 const str = (maxLength: number) => ({
   type: "string",
@@ -216,20 +216,31 @@ export async function registerDesktop(app: FastifyInstance, ctx: AuthContext) {
       await sql<{
         id: string;
         conversation_id: string;
-      }>`SELECT id,conversation_id FROM desktop_jobs WHERE device_id=${d.id}::uuid AND status IN ('queued','dispatched')`.execute(
+        browser_run_id: string | null;
+        browser_lease: string | null;
+      }>`SELECT id,conversation_id,browser_run_id,payload->>'lease' AS browser_lease FROM desktop_jobs WHERE device_id=${d.id}::uuid AND status IN ('queued','dispatched')`.execute(
         db,
       )
     ).rows) {
       try {
-        await workspaceOwner(db, d.owner_id, j.conversation_id);
+        if (j.browser_run_id) {
+          const scope = await desktopBrowserScope(db, j.browser_run_id);
+          if (
+            !scope ||
+            scope.browser_device_id !== d.id ||
+            scope.lease !== j.browser_lease ||
+            scope.conversation_id !== j.conversation_id
+          )
+            fail(409, "BROWSER_DEVICE_UNAVAILABLE");
+        } else await workspaceOwner(db, d.owner_id, j.conversation_id);
       } catch {
-        await sql`UPDATE desktop_jobs SET status='cancelled',payload='{}',error_code='WORKSPACE_UNAVAILABLE' WHERE id=${j.id}::uuid`.execute(
+        await sql`UPDATE desktop_jobs SET status='cancelled',payload='{}',error_code=${j.browser_run_id ? "BROWSER_DEVICE_UNAVAILABLE" : "WORKSPACE_UNAVAILABLE"} WHERE id=${j.id}::uuid AND status IN ('queued','dispatched')`.execute(
           db,
         );
       }
     }
     const jobs = (
-      await sql`UPDATE desktop_jobs SET status='dispatched' WHERE id IN (SELECT id FROM desktop_jobs WHERE device_id=${d.id}::uuid AND status='queued' AND expires_at>now() ORDER BY created_at LIMIT 8 FOR UPDATE SKIP LOCKED) AND status='queued' RETURNING id,workspace_id,operation,payload`.execute(
+      await sql`UPDATE desktop_jobs SET status='dispatched' WHERE id IN (SELECT id FROM desktop_jobs WHERE device_id=${d.id}::uuid AND status='queued' AND expires_at>now() ORDER BY created_at LIMIT 8 FOR UPDATE SKIP LOCKED) AND status='queued' RETURNING id,workspace_id,conversation_id,browser_run_id,operation,payload`.execute(
         db,
       )
     ).rows;

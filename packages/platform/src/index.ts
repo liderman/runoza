@@ -6,4 +6,9 @@ export interface PlatformAdapter {
   preferredLanguage: string;
 }
 
-export type { DesktopBridge, DesktopFolder } from "./desktop.ts";
+export type {
+  DesktopBridge,
+  DesktopBrowser,
+  DesktopBrowserState,
+  DesktopFolder,
+} from "./desktop.ts";
