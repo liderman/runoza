@@ -83,6 +83,11 @@ function createBrowserPanel(window) {
     void target.session.clearStorageData().catch(() => {});
     void target.session.clearCache().catch(() => {});
   }
+  window.webContents.on("did-start-navigation", (event) => {
+    // Chat navigation uses fragments in the same document. The renderer owns
+    // its panel lifecycle there, including the handoff from a new chat draft.
+    if (event.isMainFrame && !event.isSameDocument) close();
+  });
   function open(conversationId) {
     if (
       typeof conversationId !== "string" ||

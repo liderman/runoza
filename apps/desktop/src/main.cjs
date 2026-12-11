@@ -304,9 +304,6 @@ app.whenReady().then(async () => {
   });
   browser = createBrowserPanel(win);
   win.on("closed", () => browser.close());
-  win.webContents.on("did-start-navigation", (event) => {
-    if (event.isMainFrame && !event.isInPlace) browser.close();
-  });
   win.webContents.on("render-process-gone", () => browser.close());
   registerDesktopExit({
     app,

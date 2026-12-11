@@ -100,6 +100,12 @@ async function main() {
       height: 510,
     });
     assert.equal(visible.webContents.getURL(), origin + "/");
+    const changedRoute = once(win.webContents, "did-navigate-in-page");
+    await win.webContents.executeJavaScript(
+      "history.replaceState(null, '', '#/chats/browser-test')",
+    );
+    await changedRoute;
+    assert.equal(views()[0], visible);
     assert.equal(
       (await win.webContents.session.cookies.get({ name: "fixture" })).length,
       0,
@@ -171,6 +177,10 @@ async function main() {
     assert.equal(views().length, 0);
     await closed;
     assert.equal(contents.isDestroyed(), true);
+    panel.open(conversationId);
+    assert.equal(views().length, 1);
+    await win.loadURL(origin + "/chat");
+    assert.equal(views().length, 0);
     console.log(
       "Electron: one visible tab, navigate, snapshot, fill, click, capture, history, bounds and revocation passed",
     );
