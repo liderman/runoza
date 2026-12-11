@@ -9,6 +9,7 @@ contextBridge.exposeInMainWorld(
     readLocalSkill: (id) => ipcRenderer.invoke("desktop:extensions:read", id),
     chooseFolder: () => ipcRenderer.invoke("desktop:folder"),
     browser: Object.freeze({
+      interactions: true,
       open: (id) => ipcRenderer.invoke("desktop:browser:open", id),
       prepare: (id) => ipcRenderer.invoke("desktop:browser:prepare", id),
       dismiss: (id) => ipcRenderer.invoke("desktop:browser:dismiss", id),

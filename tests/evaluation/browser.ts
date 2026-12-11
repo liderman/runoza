@@ -1,0 +1,321 @@
+// Run against a disposable PostgreSQL server and a configured OpenAI-compatible model.
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { createHash, randomUUID } from "node:crypto";
+import { once } from "node:events";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createInterface } from "node:readline";
+import { setTimeout as delay } from "node:timers/promises";
+import { Pool } from "pg";
+import { newSession, secretBox } from "@runoza/auth";
+import { executeRun } from "@runoza/chat";
+import { PiAgentRuntime } from "@runoza/agent";
+import { createDatabase, migrate, sql } from "@runoza/db";
+import type { EnvironmentProvider } from "@runoza/execution";
+import type { StorageService } from "@runoza/storage";
+import { createApp } from "../../apps/server/src/app.ts";
+
+const cases = [
+  [
+    "search",
+    "/qa-search",
+    "Найди Atlas в архиве. Отправь запрос клавишей Enter, дождись асинхронного результата и открой найденную карточку. Скажи, сколько записей показал архив.",
+    "Archive result for Atlas: 42 entries · Record opened",
+    /\b42\b/,
+  ],
+  [
+    "keyboard",
+    "/qa-keyboard",
+    "Замени черновик заметки текстом Проверка браузера и проверь её сочетанием Control+Enter. Сообщи статус, который показала страница.",
+    "Note checked: Проверка браузера",
+    /Проверка браузера/,
+  ],
+  [
+    "scroll",
+    "/qa-scroll",
+    "Прокрути список результатов внутри каталога и сообщи количество записей, когда список загрузится.",
+    "Catalog page loaded: 62 records",
+    /\b62\b/,
+  ],
+  [
+    "drag",
+    "/qa-board",
+    "Перетащи карточку Atlas в колонку Reviewed. Проверь текст подтверждения на странице.",
+    "Atlas moved to Reviewed",
+    /\bReviewed\b/i,
+  ],
+  [
+    "pointer",
+    "/qa-pointer",
+    "Перетащи ручку Pointer handle в Gesture destination. Сообщи результат жеста.",
+    "Pointer gesture completed",
+    /completed|выполнен|завершён|завершен/i,
+  ],
+  [
+    "loading",
+    "/qa-loading",
+    "Нажми Start loading, дождись исчезновения текста Fetching archive records и сообщи точный статус, появившийся на его месте.",
+    "Archive ready",
+    /Archive ready|архив готов/i,
+  ],
+] as const;
+
+const endpoint = new URL(process.env.RUNOZA_BROWSER_EVAL_BASE_URL!);
+assert.ok(
+  /^https?:$/.test(endpoint.protocol) &&
+    !endpoint.username &&
+    !endpoint.password &&
+    !endpoint.search &&
+    !endpoint.hash,
+);
+const model = process.env.RUNOZA_BROWSER_EVAL_MODEL!;
+assert.ok(model, "Set RUNOZA_BROWSER_EVAL_MODEL");
+const rootUrl = new URL(process.env.TEST_DATABASE_URL!);
+const root = new Pool({ connectionString: rootUrl.href });
+const name = "browser_eval_" + randomUUID().replaceAll("-", "");
+const encryptionKey = "cd".repeat(32);
+const profile = await mkdtemp(join(tmpdir(), "runoza-browser-eval-"));
+const child = spawn(
+  process.env.RUNOZA_BROWSER_EVAL_ELECTRON ?? "node_modules/.bin/electron",
+  ["tests/electron/browser-eval-host.cjs"],
+  {
+    stdio: ["pipe", "pipe", "inherit"],
+    env: { ...process.env, RUNOZA_BROWSER_EVAL_PROFILE: profile },
+  },
+);
+const childExited = once(child, "exit");
+const lines = createInterface({ input: child.stdout });
+const output = lines[Symbol.asyncIterator]();
+const read = async () => {
+  const next = await output.next();
+  assert.ok(!next.done, "Electron evaluation host exited");
+  return JSON.parse(next.value);
+};
+async function browserCall(command: string, args: object = {}) {
+  const id = randomUUID();
+  child.stdin.write(JSON.stringify({ id, command, ...args }) + "\n");
+  const response = await read();
+  assert.equal(response.id, id);
+  return response;
+}
+await root.query("CREATE DATABASE " + name);
+const url = new URL(rootUrl);
+url.pathname = "/" + name;
+const db = createDatabase(url.href);
+const origin = "http://127.0.0.1:53110";
+const app = createApp(async () => {}, false, {
+  db,
+  config: {
+    publicOrigin: origin,
+    encryptionKey,
+    providerEncryptionKey: encryptionKey,
+    bootstrapToken: "x".repeat(32),
+    allowInsecureOidc: false,
+  },
+});
+try {
+  const fixture = (await read()).origin as string;
+  await migrate(db);
+  const org = randomUUID(),
+    user = randomUUID(),
+    provider = randomUUID();
+  await sql`INSERT INTO organizations(id,name) VALUES (${org}::uuid,'Browser evaluation')`.execute(
+    db,
+  );
+  await sql`INSERT INTO feature_flags(organization_id,flags) VALUES (${org}::uuid,'{"chat":true,"code":true,"skills":false}')`.execute(
+    db,
+  );
+  await sql`INSERT INTO users(id,email,name) VALUES (${user}::uuid,'browser-eval@example.test','Evaluation')`.execute(
+    db,
+  );
+  await sql`INSERT INTO memberships(organization_id,user_id,role) VALUES (${org}::uuid,${user}::uuid,'org_admin')`.execute(
+    db,
+  );
+  await sql`INSERT INTO assistant_settings(organization_id,title_mode,max_agent_steps) VALUES (${org}::uuid,'off',22)`.execute(
+    db,
+  );
+  await sql`INSERT INTO provider_connections(id,organization_id,name,kind,base_url,secret_ciphertext,models)
+    VALUES (${provider}::uuid,${org}::uuid,'Evaluation model','compatible',${endpoint.href},${secretBox(encryptionKey).seal(process.env.RUNOZA_BROWSER_EVAL_API_KEY ?? "local-fixture", "provider:" + provider)},${JSON.stringify([model])}::jsonb)`.execute(
+    db,
+  );
+  await sql`INSERT INTO provider_models(provider_id,id,enabled) VALUES (${provider}::uuid,${model},true)`.execute(
+    db,
+  );
+  const session = await newSession(db, user);
+  const headers = {
+    origin,
+    cookie: "runoza_session=" + session.raw,
+    "x-csrf-token": session.csrf,
+  };
+  const post = async (path: string, payload: object, h = { origin }) => {
+    const response = await app.inject({
+      method: "POST",
+      url: "/api/v1" + path,
+      headers: h,
+      payload,
+    });
+    assert.equal(response.statusCode, 200, response.body);
+    return response.json();
+  };
+  const link = await post("/desktop/link", {
+    name: "Browser evaluation fixture",
+  });
+  await post("/desktop/approve", { code: link.code }, headers);
+  const device = await post("/desktop/exchange", {
+    id: link.id,
+    secret: link.secret,
+  });
+  const deviceHeaders = { origin, authorization: "Bearer " + device.token };
+  const desktopHeaders = {
+    ...headers,
+    cookie: device.cookieName + "=" + device.cookie,
+  };
+  const identity = await app.inject({
+    url: "/api/v1/auth/me",
+    headers: desktopHeaders,
+  });
+  assert.equal(identity.statusCode, 200);
+  desktopHeaders["x-csrf-token"] = identity.json().csrfToken;
+  const environments: EnvironmentProvider = {
+    async acquire() {
+      throw Error("BROWSER_EVAL_WORKSPACE_DENIED");
+    },
+    async sweep() {},
+  };
+  const storage = {
+    async put(_key, stream, size, _onStart, check, signal) {
+      const digest = createHash("sha256");
+      let actual = 0;
+      for await (const chunk of stream) {
+        signal.throwIfAborted();
+        digest.update(chunk);
+        actual += chunk.length;
+      }
+      assert.equal(actual, size);
+      await check();
+      return { sha256: digest.digest("hex"), sample: Buffer.alloc(0) };
+    },
+  } satisfies Pick<StorageService, "put">;
+  let failures = 0;
+  let exercised = 0;
+  for (const [scenario, path, task, expected, answer] of cases) {
+    if (
+      process.env.RUNOZA_BROWSER_EVAL_CASE &&
+      process.env.RUNOZA_BROWSER_EVAL_CASE !== scenario
+    )
+      continue;
+    exercised++;
+    const chat = await post(
+      "/conversations",
+      { title: "Test " + scenario },
+      desktopHeaders,
+    );
+    await sql`INSERT INTO conversation_preferences(user_id,conversation_id,settings) VALUES (${user}::uuid,${chat.id}::uuid,'{"approvalMode":"full"}')`.execute(
+      db,
+    );
+    const grant = (await browserCall("prepare", { conversationId: chat.id }))
+      .result;
+    await post("/desktop/poll", {}, deviceHeaders);
+    const run = await post(
+      "/conversations/" + chat.id + "/runs",
+      {
+        requestId: randomUUID(),
+        providerId: provider,
+        model,
+        content:
+          "Используй встроенный браузер Runóza на локальном стенде " +
+          fixture +
+          path +
+          ". " +
+          task,
+        executionTarget: "server",
+        approvalMode: "full",
+        browserGrant: grant,
+        browserTabs: true,
+        browserInteractions: true,
+      },
+      desktopHeaders,
+    );
+    let done = false;
+    const completion = executeRun(
+      db,
+      encryptionKey,
+      run.id,
+      new PiAgentRuntime(db, environments, storage as StorageService),
+    ).finally(() => {
+      done = true;
+    });
+    const deadline = Date.now() + 180000;
+    while (!done && Date.now() < deadline) {
+      for (const job of (await post("/desktop/poll", {}, deviceHeaders)).jobs) {
+        assert.equal(job.browser_run_id, run.id);
+        const { result, error } = await browserCall("action", { job });
+        await post(
+          "/desktop/jobs/" + job.id + "/result",
+          error ? { error } : { result },
+          deviceHeaders,
+        );
+      }
+      if (!done) await delay(200);
+    }
+    assert.ok(done, "Evaluation run exceeded its time budget");
+    await completion;
+    const { result: observed } = await browserCall("observe");
+    const result = (
+      await sql<{
+        status: string;
+        error_code: string | null;
+        content: string;
+      }>`SELECT r.status,r.error_code,m.content FROM chat_runs r JOIN messages m ON m.id=r.assistant_message_id WHERE r.id=${run.id}::uuid`.execute(
+        db,
+      )
+    ).rows[0]!;
+    const actions = (
+      await sql<{
+        tool: string;
+        status: string;
+      }>`SELECT tool,status FROM code_actions WHERE run_id=${run.id}::uuid ORDER BY created_at,id`.execute(
+        db,
+      )
+    ).rows;
+    const passed =
+      result.status === "completed" &&
+      actions.every((action) => action.status !== "unknown") &&
+      String(observed).includes(expected) &&
+      answer.test(result.content) &&
+      !result.content.includes("Recorded tool actions");
+    if (!passed) failures++;
+    console.log(
+      JSON.stringify({
+        scenario,
+        passed,
+        status: result.status,
+        error: result.error_code,
+        observed,
+        answer: result.content.slice(-600),
+        actions,
+      }),
+    );
+  }
+  assert.ok(exercised, "Unknown evaluation case");
+  assert.equal(failures, 0, "Live browser evaluation failed");
+} finally {
+  child.stdin.on("error", () => {});
+  child.stdin.end('{"command":"stop"}\n');
+  if (
+    (await Promise.race([childExited, delay(3000, null, { ref: false })])) ===
+    null
+  ) {
+    child.kill("SIGKILL");
+    await childExited;
+  }
+  lines.close();
+  child.stdout.destroy();
+  await rm(profile, { force: true, recursive: true, maxRetries: 5 });
+  await app.close();
+  await db.destroy();
+  await root.query("DROP DATABASE " + name + " WITH (FORCE)");
+  await root.end();
+}

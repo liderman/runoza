@@ -60,9 +60,27 @@ Closing the browser panel or leaving the conversation clears the tabs and revoke
 access. The browser stays on the linked desktop when the code workspace runs on
 the server.
 
-The agent can navigate to HTTP or HTTPS pages, read visible text and controls, click or fill an element identified by a current page snapshot, and capture the viewport. Screenshots are chat attachments. A bounded preview is also available to models with image input in the catalog.
+The agent can navigate to HTTP or HTTPS pages, read rendered text and controls,
+click and fill fields, press supported shortcuts, scroll, drag between visible
+elements and capture the viewport. Screenshots appear as chat attachments.
+Models with image input can receive a bounded preview.
 
-Run `node_modules/.bin/electron tests/electron/browser.cjs` to exercise the same visible tab with a local test page. The desktop integration test verifies browser operations through the server and worker.
+The worker ships [Runóza Browser](../packages/agent/src/skills/browser/SKILL.md).
+Browser-enabled runs can discover it through `skills_search` and load it with
+`skills_read` using version ID `builtin:runoza-browser`. Access to imported skills
+and browser action approvals follows the existing settings. For dynamic pages,
+`browser_wait` matches a condition in the active tab and returns a fresh snapshot.
+
+Run `node_modules/.bin/electron tests/electron/browser.cjs` for real Chromium
+checks on local pages. The desktop integration test verifies skill discovery,
+tool availability and browser jobs through the server and worker. To run the
+same browser operations with a real model, use `npm run eval:browser` with
+`TEST_DATABASE_URL` for a disposable database and
+`RUNOZA_BROWSER_EVAL_BASE_URL` and `RUNOZA_BROWSER_EVAL_MODEL` for an
+OpenAI-compatible provider. Set `RUNOZA_BROWSER_EVAL_API_KEY` if the provider
+requires authentication. The evaluation uses synthetic pages on localhost and
+verifies the resulting state and answer. Set `RUNOZA_BROWSER_EVAL_CASE` to one of
+`search`, `keyboard`, `scroll`, `drag`, `pointer` or `loading` to run a single case.
 
 ## Files, terminal and statistics
 

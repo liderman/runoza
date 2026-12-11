@@ -6,6 +6,10 @@ for (const root of ["apps", "packages"])
     await cp(`work/build/${root}/${name}/src`, `${root}/${name}/dist`, {
       recursive: true,
     });
+    if (root === "packages" && name === "agent")
+      await cp("packages/agent/src/skills", "packages/agent/dist/skills", {
+        recursive: true,
+      });
     if (root === "packages" && name === "ui")
       await cp("packages/ui/src/assets", "packages/ui/dist/assets", {
         recursive: true,

@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   eligibleForArbiter,
+  eligibleForFullAccess,
   parseArbiterDecision,
 } from "../../packages/permissions/src/policy.ts";
 test("shell syntax is reviewed, not mistaken for an unsafe verdict before LLM review", () => {
@@ -146,4 +147,38 @@ test("review output schema is requested only with advertised provider support", 
   assert.deepEqual(reviewOutputParameters("compatible", ["response_format"]), {
     response_format: { type: "json_object" },
   });
+});
+
+test("browser gestures validate their arguments and retain confirmation policy", () => {
+  const snapshot = "01234567-89ab-cdef-0123-456789abcdef";
+  const press = (key: string) => JSON.stringify({ snapshot, ref: 1, key });
+  const drag = (toRef: number) =>
+    JSON.stringify({ snapshot, fromRef: 1, toRef });
+  assert.equal(
+    eligibleForFullAccess("browser_press", press("Control+Enter")),
+    true,
+  );
+  assert.equal(eligibleForArbiter("browser_press", press("Enter")), false);
+  assert.equal(
+    eligibleForFullAccess("browser_press", press("Control+v")),
+    false,
+  );
+  assert.equal(eligibleForFullAccess("browser_drag", drag(2)), true);
+  assert.equal(eligibleForArbiter("browser_drag", drag(2)), false);
+  assert.equal(eligibleForFullAccess("browser_drag", drag(1)), false);
+  assert.equal(
+    eligibleForArbiter("browser_wait", '{"condition":"text","value":"Ready"}'),
+    true,
+  );
+  assert.equal(
+    eligibleForFullAccess(
+      "browser_wait",
+      '{"condition":"text","timeoutMs":12000}',
+    ),
+    false,
+  );
+  assert.equal(
+    eligibleForFullAccess("browser_scroll", '{"direction":"down","ref":2}'),
+    false,
+  );
 });

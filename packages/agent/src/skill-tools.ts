@@ -1,19 +1,33 @@
+import { readFile } from "node:fs/promises";
 import type { AgentTool } from "@earendil-works/pi-agent-core";
 import { sql, type Database } from "@runoza/db";
 import { extensionCatalog, skillVersion, skillPath } from "@runoza/resources";
 import { ExecutionError } from "@runoza/execution";
 import type { StorageService } from "@runoza/storage";
+import { BROWSER_SKILL_ID } from "./prompt.ts";
 
+const browserSkill = {
+  id: BROWSER_SKILL_ID,
+  name: "Runóza Browser",
+  description:
+    "Use the visible browser for navigation, tabs, screenshots, forms, keyboard, scrolling, dragging and dynamic sites. Браузер, вкладки, сайты, поиск, формы, ввод, клавиатура и прокрутка.",
+  version: 1,
+};
 /** Instructions are data, not authority. Every read rechecks the live scope. */
 export function createSkillTools(
   db: Database,
   storage: StorageService,
   runId: string,
   signal: AbortSignal,
+  extensionTools: boolean,
   authorize: () => Promise<{
     owner_id: string;
     organization_id: string;
     project_id: string | null;
+    flags: Record<string, boolean>;
+    browser_enabled: boolean;
+    mode: string;
+    intent: string;
   }>,
   onTool?: (id: string) => Promise<void>,
 ): AgentTool[] {
@@ -25,7 +39,17 @@ export function createSkillTools(
     version: number;
     manifest?: Record<string, unknown>;
   };
-  return ["skills_search", "skills_read", "skills_resource"].map((name) => ({
+  const names = [
+    "skills_search",
+    "skills_read",
+    ...(extensionTools ? ["skills_resource"] : []),
+  ];
+  const canReadBrowser = (scope: Awaited<ReturnType<typeof authorize>>) =>
+    scope.flags.code &&
+    scope.browser_enabled &&
+    scope.mode === "code" &&
+    scope.intent === "execute";
+  return names.map((name) => ({
     name,
     label: name,
     description:
@@ -70,28 +94,9 @@ export function createSkillTools(
         )
       ).rows[0];
       if (!run) throw new ExecutionError("RUN_CANCELLED");
-      const catalog = await extensionCatalog(
-        db,
-        { id: scope.owner_id, organization_id: scope.organization_id },
-        scope.project_id,
-        run.conversation_id,
-      );
-      const pinned = run.skill_versions.length
-        ? (
-            await sql<Deferred>`SELECT v.id,s.id AS "skillId",s.name,s.description,v.version,v.manifest FROM skill_versions v JOIN skills s ON s.id=v.skill_id WHERE v.id IN (${sql.join(run.skill_versions.map((x) => sql`${x.id}::uuid`))})`.execute(
-              db,
-            )
-          ).rows
-        : [];
-      const available = [...run.deferred_skills, ...pinned].filter((s) =>
-        catalog.some(
-          (c) =>
-            c.kind === "skill" &&
-            c.id === s.skillId &&
-            c.enabled &&
-            c.available,
-        ),
-      );
+      const builtin = canReadBrowser(scope);
+      if (!scope.flags.skills && !builtin)
+        throw new ExecutionError("CAPABILITY_DISABLED");
       let result: unknown;
       const a = args as {
         query?: string;
@@ -99,12 +104,42 @@ export function createSkillTools(
         versionId?: string;
         path?: string;
       };
+      const wantsBuiltin =
+        name === "skills_read" && a.versionId === browserSkill.id;
+      const useExtensions = !wantsBuiltin && scope.flags.skills;
+      const catalog = useExtensions
+        ? await extensionCatalog(
+            db,
+            { id: scope.owner_id, organization_id: scope.organization_id },
+            scope.project_id,
+            run.conversation_id,
+          )
+        : [];
+      const pinned =
+        useExtensions && run.skill_versions.length
+          ? (
+              await sql<Deferred>`SELECT v.id,s.id AS "skillId",s.name,s.description,v.version,v.manifest FROM skill_versions v JOIN skills s ON s.id=v.skill_id WHERE v.id IN (${sql.join(run.skill_versions.map((x) => sql`${x.id}::uuid`))})`.execute(
+                db,
+              )
+            ).rows
+          : [];
+      const available = useExtensions
+        ? [...run.deferred_skills, ...pinned].filter((s) =>
+            catalog.some(
+              (c) =>
+                c.kind === "skill" &&
+                c.id === s.skillId &&
+                c.enabled &&
+                c.available,
+            ),
+          )
+        : [];
       if (name === "skills_search") {
         const words = (a.query ?? "")
           .toLocaleLowerCase()
           .split(/\s+/)
           .filter(Boolean);
-        const sorted = available
+        const sorted = (builtin ? [browserSkill, ...available] : available)
           .map((s) => ({
             s,
             score: words.reduce(
@@ -131,6 +166,17 @@ export function createSkillTools(
           })),
           total: sorted.length,
           nextOffset: offset + 20 < sorted.length ? offset + 20 : null,
+        };
+      } else if (wantsBuiltin && builtin) {
+        const instructions = await readFile(
+          new URL("./skills/browser/SKILL.md", import.meta.url),
+          "utf8",
+        );
+        result = {
+          name: browserSkill.name,
+          version: browserSkill.version,
+          instructions,
+          files: [],
         };
       } else {
         const selected = available.find((s) => s.id === a.versionId);
@@ -197,7 +243,12 @@ export function createSkillTools(
           }
         }
       }
-      await authorize();
+      const live = await authorize();
+      if (
+        (builtin && !canReadBrowser(live)) ||
+        (useExtensions && !live.flags.skills)
+      )
+        throw new ExecutionError("CAPABILITY_DISABLED");
       const action = (
         await sql<{
           id: string;

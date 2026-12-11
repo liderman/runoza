@@ -6,6 +6,7 @@ import { createDatabase, migrate, migrator, sql } from "@runoza/db";
 import { newSession, secretBox } from "@runoza/auth";
 import { desktopLease, type EnvironmentProvider } from "@runoza/execution";
 import { executeRun } from "@runoza/chat";
+import { recordedActionHeader } from "@runoza/contracts";
 import { PiAgentRuntime } from "@runoza/agent";
 import type { StorageService } from "@runoza/storage";
 import Fastify from "fastify";
@@ -191,17 +192,66 @@ test("desktop linking, ownership, queue fencing, offline and revocation", async 
       ],
       ["browser_tab_close", { tabId }, { activeTabId: null, tabs: [] }],
     ] as const;
+    const nextSnapshot = randomUUID();
+    const followUpCalls = [
+      ["skills_search", { query: "browser" }, null],
+      ["skills_read", { versionId: "builtin:runoza-browser" }, null],
+      [
+        "browser_snapshot",
+        {},
+        {
+          snapshot: nextSnapshot,
+          title: "Second page",
+          text: "Fresh page evidence",
+          elements: [{ ref: 1, name: "Search", role: "textbox" }],
+        },
+      ],
+      [
+        "browser_fill",
+        { snapshot: nextSnapshot, ref: 1, text: "Next query" },
+        { filled: true },
+      ],
+      [
+        "browser_wait",
+        { condition: "text", value: "Ready" },
+        { snapshot: nextSnapshot, matched: true },
+      ],
+      [
+        "browser_press",
+        { snapshot: nextSnapshot, ref: 1, key: "Enter" },
+        { pressed: true },
+      ],
+      ["browser_scroll", { direction: "down" }, { scrolled: true }],
+      [
+        "browser_drag",
+        { snapshot: nextSnapshot, fromRef: 1, toRef: 2 },
+        { dragged: true },
+      ],
+    ] as const;
     let round = 0;
+    let followUp = false;
     model.post("/v1/chat/completions", async (req, reply) => {
       const { tools } = req.body as { tools: { function: { name: string } }[] };
       for (const [tool] of calls)
         assert.ok(tools.some((entry) => entry.function.name === tool));
-      const next = calls[round++];
-      if (!next)
-        assert.match(
-          JSON.stringify(req.body),
-          /data:image\/jpeg;base64,\/9j\/2Q==/,
-        );
+      const next = (followUp ? followUpCalls : calls)[round++];
+      const requestText = JSON.stringify(req.body);
+      assert.ok(tools.some((entry) => entry.function.name === "skills_read"));
+      assert.ok(
+        !tools.some((entry) => entry.function.name === "skills_resource"),
+      );
+      assert.equal(
+        tools.some((entry) => entry.function.name === "browser_drag"),
+        followUp,
+      );
+      if (followUp) {
+        if (next?.[0] === "skills_read")
+          assert.match(requestText, /nextOffset/);
+        if (!next) assert.match(requestText, /## Wait for the result/);
+        assert.ok(!requestText.includes(snapshot));
+        assert.ok(!requestText.includes("Visible fixture"));
+      } else if (!next)
+        assert.match(requestText, /data:image\/jpeg;base64,\/9j\/2Q==/);
       const chunk = (delta: object, finish_reason: string | null) =>
         "data: " +
         JSON.stringify({
@@ -228,9 +278,26 @@ test("desktop linking, ownership, queue fencing, offline and revocation", async 
                   },
                 ],
               }
-            : { content: "Checked the shared tab." },
+            : {
+                content: followUp
+                  ? "Checked the current page."
+                  : "Checked the shared tab.",
+              },
           null,
         ) +
+          (!next && followUp
+            ? chunk(
+                { content: "\n" + recordedActionHeader.slice(0, 35) },
+                null,
+              ) +
+              chunk(
+                {
+                  content:
+                    recordedActionHeader.slice(35) + '\n[{"id":"fixture"}]',
+                },
+                null,
+              )
+            : "") +
           chunk({}, next ? "tool_calls" : "stop") +
           "data: [DONE]\n\n",
       );
@@ -283,31 +350,38 @@ test("desktop linking, ownership, queue fencing, offline and revocation", async 
         return { sha256: "a".repeat(64) };
       },
     } as unknown as StorageService;
-    const completion = executeRun(
-      db,
-      key,
-      browserRun.id,
-      new PiAgentRuntime(db, environments, storage),
-    );
-    for (const [tool, args, result] of calls) {
-      let browserJobs = [];
-      for (let attempt = 0; attempt < 80 && !browserJobs.length; attempt++) {
-        browserJobs = (await call("/desktop/poll", {}, dh)).jobs;
-        if (!browserJobs.length)
-          await new Promise((resolve) => setTimeout(resolve, 50));
+    async function checkBrowserRun(
+      runId: string,
+      expectedCalls: typeof calls | typeof followUpCalls,
+    ) {
+      const completion = executeRun(
+        db,
+        key,
+        runId,
+        new PiAgentRuntime(db, environments, storage),
+      );
+      for (const [tool, args, result] of expectedCalls) {
+        if (tool.startsWith("skills_")) continue;
+        let browserJobs = [];
+        for (let attempt = 0; attempt < 80 && !browserJobs.length; attempt++) {
+          browserJobs = (await call("/desktop/poll", {}, dh)).jobs;
+          if (!browserJobs.length)
+            await new Promise((resolve) => setTimeout(resolve, 50));
+        }
+        assert.equal(browserJobs.length, 1, tool);
+        const job = browserJobs[0];
+        assert.equal(job.browser_run_id, runId);
+        assert.equal(job.conversation_id, browserChat.id);
+        assert.equal(job.workspace_id, null);
+        assert.equal(job.operation, "browser.action");
+        assert.equal(job.payload.grantId, grantId);
+        assert.equal(job.payload.tool, tool);
+        assert.deepEqual(job.payload.args, args);
+        await call("/desktop/jobs/" + job.id + "/result", { result }, dh);
       }
-      assert.equal(browserJobs.length, 1, tool);
-      const job = browserJobs[0];
-      assert.equal(job.browser_run_id, browserRun.id);
-      assert.equal(job.conversation_id, browserChat.id);
-      assert.equal(job.workspace_id, null);
-      assert.equal(job.operation, "browser.action");
-      assert.equal(job.payload.grantId, grantId);
-      assert.equal(job.payload.tool, tool);
-      assert.deepEqual(job.payload.args, args);
-      await call("/desktop/jobs/" + job.id + "/result", { result }, dh);
+      await completion;
     }
-    await completion;
+    await checkBrowserRun(browserRun.id, calls);
     const final = (
       await sql<{
         status: string;
@@ -338,6 +412,31 @@ test("desktop linking, ownership, queue fencing, offline and revocation", async 
       ).rows.length,
       0,
     );
+    followUp = true;
+    round = 0;
+    const secondRun = await call(
+      browserPath,
+      {
+        ...browserRunPayload,
+        requestId: randomUUID(),
+        content: "Check the current page again",
+        browserInteractions: true,
+      },
+      desktopHeaders,
+    );
+    await checkBrowserRun(secondRun.id, followUpCalls);
+    const second = (
+      await sql<{
+        status: string;
+        content: string;
+        parts: unknown;
+      }>`SELECT r.status,m.content,m.parts FROM chat_runs r JOIN messages m ON m.id=r.assistant_message_id WHERE r.id=${secondRun.id}::uuid`.execute(
+        db,
+      )
+    ).rows[0]!;
+    assert.equal(second.status, "completed");
+    assert.equal(second.content.trimEnd(), "Checked the current page.");
+    assert.ok(!JSON.stringify(second.parts).includes(recordedActionHeader));
     await sql`UPDATE desktop_devices SET last_seen=now()-interval '1 minute' WHERE id=${device.deviceId}::uuid`.execute(
       db,
     );

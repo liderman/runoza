@@ -21,6 +21,7 @@ export interface DesktopBrowserState extends DesktopBrowserTab {
   tabs?: DesktopBrowserTab[];
 }
 export interface DesktopBrowser {
+  readonly interactions?: true;
   open(conversationId: string): Promise<DesktopBrowserState>;
   prepare?(conversationId: string): Promise<string | null>;
   dismiss?(conversationId: string): Promise<void>;

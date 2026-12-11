@@ -32,7 +32,8 @@
     "test:ui": "vitest run --config tests/ui/vitest.config.ts",
     "runoza": "node scripts/runoza.mjs",
     "package:cli": "npm run build:server && node scripts/package-cli.mjs",
-    "eval:coding": "npm run build:packages && node --import tsx tests/evaluation/coding.ts"
+    "eval:coding": "npm run build:packages && node --import tsx tests/evaluation/coding.ts",
+    "eval:browser": "npm run build:packages && node --import tsx tests/evaluation/browser.ts"
   },
   "devDependencies": {
     "@aws-sdk/client-s3": "3.1166.0",

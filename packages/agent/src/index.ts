@@ -18,6 +18,8 @@ import {
   toolAllowedInIntent,
   allBrowserTools,
   browserTools,
+  browserTabTools,
+  browserInteractionTools,
   isBrowserTool,
   validBrowserInput,
   planContentSchema,
@@ -25,7 +27,11 @@ import {
   type PlanTarget,
 } from "@runoza/contracts";
 import { readRunPlan, writeRunPlan } from "@runoza/resources";
-import { BROWSER_ACCESS_PROMPT, PLANNING_PROMPT } from "./prompt.ts";
+import {
+  BROWSER_ACCESS_PROMPT,
+  BROWSER_SKILL_HINT,
+  PLANNING_PROMPT,
+} from "./prompt.ts";
 import { buildAgentPrompt, type CodingConfig } from "./prompt.ts";
 export { buildAgentPrompt, codingConfig, PLANNING_PROMPT } from "./prompt.ts";
 import {
@@ -45,6 +51,7 @@ export const AGENT_SYSTEM_PROMPT =
 import { skillResource } from "./skill-resource.ts";
 import { createMcpDiscovery } from "./mcp-discovery.ts";
 import { createSkillTools } from "./skill-tools.ts";
+export { BROWSER_SKILL_HINT } from "./prompt.ts";
 import { attemptAutomaticApproval } from "@runoza/permissions";
 import { inSpan, startSpan, failure, recordMetrics } from "@runoza/telemetry";
 import {
@@ -316,6 +323,11 @@ export class PiAgentRuntime implements AgentRuntime {
       )
     ).rows;
     const initialScope = await authorized();
+    const browserEnabled =
+      initialScope.mode === "code" &&
+      initialScope.flags.code &&
+      initialScope.intent === "execute" &&
+      initialScope.browser_enabled;
     const browserVision =
       initialScope.browser_enabled &&
       Boolean(
@@ -340,10 +352,12 @@ export class PiAgentRuntime implements AgentRuntime {
       target: initialScope.desktop_workspace_id ? "desktop" : "server",
       instructions: input.instructions,
       structuredTools: config?.structuredTools,
+      browserSkill: browserEnabled,
     });
     const systemPrompt =
       (!config || config.promptVersion === "legacy-v1"
         ? AGENT_SYSTEM_PROMPT +
+          (browserEnabled ? BROWSER_SKILL_HINT + "\n" : "") +
           input.instructions +
           (initialScope.intent === "plan" ? "\n" + PLANNING_PROMPT : "")
         : prompt.text) +
@@ -407,15 +421,14 @@ export class PiAgentRuntime implements AgentRuntime {
         ? ["skills_copy"]
         : []),
       ...(connections.length ? ["mcp_list", "mcp_call"] : []),
-      ...(initialScope.mode === "code" &&
-      initialScope.flags.code &&
-      initialScope.intent === "execute" &&
-      initialScope.browser_enabled
-        ? Object.keys(
-            initialScope.coding_config?.browserTabs
-              ? allBrowserTools
-              : browserTools,
-          )
+      ...(browserEnabled
+        ? [
+            ...Object.keys(browserTools),
+            ...Object.keys(config?.browserTabs ? browserTabTools : {}),
+            ...Object.keys(
+              config?.browserInteractions ? browserInteractionTools : {},
+            ),
+          ]
         : []),
     ].map((name) => ({
       name,
@@ -1229,7 +1242,15 @@ export class PiAgentRuntime implements AgentRuntime {
                 ].includes(code);
                 const output = unknown
                   ? `${code}. The action may have taken effect. Inspect a fresh snapshot before repeating it.`
-                  : `${code}. Read a fresh snapshot for a stale reference. The user must keep the original browser panel open to share it.`;
+                  : code === "BROWSER_STALE_SNAPSHOT"
+                    ? `${code}. Take a fresh browser_snapshot and use its exact ID and ref. References from earlier snapshots or runs cannot be reused.`
+                    : ["BROWSER_PANEL_CLOSED", "BROWSER_PANEL_HIDDEN"].includes(
+                          code,
+                        )
+                      ? `${code}. The browser panel must be open and visible in this conversation.`
+                      : code === "BROWSER_DRAG_ENDPOINT_HIDDEN"
+                        ? `${code}. Bring both endpoints into view together and take a fresh snapshot.`
+                        : code;
                 await sql`UPDATE code_actions SET status=${unknown ? "unknown" : "failed"},output=${output} WHERE id=${a.id}::uuid AND status='running'`.execute(
                   db,
                 );
@@ -1328,14 +1349,15 @@ export class PiAgentRuntime implements AgentRuntime {
             input.onTool,
           ),
         );
-      if (initialScope.flags.skills)
+      if (initialScope.flags.skills || browserEnabled)
         tools.push(
           ...createSkillTools(
             db,
             this.storage,
             input.id,
             signal,
-            () => authorized("skills"),
+            initialScope.flags.skills === true,
+            () => authorized(),
             input.onTool,
           ),
         );

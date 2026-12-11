@@ -30,6 +30,8 @@ import {
 } from "./assistant-settings.ts";
 import {
   appendTranscript,
+  assistantAnswerText,
+  assistantTranscript,
   type MessagePart,
   reasoningPayload,
   skillArguments,
@@ -38,6 +40,7 @@ import {
 } from "@runoza/contracts";
 import {
   AGENT_SYSTEM_PROMPT,
+  BROWSER_SKILL_HINT,
   codingConfig,
   buildAgentPrompt,
 } from "@runoza/agent";
@@ -143,7 +146,14 @@ export async function messagesFor(db: Database, id: string) {
     await sql<ChatMessage>`SELECT m.id,m.parent_id,m.role,m.content,m.reasoning,m.parts,m.created_at,m.search_project,m.search_collection,COALESCE((SELECT jsonb_agg(ref - 'excerpt' ORDER BY ordinal) FROM jsonb_array_elements(m.revision_references) WITH ORDINALITY AS refs(ref,ordinal)),'[]'::jsonb) AS revision_references,COALESCE((SELECT jsonb_agg(jsonb_build_object('ordinal',s.ordinal,'name',f.name) ORDER BY s.ordinal) FROM message_sources s LEFT JOIN file_passages p ON p.id=s.passage_id LEFT JOIN files f ON f.id=p.file_id AND f.status='ready' AND f.searchable WHERE s.message_id=m.id),'[]'::jsonb) AS sources,COALESCE((SELECT jsonb_agg(jsonb_build_object('id',f.id,'name',f.name,'size',f.size,'mediaType',f.media_type,'status',f.status,'projectId',f.project_id,'readable',f.text_content IS NOT NULL,'sha256',f.sha256) ORDER BY f.id) FROM message_attachments a JOIN files f ON f.id=a.file_id WHERE a.message_id=m.id),'[]'::jsonb) AS attachments FROM messages m WHERE conversation_id=${id}::uuid ORDER BY m.created_at,m.id`.execute(
       db,
     )
-  ).rows;
+  ).rows.map((message) =>
+    message.role === "assistant"
+      ? {
+          ...message,
+          ...assistantTranscript(message.content, message.parts ?? null),
+        }
+      : message,
+  );
 }
 export async function runEvent(
   db: Database,
@@ -184,16 +194,20 @@ export async function runEvent(
         trx,
       )
     ).rows[0]!;
-    const text = content ?? previous.content;
+    const old = assistantTranscript(previous.content, previous.parts);
+    const text =
+      content === undefined
+        ? old.content
+        : assistantAnswerText(content, status === undefined);
     const thoughts = reasoning ?? previous.reasoning ?? "";
     let parts = appendTranscript(
-      previous.parts,
+      old.parts,
       "thinking",
       previous.reasoning ?? "",
       thoughts,
       randomUUID,
     );
-    parts = appendTranscript(parts, "text", previous.content, text, randomUUID);
+    parts = appendTranscript(parts, "text", old.content, text, randomUUID);
     if (
       parts !== null &&
       toolActionId &&
@@ -273,6 +287,7 @@ export async function createRun(
     planAcceptance?: { runId: string; version: number };
     browserGrant?: string;
     browserTabs?: boolean;
+    browserInteractions?: boolean;
     approvalMode?: "ask" | "arbiter" | "full";
     mode?: "chat" | "code";
     executionTarget?: "server";
@@ -351,6 +366,7 @@ export async function createRun(
       ...(input.planAcceptance ? ["planAcceptance", input.planAcceptance] : []),
       ...(input.browserGrant ? ["browserGrant", input.browserGrant] : []),
       ...(input.browserTabs ? ["browserTabs"] : []),
+      ...(input.browserInteractions ? ["browserInteractions"] : []),
     ]),
   );
   const create = async (trx: Database) => {
@@ -873,6 +889,9 @@ export async function createRun(
     const config = {
       ...codingConfig(),
       ...(browserDevice && input.browserTabs ? { browserTabs: true } : {}),
+      ...(browserDevice && input.browserInteractions
+        ? { browserInteractions: true }
+        : {}),
     };
     const prompt = buildAgentPrompt({
       code: input.mode === "code",
@@ -880,10 +899,12 @@ export async function createRun(
       target: c.desktop_workspace_id ? "desktop" : "server",
       instructions: projectInstructions,
       structuredTools: config.structuredTools,
+      browserSkill: Boolean(browserDevice),
     });
     const systemPrompt =
       config.promptVersion === "legacy-v1"
         ? AGENT_SYSTEM_PROMPT +
+          (browserDevice ? BROWSER_SKILL_HINT + "\n" : "") +
           projectInstructions +
           (intent === "plan" ? "\n" + PLANNING_PROMPT : "")
         : prompt.text;

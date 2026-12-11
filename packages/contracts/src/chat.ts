@@ -39,6 +39,7 @@ export interface ContextEstimate {
 }
 export interface CodingConfig {
   browserTabs?: boolean;
+  browserInteractions?: boolean;
   research?: boolean;
   modelJournal?: boolean;
   readBatch?: boolean;

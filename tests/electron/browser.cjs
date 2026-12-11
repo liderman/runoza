@@ -14,6 +14,7 @@ const { join } = require("node:path");
 const { randomUUID } = require("node:crypto");
 const { setTimeout: delay } = require("node:timers/promises");
 const { createBrowserPanel } = require("../../apps/desktop/src/browser.cjs");
+const { browserScenario } = require("./browser-scenarios.cjs");
 
 const profile = mkdtempSync(join(tmpdir(), "runoza-browser-test-"));
 app.setPath("userData", profile);
@@ -30,6 +31,7 @@ async function main() {
   let navigationRequest;
   const chatNavigationHeaders = [];
   const server = createServer((req, res) => {
+    if (browserScenario(req, res)) return;
     res.setHeader("Content-Type", "text/html; charset=utf-8");
     if (req.url === "/chat") {
       chatNavigationHeaders.push(req.headers);
@@ -83,11 +85,12 @@ async function main() {
     args = {},
     grantId = shared.grantId,
     chat = conversationId,
+    runId = browserRunId,
   ) =>
     panel.action({
       id: randomUUID(),
       conversation_id: chat,
-      browser_run_id: browserRunId,
+      browser_run_id: runId,
       payload: { tool, args, grantId },
     });
   let shared;
@@ -187,6 +190,16 @@ async function main() {
       !snapshot.elements.some((entry) => entry.name === "Private password"),
     );
     const field = snapshot.elements.find((entry) => entry.name === "Message");
+    await assert.rejects(
+      run(
+        "browser_fill",
+        { snapshot: snapshot.snapshot, ref: field.ref, text: "Wrong run" },
+        shared.grantId,
+        conversationId,
+        randomUUID(),
+      ),
+      /BROWSER_STALE_SNAPSHOT/,
+    );
     await run("browser_fill", {
       snapshot: snapshot.snapshot,
       ref: field.ref,
@@ -291,6 +304,99 @@ async function main() {
     assert.equal(afterClose.activeTabId, firstId);
     assert.equal(views()[0], visible);
     assert.ok(visible.getVisible());
+    const element = (snapshot, name) => {
+      const match = snapshot.elements.find((entry) => entry.name === name);
+      assert.ok(match, name);
+      return { snapshot: snapshot.snapshot, ref: match.ref };
+    };
+    const observe = () => run("browser_snapshot");
+    const openFixture = (path) =>
+      run("browser_navigate", { url: origin + path });
+    const wait = (condition, value, timeoutMs) =>
+      run("browser_wait", { condition, value, timeoutMs });
+
+    await openFixture("/qa-search");
+    await run("browser_fill", {
+      ...element(await observe(), "Search query"),
+      text: "Atlas",
+    });
+    await run("browser_press", {
+      ...element(await observe(), "Search query"),
+      key: "Enter",
+    });
+    const loaded = await wait("control", "Open archive record");
+    assert.equal(loaded.matched, true);
+    assert.match(loaded.url, /[?]query=Atlas$/);
+    assert.match(loaded.text, /Archive result for Atlas: 42 entries/);
+    await run("browser_click", element(loaded, "Open archive record"));
+    assert.match((await wait("text", "Record opened")).text, /Record opened/);
+    assert.equal((await wait("url", "query=Atlas")).matched, true);
+    assert.equal((await wait("load")).readyState, "complete");
+    const timedOut = await wait("text", "Unreachable marker", 250);
+    assert.equal(timedOut.matched, false);
+    assert.equal(timedOut.reason, "timeout");
+    assert.match(timedOut.text, /Record opened/);
+
+    await openFixture("/qa-loading");
+    await run("browser_click", element(await observe(), "Start loading"));
+    assert.match(
+      (await wait("text-gone", "Fetching archive records")).text,
+      /Archive ready/,
+    );
+
+    await openFixture("/qa-many-controls");
+    const crowded = await wait("control", "Open the last record");
+    assert.equal(crowded.elements.length, 100);
+    await run("browser_click", element(crowded, "Open the last record"));
+    assert.match((await wait("text", "Record opened")).text, /Record opened/);
+
+    await openFixture("/qa-keyboard");
+    await run("browser_fill", {
+      ...element(await observe(), "Note body"),
+      text: "Проверка 😀",
+    });
+    await run("browser_press", {
+      ...element(await observe(), "Note body"),
+      key: "Control+Enter",
+    });
+    assert.match((await wait("text", "Note checked")).text, /Проверка 😀/);
+
+    await openFixture("/qa-scroll");
+    await run("browser_scroll", {
+      ...element(await observe(), "Catalog results"),
+      direction: "down",
+      pixels: 500,
+    });
+    assert.match(
+      (await wait("text", "Catalog page loaded")).text,
+      /62 records/,
+    );
+
+    for (const [path, fromName, toName, outcome] of [
+      ["/qa-board", "Atlas card", "Reviewed column", "Atlas moved to Reviewed"],
+      [
+        "/qa-pointer",
+        "Pointer handle",
+        "Gesture destination",
+        "Pointer gesture completed",
+      ],
+    ]) {
+      await openFixture(path);
+      const current = await observe();
+      const { snapshot, ref: fromRef } = element(current, fromName);
+      const { ref: toRef } = element(current, toName);
+      await run("browser_drag", { snapshot, fromRef, toRef });
+      try {
+        assert.match((await wait("text", outcome)).text, new RegExp(outcome));
+      } catch (error) {
+        throw new Error(path + ": " + (await observe()).text, { cause: error });
+      }
+    }
+
+    await openFixture("/restricted");
+    const deniedWait = await wait("text", "Unreachable marker");
+    assert.equal(deniedWait.matched, false);
+    assert.equal(deniedWait.httpStatus, 403);
     panel.bounds(tab.id, null);
     assert.equal(visible.getVisible(), false);
     await assert.rejects(run("browser_snapshot"), /BROWSER_PANEL_HIDDEN/);
@@ -311,7 +417,7 @@ async function main() {
     await win.loadURL(origin + "/chat");
     assert.equal(views().length, 0);
     console.log(
-      "Electron: automatic reveal, shared tab selection, history, navigation, fill, click, capture and revocation passed",
+      "Electron: tabs, history, redirects, stale refs, SPA waits, keyboard, scrolling, dragging, screenshots and revocation passed",
     );
   } finally {
     panel.close();

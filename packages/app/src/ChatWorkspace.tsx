@@ -786,6 +786,9 @@ export function ChatWorkspace({
           ...(sharedBrowser && browserBridge?.tabAction
             ? { browserTabs: true }
             : {}),
+          ...(sharedBrowser && browserBridge?.interactions
+            ? { browserInteractions: true }
+            : {}),
           ...(options.planAcceptance
             ? { planAcceptance: options.planAcceptance }
             : executionEnabled && planning && !command

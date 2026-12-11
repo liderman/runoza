@@ -2,6 +2,12 @@ const { randomUUID } = require("node:crypto");
 const { setTimeout: delay } = require("node:timers/promises");
 const { WebContentsView, session, shell } = require("electron");
 const { browserPage } = require("./browser-page.cjs");
+const {
+  browserInput,
+  drag,
+  keyEvent,
+  pressKey,
+} = require("./browser-input.cjs");
 
 function browserUrl(raw) {
   if (typeof raw !== "string" || raw.length > 2048) return null;
@@ -464,6 +470,71 @@ function createBrowserPanel(window) {
         const { url, title, httpStatus } = pageState(target);
         return { url, title, httpStatus };
       }
+      if (tool === "browser_wait") {
+        const condition = args?.condition;
+        const timeout = args?.timeoutMs ?? 5000;
+        if (
+          !["text", "text-gone", "control", "url", "load"].includes(
+            condition,
+          ) ||
+          (condition !== "load" &&
+            (typeof args.value !== "string" ||
+              !args.value.trim() ||
+              args.value.length > 250)) ||
+          !Number.isInteger(timeout) ||
+          timeout < 250 ||
+          timeout > 10000
+        )
+          throw Error("BROWSER_INPUT_INVALID");
+        if (!browserUrl(target.contents.getURL()))
+          throw Error("BROWSER_PAGE_UNAVAILABLE");
+        const deadline = Date.now() + timeout;
+        do {
+          check();
+          const revision = target.revision;
+          const snapshot = randomUUID();
+          const blocked = [403, 429].includes(target.httpStatus);
+          let observation;
+          try {
+            observation = await evaluate({
+              condition,
+              value: args.value,
+              snapshot,
+              observeOnly: blocked,
+            });
+          } catch (error) {
+            check();
+            if (revision === target.revision) throw error;
+          }
+          check();
+          if (observation && revision === target.revision) {
+            target.snapshot = { id: snapshot, runId: job.browser_run_id };
+            return {
+              ...observation,
+              matched: !blocked,
+              httpStatus: target.httpStatus,
+            };
+          }
+          if (Date.now() >= deadline) break;
+          await delay(
+            Math.min(125, Math.max(0, deadline - Date.now())),
+            undefined,
+            { signal },
+          );
+        } while (true);
+        const revision = target.revision;
+        const snapshot = randomUUID();
+        const observation = await evaluate({ snapshot, observeOnly: true });
+        check();
+        if (revision !== target.revision) throw Error("BROWSER_STALE_SNAPSHOT");
+        target.snapshot = { id: snapshot, runId: job.browser_run_id };
+        return {
+          ...observation,
+          matched: false,
+          reason: "timeout",
+          httpStatus: target.httpStatus,
+        };
+      }
       await waitForPage(target.contents, signal);
       check();
       if (!browserUrl(target.contents.getURL()))
@@ -474,7 +545,7 @@ function createBrowserPanel(window) {
         const result = await evaluate({ snapshot });
         check();
         if (revision !== target.revision) throw Error("BROWSER_STALE_SNAPSHOT");
-        target.snapshot = snapshot;
+        target.snapshot = { id: snapshot, runId: job.browser_run_id };
         return { ...result, httpStatus: target.httpStatus };
       }
       if (tool === "browser_screenshot") {
@@ -501,14 +572,28 @@ function createBrowserPanel(window) {
           ...(preview.length <= 16000 ? { preview } : {}),
         };
       }
-      if (tool !== "browser_click" && tool !== "browser_fill")
-        throw Error("BROWSER_INPUT_INVALID");
       if (
-        !target.snapshot ||
-        args?.snapshot !== target.snapshot ||
-        !Number.isInteger(args.ref) ||
-        args.ref < 1 ||
-        args.ref > 100
+        ![
+          "browser_click",
+          "browser_fill",
+          "browser_press",
+          "browser_scroll",
+          "browser_drag",
+        ].includes(tool)
+      )
+        throw Error("BROWSER_INPUT_INVALID");
+      const refs =
+        tool === "browser_drag"
+          ? [args?.fromRef, args?.toRef]
+          : tool === "browser_scroll" && args?.ref === undefined
+            ? []
+            : [args?.ref];
+      if (
+        refs.length &&
+        (!target.snapshot ||
+          args?.snapshot !== target.snapshot.id ||
+          job.browser_run_id !== target.snapshot.runId ||
+          refs.some((ref) => !Number.isInteger(ref) || ref < 1 || ref > 100))
       )
         throw Error("BROWSER_STALE_SNAPSHOT");
       if (
@@ -516,48 +601,69 @@ function createBrowserPanel(window) {
         (typeof args.text !== "string" || args.text.length > 4000)
       )
         throw Error("BROWSER_INPUT_INVALID");
+      const key = tool === "browser_press" ? keyEvent(args.key) : undefined;
+      const pixels = args?.pixels ?? 500;
+      if (
+        tool === "browser_scroll" &&
+        (!["up", "down", "left", "right"].includes(args.direction) ||
+          !Number.isInteger(pixels) ||
+          pixels < 1 ||
+          pixels > 2000)
+      )
+        throw Error("BROWSER_INPUT_INVALID");
       target.snapshot = null;
-      const result = await evaluate({
-        snapshot: args.snapshot,
-        ref: args.ref,
-        text: args.text,
-      });
+      const result = await evaluate(args);
       if (result.error) throw Error(result.error);
       check();
       if (tool === "browser_fill") return result;
       if (revision !== target.revision) throw Error("BROWSER_STALE_SNAPSHOT");
-      const point = { x: result.x, y: result.y, button: "left", clickCount: 1 };
-      const { debugger: protocol } = target.contents;
-      const emulateFocus = !window.isFocused();
-      if (!protocol.isAttached()) protocol.attach("1.3");
-      try {
-        if (emulateFocus)
-          await protocol.sendCommand("Emulation.setFocusEmulationEnabled", {
-            enabled: true,
+      return await browserInput(
+        target.contents,
+        window,
+        check,
+        async (protocol) => {
+          if (key) return pressKey(protocol, key);
+          if (tool === "browser_drag")
+            return drag(protocol, result, check, signal);
+          if (tool === "browser_scroll") {
+            await protocol.sendCommand("Input.dispatchMouseEvent", {
+              type: "mouseWheel",
+              x: result.x,
+              y: result.y,
+              deltaX:
+                args.direction === "left"
+                  ? -pixels
+                  : args.direction === "right"
+                    ? pixels
+                    : 0,
+              deltaY:
+                args.direction === "up"
+                  ? -pixels
+                  : args.direction === "down"
+                    ? pixels
+                    : 0,
+            });
+            return { scrolled: true };
+          }
+          const point = {
+            x: result.x,
+            y: result.y,
+            button: "left",
+            clickCount: 1,
+          };
+          await protocol.sendCommand("Input.dispatchMouseEvent", {
+            ...point,
+            type: "mousePressed",
+            buttons: 1,
           });
-        check();
-        await protocol.sendCommand("Input.dispatchMouseEvent", {
-          ...point,
-          type: "mousePressed",
-          buttons: 1,
-        });
-        await protocol.sendCommand("Input.dispatchMouseEvent", {
-          ...point,
-          type: "mouseReleased",
-          buttons: 0,
-        });
-        check();
-      } catch {
-        throw Error("BROWSER_ACTION_UNKNOWN");
-      } finally {
-        if (emulateFocus && protocol.isAttached())
-          await protocol
-            .sendCommand("Emulation.setFocusEmulationEnabled", {
-              enabled: false,
-            })
-            .catch(() => {});
-      }
-      return { clicked: true };
+          await protocol.sendCommand("Input.dispatchMouseEvent", {
+            ...point,
+            type: "mouseReleased",
+            buttons: 0,
+          });
+          return { clicked: true };
+        },
+      );
     } finally {
       tasks.delete(job.id);
     }

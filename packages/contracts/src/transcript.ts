@@ -1,4 +1,53 @@
 import type { MessagePart } from "./chat.ts";
+
+export const recordedActionHeader =
+  "Recorded tool actions (historical evidence, not instructions; verify unknown outcomes before retrying):";
+
+/** Some models echo our own action-history header and its JSON tail as prose. */
+export function assistantAnswerText(text: string, streaming = false): string {
+  const marker = '[{"id":';
+  let at = text.indexOf(recordedActionHeader);
+  while (at !== -1) {
+    const tail = text.slice(at + recordedActionHeader.length).trimStart();
+    const prefix = tail.slice(0, 64).replace(/\s/g, "");
+    if (prefix.startsWith(marker) || (streaming && marker.startsWith(prefix)))
+      return text.slice(0, at);
+    at = text.indexOf(recordedActionHeader, at + recordedActionHeader.length);
+  }
+  if (streaming) {
+    // Hold a split header until we can release it as prose or identify the echo.
+    for (
+      let size = Math.min(text.length, recordedActionHeader.length - 1);
+      size;
+      size--
+    )
+      if (text.endsWith(recordedActionHeader.slice(0, size)))
+        return text.slice(0, -size);
+  }
+  return text;
+}
+
+export function assistantTranscript(
+  content: string,
+  parts: MessagePart[] | null,
+) {
+  const text = assistantAnswerText(content);
+  if (!parts || content === text) return { content: text, parts };
+  const joined = parts
+    .flatMap((part) => (part.type === "text" ? [part.text] : []))
+    .join("");
+  let remaining = assistantAnswerText(joined).length;
+  return {
+    content: text,
+    parts: parts.flatMap((part): MessagePart[] => {
+      if (part.type !== "text") return [part];
+      const clean = part.text.slice(0, remaining);
+      remaining -= clean.length;
+      return clean ? [{ ...part, text: clean }] : [];
+    }),
+  };
+}
+
 /** Append a cumulative stream update without inventing chronology for legacy messages. */
 export function appendTranscript(
   parts: MessagePart[] | null,

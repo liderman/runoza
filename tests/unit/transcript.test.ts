@@ -2,6 +2,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   appendTranscript,
+  assistantAnswerText,
+  assistantTranscript,
+  recordedActionHeader,
   type MessagePart,
 } from "../../packages/contracts/src/index.ts";
 test("transcript: stable IDs, adjacent deltas, tools split thoughts, legacy stays legacy", () => {
@@ -35,4 +38,37 @@ test("transcript: stable IDs, adjacent deltas, tools split thoughts, legacy stay
     () => appendTranscript([], "text", "before", "changed", id),
     /Non-monotonic/,
   );
+});
+
+test("action-history echoes never enter a cumulative answer, including split headers", () => {
+  const answer = "Verified result.\n";
+  const generated =
+    answer + recordedActionHeader + '\n[{"id":"fixture","output":"partial';
+  let visible = "";
+  for (let length = 1; length <= generated.length; length++) {
+    const next = assistantAnswerText(generated.slice(0, length), true);
+    assert.ok(next.startsWith(visible));
+    assert.ok(answer.startsWith(next));
+    visible = next;
+  }
+  assert.equal(assistantAnswerText(generated), answer);
+  const ordinary = "Recorded results are available under the run.";
+  assert.equal(assistantAnswerText(ordinary, true), ordinary);
+});
+
+test("existing responses hide the echoed suffix while preserving their tool entries", () => {
+  const content = "Answer " + recordedActionHeader + '\n[{"id":"fixture"}]';
+  const parts: MessagePart[] = [
+    { id: "one", type: "text", text: content.slice(0, 40) },
+    { id: "tool", type: "tool", actionId: "action" },
+    { id: "two", type: "text", text: content.slice(40) },
+  ];
+  assert.deepEqual(assistantTranscript(content, parts), {
+    content: "Answer ",
+    parts: [{ ...parts[0], text: "Answer " }, parts[1]],
+  });
+  assert.deepEqual(assistantTranscript(content, null), {
+    content: "Answer ",
+    parts: null,
+  });
 });

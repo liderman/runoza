@@ -685,6 +685,7 @@ export async function registerChat(
       planAcceptance?: { runId: string; version: number };
       browserGrant?: string;
       browserTabs?: boolean;
+      browserInteractions?: boolean;
       executionTarget?: "server";
       mode?: "chat" | "code";
       requestId: string;
@@ -716,6 +717,7 @@ export async function registerChat(
             executionTarget: { enum: ["server"] },
             browserGrant: uuid,
             browserTabs: { type: "boolean" },
+            browserInteractions: { type: "boolean" },
             mode: { enum: ["chat", "code"] },
             requestId: uuid,
             providerId: uuid,
