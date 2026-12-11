@@ -194,8 +194,8 @@ test("desktop linking, ownership, queue fencing, offline and revocation", async 
     ] as const;
     const nextSnapshot = randomUUID();
     const followUpCalls = [
-      ["skills_search", { query: "browser" }, null],
       ["skills_read", { versionId: "builtin:runoza-browser" }, null],
+      ["skills_search", { query: "browser" }, null],
       [
         "browser_snapshot",
         {},
@@ -230,11 +230,22 @@ test("desktop linking, ownership, queue fencing, offline and revocation", async 
     ] as const;
     let round = 0;
     let followUp = false;
+    let skippedFollowUpTools = false;
+    let keepsSkippingTools = false;
     model.post("/v1/chat/completions", async (req, reply) => {
-      const { tools } = req.body as { tools: { function: { name: string } }[] };
+      const { tools, tool_choice } = req.body as {
+        tools: { function: { name: string } }[];
+        tool_choice?: { function: { name: string } };
+      };
       for (const [tool] of calls)
         assert.ok(tools.some((entry) => entry.function.name === tool));
-      const next = (followUp ? followUpCalls : calls)[round++];
+      const pretend = followUp && (keepsSkippingTools || !skippedFollowUpTools);
+      if (pretend) skippedFollowUpTools = true;
+      const next = pretend
+        ? undefined
+        : (followUp ? followUpCalls : calls)[round++];
+      if (followUp && !pretend && round === 1)
+        assert.equal(tool_choice?.function.name, "skills_read");
       const requestText = JSON.stringify(req.body);
       assert.ok(tools.some((entry) => entry.function.name === "skills_read"));
       assert.ok(
@@ -245,9 +256,10 @@ test("desktop linking, ownership, queue fencing, offline and revocation", async 
         followUp,
       );
       if (followUp) {
-        if (next?.[0] === "skills_read")
+        if (next?.[0] === "browser_snapshot" && round === 3)
           assert.match(requestText, /nextOffset/);
-        if (!next) assert.match(requestText, /## Wait for the result/);
+        if (!next && !pretend)
+          assert.match(requestText, /## Wait for the result/);
         assert.ok(!requestText.includes(snapshot));
         assert.ok(!requestText.includes("Visible fixture"));
       } else if (!next)
@@ -279,13 +291,15 @@ test("desktop linking, ownership, queue fencing, offline and revocation", async 
                 ],
               }
             : {
-                content: followUp
-                  ? "Checked the current page."
-                  : "Checked the shared tab.",
+                content: pretend
+                  ? "I already clicked the button."
+                  : followUp
+                    ? "Checked the current page."
+                    : "Checked the shared tab.",
               },
           null,
         ) +
-          (!next && followUp
+          (!next && followUp && !pretend
             ? chunk(
                 { content: "\n" + recordedActionHeader.slice(0, 35) },
                 null,
@@ -419,7 +433,8 @@ test("desktop linking, ownership, queue fencing, offline and revocation", async 
       {
         ...browserRunPayload,
         requestId: randomUUID(),
-        content: "Check the current page again",
+        content:
+          "Use the same tab and read builtin:runoza-browser before checking the page again",
         browserInteractions: true,
       },
       desktopHeaders,
@@ -437,6 +452,50 @@ test("desktop linking, ownership, queue fencing, offline and revocation", async 
     assert.equal(second.status, "completed");
     assert.equal(second.content.trimEnd(), "Checked the current page.");
     assert.ok(!JSON.stringify(second.parts).includes(recordedActionHeader));
+    const streamed = (
+      await sql`SELECT payload FROM run_events WHERE run_id=${secondRun.id}::uuid`.execute(
+        db,
+      )
+    ).rows;
+    assert.ok(
+      !JSON.stringify(streamed).includes("I already clicked the button."),
+    );
+    keepsSkippingTools = true;
+    const refusedRun = await call(
+      browserPath,
+      {
+        ...browserRunPayload,
+        requestId: randomUUID(),
+        content: "Click the control in the same tab",
+        browserInteractions: true,
+      },
+      desktopHeaders,
+    );
+    await executeRun(
+      db,
+      key,
+      refusedRun.id,
+      new PiAgentRuntime(db, environments, storage),
+    );
+    const refused = (
+      await sql`SELECT r.status,r.error_code,m.content FROM chat_runs r JOIN messages m ON m.id=r.assistant_message_id WHERE r.id=${refusedRun.id}::uuid`.execute(
+        db,
+      )
+    ).rows[0];
+    assert.deepEqual(refused, {
+      status: "failed",
+      error_code: "BROWSER_TOOL_REQUIRED",
+      content: "",
+    });
+    const attempts = (
+      await sql`SELECT kind,error_code FROM generation_attempts WHERE run_id=${refusedRun.id}::uuid ORDER BY ordinal`.execute(
+        db,
+      )
+    ).rows;
+    assert.deepEqual(attempts, [
+      { kind: "model", error_code: "BROWSER_TOOL_REQUIRED" },
+      { kind: "retry", error_code: "BROWSER_TOOL_REQUIRED" },
+    ]);
     await sql`UPDATE desktop_devices SET last_seen=now()-interval '1 minute' WHERE id=${device.deviceId}::uuid`.execute(
       db,
     );

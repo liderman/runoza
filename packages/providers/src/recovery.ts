@@ -3,6 +3,7 @@ import {
   createAssistantMessageEventStream,
   normalizeContext,
   type AssistantMessage,
+  type AssistantMessageEvent,
   type Model,
   type TranscriptContext,
 } from "@earendil-works/pi-ai";
@@ -34,6 +35,8 @@ export interface GenerationControl {
   signal: AbortSignal;
   kind?: "model" | "summary";
   recover?: boolean;
+  /** Retry a text-only browser turn once with this named tool. */
+  retryWithTool?: string;
 }
 const stableCodes = new Set([
   "PROVIDER_CONNECTION_FAILED",
@@ -49,6 +52,7 @@ const stableCodes = new Set([
   "STREAM_INTERRUPTED",
   "PLAN_TARGET_CHANGED",
   "REVISION_UNAVAILABLE",
+  "BROWSER_TOOL_REQUIRED",
 ]);
 // Long-context prefill can take well over 30 seconds. Cancellation and the
 // run deadline remain authoritative; this bounds an individual HTTP request.
@@ -186,12 +190,27 @@ export function managedStream(
         signal.throwIfAborted();
         let final: AssistantMessage | undefined;
         let turnTool = false;
+        const deferred: AssistantMessageEvent[] = [];
+        const forward = (event: AssistantMessageEvent) => {
+          if (!("partial" in event)) return;
+          aggregate = event.partial;
+          if (event.type !== "start" || !started) out.push(event);
+          if (event.type === "start") started = true;
+        };
         const raw = streamSimple(model, ctx, {
           ...options,
           signal,
           maxRetries: 0,
           onPayload: async (payload, m) => {
             const changed = (await options?.onPayload?.(payload, m)) ?? payload;
+            if (reason === "BROWSER_TOOL_REQUIRED" && control.retryWithTool)
+              return {
+                ...(changed as Record<string, unknown>),
+                tool_choice: {
+                  type: "function",
+                  function: { name: control.retryWithTool },
+                },
+              };
             if (!textOnly) return changed;
             const body = { ...(changed as Record<string, unknown>) };
             delete body.tools;
@@ -218,9 +237,11 @@ export function managedStream(
             continue;
           }
           if (forwarding) {
-            aggregate = event.partial;
-            if (event.type !== "start" || !started) out.push(event);
-            if (event.type === "start") started = true;
+            if (control.retryWithTool && !turnTool) deferred.push(event);
+            else {
+              for (const buffered of deferred.splice(0)) forward(buffered);
+              forward(event);
+            }
           }
         }
         final ??= await raw.result();
@@ -238,8 +259,10 @@ export function managedStream(
         ] as const)
           total[key] += final.usage[key];
         const text = visibleText(final);
-        if (forwarding) aggregate = { ...final };
-        else if (!turnTool) {
+        if (forwarding && (!control.retryWithTool || turnTool)) {
+          for (const buffered of deferred) forward(buffered);
+          aggregate = { ...final };
+        } else if (textOnly && !turnTool) {
           const suffix = continuationSuffix(visibleText(aggregate), text);
           if (visibleText(aggregate).length + suffix.length > 2_000_000)
             throw new Error("OUTPUT_LIMIT");
@@ -282,11 +305,15 @@ export function managedStream(
         const code =
           textOnly && turnTool
             ? "RECOVERY_TOOL_CALL"
-            : final.stopReason === "length"
-              ? "OUTPUT_LIMIT"
-              : final.stopReason === "error" || final.stopReason === "aborted"
-                ? generationError(final.errorMessage)
-                : undefined;
+            : control.retryWithTool &&
+                !turnTool &&
+                (final.stopReason === "stop" || final.stopReason === "length")
+              ? "BROWSER_TOOL_REQUIRED"
+              : final.stopReason === "length"
+                ? "OUTPUT_LIMIT"
+                : final.stopReason === "error" || final.stopReason === "aborted"
+                  ? generationError(final.errorMessage)
+                  : undefined;
         await hooks.finish(attemptId, {
           status: code ? "failed" : "completed",
           errorCode: code,
@@ -302,6 +329,13 @@ export function managedStream(
         });
         parentId = attemptId;
         attemptId = undefined;
+        if (code === "BROWSER_TOOL_REQUIRED" && reason !== code && round < 2) {
+          // No tool was dispatched. Drop the unsupported prose and ask for an
+          // actual tool call without replaying any earlier browser action.
+          reason = code;
+          round++;
+          continue;
+        }
         if (!code) {
           aggregate = {
             ...aggregate,

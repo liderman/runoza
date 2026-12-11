@@ -60,6 +60,20 @@ const cases = [
     "Archive ready",
     /Archive ready|архив готов/i,
   ],
+  [
+    "relay-search",
+    "/qa-search",
+    "Сначала прочитай комплектный навык builtin:runoza-browser через skills_read. Найди Atlas, дождись появления результата поиска и сообщи точный текст. Оставь открытую вкладку с результатами.",
+    "Archive result for Atlas: 42 entries",
+    /\b42\b/,
+  ],
+  [
+    "relay-open",
+    "/qa-search",
+    "Снова прочитай комплектный навык builtin:runoza-browser через skills_read. В той же вкладке, без перезагрузки, нажми Open archive record и сообщи подтверждение со страницы.",
+    "Archive result for Atlas: 42 entries · Record opened",
+    /Record opened|открыт/i,
+  ],
 ] as const;
 
 const endpoint = new URL(process.env.RUNOZA_BROWSER_EVAL_BASE_URL!);
@@ -200,21 +214,26 @@ try {
   } satisfies Pick<StorageService, "put">;
   let failures = 0;
   let exercised = 0;
+  let relayChat: { id: string } | undefined;
   for (const [scenario, path, task, expected, answer] of cases) {
-    if (
-      process.env.RUNOZA_BROWSER_EVAL_CASE &&
-      process.env.RUNOZA_BROWSER_EVAL_CASE !== scenario
-    )
+    const relay = scenario.startsWith("relay-");
+    const continuation = scenario === "relay-open";
+    const selected = process.env.RUNOZA_BROWSER_EVAL_CASE;
+    if (selected && (relay ? selected !== "relay" : selected !== scenario))
       continue;
     exercised++;
-    const chat = await post(
-      "/conversations",
-      { title: "Test " + scenario },
-      desktopHeaders,
-    );
-    await sql`INSERT INTO conversation_preferences(user_id,conversation_id,settings) VALUES (${user}::uuid,${chat.id}::uuid,'{"approvalMode":"full"}')`.execute(
-      db,
-    );
+    const chat = continuation
+      ? relayChat!
+      : await post(
+          "/conversations",
+          { title: "Test " + scenario },
+          desktopHeaders,
+        );
+    if (scenario === "relay-search") relayChat = chat;
+    if (!continuation)
+      await sql`INSERT INTO conversation_preferences(user_id,conversation_id,settings) VALUES (${user}::uuid,${chat.id}::uuid,'{"approvalMode":"full"}')`.execute(
+        db,
+      );
     const grant = (await browserCall("prepare", { conversationId: chat.id }))
       .result;
     await post("/desktop/poll", {}, deviceHeaders);
@@ -224,12 +243,13 @@ try {
         requestId: randomUUID(),
         providerId: provider,
         model,
-        content:
-          "Используй встроенный браузер Runóza на локальном стенде " +
-          fixture +
-          path +
-          ". " +
-          task,
+        content: continuation
+          ? task
+          : "Используй встроенный браузер Runóza на локальном стенде " +
+            fixture +
+            path +
+            ". " +
+            task,
         executionTarget: "server",
         approvalMode: "full",
         browserGrant: grant,
@@ -283,6 +303,14 @@ try {
     const passed =
       result.status === "completed" &&
       actions.every((action) => action.status !== "unknown") &&
+      (!relay ||
+        actions.some(
+          (a) => a.tool === "skills_read" && a.status === "completed",
+        )) &&
+      (!continuation ||
+        !actions.some((a) =>
+          /^(browser_navigate|browser_tab_open|browser_history)$/.test(a.tool),
+        )) &&
       String(observed).includes(expected) &&
       answer.test(result.content) &&
       !result.content.includes("Recorded tool actions");

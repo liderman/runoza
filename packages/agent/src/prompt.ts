@@ -5,9 +5,17 @@ export const BROWSER_SKILL_ID = "builtin:runoza-browser";
 export const BROWSER_SKILL_HINT =
   'Before the first browser action in a multi-step task, load the bundled Runóza Browser skill once with skills_read({"versionId":"builtin:runoza-browser"}). A simple page lookup can start with browser_snapshot.';
 
+export function requestsLiveBrowser(text: string) {
+  const browser =
+    /\b(?:embedded browser|(?:visible|same|current|shared) tab)\b|(?:встроенн\p{L}*\s+браузер|(?:видим|открыт|текущ)\p{L}*\s+вкладк|той же (?:вкладк|страниц)|на этой страниц)|builtin:runoza-browser/iu;
+  const action =
+    /\b(?:use|open|check|click|fill|press|scroll|drag|read|navigate|search|wait)\b|(?:открой|проверь|нажми|введи|заполни|прокрути|перетащи|прочитай|найди|дождись|используй|воспользуйся|продолжи поиск)/iu;
+  return browser.test(text) && action.test(text);
+}
+
 export const BROWSER_ACCESS_PROMPT =
-  "When the user asks to use the embedded browser, use the browser tools. Work in the active tab or create and switch tabs when the tools support it. For a new lookup, inspect the current page with browser_snapshot even when previous turns used the same tab. For clicking or filling, use the exact snapshot ID and ref from the latest successful live snapshot in this run. Archived tool output cannot provide live controls. Base current findings, including prices and comparisons, on pages successfully read in this run. If you could not verify them, state what stopped you. Keep tool records out of the answer. If browser tools are unavailable, ask the user to start a new execution request from the connected Runóza desktop app. If the site denies access, rate-limits the request or shows a browser verification page, stop interacting with that site and report the observed message or HTTP status. Offer to continue from information the user obtains manually. Do not retry the restricted request through shell commands, scripts, alternate endpoints, proxies or another browser. Do not infer the cause of the restriction.";
-export const PROMPT_VERSION = "coding-sections-v5";
+  "When the latest user request asks to operate the embedded browser, make a real tool call in this run. A prior answer, snapshot, skill load or action is historical, even if the same tab is still open. To continue in that tab, start with a fresh browser_snapshot; for clicking or filling, use its exact snapshot ID and ref. Work in the active tab or create and switch tabs when the tools support it. Report actions and current findings only after the current tools have confirmed them. If you could not verify them, state what stopped you. Keep tool records out of the answer. If browser tools are unavailable, ask the user to start a new execution request from the connected Runóza desktop app. If the site denies access, rate-limits the request or shows a browser verification page, stop interacting with that site and report the observed message or HTTP status. Offer to continue from information the user obtains manually. Do not retry the restricted request through shell commands, scripts, alternate endpoints, proxies or another browser. Do not infer the cause of the restriction.";
+export const PROMPT_VERSION = "coding-sections-v6";
 import type { CodingConfig } from "@runoza/contracts";
 export type { CodingConfig } from "@runoza/contracts";
 export function codingConfig(env = process.env): CodingConfig {

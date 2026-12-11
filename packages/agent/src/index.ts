@@ -29,8 +29,10 @@ import {
 import { readRunPlan, writeRunPlan } from "@runoza/resources";
 import {
   BROWSER_ACCESS_PROMPT,
+  BROWSER_SKILL_ID,
   BROWSER_SKILL_HINT,
   PLANNING_PROMPT,
+  requestsLiveBrowser,
 } from "./prompt.ts";
 import { buildAgentPrompt, type CodingConfig } from "./prompt.ts";
 export { buildAgentPrompt, codingConfig, PLANNING_PROMPT } from "./prompt.ts";
@@ -1753,6 +1755,17 @@ export class PiAgentRuntime implements AgentRuntime {
           recovered.lastInputTokens ?? measured.lastInputTokens;
         if (text.trim() && !text.endsWith("\n\n")) text += "\n\n";
       }
+      const latest = input.history.at(-1);
+      const currentRequest = latest?.role === "user" ? latest.content : "";
+      const verifyBrowser =
+        browserEnabled && requestsLiveBrowser(currentRequest);
+      const asksForBrowserSkill = currentRequest.includes(BROWSER_SKILL_ID);
+      const currentResults = new Set(
+        recovered?.messages.flatMap((m) =>
+          m.role === "toolResult" ? [m.toolName] : [],
+        ),
+      );
+      let browserCalled = [...currentResults].some(isBrowserTool);
       const agent = new Agent({
         initialState: {
           model,
@@ -1813,6 +1826,13 @@ export class PiAgentRuntime implements AgentRuntime {
                 },
               },
               signal,
+              retryWithTool: !verifyBrowser
+                ? undefined
+                : asksForBrowserSkill && !currentResults.has("skills_read")
+                  ? "skills_read"
+                  : browserCalled
+                    ? undefined
+                    : "browser_snapshot",
             },
           );
           void stream.result().then(
@@ -1879,6 +1899,10 @@ export class PiAgentRuntime implements AgentRuntime {
       const stop = () => agent.abort();
       signal.addEventListener("abort", stop, { once: true });
       agent.subscribe(async (e) => {
+        if (e.type === "message_end" && e.message.role === "toolResult") {
+          currentResults.add(e.message.toolName);
+          browserCalled ||= isBrowserTool(e.message.toolName);
+        }
         // Each model turn is a separate paragraph; token deltas within a turn
         // remain contiguous. Tool calls must not glue adjacent thoughts together.
         if (
