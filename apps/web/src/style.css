@@ -225,6 +225,14 @@ body {
   display: flex;
   gap: var(--g-spacing-2);
 }
+.conversation-browser-tabs {
+  flex: 1;
+  min-width: 0;
+}
+.conversation-browser-tab-label {
+  display: block;
+  max-width: 10rem;
+}
 .conversation-browser-viewport {
   flex: 1;
   min-height: 0;

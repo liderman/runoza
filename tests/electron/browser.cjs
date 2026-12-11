@@ -17,6 +17,7 @@ const { createBrowserPanel } = require("../../apps/desktop/src/browser.cjs");
 
 const profile = mkdtempSync(join(tmpdir(), "runoza-browser-test-"));
 app.setPath("userData", profile);
+app.setName("RunozaBrowserFixture");
 app.enableSandbox();
 app.on("window-all-closed", () => {});
 app.on("quit", () => {
@@ -26,9 +27,35 @@ app.on("quit", () => {
 });
 
 async function main() {
+  let navigationRequest;
+  const chatNavigationHeaders = [];
   const server = createServer((req, res) => {
     res.setHeader("Content-Type", "text/html; charset=utf-8");
-    if (req.url === "/chat") return res.end("<h1>Runóza test chat</h1>");
+    if (req.url === "/chat") {
+      chatNavigationHeaders.push(req.headers);
+      return res.end("<h1>Runóza test chat</h1>");
+    }
+    if (req.url === "/session/start") {
+      res.writeHead(302, {
+        Location: "/session/landing",
+        "Set-Cookie": "redirect_fixture=ok; Path=/; HttpOnly; SameSite=Lax",
+      });
+      return res.end();
+    }
+    if (req.url === "/session/landing") {
+      navigationRequest = {
+        method: req.method,
+        userAgent: req.headers["user-agent"],
+        hasCookie: req.headers.cookie
+          ?.split(/;\s*/)
+          .includes("redirect_fixture=ok"),
+      };
+      return res.end("<h1>Redirect destination</h1>");
+    }
+    if (req.url === "/restricted") {
+      res.statusCode = 403;
+      return res.end("<h1>Access denied</h1>");
+    }
     res.setHeader("Set-Cookie", "fixture=yes; SameSite=Lax");
     res.end(`<!doctype html><meta charset="utf-8"><title>Shared tab fixture</title>
       <h1>${req.url === "/next" ? "Next page" : "Browser test panel"}</h1>
@@ -67,13 +94,15 @@ async function main() {
   try {
     await win.loadURL(origin + "/chat");
     win.focus();
-    const tab = panel.open(conversationId);
-    panel.bounds(tab.id, { x: 440, y: 82, width: 440, height: 510 });
+    shared = { grantId: panel.prepare(conversationId) };
+    assert.deepEqual(await run("browser_tab_list"), {
+      activeTabId: null,
+      tabs: [],
+    });
     await assert.rejects(
       run("browser_navigate", { url: origin }, "unshared"),
       /BROWSER_PANEL_CLOSED/,
     );
-    shared = panel.shared(tab.id, true);
     await assert.rejects(
       run("browser_navigate", { url: origin }, shared.grantId, randomUUID()),
       /BROWSER_PANEL_CLOSED/,
@@ -82,6 +111,42 @@ async function main() {
       run("browser_navigate", { url: "file:///etc/hosts" }),
       /BROWSER_URL_INVALID/,
     );
+    let reveals = 0;
+    const send = win.webContents.send.bind(win.webContents);
+    win.webContents.send = (channel, ...args) => {
+      if (channel === "desktop:browser:reveal") {
+        assert.equal(args[0], conversationId);
+        reveals++;
+        const opened = panel.open(conversationId);
+        panel.bounds(opened.id, { x: 440, y: 82, width: 440, height: 510 });
+      }
+      send(channel, ...args);
+    };
+    await run("browser_navigate", { url: origin + "/chat" });
+    assert.equal(reveals, 1);
+    const tab = panel.open(conversationId);
+    assert.equal(tab.grantId, shared.grantId);
+    assert.equal(chatNavigationHeaders.length, 2);
+    const [chatHeaders, browserHeaders] = chatNavigationHeaders;
+    const chatUserAgent = chatHeaders["user-agent"];
+    const browserUserAgent = browserHeaders["user-agent"];
+    assert.match(chatUserAgent, /RunozaBrowserFixture\/.*Electron\//);
+    assert.match(
+      browserUserAgent,
+      /^Mozilla\/5\.0 \([^)]+\) AppleWebKit\/[\d.]+ \(KHTML, like Gecko\) Chrome\/[\d.]+ Safari\/[\d.]+$/,
+    );
+    assert.equal(
+      browserUserAgent.match(/Chrome\/[\d.]+/)[0],
+      chatUserAgent.match(/Chrome\/[\d.]+/)[0],
+    );
+    assert.equal(
+      browserUserAgent.split(" AppleWebKit/")[0],
+      chatUserAgent.split(" AppleWebKit/")[0],
+    );
+    assert.deepEqual(browserHeaders, {
+      ...chatHeaders,
+      "user-agent": browserUserAgent,
+    });
     const page = await run("browser_navigate", { url: origin });
     assert.equal(page.title, "Shared tab fixture");
     const views = () =>
@@ -93,6 +158,10 @@ async function main() {
     assert.equal(views().length, 1);
     const visible = views()[0];
     assert.ok(visible.getVisible());
+    assert.equal(
+      await visible.webContents.executeJavaScript("navigator.userAgent"),
+      browserUserAgent,
+    );
     assert.deepEqual(visible.getBounds(), {
       x: 440,
       y: 82,
@@ -102,7 +171,9 @@ async function main() {
     assert.equal(visible.webContents.getURL(), origin + "/");
     const changedRoute = once(win.webContents, "did-navigate-in-page");
     await win.webContents.executeJavaScript(
-      "history.replaceState(null, '', '#/chats/browser-test')",
+      "history.replaceState(null, '', " +
+        JSON.stringify("#/chats/" + conversationId) +
+        ")",
     );
     await changedRoute;
     assert.equal(views()[0], visible);
@@ -162,6 +233,64 @@ async function main() {
     await panel.userAction(tab.id, "back");
     await navigated;
     assert.match((await run("browser_snapshot")).text, /Browser test panel/);
+    await assert.rejects(
+      panel.openExternal(tab.id, "file:///etc/hosts"),
+      /BROWSER_URL_INVALID/,
+    );
+    const denied = await run("browser_navigate", {
+      url: origin + "/restricted",
+    });
+    assert.equal(denied.httpStatus, 403);
+    const restricted = await run("browser_snapshot");
+    assert.equal(restricted.httpStatus, 403);
+    assert.match(restricted.text, /Access denied/);
+    await panel.userAction(tab.id, "navigate", origin + "/next");
+    assert.equal((await run("browser_snapshot")).httpStatus, 200);
+    const redirected = await run("browser_navigate", {
+      url: origin + "/session/start",
+    });
+    assert.equal(redirected.url, origin + "/session/landing");
+    assert.equal(redirected.httpStatus, 200);
+    assert.deepEqual(navigationRequest, {
+      method: "GET",
+      userAgent: browserUserAgent,
+      hasCookie: true,
+    });
+    const previous = await run("browser_snapshot");
+    const opened = await run("browser_tab_open", { url: origin + "/next" });
+    const firstId = tab.activeTabId;
+    const secondId = opened.activeTabId;
+    assert.notEqual(firstId, secondId);
+    assert.equal(opened.tabs.length, 2);
+    assert.equal(views().length, 2);
+    assert.deepEqual(
+      views().map((view) => view.getVisible()),
+      [false, true],
+    );
+    assert.match((await run("browser_snapshot")).text, /Next page/);
+    await run("browser_navigate", { url: origin });
+    assert.equal(
+      (await run("browser_history", { command: "back" })).url,
+      origin + "/next",
+    );
+    await run("browser_tab_select", { tabId: firstId });
+    assert.deepEqual(
+      views().map((view) => view.getVisible()),
+      [true, false],
+    );
+    await assert.rejects(
+      run("browser_click", { snapshot: previous.snapshot, ref: 1 }),
+      /BROWSER_STALE_SNAPSHOT/,
+    );
+    assert.match((await run("browser_snapshot")).text, /Redirect destination/);
+    panel.tabAction(tab.id, "select", secondId);
+    assert.equal((await run("browser_tab_list")).activeTabId, secondId);
+    const secondClosed = once(views()[1].webContents, "destroyed");
+    const afterClose = await run("browser_tab_close", { tabId: secondId });
+    await secondClosed;
+    assert.equal(afterClose.activeTabId, firstId);
+    assert.equal(views()[0], visible);
+    assert.ok(visible.getVisible());
     panel.bounds(tab.id, null);
     assert.equal(visible.getVisible(), false);
     await assert.rejects(run("browser_snapshot"), /BROWSER_PANEL_HIDDEN/);
@@ -182,7 +311,7 @@ async function main() {
     await win.loadURL(origin + "/chat");
     assert.equal(views().length, 0);
     console.log(
-      "Electron: one visible tab, navigate, snapshot, fill, click, capture, history, bounds and revocation passed",
+      "Electron: automatic reveal, shared tab selection, history, navigation, fill, click, capture and revocation passed",
     );
   } finally {
     panel.close();

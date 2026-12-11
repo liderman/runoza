@@ -16,6 +16,7 @@ import {
 } from "@runoza/providers";
 import {
   toolAllowedInIntent,
+  allBrowserTools,
   browserTools,
   isBrowserTool,
   validBrowserInput,
@@ -24,7 +25,7 @@ import {
   type PlanTarget,
 } from "@runoza/contracts";
 import { readRunPlan, writeRunPlan } from "@runoza/resources";
-import { PLANNING_PROMPT } from "./prompt.ts";
+import { BROWSER_ACCESS_PROMPT, PLANNING_PROMPT } from "./prompt.ts";
 import { buildAgentPrompt, type CodingConfig } from "./prompt.ts";
 export { buildAgentPrompt, codingConfig, PLANNING_PROMPT } from "./prompt.ts";
 import {
@@ -38,7 +39,9 @@ import { agentFiles, createFileTools } from "./agent-files.ts";
 import { limitToolResult, resultText, textPage } from "./result-budget.ts";
 import { historyTool } from "./history-tools.ts";
 export const AGENT_SYSTEM_PROMPT =
-  "You are Runoza assistant. Answer conversational questions directly without tools. Use tools when the task needs execution or file work. Work in the selected workspace; commands start in its root. This conversation has a persistent workspace: inspect existing files before changing them. Files persist between messages and environment restarts. Attached text is included in conversation; use it to create input files as needed. Server environments can access public HTTP/HTTPS through a restricted proxy. Server Python packages may be installed with python -m pip. Desktop commands run on the selected computer, which may be macOS, Windows or Linux. Inspect the operating system, available interpreters and dependencies before choosing commands. Prefer a workspace virtual environment (python3 -m venv .venv), then its python -m pip; creating a venv bootstraps pip even if the global interpreter lacks pip; never change global Xcode or system settings. Do not hide installation errors with tail. If a command fails, diagnose its output, recover where possible and clearly explain any remaining blocker in the user’s language. Use files_list/read/search/create/write/delete for persistent conversation scratch files even without code execution. Tool responses above 50000 characters are saved completely under virtual runoza-files/ paths. Read small pages or search relevant passages, not the whole file. Virtual paths are not shell paths: use files_export in code mode to copy to the selected workspace, then grep/jq or other commands with bounded output. Never repeat a state-changing tool just to recover its output. Execute commands only through execute; return results with publish_file. Do not claim a command or test succeeded without its result. Workspace execution, workspace file changes, exports and MCP calls require user approval, a scoped remembered permission, the configured full-access mode, or approval from the independent reviewer. Conversation scratch-file operations and metadata reads do not require an execution environment or host permission. Never claim that your own risk assessment grants permission. Execution uses the configured step budget and a one-hour active-work budget; waiting for action approval does not consume that time.\n";
+  "You are Runoza assistant. Answer conversational questions directly without tools. Use tools when the task needs execution or file work. Work in the selected workspace; commands start in its root. This conversation has a persistent workspace: inspect existing files before changing them. Files persist between messages and environment restarts. Attached text is included in conversation; use it to create input files as needed. Server environments can access public HTTP/HTTPS through a restricted proxy. Server Python packages may be installed with python -m pip. Desktop commands run on the selected computer, which may be macOS, Windows or Linux. Inspect the operating system, available interpreters and dependencies before choosing commands. Prefer a workspace virtual environment (python3 -m venv .venv), then its python -m pip; creating a venv bootstraps pip even if the global interpreter lacks pip; never change global Xcode or system settings. Do not hide installation errors with tail. If a command fails, diagnose its output, recover where possible and clearly explain any remaining blocker in the user’s language. Use files_list/read/search/create/write/delete for persistent conversation scratch files even without code execution. Tool responses above 50000 characters are saved completely under virtual runoza-files/ paths. Read small pages or search relevant passages, not the whole file. Virtual paths are not shell paths: use files_export in code mode to copy to the selected workspace, then grep/jq or other commands with bounded output. Never repeat a state-changing tool just to recover its output. Execute commands only through execute; return results with publish_file. Do not claim a command or test succeeded without its result. Workspace execution, workspace file changes, exports and MCP calls require user approval, a scoped remembered permission, the configured full-access mode, or approval from the independent reviewer. Conversation scratch-file operations and metadata reads do not require an execution environment or host permission. Never claim that your own risk assessment grants permission. Execution uses the configured step budget and a one-hour active-work budget; waiting for action approval does not consume that time.\n" +
+  BROWSER_ACCESS_PROMPT +
+  "\n";
 import { skillResource } from "./skill-resource.ts";
 import { createMcpDiscovery } from "./mcp-discovery.ts";
 import { createSkillTools } from "./skill-tools.ts";
@@ -408,13 +411,17 @@ export class PiAgentRuntime implements AgentRuntime {
       initialScope.flags.code &&
       initialScope.intent === "execute" &&
       initialScope.browser_enabled
-        ? Object.keys(browserTools)
+        ? Object.keys(
+            initialScope.coding_config?.browserTabs
+              ? allBrowserTools
+              : browserTools,
+          )
         : []),
     ].map((name) => ({
       name,
       label: name,
       description: isBrowserTool(name)
-        ? browserTools[name].description
+        ? allBrowserTools[name].description
         : name === "workspace_list"
           ? "List up to 200 entries in a relative workspace directory. Empty path lists the root. Requires approval. Never follows symlinks."
           : name === "edit_file"
@@ -435,7 +442,7 @@ export class PiAgentRuntime implements AgentRuntime {
                           ? "Read a relative workspace file and its SHA-256 for conflict-safe edits. Up to 1 MiB; returns a bounded page with nextOffset (UTF-16 characters), total size and hash. Requires approval."
                           : "Save a relative regular workspace file as a downloadable artifact. Maximum 1 MiB. Requires approval.",
       parameters: isBrowserTool(name)
-        ? browserTools[name].parameters
+        ? allBrowserTools[name].parameters
         : name === "workspace_list"
           ? {
               type: "object",

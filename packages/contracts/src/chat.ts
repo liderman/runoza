@@ -38,6 +38,7 @@ export interface ContextEstimate {
   method: "estimated";
 }
 export interface CodingConfig {
+  browserTabs?: boolean;
   research?: boolean;
   modelJournal?: boolean;
   readBatch?: boolean;

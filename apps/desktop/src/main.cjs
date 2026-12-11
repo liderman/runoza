@@ -365,7 +365,17 @@ app.whenReady().then(async () => {
     trusted(e);
     return openWorkspace();
   });
-  for (const method of ["open", "bounds", "close", "shared", "userAction"])
+  for (const method of [
+    "open",
+    "prepare",
+    "dismiss",
+    "bounds",
+    "close",
+    "shared",
+    "tabAction",
+    "userAction",
+    "openExternal",
+  ])
     ipcMain.handle("desktop:browser:" + method, (e, ...args) => {
       trusted(e);
       if (!config.token) throw Error("BROWSER_DEVICE_UNAVAILABLE");

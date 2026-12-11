@@ -742,14 +742,18 @@ export function ChatWorkspace({
         reasoning,
         ...(!initialChat ? { approvalMode } : {}),
       });
-      const sharedBrowser =
+      const browserRequested =
         !command &&
         !retryMessageId &&
-        browserOpen &&
         codeEnabled &&
-        (!planning || options.planAcceptance)
-          ? browserGrant
-          : null;
+        (!planning || options.planAcceptance);
+      const sharedBrowser = !browserRequested
+        ? null
+        : browserBridge?.prepare
+          ? await browserBridge.prepare(chatId).catch(() => null)
+          : browserOpen
+            ? browserGrant
+            : null;
       const signature = JSON.stringify([
         chatId,
         executionEnabled || sharedBrowser ? "server" : null,
@@ -779,6 +783,9 @@ export function ChatWorkspace({
             ? { executionTarget: "server" }
             : {}),
           ...(sharedBrowser ? { browserGrant: sharedBrowser } : {}),
+          ...(sharedBrowser && browserBridge?.tabAction
+            ? { browserTabs: true }
+            : {}),
           ...(options.planAcceptance
             ? { planAcceptance: options.planAcceptance }
             : executionEnabled && planning && !command
@@ -950,6 +957,28 @@ export function ChatWorkspace({
     (r) => r.assistant_message_id === snapshot.conversation.head_id,
   );
 
+  function closeBrowser() {
+    if (browserOpen && id) void browserBridge?.dismiss?.(id).catch(() => {});
+    setBrowserConversation(undefined);
+  }
+  const revealBrowser = useEventCallback((conversationId: string) => {
+    if (current.current !== conversationId || readOnly) return;
+    const reveal = () => {
+      if (current.current !== conversationId) return;
+      setInfoOpen(false);
+      setPanelOpen(false);
+      setBrowserConversation(conversationId);
+      if (!initialChat)
+        patchDraft(conversationId, { "browser-open-on-entry": true });
+    };
+    if (panelOpen) navigation.navigate(reveal, fileGuard.current);
+    else reveal();
+  });
+  useEffect(
+    () => browserBridge?.onReveal?.(revealBrowser),
+    [browserBridge, revealBrowser],
+  );
+
   async function openWorkspace() {
     await action(async () => {
       if (!id) {
@@ -961,7 +990,7 @@ export function ChatWorkspace({
         setId(c.id);
         await list();
       }
-      setBrowserConversation(undefined);
+      closeBrowser();
       setInfoOpen(false);
       setPanelOpen(true);
       if (current.current) selectConversation(current.current);
@@ -1031,7 +1060,7 @@ export function ChatWorkspace({
             }
             title={locale === "ru" ? "Встроенный браузер" : "Embedded browser"}
             onClick={() => {
-              if (browserOpen) setBrowserConversation(undefined);
+              if (browserOpen) closeBrowser();
               else if (panelOpen)
                 navigation.navigate(
                   () => void openBrowser(),
@@ -1077,7 +1106,7 @@ export function ChatWorkspace({
           }
           onClick={() => {
             const toggle = () => {
-              setBrowserConversation(undefined);
+              closeBrowser();
               setPanelOpen(false);
               setInfoOpen(!infoOpen);
             };
@@ -2044,10 +2073,10 @@ export function ChatWorkspace({
             bridge={browserBridge}
             conversationId={id}
             locale={locale}
-            allowSharing={codeEnabled}
+            enableAgent={codeEnabled}
             onGrant={setBrowserGrant}
             onClose={() => {
-              setBrowserConversation(undefined);
+              closeBrowser();
               browserTrigger.current?.focus();
             }}
           />

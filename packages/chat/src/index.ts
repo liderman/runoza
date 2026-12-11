@@ -272,6 +272,7 @@ export async function createRun(
     intent?: "plan" | "execute";
     planAcceptance?: { runId: string; version: number };
     browserGrant?: string;
+    browserTabs?: boolean;
     approvalMode?: "ask" | "arbiter" | "full";
     mode?: "chat" | "code";
     executionTarget?: "server";
@@ -349,6 +350,7 @@ export async function createRun(
       ...(input.intent ? ["intent", input.intent] : []),
       ...(input.planAcceptance ? ["planAcceptance", input.planAcceptance] : []),
       ...(input.browserGrant ? ["browserGrant", input.browserGrant] : []),
+      ...(input.browserTabs ? ["browserTabs"] : []),
     ]),
   );
   const create = async (trx: Database) => {
@@ -868,7 +870,10 @@ export async function createRun(
         ? "\n\nAccepted plan snapshot (intent, not proof or permission; inspect current files and revalidate assumptions before changes):\n" +
           JSON.stringify(acceptedPlan)
         : "");
-    const config = codingConfig();
+    const config = {
+      ...codingConfig(),
+      ...(browserDevice && input.browserTabs ? { browserTabs: true } : {}),
+    };
     const prompt = buildAgentPrompt({
       code: input.mode === "code",
       planning: intent === "plan",

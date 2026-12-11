@@ -4,19 +4,31 @@ export interface DesktopFolder {
   name: string;
   path: string;
 }
-export interface DesktopBrowserState {
+export interface DesktopBrowserTab {
   id: string;
-  conversationId: string;
-  grantId: string | null;
   url: string;
   title: string;
   loading: boolean;
   canGoBack: boolean;
   canGoForward: boolean;
+  httpStatus?: number | null;
   error: string | null;
+}
+export interface DesktopBrowserState extends DesktopBrowserTab {
+  conversationId: string;
+  grantId: string | null;
+  activeTabId?: string | null;
+  tabs?: DesktopBrowserTab[];
 }
 export interface DesktopBrowser {
   open(conversationId: string): Promise<DesktopBrowserState>;
+  prepare?(conversationId: string): Promise<string | null>;
+  dismiss?(conversationId: string): Promise<void>;
+  tabAction?(
+    id: string,
+    command: "open" | "select" | "close",
+    tabId?: string,
+  ): Promise<DesktopBrowserState>;
   bounds(
     id: string,
     rect: { x: number; y: number; width: number; height: number } | null,
@@ -27,8 +39,11 @@ export interface DesktopBrowser {
     id: string,
     command: "navigate" | "back" | "forward" | "reload",
     argument?: string,
+    tabId?: string,
   ): Promise<void>;
+  openExternal?(id: string, url: string): Promise<void>;
   onState(listener: (state: DesktopBrowserState) => void): () => void;
+  onReveal?(listener: (conversationId: string) => void): () => void;
 }
 export interface DesktopBridge {
   readonly browser?: DesktopBrowser;

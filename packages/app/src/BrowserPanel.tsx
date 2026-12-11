@@ -3,10 +3,20 @@ import {
   ArrowLeft,
   ArrowRight,
   ArrowRotateRight,
+  ArrowUpRightFromSquare,
   Globe,
+  Plus,
   Xmark,
 } from "@gravity-ui/icons";
-import { Button, Flex, Icon, Switch, Text, TextInput } from "@gravity-ui/uikit";
+import {
+  Button,
+  Flex,
+  Icon,
+  Tab,
+  TabList,
+  Text,
+  TextInput,
+} from "@gravity-ui/uikit";
 import type { DesktopBrowser, DesktopBrowserState } from "@runoza/platform";
 
 const copy = {
@@ -18,10 +28,17 @@ const copy = {
     reload: "Обновить страницу",
     close: "Закрыть браузер",
     open: "Открыть",
-    share: "Доступ агента к вкладке",
-    shareHint:
-      "Доступ для запросов, отправленных из этой беседы при открытой вкладке.",
-    empty: "Введите адрес или предоставьте агенту доступ к вкладке.",
+    external: "Открыть в системном браузере",
+    externalFailed: "Не удалось открыть ссылку в системном браузере.",
+    denied: "Сайт отказал в доступе (HTTP 403).",
+    limited: "Сайт ограничил частоту запросов (HTTP 429).",
+    httpError: "Ответ сайта",
+    tabs: "Вкладки браузера",
+    newTab: "Новая вкладка",
+    closeTab: "Закрыть активную вкладку",
+    tabLimit: "Открыто максимальное число вкладок.",
+    empty: "Введите адрес страницы.",
+    noTabs: "Откройте новую вкладку.",
     unavailable: "Не удалось открыть встроенный браузер.",
     invalid: "Введите адрес HTTP или HTTPS.",
     failed: "Не удалось загрузить страницу.",
@@ -34,10 +51,17 @@ const copy = {
     reload: "Reload page",
     close: "Close browser",
     open: "Go",
-    share: "Share tab with agent",
-    shareHint:
-      "Applies to requests sent from this conversation while the tab is open.",
-    empty: "Enter an address or share the tab with the agent.",
+    external: "Open in system browser",
+    externalFailed: "Could not open the link in the system browser.",
+    denied: "The site denied access (HTTP 403).",
+    limited: "The site rate-limited the request (HTTP 429).",
+    httpError: "Site response",
+    tabs: "Browser tabs",
+    newTab: "New tab",
+    closeTab: "Close active tab",
+    tabLimit: "The browser has reached its tab limit.",
+    empty: "Enter a page address.",
+    noTabs: "Open a new tab.",
     unavailable: "Could not open the embedded browser.",
     invalid: "Enter an HTTP or HTTPS address.",
     failed: "Could not load the page.",
@@ -50,44 +74,56 @@ export function BrowserPanel({
   locale,
   onClose,
   onGrant,
-  allowSharing,
+  enableAgent,
 }: {
   bridge: DesktopBrowser;
   conversationId: string;
   locale: "ru" | "en";
   onClose: () => void;
   onGrant: (grant: string | null) => void;
-  allowSharing: boolean;
+  enableAgent: boolean;
 }) {
   const t = copy[locale];
-  const [tab, setTab] = useState<DesktopBrowserState>();
+  const [panel, setPanel] = useState<DesktopBrowserState>();
   const [address, setAddress] = useState("");
   const [error, setError] = useState<keyof typeof t>();
-  const [sharing, setSharing] = useState(false);
   const viewport = useRef<HTMLDivElement>(null);
+  const tabList = useRef<HTMLDivElement>(null);
   const editing = useRef(false);
   const onGrantRef = useRef(onGrant);
   onGrantRef.current = onGrant;
 
   useEffect(() => {
     let disposed = false;
-    let tabId: string | undefined;
+    let panelId: string | undefined;
+    let activeTabId: string | null | undefined;
     const accept = (state: DesktopBrowserState) => {
-      if (disposed || state.id !== tabId) return;
-      setTab(state);
-      if (!editing.current && !state.loading) setAddress(state.url);
+      if (disposed || state.id !== panelId) return;
+      setPanel(state);
+      const switched = state.activeTabId !== activeTabId;
+      activeTabId = state.activeTabId;
+      if (switched) {
+        editing.current = false;
+        setError(undefined);
+      }
+      if (switched || (!editing.current && !state.loading))
+        setAddress(state.url);
       onGrantRef.current(state.grantId);
     };
     const unsubscribe = bridge.onState(accept);
     void bridge
       .open(conversationId)
-      .then((state) => {
+      .then(async (state) => {
         if (disposed) {
-          void bridge.close(state.id).catch(() => {});
+          if (!bridge.prepare) void bridge.close(state.id).catch(() => {});
           return;
         }
-        tabId = state.id;
+        panelId = state.id;
         accept(state);
+        if (!bridge.prepare && enableAgent && !state.grantId) {
+          const granted = await bridge.shared(panelId, true);
+          accept(granted);
+        }
       })
       .catch(() => {
         if (!disposed) setError("unavailable");
@@ -96,15 +132,39 @@ export function BrowserPanel({
       disposed = true;
       unsubscribe();
       onGrantRef.current(null);
-      if (tabId) void bridge.close(tabId).catch(() => {});
+      if (panelId) {
+        const parked = bridge.prepare
+          ? bridge.bounds(panelId, null)
+          : bridge.close(panelId);
+        void parked.catch(() => {});
+      }
     };
-  }, [bridge, conversationId]);
+  }, [bridge, conversationId, enableAgent]);
 
-  const tabId = tab?.id;
+  const panelId = panel?.id;
+  const tab = panel?.activeTabId === null ? undefined : panel;
+  const activeTabId = panel?.activeTabId;
+  useEffect(() => {
+    if (activeTabId)
+      tabList.current
+        ?.querySelector('[role="tab"][aria-selected="true"]')
+        ?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+  }, [activeTabId]);
   const showPage = Boolean(tab?.url || tab?.loading);
+  const httpStatus = tab?.httpStatus ?? 0;
+  const statusText =
+    error || tab?.error
+      ? t[error ?? "failed"]
+      : httpStatus === 403
+        ? t.denied
+        : httpStatus === 429
+          ? t.limited
+          : httpStatus >= 400
+            ? `${t.httpError} · HTTP ${httpStatus}`
+            : "";
   useEffect(() => {
     const element = viewport.current;
-    if (!tabId || !element) return;
+    if (!panelId || !element) return;
     let frame = 0;
     let last = "";
     const sync = () => {
@@ -122,7 +182,7 @@ export function BrowserPanel({
       const signature = JSON.stringify(next);
       if (last !== signature) {
         last = signature;
-        void bridge.bounds(tabId, next).catch(() => {});
+        void bridge.bounds(panelId, next).catch(() => {});
       }
     };
     const schedule = () => {
@@ -145,7 +205,7 @@ export function BrowserPanel({
       portals.disconnect();
       window.removeEventListener("resize", schedule);
     };
-  }, [bridge, tabId]);
+  }, [bridge, panelId]);
 
   const command = async (
     name: "navigate" | "back" | "forward" | "reload",
@@ -154,12 +214,30 @@ export function BrowserPanel({
     if (!tab) return;
     setError(undefined);
     try {
-      await bridge.userAction(tab.id, name, url);
+      await bridge.userAction(tab.id, name, url, tab.activeTabId ?? undefined);
     } catch (e) {
       setError(
         String(e).includes("BROWSER_URL_INVALID") ? "invalid" : "failed",
       );
     }
+  };
+  const tabCommand = async (
+    command: "open" | "select" | "close",
+    tabId?: string,
+  ) => {
+    if (!panelId || !bridge.tabAction) return;
+    setError(undefined);
+    try {
+      await bridge.tabAction(panelId, command, tabId);
+    } catch (e) {
+      setError(
+        String(e).includes("BROWSER_TAB_LIMIT") ? "tabLimit" : "unavailable",
+      );
+    }
+  };
+  const addressUrl = () => {
+    const value = address.trim();
+    return /^[a-z][a-z+.-]*:\/\//i.test(value) ? value : "https://" + value;
   };
   return (
     <aside className="conversation-browser" aria-label={t.title}>
@@ -208,6 +286,30 @@ export function BrowserPanel({
             >
               <Icon data={ArrowRotateRight} />
             </Button>
+            {bridge.openExternal && (
+              <Button
+                view="flat"
+                size="s"
+                title={t.external}
+                aria-label={t.external}
+                disabled={!tab || !address.trim()}
+                onClick={async () => {
+                  if (!tab) return;
+                  setError(undefined);
+                  try {
+                    await bridge.openExternal?.(tab.id, addressUrl());
+                  } catch (e) {
+                    setError(
+                      String(e).includes("BROWSER_URL_INVALID")
+                        ? "invalid"
+                        : "externalFailed",
+                    );
+                  }
+                }}
+              >
+                <Icon data={ArrowUpRightFromSquare} />
+              </Button>
+            )}
             <Button
               view="flat"
               size="s"
@@ -219,15 +321,62 @@ export function BrowserPanel({
             </Button>
           </Flex>
         </Flex>
+        {bridge.tabAction && (
+          <Flex alignItems="center" gap="spacing-1" minWidth="0">
+            <TabList
+              ref={tabList}
+              aria-label={t.tabs}
+              className="conversation-browser-tabs"
+              value={panel?.activeTabId ?? ""}
+              onUpdate={(id) => void tabCommand("select", id)}
+              contentOverflow="scroll"
+            >
+              {panel?.tabs?.map((item) => {
+                const label = item.title || item.url || t.newTab;
+                return (
+                  <Tab key={item.id} value={item.id}>
+                    <Text
+                      ellipsis
+                      className="conversation-browser-tab-label"
+                      title={label}
+                    >
+                      {label}
+                    </Text>
+                  </Tab>
+                );
+              })}
+            </TabList>
+            <Button
+              view="flat"
+              size="s"
+              aria-label={t.newTab}
+              title={t.newTab}
+              disabled={!panelId}
+              onClick={() => void tabCommand("open")}
+            >
+              <Icon data={Plus} />
+            </Button>
+            <Button
+              view="flat"
+              size="s"
+              aria-label={t.closeTab}
+              title={t.closeTab}
+              disabled={!panel?.activeTabId}
+              onClick={() =>
+                void tabCommand("close", panel?.activeTabId ?? undefined)
+              }
+            >
+              <Icon data={Xmark} />
+            </Button>
+          </Flex>
+        )}
         <form
           className="conversation-browser-address"
           onSubmit={(event) => {
             event.preventDefault();
-            const value = address.trim();
-            if (!value) return;
+            if (!address.trim()) return;
             editing.current = false;
-            const hasProtocol = /^[a-z][a-z+.-]*:\/\//i.test(value);
-            void command("navigate", hasProtocol ? value : "https://" + value);
+            void command("navigate", addressUrl());
           }}
         >
           <TextInput
@@ -253,33 +402,14 @@ export function BrowserPanel({
             {t.open}
           </Button>
         </form>
-        <Switch
-          checked={Boolean(tab?.grantId)}
-          disabled={!tab || sharing || (!allowSharing && !tab.grantId)}
-          title={t.shareHint}
-          onUpdate={async (checked) => {
-            if (!tab) return;
-            setSharing(true);
-            try {
-              const next = await bridge.shared(tab.id, checked);
-              setTab(next);
-            } catch {
-              setError("unavailable");
-            } finally {
-              setSharing(false);
-            }
-          }}
-        >
-          {t.share}
-        </Switch>
-        {(error || tab?.error) && (
+        {statusText && (
           <Text role="status" color="danger">
-            {t[error ?? "failed"]}
+            {statusText}
           </Text>
         )}
       </Flex>
       <div ref={viewport} className="conversation-browser-viewport">
-        {!showPage && <Text color="secondary">{t.empty}</Text>}
+        {!showPage && <Text color="secondary">{tab ? t.empty : t.noTabs}</Text>}
       </div>
     </aside>
   );

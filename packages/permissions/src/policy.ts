@@ -37,7 +37,11 @@ export function eligibleForArbiter(tool: string, input: string) {
   if (
     tool === "browser_snapshot" ||
     tool === "browser_screenshot" ||
-    tool === "browser_navigate"
+    tool === "browser_navigate" ||
+    tool === "browser_tab_list" ||
+    tool === "browser_tab_open" ||
+    tool === "browser_tab_select" ||
+    tool === "browser_history"
   ) {
     try {
       return validBrowserInput(tool, JSON.parse(input));

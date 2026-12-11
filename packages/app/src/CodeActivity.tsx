@@ -75,6 +75,11 @@ const labels = {
     mcp_call: "MCP · вызов инструмента",
     browser_navigate: "Браузер · открыть страницу",
     browser_snapshot: "Браузер · прочитать страницу",
+    browser_tab_list: "Браузер · список вкладок",
+    browser_tab_open: "Браузер · открыть вкладку",
+    browser_tab_select: "Браузер · переключить вкладку",
+    browser_tab_close: "Браузер · закрыть вкладку",
+    browser_history: "Браузер · история вкладки",
     browser_click: "Браузер · нажать элемент",
     browser_fill: "Браузер · заполнить поле",
     browser_screenshot: "Браузер · сделать снимок",
@@ -124,6 +129,11 @@ const labels = {
     mcp_call: "MCP · call tool",
     browser_navigate: "Browser · open page",
     browser_snapshot: "Browser · read page",
+    browser_tab_list: "Browser · list tabs",
+    browser_tab_open: "Browser · open tab",
+    browser_tab_select: "Browser · switch tab",
+    browser_tab_close: "Browser · close tab",
+    browser_history: "Browser · tab history",
     browser_click: "Browser · click element",
     browser_fill: "Browser · fill field",
     browser_screenshot: "Browser · take screenshot",
@@ -666,7 +676,10 @@ export function codeActionTitle(action: CodeAction, locale: "ru" | "en") {
     const verb = completed ? (ru ? "Выполнена команда" : "Ran command") : label;
     return `${verb} · ${preview(actionResource(action))}`;
   }
-  if (action.tool === "browser_navigate") {
+  if (
+    action.tool === "browser_navigate" ||
+    action.tool === "browser_tab_open"
+  ) {
     try {
       const { url } = JSON.parse(action.input);
       if (typeof url === "string") return `${label} · ${preview(url)}`;

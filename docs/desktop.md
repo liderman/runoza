@@ -53,7 +53,12 @@ In the connection window, specify your installation address (`http://127.0.0.1:5
 
 ## Embedded browser
 
-Open the browser from the conversation header. To use the tab in an agent run, enable **Share tab with agent** and send a request from that conversation. Closing the panel or disabling sharing revokes its grant. Browser actions follow the run's approval mode, and the shared tab stays on the linked desktop even when the code workspace runs on the server.
+Open the browser from the conversation header, or ask the agent to open it in a
+desktop execution request. Use the tab strip to open, switch and close tabs.
+The agent works with the same tabs and follows the conversation's approval mode.
+Closing the browser panel or leaving the conversation clears the tabs and revokes
+access. The browser stays on the linked desktop when the code workspace runs on
+the server.
 
 The agent can navigate to HTTP or HTTPS pages, read visible text and controls, click or fill an element identified by a current page snapshot, and capture the viewport. Screenshots are chat attachments. A bounded preview is also available to models with image input in the catalog.
 

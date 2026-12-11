@@ -150,7 +150,15 @@ test("desktop linking, ownership, queue fencing, offline and revocation", async 
     const provider = randomUUID();
     const grantId = randomUUID();
     const snapshot = randomUUID();
+    const tabId = randomUUID();
+    const tabInventory = {
+      activeTabId: tabId,
+      tabs: [{ id: tabId, url: "https://example.test/", title: "Fixture" }],
+    };
     const calls = [
+      ["browser_tab_list", {}, { activeTabId: null, tabs: [] }],
+      ["browser_tab_open", { url: "https://example.test/" }, tabInventory],
+      ["browser_tab_select", { tabId }, tabInventory],
       [
         "browser_navigate",
         { url: "https://example.test/" },
@@ -181,6 +189,7 @@ test("desktop linking, ownership, queue fencing, offline and revocation", async 
         {},
         { jpeg: "/9j/2Q==", preview: "/9j/2Q==", width: 440, height: 510 },
       ],
+      ["browser_tab_close", { tabId }, { activeTabId: null, tabs: [] }],
     ] as const;
     let round = 0;
     model.post("/v1/chat/completions", async (req, reply) => {
@@ -246,6 +255,7 @@ test("desktop linking, ownership, queue fencing, offline and revocation", async 
       executionTarget: "server",
       approvalMode: "full",
       browserGrant: grantId,
+      browserTabs: true,
     };
     const browserPath = "/conversations/" + browserChat.id + "/runs";
     await call(browserPath, browserRunPayload, headers, 409);

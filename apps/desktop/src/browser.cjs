@@ -1,5 +1,6 @@
 const { randomUUID } = require("node:crypto");
-const { WebContentsView, session } = require("electron");
+const { setTimeout: delay } = require("node:timers/promises");
+const { WebContentsView, session, shell } = require("electron");
 const { browserPage } = require("./browser-page.cjs");
 
 function browserUrl(raw) {
@@ -17,16 +18,20 @@ function browserUrl(raw) {
 }
 
 // Electron can resolve loadURL before isLoadingMainFrame clears.
-async function waitForPage(contents, signal) {
-  if (!contents.isLoadingMainFrame()) return;
+async function waitForPage(contents, signal, startNavigation) {
+  if (!startNavigation && !contents.isLoadingMainFrame()) return;
   await new Promise((resolve, reject) => {
     const cleanup = () => {
       contents.off("did-stop-loading", stopped);
+      contents.off("did-navigate-in-page", sameDocument);
       signal.removeEventListener("abort", aborted);
     };
     const stopped = () => {
       cleanup();
       resolve();
+    };
+    const sameDocument = (_event, _url, isMainFrame) => {
+      if (isMainFrame) stopped();
     };
     const aborted = () => {
       cleanup();
@@ -38,79 +43,137 @@ async function waitForPage(contents, signal) {
     }
     contents.once("did-stop-loading", stopped);
     signal.addEventListener("abort", aborted, { once: true });
+    if (startNavigation) {
+      contents.on("did-navigate-in-page", sameDocument);
+      if (!startNavigation()) stopped();
+    }
   });
 }
 
-function createBrowserPanel(window) {
-  let tab;
-  const tasks = new Map();
-  const live = (id) =>
-    tab && tab.id === id && !tab.contents.isDestroyed() ? tab : null;
-  const state = (target) => ({
-    id: target.id,
-    conversationId: target.conversationId,
-    grantId: target.grantId,
-    url:
-      target.contents.getURL() === "about:blank"
-        ? ""
-        : target.contents.getURL(),
-    title: target.contents.getTitle().slice(0, 180),
-    loading: target.contents.isLoading(),
-    canGoBack: target.contents.navigationHistory.canGoBack(),
-    canGoForward: target.contents.navigationHistory.canGoForward(),
-    error: target.error,
+function browserSession() {
+  const isolated = session.fromPartition("runoza-browser-" + randomUUID());
+  // Keep Chromium's native platform and version for sites that select markup by UA.
+  isolated.setUserAgent(
+    isolated
+      .getUserAgent()
+      .replace(
+        /(\(KHTML, like Gecko\)) .*?(Chrome\/[\d.]+) .*?(Safari\/[\d.]+).*$/,
+        "$1 $2 $3",
+      ),
+  );
+  isolated.setPermissionCheckHandler(() => false);
+  isolated.setPermissionRequestHandler((_contents, _permission, callback) =>
+    callback(false),
+  );
+  isolated.on("will-download", (event) => event.preventDefault());
+  isolated.webRequest.onBeforeRequest((details, callback) => {
+    callback({
+      cancel: /^(file|filesystem|chrome|devtools|chrome-extension):/i.test(
+        details.url,
+      ),
+    });
   });
-  function notify(target) {
-    if (live(target.id) && !window.isDestroyed()) {
+  return isolated;
+}
+
+function createBrowserPanel(window) {
+  let panel;
+  const tasks = new Map();
+  const live = (id) => (panel?.id === id ? panel : null);
+  const pageState = (target) => ({
+    url: target?.contents.getURL().replace(/^about:blank$/, "") ?? "",
+    title: target?.contents.getTitle().slice(0, 180) ?? "",
+    loading: target?.contents.isLoading() ?? false,
+    canGoBack: target?.contents.navigationHistory.canGoBack() ?? false,
+    canGoForward: target?.contents.navigationHistory.canGoForward() ?? false,
+    httpStatus: target?.httpStatus ?? null,
+    error: target?.error ?? null,
+  });
+  const state = (scope) => ({
+    id: scope.id,
+    conversationId: scope.conversationId,
+    grantId: scope.grantId,
+    ...pageState(scope.active),
+    activeTabId: scope.active?.id ?? null,
+    tabs: [...scope.tabs.values()].map((target) => ({
+      id: target.id,
+      ...pageState(target),
+    })),
+  });
+  const inventory = (scope) => {
+    const { activeTabId, tabs } = state(scope);
+    return { activeTabId, tabs };
+  };
+  function render(scope) {
+    for (const target of scope.tabs.values()) {
+      const shown = scope.active === target && Boolean(scope.rect);
+      if (shown) target.view.setBounds(scope.rect);
       target.view.setVisible(
-        target.visible &&
-          Boolean(state(target).url || target.contents.isLoading()),
+        shown && Boolean(pageState(target).url || target.contents.isLoading()),
       );
-      window.webContents.send("desktop:browser:state", state(target));
+    }
+  }
+  function notify(scope) {
+    if (panel === scope && !window.isDestroyed()) {
+      render(scope);
+      window.webContents.send("desktop:browser:state", state(scope));
     }
   }
   function invalidate(target) {
     target.revision++;
     target.snapshot = null;
   }
-  function close(id) {
-    if (!tab || (id && tab.id !== id)) return;
-    const target = tab;
-    tab = undefined;
-    for (const controller of tasks.values()) controller.abort();
+  function disposeTab(target) {
     if (!window.isDestroyed()) window.contentView.removeChildView(target.view);
     if (!target.contents.isDestroyed()) target.contents.close();
-    void target.session.clearStorageData().catch(() => {});
-    void target.session.clearCache().catch(() => {});
+  }
+  function close(id) {
+    if (!panel || (id && panel.id !== id)) return;
+    const scope = panel;
+    panel = undefined;
+    for (const controller of tasks.values()) controller.abort();
+    for (const target of scope.tabs.values()) disposeTab(target);
+    void scope.session?.clearStorageData().catch(() => {});
+    void scope.session?.clearCache().catch(() => {});
+  }
+  function dismiss(conversationId) {
+    if (panel?.conversationId === conversationId) close();
   }
   window.webContents.on("did-start-navigation", (event) => {
-    // Chat navigation uses fragments in the same document. The renderer owns
-    // its panel lifecycle there, including the handoff from a new chat draft.
-    if (event.isMainFrame && !event.isSameDocument) close();
+    if (!event.isMainFrame || !panel) return;
+    // Keep the new chat's grant across the draft-to-conversation route change.
+    const chatHash = "#/chats/" + panel.conversationId;
+    if (
+      !event.isSameDocument ||
+      new URL(event.url).hash.split("?")[0] !== chatHash
+    )
+      close();
   });
-  function open(conversationId) {
+  function prepare(conversationId) {
     if (
       typeof conversationId !== "string" ||
       !/^[a-f0-9-]{36}$/.test(conversationId)
     )
       throw Error("BROWSER_INPUT_INVALID");
+    if (panel?.conversationId === conversationId) return panel;
     close();
-    const isolated = session.fromPartition("runoza-browser-" + randomUUID());
-    isolated.setPermissionCheckHandler(() => false);
-    isolated.setPermissionRequestHandler((_contents, _permission, callback) =>
-      callback(false),
-    );
-    isolated.on("will-download", (event) => event.preventDefault());
-    isolated.webRequest.onBeforeRequest((details, callback) => {
-      callback({
-        cancel: /^(file|filesystem|chrome|devtools|chrome-extension):/i.test(
-          details.url,
-        ),
-      });
-    });
+    panel = {
+      id: randomUUID(),
+      conversationId,
+      grantId: randomUUID(),
+      session: null,
+      tabs: new Map(),
+      active: null,
+      rect: undefined,
+    };
+    return panel;
+  }
+  function addTab(scope) {
+    if (scope.tabs.size >= 12) throw Error("BROWSER_TAB_LIMIT");
+    scope.session ??= browserSession();
     const view = new WebContentsView({
       webPreferences: {
-        session: isolated,
+        session: scope.session,
         sandbox: true,
         contextIsolation: true,
         nodeIntegration: false,
@@ -119,18 +182,16 @@ function createBrowserPanel(window) {
       },
     });
     const contents = view.webContents;
-    const target = (tab = {
+    const target = {
       id: randomUUID(),
-      conversationId,
       view,
       contents,
-      session: isolated,
       revision: 0,
       snapshot: null,
-      grantId: null,
+      httpStatus: null,
       error: null,
-      visible: false,
-    });
+    };
+    scope.tabs.set(target.id, target);
     view.setVisible(false);
     window.contentView.addChildView(view);
     contents.setWindowOpenHandler(() => ({ action: "deny" }));
@@ -143,31 +204,37 @@ function createBrowserPanel(window) {
     contents.on("did-start-navigation", (event) => {
       if (event.isMainFrame) {
         invalidate(target);
-        target.error = null;
-        notify(target);
+        if (!event.isSameDocument) {
+          target.httpStatus = null;
+          target.error = null;
+        }
+        notify(scope);
       }
+    });
+    contents.on("did-navigate", (_event, _url, httpStatus) => {
+      target.httpStatus = httpStatus >= 100 ? httpStatus : null;
+      notify(scope);
     });
     for (const event of [
       "did-start-loading",
       "did-stop-loading",
-      "did-navigate",
       "did-navigate-in-page",
       "page-title-updated",
     ])
-      contents.on(event, () => notify(target));
+      contents.on(event, () => notify(scope));
     contents.on(
       "did-fail-load",
       (_event, code, _description, _url, isMainFrame) => {
         if (isMainFrame && code !== -3) {
           target.error = "BROWSER_NAVIGATION_FAILED";
-          notify(target);
+          notify(scope);
         }
       },
     );
     contents.on("render-process-gone", () => {
       invalidate(target);
       target.error = "BROWSER_PAGE_UNAVAILABLE";
-      notify(target);
+      notify(scope);
     });
     // User input can change what a previous DOM observation referred to.
     contents.on("before-input-event", (_event, input) => {
@@ -176,44 +243,72 @@ function createBrowserPanel(window) {
     contents.on("before-mouse-event", (_event, mouse) => {
       if (mouse.type === "mouseDown") invalidate(target);
     });
-    return state(target);
+    selectTab(scope, target);
+    return target;
+  }
+  function selectTab(scope, target) {
+    if (scope.active && scope.active !== target) invalidate(scope.active);
+    scope.active = target;
+    notify(scope);
+  }
+  function tabAction(id, command, tabId) {
+    const scope = live(id);
+    if (!scope) throw Error("BROWSER_PANEL_CLOSED");
+    if (command === "open") {
+      addTab(scope);
+    } else {
+      const selected = scope.tabs.get(tabId);
+      if (!selected) throw Error("BROWSER_TAB_NOT_FOUND");
+      if (command === "select") selectTab(scope, selected);
+      else if (command === "close") {
+        const tabs = [...scope.tabs.values()];
+        const index = tabs.indexOf(selected);
+        scope.tabs.delete(selected.id);
+        disposeTab(selected);
+        if (scope.active === selected)
+          scope.active = tabs[index + 1] ?? tabs[index - 1] ?? null;
+        notify(scope);
+      } else throw Error("BROWSER_INPUT_INVALID");
+    }
+    return state(scope);
+  }
+  function open(conversationId) {
+    const scope = prepare(conversationId);
+    if (!scope.active) addTab(scope);
+    return state(scope);
   }
   function bounds(id, rect) {
-    const target = live(id);
-    if (!target) return;
+    const scope = live(id);
+    if (!scope) return;
     if (rect === null) {
-      target.visible = false;
-      target.view.setVisible(false);
-      return;
+      scope.rect = null;
+    } else {
+      if (
+        !rect ||
+        ![rect.x, rect.y, rect.width, rect.height].every(Number.isFinite)
+      )
+        throw Error("BROWSER_INPUT_INVALID");
+      const { width, height } = window.getContentBounds();
+      const zoom = window.webContents.getZoomFactor();
+      const scaled = (n) => Math.round(n * zoom);
+      const x = Math.max(0, scaled(rect.x));
+      const y = Math.max(0, scaled(rect.y));
+      const w = Math.min(width - x, scaled(rect.width));
+      const h = Math.min(height - y, scaled(rect.height));
+      scope.rect = w > 0 && h > 0 ? { x, y, width: w, height: h } : null;
     }
-    const { width, height } = window.getContentBounds();
-    const zoom = window.webContents.getZoomFactor();
-    const scaled = (n) => Math.round(n * zoom);
-    if (
-      !rect ||
-      ![rect.x, rect.y, rect.width, rect.height].every(Number.isFinite)
-    )
-      throw Error("BROWSER_INPUT_INVALID");
-    const x = Math.max(0, scaled(rect.x));
-    const y = Math.max(0, scaled(rect.y));
-    const w = Math.min(width - x, scaled(rect.width));
-    const h = Math.min(height - y, scaled(rect.height));
-    target.visible = w > 0 && h > 0;
-    if (target.visible) target.view.setBounds({ x, y, width: w, height: h });
-    target.view.setVisible(
-      target.visible &&
-        Boolean(state(target).url || target.contents.isLoading()),
-    );
+    render(scope);
   }
+  // Old server-rendered clients can still request or revoke the legacy grant.
   function shared(id, enabled) {
-    const target = live(id);
-    if (!target || typeof enabled !== "boolean")
+    const scope = live(id);
+    if (!scope || typeof enabled !== "boolean")
       throw Error("BROWSER_PANEL_CLOSED");
     if (!enabled) for (const controller of tasks.values()) controller.abort();
-    invalidate(target);
-    target.grantId = enabled ? randomUUID() : null;
-    notify(target);
-    return state(target);
+    for (const target of scope.tabs.values()) invalidate(target);
+    scope.grantId = enabled ? randomUUID() : null;
+    notify(scope);
+    return state(scope);
   }
   async function navigate(target, raw, signal) {
     const url = browserUrl(raw);
@@ -236,46 +331,44 @@ function createBrowserPanel(window) {
       signal.removeEventListener("abort", stop);
     }
   }
-  async function userAction(id, command, argument) {
-    const target = live(id);
-    if (!target) throw Error("BROWSER_PANEL_CLOSED");
+  function history(target, command) {
+    const entries = target.contents.navigationHistory;
+    if (command === "back" && entries.canGoBack()) entries.goBack();
+    else if (command === "forward" && entries.canGoForward())
+      entries.goForward();
+    else if (command === "reload" && pageState(target).url)
+      target.contents.reload();
+    else return false;
+    return true;
+  }
+  async function userAction(id, command, argument, expectedTabId) {
+    const target = live(id)?.active;
+    if (!target || (expectedTabId && expectedTabId !== target.id))
+      throw Error("BROWSER_TAB_NOT_FOUND");
     if (command === "navigate")
       await navigate(target, argument, AbortSignal.timeout(15000));
-    else if (
-      command === "back" &&
-      target.contents.navigationHistory.canGoBack()
-    )
-      target.contents.navigationHistory.goBack();
-    else if (
-      command === "forward" &&
-      target.contents.navigationHistory.canGoForward()
-    )
-      target.contents.navigationHistory.goForward();
-    else if (command === "reload") target.contents.reload();
-    else if (!["back", "forward"].includes(command))
-      throw Error("BROWSER_INPUT_INVALID");
+    else {
+      if (!["back", "forward", "reload"].includes(command))
+        throw Error("BROWSER_INPUT_INVALID");
+      history(target, command);
+    }
+  }
+  async function openExternal(id, raw) {
+    if (!live(id)) throw Error("BROWSER_PANEL_CLOSED");
+    const url = browserUrl(raw);
+    if (!url || url.length > 2048) throw Error("BROWSER_URL_INVALID");
+    await shell.openExternal(url);
   }
   async function action(job) {
     const { payload } = job;
-    const target = tab;
+    const scope = panel;
     if (
-      !target ||
-      !target.grantId ||
-      target.grantId !== payload?.grantId ||
-      target.conversationId !== job.conversation_id ||
+      !scope?.grantId ||
+      scope.grantId !== payload?.grantId ||
+      scope.conversationId !== job.conversation_id ||
       !job.browser_run_id
     )
       throw Error("BROWSER_PANEL_CLOSED");
-    const check = () => {
-      if (
-        !live(target.id) ||
-        target.grantId !== payload.grantId ||
-        signal.aborted
-      )
-        throw Error("BROWSER_ACTION_UNKNOWN");
-      if (!target.visible || !window.isVisible() || window.isMinimized())
-        throw Error("BROWSER_PANEL_HIDDEN");
-    };
     if (tasks.size) throw Error("BROWSER_ACTION_BUSY");
     const controller = new AbortController();
     const signal = AbortSignal.any([
@@ -284,18 +377,92 @@ function createBrowserPanel(window) {
     ]);
     tasks.set(job.id, controller);
     const { tool, args } = payload;
-    const evaluate = (args) =>
-      target.contents.executeJavaScriptInIsolatedWorld(330, [
-        {
-          code: `(${browserPage.toString()})(${JSON.stringify(tool)},${JSON.stringify(args)})`,
-        },
-      ]);
+    const checkScope = () => {
+      if (
+        panel !== scope ||
+        scope.grantId !== payload.grantId ||
+        signal.aborted
+      )
+        throw Error("BROWSER_ACTION_UNKNOWN");
+    };
+    const checkVisible = () => {
+      checkScope();
+      if (!scope.rect || !window.isVisible() || window.isMinimized())
+        throw Error("BROWSER_PANEL_HIDDEN");
+    };
+    const ensureVisible = async () => {
+      if (scope.rect === undefined) {
+        window.webContents.send("desktop:browser:reveal", scope.conversationId);
+        for (
+          let attempt = 0;
+          scope.rect === undefined && attempt < 80;
+          attempt++
+        ) {
+          await delay(25, undefined, { signal });
+          checkScope();
+        }
+      }
+      checkVisible();
+    };
     try {
+      checkScope();
+      if (tool === "browser_tab_list") {
+        if (scope.tabs.size) await ensureVisible();
+        return inventory(scope);
+      }
+      if (tool === "browser_tab_open") {
+        if (args?.url !== undefined && !browserUrl(args.url))
+          throw Error("BROWSER_URL_INVALID");
+        if (scope.rect !== undefined) checkVisible();
+        const selected = addTab(scope);
+        await ensureVisible();
+        if (scope.active !== selected) throw Error("BROWSER_ACTION_UNKNOWN");
+        if (args?.url) await navigate(selected, args.url, signal);
+        checkVisible();
+        if (!scope.tabs.has(selected.id)) throw Error("BROWSER_ACTION_UNKNOWN");
+        return inventory(scope);
+      }
+      if (tool === "browser_tab_select" || tool === "browser_tab_close") {
+        await ensureVisible();
+        tabAction(
+          scope.id,
+          tool === "browser_tab_select" ? "select" : "close",
+          args?.tabId,
+        );
+        return inventory(scope);
+      }
+      if (tool === "browser_navigate" && !scope.active) {
+        if (!browserUrl(args?.url)) throw Error("BROWSER_URL_INVALID");
+        if (scope.rect !== undefined) checkVisible();
+        addTab(scope);
+      }
+      const target = scope.active;
+      if (!target) throw Error("BROWSER_TAB_NOT_FOUND");
+      await ensureVisible();
+      const check = () => {
+        checkVisible();
+        if (scope.active !== target || !scope.tabs.has(target.id))
+          throw Error("BROWSER_ACTION_UNKNOWN");
+      };
+      const evaluate = (args) =>
+        target.contents.executeJavaScriptInIsolatedWorld(330, [
+          {
+            code: `(${browserPage.toString()})(${JSON.stringify(tool)},${JSON.stringify(args)})`,
+          },
+        ]);
       check();
+      if (tool === "browser_history") {
+        await waitForPage(target.contents, signal, () =>
+          history(target, args?.command),
+        );
+        check();
+        return pageState(target);
+      }
       if (tool === "browser_navigate") {
         await navigate(target, args?.url, signal);
         check();
-        return { url: state(target).url, title: state(target).title };
+        const { url, title, httpStatus } = pageState(target);
+        return { url, title, httpStatus };
       }
       await waitForPage(target.contents, signal);
       check();
@@ -308,7 +475,7 @@ function createBrowserPanel(window) {
         check();
         if (revision !== target.revision) throw Error("BROWSER_STALE_SNAPSHOT");
         target.snapshot = snapshot;
-        return result;
+        return { ...result, httpStatus: target.httpStatus };
       }
       if (tool === "browser_screenshot") {
         let image = await target.contents.capturePage();
@@ -397,10 +564,14 @@ function createBrowserPanel(window) {
   }
   return {
     open,
+    prepare: (conversationId) => prepare(conversationId).grantId,
+    dismiss,
     bounds,
     close,
+    tabAction,
     shared,
     userAction,
+    openExternal,
     action,
     cancel: (id) => tasks.get(id)?.abort(),
   };

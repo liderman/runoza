@@ -37,6 +37,10 @@ test("prompt is deterministic, capability scoped and preserves permission/recove
     ),
   );
   assert.ok(!plain.text.includes("edit_file"));
+  assert.match(
+    plain.text,
+    /stop interacting with that site and report the observed message or HTTP status/,
+  );
   assert.notEqual(
     plain.fingerprint,
     buildAgentPrompt({ ...input, instructions: "Project B" }).fingerprint,
