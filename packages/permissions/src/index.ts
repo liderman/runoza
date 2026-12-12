@@ -357,7 +357,11 @@ export async function attemptAutomaticApproval(
       tool: string;
       output: string;
       page: string | null;
-    }>`SELECT tool,left(output,18000) AS output, CASE WHEN tool IN ('browser_snapshot','browser_wait','browser_navigate','browser_tab_open') AND output IS JSON OBJECT THEN json_build_object('url',output::json->>'url')::text END AS page FROM code_actions WHERE run_id=${a.run_id}::uuid AND id<>${a.id}::uuid AND status='completed' AND output IS NOT NULL ORDER BY created_at DESC LIMIT 12`.execute(
+      mcp: { connectionId: string; configurationHash: string } | null;
+    }>`SELECT tool,left(output,18000) AS output,
+      CASE WHEN tool='mcp_call' AND input IS JSON OBJECT THEN json_build_object(
+        'connectionId',input::json->>'connectionId','configurationHash',input::json->>'configurationHash'
+      ) END AS mcp, CASE WHEN tool IN ('browser_snapshot','browser_wait','browser_navigate','browser_tab_open') AND output IS JSON OBJECT THEN json_build_object('url',output::json->>'url')::text END AS page FROM code_actions WHERE run_id=${a.run_id}::uuid AND id<>${a.id}::uuid AND status='completed' AND output IS NOT NULL ORDER BY created_at DESC LIMIT 12`.execute(
       db,
     )
   ).rows;

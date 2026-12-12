@@ -896,6 +896,65 @@ test("scoped permissions and independent reviewer preserve human control, ACL, b
       },
     );
     await t.test(
+      "MCP lookups reuse identifiers only on the same connection and still require review",
+      async () => {
+        await sql`UPDATE feature_flags SET flags=flags || '{"mcp":true}'::jsonb WHERE organization_id=${org}`.execute(
+          db,
+        );
+        const r = await makeRun("arbiter");
+        const connectionId = randomUUID(),
+          configurationHash = "a".repeat(64),
+          value = "sensor.room_temperature";
+        const input = {
+          connectionId,
+          configurationHash,
+          transport: "http",
+          tool: "ha_get_entity",
+          arguments: { entity_id: value },
+        };
+        const first = await action(
+          r.id,
+          JSON.stringify({
+            ...input,
+            tool: "ha_search",
+            arguments: { query: "temperature" },
+          }),
+          "mcp_call",
+        );
+        await sql`UPDATE code_actions SET status='completed',output=${value} WHERE id=${first}`.execute(
+          db,
+        );
+        const before = calls;
+        for (const patch of [
+          {},
+          { arguments: { query: "room_temperature", limit: 5 } },
+        ]) {
+          const id = await action(
+            r.id,
+            JSON.stringify({ ...input, ...patch }),
+            "mcp_call",
+          );
+          await review(id);
+          assert.equal(await status(id), "approved");
+        }
+        assert.equal(calls, before + 2);
+        for (const patch of [
+          { connectionId: randomUUID() },
+          { configurationHash: "b".repeat(64) },
+          { tool: "ha_update_entity" },
+        ]) {
+          const id = await action(
+            r.id,
+            JSON.stringify({ ...input, ...patch }),
+            "mcp_call",
+          );
+          await review(id);
+          assert.equal(await status(id), "pending");
+        }
+        assert.equal(calls, before + 2);
+      },
+    );
+    await t.test(
       "long run applies one explicit grant without prompts and checks outbound data",
       async () => {
         const r = await makeRun("arbiter"),

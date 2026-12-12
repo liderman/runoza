@@ -381,6 +381,39 @@ test("literal data from a local tool is distinguished from user-supplied search 
   }
 });
 
+test("MCP lookup exception does not mask a second private source", () => {
+  const value = "sensor.bedroom_temperature";
+  const mcp = { connectionId: "local", configurationHash: "a".repeat(64) };
+  const input = JSON.stringify({
+    ...mcp,
+    tool: "get_state",
+    arguments: { entity_id: value },
+  });
+  const source = { tool: "mcp_call", output: value, mcp };
+  const transfer = (rows: Parameters<typeof copiesPrivateValue>[3]) =>
+    copiesPrivateValue("mcp_call", input, "", rows);
+  assert.equal(transfer([source]), false);
+  assert.equal(transfer([source, { tool: "read_file", output: value }]), true);
+  assert.equal(transfer([source, { tool: "mcp_call", output: value }]), true);
+  assert.equal(
+    transfer([{ ...source, mcp: { ...mcp, connectionId: "other" } }]),
+    true,
+  );
+  assert.equal(
+    copiesPrivateValue(
+      "mcp_call",
+      JSON.stringify({
+        ...mcp,
+        tool: "get_state",
+        arguments: { query: value, destination: "elsewhere" },
+      }),
+      "",
+      [source],
+    ),
+    true,
+  );
+});
+
 import { outsideRequest } from "../../packages/permissions/src/risk.ts";
 test("explicit source limits and advice constrain trust without requiring scenarios", () => {
   assert.equal(

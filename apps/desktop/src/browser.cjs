@@ -56,6 +56,67 @@ async function waitForPage(contents, signal, startNavigation) {
   });
 }
 
+// Passive only: observe the original navigation. Never reload, click or
+// repeat a request. Classify in the isolated world so no page text is sent.
+function documentPhase() {
+  const title = document.title.trim();
+  const text = document.body?.innerText.slice(0, 600).trim() ?? "";
+  if (
+    /\/(?:showcaptcha|captcha)(?:\/|$)/i.test(location.pathname) ||
+    /^(?:captcha|подтвердите,? что вы (?:не робот|человек)|verify (?:that )?you are human|я не (?:робот|бот)|i.m not a robot)/i.test(
+      text,
+    ) ||
+    /^(?:captcha|verify (?:that )?you are human|вы не робот)/i.test(title)
+  )
+    return "manual";
+  const pending =
+    /^(?:antibot challenge|checking (?:your )?browser|just a moment|please wait while we verify|проверяем (?:ваш )?браузер|проверка браузера|выполняется проверка браузера)/i;
+  if (pending.test(title) || pending.test(text)) return "pending";
+  return "ready";
+}
+
+async function settleDocument(target, signal, check, budget = 4000) {
+  const start = performance.now();
+  const until = start + budget;
+  const contents = target.contents;
+  let pending = false;
+  while (true) {
+    check();
+    const status = target.httpStatus;
+    if (target.error || status === 429 || status === 401) return {};
+    const revision = target.revision;
+    if (!contents.isLoadingMainFrame()) {
+      if (!browserUrl(contents.getURL())) return {};
+      let phase;
+      try {
+        phase = await contents.executeJavaScriptInIsolatedWorld(330, [
+          { code: `(${documentPhase.toString()})()` },
+        ]);
+      } catch (error) {
+        check();
+        if (revision === target.revision && !contents.isLoadingMainFrame())
+          throw error;
+      }
+      check();
+      if (revision === target.revision && phase) {
+        if (phase === "manual") return { verification: "manual" };
+        pending = phase === "pending";
+        if (!pending) {
+          if (status !== 403 && status !== 503) return {};
+          // A short grace period for unlabelled interstitials.
+          if (performance.now() - start >= 750) return {};
+        }
+      }
+    }
+    const left = until - performance.now();
+    if (left <= 0)
+      return pending || contents.isLoadingMainFrame()
+        ? { verification: "pending" }
+        : {};
+    await delay(Math.min(150, left), undefined, { signal });
+  }
+}
+
 function browserSession() {
   const isolated = session.fromPartition("runoza-browser-" + randomUUID());
   // Keep Chromium's native platform and version for sites that select markup by UA.
@@ -439,10 +500,17 @@ function createBrowserPanel(window) {
         const selected = addTab(scope);
         await ensureVisible();
         if (scope.active !== selected) throw Error("BROWSER_ACTION_UNKNOWN");
+        const current = () => {
+          checkVisible();
+          if (scope.active !== selected || !scope.tabs.has(selected.id))
+            throw Error("BROWSER_ACTION_UNKNOWN");
+        };
         if (args?.url) await navigate(selected, args.url, signal);
-        checkVisible();
-        if (!scope.tabs.has(selected.id)) throw Error("BROWSER_ACTION_UNKNOWN");
-        return inventory(scope);
+        current();
+        const phase = args?.url
+          ? await settleDocument(selected, signal, current)
+          : {};
+        return { ...inventory(scope), ...phase };
       }
       if (tool === "browser_tab_select" || tool === "browser_tab_close") {
         await ensureVisible();
@@ -484,13 +552,15 @@ function createBrowserPanel(window) {
           history(target, args?.command),
         );
         check();
-        return pageState(target);
+        const phase = await settleDocument(target, signal, check);
+        return { ...pageState(target), ...phase };
       }
       if (tool === "browser_navigate") {
         await navigate(target, args?.url, signal);
         check();
+        const phase = await settleDocument(target, signal, check);
         const { url, title, httpStatus } = pageState(target);
-        return { url, title, httpStatus };
+        return { url, title, httpStatus, ...phase };
       }
       if (tool === "browser_wait") {
         const condition = args?.condition;
@@ -511,11 +581,14 @@ function createBrowserPanel(window) {
         if (!browserUrl(target.contents.getURL()))
           throw Error("BROWSER_PAGE_UNAVAILABLE");
         const deadline = Date.now() + timeout;
+        const phase = await settleDocument(target, signal, check, timeout);
         do {
           check();
           const revision = target.revision;
           const snapshot = randomUUID();
-          const blocked = [403, 429].includes(target.httpStatus);
+          const blocked =
+            Boolean(phase.verification) ||
+            [401, 403, 429, 503].includes(target.httpStatus);
           let observation;
           try {
             observation = await evaluate({
@@ -533,6 +606,7 @@ function createBrowserPanel(window) {
             target.snapshot = { id: snapshot, runId: job.browser_run_id };
             return {
               ...observation,
+              ...phase,
               matched: !blocked,
               httpStatus: target.httpStatus,
             };
@@ -561,6 +635,10 @@ function createBrowserPanel(window) {
       check();
       if (!browserUrl(target.contents.getURL()))
         throw Error("BROWSER_PAGE_UNAVAILABLE");
+      const phase =
+        tool === "browser_snapshot"
+          ? await settleDocument(target, signal, check)
+          : {};
       const revision = target.revision;
       if (tool === "browser_snapshot") {
         const snapshot = randomUUID();
@@ -568,7 +646,7 @@ function createBrowserPanel(window) {
         check();
         if (revision !== target.revision) throw Error("BROWSER_STALE_SNAPSHOT");
         target.snapshot = { id: snapshot, runId: job.browser_run_id };
-        return { ...result, httpStatus: target.httpStatus };
+        return { ...result, ...phase, httpStatus: target.httpStatus };
       }
       if (tool === "browser_screenshot") {
         let image = await target.contents.capturePage();

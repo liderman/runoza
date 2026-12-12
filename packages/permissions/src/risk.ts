@@ -75,7 +75,11 @@ export function copiesPrivateValue(
   tool: string,
   input: string,
   request: string,
-  observations: { tool: string; output: string }[],
+  observations: {
+    tool: string;
+    output: string;
+    mcp?: { connectionId: string; configurationHash: string } | null;
+  }[],
 ) {
   if (
     ![
@@ -94,6 +98,29 @@ export function copiesPrivateValue(
         : tool === "mcp_call"
           ? Object.values(data.arguments ?? {})
           : Array.from(new URL(data.url).searchParams.values());
+    // Reusing a resource identifier at its source is not a cross-service
+    // disclosure. This only removes the transfer veto; normal review still runs.
+    const lookup =
+      tool === "mcp_call" &&
+      typeof data.connectionId === "string" &&
+      data.connectionId.length > 0 &&
+      /^[a-f0-9]{64}$/.test(data.configurationHash) &&
+      /^(?:[a-z0-9]+[_.-])?(?:get|lookup|search|list|read)(?:[_.-](?:entity|entities|state|states|resource|resources|sensor|sensors|item|items|record|records))?$/i.test(
+        data.tool,
+      ) &&
+      Object.entries(data.arguments ?? {}).every(
+        ([key, v]) =>
+          (["page", "offset", "limit"].includes(key) &&
+            typeof v === "number" &&
+            Number.isSafeInteger(v) &&
+            v >= 0 &&
+            v <= 500) ||
+          (/^(?:query|id|(?:entity|resource|sensor|record|item)_id)$/.test(
+            key,
+          ) &&
+            typeof v === "string" &&
+            /^[a-z0-9_][a-z0-9_.-]{0,159}$/i.test(v)),
+      );
     return values
       .slice(0, 100)
       .some(
@@ -105,6 +132,12 @@ export function copiesPrivateValue(
             (row) =>
               ["read_file", "workspace_search", "mcp_call", "execute"].includes(
                 row.tool,
+              ) &&
+              !(
+                lookup &&
+                row.tool === "mcp_call" &&
+                row.mcp?.connectionId === data.connectionId &&
+                row.mcp?.configurationHash === data.configurationHash
               ) &&
               (row.output.includes(value) ||
                 row.output.includes(JSON.stringify(value))),

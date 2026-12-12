@@ -29,6 +29,7 @@ app.on("quit", () => {
 
 async function main() {
   let navigationRequest;
+  let transientVisits = 0;
   const chatNavigationHeaders = [];
   const server = createServer((req, res) => {
     if (browserScenario(req, res)) return;
@@ -53,6 +54,33 @@ async function main() {
           .includes("redirect_fixture=ok"),
       };
       return res.end("<h1>Redirect destination</h1>");
+    }
+    if (req.url === "/transient") {
+      transientVisits++;
+      res.statusCode = 403;
+      return res.end(
+        '<title>Antibot Challenge Page</title><script>setTimeout(()=>location.replace("/session/landing"),350)</script>',
+      );
+    }
+    if (req.url === "/loading-document")
+      return res.end(
+        '<title>Checking your browser</title><body>Checking your browser<script>setTimeout(()=>{ document.title="Ready";document.body.textContent="Loaded data" },300)</script>',
+      );
+    if (req.url === "/human")
+      return res.end(
+        '<title>Verify you are human</title><button onclick="this.textContent=123">I am human</button>',
+      );
+    if (req.url === "/limited") {
+      res.statusCode = 429;
+      return res.end("<title>Just a moment</title>");
+    }
+    if (req.url === "/pending")
+      return res.end("<title>Проверяем ваш браузер</title>");
+    if (req.url === "/delayed") {
+      res.statusCode = 503;
+      return res.end(
+        '<script>setTimeout(()=>location.replace("/next"),250)</script>',
+      );
     }
     if (req.url === "/restricted") {
       res.statusCode = 403;
@@ -265,6 +293,33 @@ async function main() {
       panel.openExternal(tab.id, "file:///etc/hosts"),
       /BROWSER_URL_INVALID/,
     );
+    const final = await run("browser_navigate", { url: origin + "/transient" });
+    assert.equal(final.httpStatus, 200);
+    assert.equal(final.url, origin + "/session/landing");
+    assert.equal(transientVisits, 1);
+    assert.equal(views()[0], visible);
+    assert.equal(
+      (await run("browser_navigate", { url: origin + "/loading-document" }))
+        .title,
+      "Ready",
+    );
+    assert.equal(
+      (await run("browser_navigate", { url: origin + "/limited" })).httpStatus,
+      429,
+    );
+    const manual = await run("browser_navigate", { url: origin + "/human" });
+    assert.equal(manual.verification, "manual");
+    assert.match((await run("browser_snapshot")).text, /I am human/);
+    const handoff = await run("browser_wait", { condition: "load" });
+    assert.equal(handoff.matched, false);
+    assert.equal(handoff.verification, "manual");
+    await panel.userAction(tab.id, "navigate", origin + "/pending");
+    const pending = await run("browser_wait", {
+      condition: "load",
+      timeoutMs: 300,
+    });
+    assert.equal(pending.verification, "pending");
+    assert.equal(pending.matched, false);
     const denied = await run("browser_navigate", {
       url: origin + "/restricted",
     });
@@ -285,7 +340,11 @@ async function main() {
       hasCookie: true,
     });
     const previous = await run("browser_snapshot");
-    const opened = await run("browser_tab_open", { url: origin + "/next" });
+    const opened = await run("browser_tab_open", { url: origin + "/delayed" });
+    assert.equal(
+      opened.tabs.find((t) => t.id === opened.activeTabId).url,
+      origin + "/next",
+    );
     const firstId = tab.activeTabId;
     const secondId = opened.activeTabId;
     assert.notEqual(firstId, secondId);
