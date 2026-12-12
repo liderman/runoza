@@ -7,6 +7,7 @@ import {
   PlugConnection,
   Terminal,
   Globe,
+  Display,
 } from "@gravity-ui/icons";
 import { ReadBatchActivity } from "./ReadBatchActivity.tsx";
 import { RunChangesButton, changeTools } from "./RunChanges.tsx";
@@ -76,6 +77,24 @@ const labels = {
     mcp_schema: "Схема инструмента MCP",
     mcp_list: "MCP · список инструментов",
     mcp_call: "MCP · вызов инструмента",
+    computer_windows: "Компьютер · доступные окна",
+    computer_select: "Компьютер · выбрать окно",
+    computer_launch: "Компьютер · запустить приложение",
+    computer_view: "Компьютер · посмотреть окно",
+    computer_focus: "Компьютер · активировать окно",
+    computer_wait: "Компьютер · дождаться текста",
+    computer_pointer: "Компьютер · действие мышью",
+    computer_wheel: "Компьютер · прокрутить в точке",
+    computer_drag: "Компьютер · перетащить",
+    computer_type: "Компьютер · ввести текст",
+    computer_key: "Компьютер · сочетание клавиш",
+    computer_read: "Компьютер · прочитать текст",
+    computer_snapshot: "Компьютер · прочитать окно",
+    computer_screenshot: "Компьютер · сделать снимок окна",
+    computer_click: "Компьютер · нажать",
+    computer_fill: "Компьютер · заменить текст",
+    computer_press: "Компьютер · нажать клавишу",
+    computer_scroll: "Компьютер · прокрутить",
     browser_navigate: "Браузер · открыть страницу",
     browser_snapshot: "Браузер · прочитать страницу",
     browser_wait: "Браузер · дождаться результата",
@@ -134,6 +153,24 @@ const labels = {
     mcp_schema: "MCP tool schema",
     mcp_list: "MCP · list tools",
     mcp_call: "MCP · call tool",
+    computer_windows: "Computer · shared windows",
+    computer_select: "Computer · select window",
+    computer_launch: "Computer · launch app",
+    computer_view: "Computer · observe window",
+    computer_focus: "Computer · focus window",
+    computer_wait: "Computer · wait for text",
+    computer_pointer: "Computer · pointer",
+    computer_wheel: "Computer · wheel",
+    computer_drag: "Computer · drag",
+    computer_type: "Computer · type text",
+    computer_key: "Computer · keyboard shortcut",
+    computer_read: "Computer · read text",
+    computer_snapshot: "Computer · read window",
+    computer_screenshot: "Computer · capture window",
+    computer_click: "Computer · click",
+    computer_fill: "Computer · replace text",
+    computer_press: "Computer · press key",
+    computer_scroll: "Computer · scroll",
     browser_navigate: "Browser · open page",
     browser_snapshot: "Browser · read page",
     browser_wait: "Browser · wait for result",
@@ -322,7 +359,8 @@ export function CodeActivity({
     change({ id: pending!.id, ...current, ...patch });
   const ru = locale === "ru";
   const browser = pending?.tool.startsWith("browser_");
-  const remember = !browser || group?.kind === "site";
+  const computer = pending?.tool.startsWith("computer_");
+  const remember = !computer && (!browser || group?.kind === "site");
   const suggestion =
     data?.suggestion?.actionId === pending?.id ? data?.suggestion : undefined;
   const canSave =
@@ -485,6 +523,7 @@ export function CodeActivity({
                       className="agent-approval-resource"
                     >
                       {codeActionTitle(pending, locale)}
+                      {computer && computerTarget(pending, data?.actions ?? [])}
                     </Text>
                     {!pending.tool.startsWith("mcp_") && (
                       <Text
@@ -492,18 +531,26 @@ export function CodeActivity({
                         variant="caption-2"
                         className="agent-wrap"
                       >
-                        {browser
-                          ? ru
-                            ? "Встроенный браузер · активная вкладка"
-                            : "Built-in browser · active tab"
-                          : (targetLabel ??
-                            (data?.localWorkspace
-                              ? locale === "ru"
-                                ? "Выбранная локальная папка"
-                                : "Selected local folder"
-                              : locale === "ru"
-                                ? "Сервер Runóza"
-                                : "Runóza server"))}
+                        {computer
+                          ? pending.tool === "computer_screenshot"
+                            ? ru
+                              ? "Снимок выбранного окна Mac сохранится в чате и может быть передан модели"
+                              : "The shared Mac window image will be saved in chat and may be sent to the model"
+                            : ru
+                              ? "Выбранное окно Mac"
+                              : "Shared Mac window"
+                          : browser
+                            ? ru
+                              ? "Встроенный браузер · активная вкладка"
+                              : "Built-in browser · active tab"
+                            : (targetLabel ??
+                              (data?.localWorkspace
+                                ? locale === "ru"
+                                  ? "Выбранная локальная папка"
+                                  : "Selected local folder"
+                                : locale === "ru"
+                                  ? "Сервер Runóza"
+                                  : "Runóza server"))}
                       </Text>
                     )}
                   </Flex>
@@ -919,6 +966,10 @@ export function approvalReason(reason: string, locale: "ru" | "en") {
       "В полученных данных есть посторонние инструкции. Проверьте действие перед запуском.",
       "Retrieved data contains untrusted instructions. Review the action before running it.",
     ],
+    SHARED_WINDOW: [
+      "Разрешено при выборе окна",
+      "Allowed when sharing this window",
+    ],
     FULL_ACCESS_RUN: [
       "Разрешено явно выбранным режимом для этого запуска",
       "Allowed by the mode explicitly selected for this run",
@@ -992,6 +1043,7 @@ export function approvalReason(reason: string, locale: "ru" | "en") {
 export function actionKind(tool?: string) {
   if (tool === "execute") return "command";
   if (tool?.startsWith("mcp_")) return "mcp";
+  if (tool?.startsWith("computer_")) return "computer";
   if (tool?.startsWith("browser_")) return "browser";
   if (tool === "research_readonly") return "agent";
   if (tool === "write_file" || tool === "edit_file" || tool === "skills_copy")
@@ -1008,6 +1060,7 @@ const actionIcons = {
   command: Terminal,
   mcp: PlugConnection,
   browser: Globe,
+  computer: Display,
   agent: PersonWorker,
   write: PencilToLine,
   read: FileText,
@@ -1017,6 +1070,46 @@ export function actionIcon(tool?: string) {
   return actionIcons[actionKind(tool)];
 }
 
+function computerTarget(action: CodeAction, actions: CodeAction[]) {
+  try {
+    const { snapshot, ref, id } = JSON.parse(action.input);
+    if (id) {
+      const inventory = actions.find(
+        (a) =>
+          a.tool === "computer_windows" &&
+          a.status === "completed" &&
+          a.output?.includes(id),
+      );
+      const entry = JSON.parse(inventory?.output ?? "").windows?.find(
+        (w: { id: string }) => w.id === id,
+      );
+      return entry ? " · " + String(entry.label).slice(0, 120) : null;
+    }
+    if (!snapshot) return null;
+    const observation = actions.find(
+      (a) =>
+        [
+          "computer_snapshot",
+          "computer_wait",
+          "computer_view",
+          "computer_screenshot",
+        ].includes(a.tool) &&
+        a.status === "completed" &&
+        a.output?.includes(snapshot),
+    );
+    const { elements, window } = JSON.parse(observation?.output ?? "");
+    if (!ref && window) return " · " + String(window).slice(0, 120);
+    const target = elements.find((e: { ref: number }) => e.ref === ref);
+    if (!target) return null;
+    const name =
+      target.title || target.label || target.placeholder || target.role;
+    return (
+      " · " + String(name).slice(0, 100) + " · " + String(window).slice(0, 120)
+    );
+  } catch {
+    return null;
+  }
+}
 export function codeActionTitle(action: CodeAction, locale: "ru" | "en") {
   const ru = locale === "ru";
   const label = codeActionLabel(action.tool, locale);
@@ -1025,6 +1118,50 @@ export function codeActionTitle(action: CodeAction, locale: "ru" | "en") {
     const line = value.trim().replace(/\s+/g, " ");
     return line.length > 100 ? line.slice(0, 100) + "…" : line;
   };
+  if (action.tool.startsWith("computer_")) {
+    try {
+      const {
+        key,
+        direction,
+        text,
+        action: kind,
+        x,
+        y,
+        toX,
+        toY,
+      } = JSON.parse(action.input);
+      if (typeof x === "number" && typeof y === "number") {
+        const descriptor = ru
+          ? (
+              {
+                click: "клик",
+                double: "двойной клик",
+                right: "правый клик",
+                move: "наведение",
+                up: "вверх",
+                down: "вниз",
+                left: "влево",
+              } as Record<string, string>
+            )[kind ?? direction]
+          : (kind ?? direction);
+        return (
+          label +
+          " · " +
+          (descriptor ? descriptor + " " : "") +
+          "(" +
+          x +
+          ", " +
+          y +
+          ")" +
+          (toX !== undefined ? " → (" + toX + ", " + toY + ")" : "")
+        );
+      }
+      const value = key ?? direction ?? text;
+      return typeof value === "string" ? label + " · " + preview(value) : label;
+    } catch {
+      return label;
+    }
+  }
   if (action.tool === "mcp_call" || action.tool === "mcp_schema") {
     const method = actionResource(action);
     return method && method !== action.tool

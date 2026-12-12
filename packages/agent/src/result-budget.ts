@@ -47,7 +47,19 @@ export function limitToolResult(
     ...tool,
     execute: async (...args) => {
       const result = await tool.execute(...args);
-      const text = resultText(result);
+      // The window JPEG has a separate byte cap. Counting base64 as text would
+      // replace the screenshot with a file notice and lose pixel coordinates.
+      const windowImage =
+        ["computer_view", "computer_screenshot"].includes(tool.name) &&
+        result.content.length === 2 &&
+        result.content[0]?.type === "text" &&
+        result.content[1]?.type === "image" &&
+        result.content[1].mimeType === "image/jpeg" &&
+        result.content[1].data.length <= 1_400_000;
+      const text =
+        windowImage && result.content[0]?.type === "text"
+          ? result.content[0].text
+          : resultText(result);
       if (
         text.length <= TOOL_RESULT_CHARS &&
         Buffer.byteLength(text) <= 200000 &&

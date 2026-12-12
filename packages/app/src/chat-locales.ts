@@ -117,6 +117,8 @@ export const chatDictionaries = {
       "The command outcome is unknown. It will not be retried automatically.",
     LEASE_LOST: "The environment lease expired. The run was stopped.",
     AGENT_STEP_LIMIT: "The agent reached its step limit.",
+    COMPUTER_TOOL_REQUIRED:
+      "The model did not verify the Mac window. Check its current state before retrying.",
     BROWSER_TOOL_REQUIRED:
       "The model skipped a required tool call. The browser task could not be verified.",
     AGENT_LOOP_LIMIT:
@@ -404,6 +406,8 @@ export const chatDictionaries = {
       "Исход команды неизвестен. Она не будет повторена автоматически.",
     LEASE_LOST: "Срок аренды окружения истёк. Запуск остановлен.",
     AGENT_STEP_LIMIT: "Агент достиг лимита шагов.",
+    COMPUTER_TOOL_REQUIRED:
+      "Модель не проверила состояние окна Mac. Проверьте результат перед повтором.",
     BROWSER_TOOL_REQUIRED:
       "Модель пропустила нужный вызов инструмента. Выполнение задачи в браузере не подтверждено.",
     AGENT_LOOP_LIMIT:

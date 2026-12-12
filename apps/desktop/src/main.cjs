@@ -32,6 +32,7 @@ if (!app.requestSingleInstanceLock()) {
 }
 let win,
   browser,
+  computer,
   config = {},
   stopping = false,
   connectionCode = "",
@@ -203,6 +204,7 @@ async function poll() {
         for (const c of result.cancelled) {
           host.cancel(c.id);
           browser?.cancel(c.id);
+          computer?.cancel(c.id);
         }
         for (const job of result.jobs) {
           if (seen.has(job.id) || active.has(job.id)) {
@@ -226,7 +228,10 @@ async function poll() {
               if (job.operation === "browser.action") {
                 if (!browser || config.token !== credentials.token)
                   throw Error("BROWSER_DEVICE_UNAVAILABLE");
-                result = await browser.action(job);
+                if (job.payload?.tool?.startsWith("computer_")) {
+                  if (!computer) throw Error("COMPUTER_UNAVAILABLE");
+                  result = await computer.action(job);
+                } else result = await browser.action(job);
               } else {
                 if (!root) throw Error("LOCAL_FOLDER_UNAVAILABLE");
                 result = await host.action(
@@ -261,6 +266,7 @@ async function poll() {
         ) {
           host.stop();
           browser?.close();
+          computer?.close();
           config.token = null;
           await save();
           await win.loadFile(path.join(__dirname, "../dist/index.html"));
@@ -284,6 +290,8 @@ app.whenReady().then(async () => {
   } catch {}
   const icon = path.join(__dirname, "../assets/icon.png");
   if (process.platform === "darwin") app.dock.setIcon(icon);
+  const supportsComputer =
+    process.platform === "darwin" && Number(os.release().split(".")[0]) >= 23;
   win = new BrowserWindow({
     icon,
     width: 1440,
@@ -295,6 +303,7 @@ app.whenReady().then(async () => {
       ? { titleBarStyle: "hiddenInset", trafficLightPosition: { x: 16, y: 14 } }
       : {}),
     webPreferences: {
+      additionalArguments: supportsComputer ? ["--runoza-computer"] : [],
       preload: path.join(__dirname, "preload.cjs"),
       nodeIntegration: false,
       contextIsolation: true,
@@ -303,6 +312,18 @@ app.whenReady().then(async () => {
     },
   });
   browser = createBrowserPanel(win);
+  if (supportsComputer) {
+    computer = require("./computer.cjs").createComputer(
+      win,
+      require("electron"),
+    );
+    for (const method of ["start", "state", "close"])
+      ipcMain.handle("desktop:computer:" + method, (e, ...args) => {
+        trusted(e);
+        if (!config.token) throw Error("COMPUTER_UNAVAILABLE");
+        return computer[method](...args);
+      });
+  }
   win.on("closed", () => browser.close());
   win.webContents.on("render-process-gone", () => browser.close());
   registerDesktopExit({
@@ -312,6 +333,7 @@ app.whenReady().then(async () => {
     stop: () => {
       stopping = true;
       host.stop();
+      computer?.close();
       browser.close();
     },
   });
@@ -394,6 +416,7 @@ app.whenReady().then(async () => {
             click: async () => {
               host.stop();
               browser.close();
+              computer?.close();
               config.token = null;
               await save();
               await win.loadFile(path.join(__dirname, "../dist/index.html"));

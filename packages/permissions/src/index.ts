@@ -92,7 +92,13 @@ const scopeKey = (a: Action) =>
 const hash = (a: Action) => digest(JSON.stringify([a.tool, a.input]));
 async function actionFor(db: Database, id: string) {
   const action = (
-    await sql<Action>`SELECT a.id,a.run_id,a.tool,a.input,r.owner_id,r.conversation_id,r.approval_mode,r.intent,COALESCE((SELECT parent_id FROM messages WHERE id=r.assistant_message_id),r.user_message_id) AS user_message_id,c.project_id,r.coding_config->>'browserScope'='true' AS browser_scope,r.coding_config->>'approvalClient' AS client_id,c.organization_id,c.desktop_workspace_id FROM code_actions a JOIN chat_runs r ON r.id=a.run_id JOIN conversations c ON c.id=r.conversation_id JOIN users u ON u.id=r.owner_id JOIN memberships m ON m.user_id=u.id AND m.organization_id=c.organization_id JOIN feature_flags f ON f.organization_id=c.organization_id WHERE a.id=${id}::uuid AND a.status='pending' AND r.status='running' AND NOT u.disabled AND (c.desktop_workspace_id IS NULL OR EXISTS(SELECT 1 FROM desktop_workspaces w JOIN desktop_devices d ON d.id=w.device_id WHERE w.id=c.desktop_workspace_id AND d.owner_id=u.id AND d.revoked_at IS NULL)) AND f.flags->>'chat'='true' AND (CASE WHEN a.tool IN ('mcp_list','mcp_call') THEN f.flags->>'mcp'='true' ELSE f.flags->>'code'='true' AND r.mode='code' END) AND ((c.project_id IS NULL AND c.owner_id=u.id) OR EXISTS(SELECT 1 FROM projects p LEFT JOIN project_members pm ON pm.project_id=p.id AND pm.user_id=u.id WHERE p.id=c.project_id AND (p.owner_id=u.id OR pm.role='editor')))`.execute(
+    await sql<Action>`SELECT a.id,a.run_id,a.tool,a.input,r.owner_id,r.conversation_id,r.approval_mode,r.intent,COALESCE((SELECT parent_id FROM messages WHERE id=r.assistant_message_id),r.user_message_id) AS user_message_id,c.project_id,r.coding_config->>'browserScope'='true' AS browser_scope,r.coding_config->>'approvalClient' AS client_id,c.organization_id,c.desktop_workspace_id FROM code_actions a JOIN chat_runs r ON r.id=a.run_id JOIN conversations c ON c.id=r.conversation_id JOIN users u ON u.id=r.owner_id JOIN memberships m ON m.user_id=u.id AND m.organization_id=c.organization_id JOIN feature_flags f ON f.organization_id=c.organization_id WHERE a.id=${id}::uuid AND a.status='pending' AND r.status='running' AND NOT u.disabled
+      AND (left(a.tool,9)<>'computer_' OR (
+        r.browser_device_id IS NOT NULL AND r.coding_config->'computer'->>'grant' IS NOT NULL
+        AND (a.tool IN ('computer_snapshot','computer_read','computer_screenshot','computer_windows','computer_select','computer_wait') OR
+             CASE WHEN a.tool='computer_view' THEN r.coding_config->'computer'->>'visual'='true' ELSE r.coding_config->'computer'->>'control'='true' END)
+        AND EXISTS(SELECT 1 FROM desktop_devices d WHERE d.id=r.browser_device_id AND d.owner_id=r.owner_id AND d.revoked_at IS NULL)
+      )) AND (c.desktop_workspace_id IS NULL OR EXISTS(SELECT 1 FROM desktop_workspaces w JOIN desktop_devices d ON d.id=w.device_id WHERE w.id=c.desktop_workspace_id AND d.owner_id=u.id AND d.revoked_at IS NULL)) AND f.flags->>'chat'='true' AND (CASE WHEN a.tool IN ('mcp_list','mcp_call') THEN f.flags->>'mcp'='true' ELSE f.flags->>'code'='true' AND r.mode='code' END) AND ((c.project_id IS NULL AND c.owner_id=u.id) OR EXISTS(SELECT 1 FROM projects p LEFT JOIN project_members pm ON pm.project_id=p.id AND pm.user_id=u.id WHERE p.id=c.project_id AND (p.owner_id=u.id OR pm.role='editor')))`.execute(
       db,
     )
   ).rows[0];
@@ -124,6 +130,7 @@ export async function suggestionFor(db: Database, id: string) {
   const a = await actionFor(db, id);
   if (
     !a ||
+    a.tool.startsWith("computer_") ||
     hardBoundary(a.tool, a.input) ||
     (a.tool.startsWith("browser_") && !groupPermission(a.tool, a.input))
   )
@@ -166,6 +173,7 @@ export async function rememberDecision(
   const blocked = !!options.block;
   const duration = blocked ? "always" : (options.duration ?? "month");
   if (
+    (scope !== "once" && a.tool.startsWith("computer_")) ||
     (allow && scope !== "once" && !!hardBoundary(a.tool, a.input)) ||
     (blocked && (allow || scope === "once" || match !== "exact")) ||
     (!allow && !blocked && scope !== "once") ||
@@ -291,7 +299,16 @@ export async function attemptAutomaticApproval(
       db,
     );
   if (denied.rows.length || requireManual) return;
-  if (a.approval_mode === "full") {
+  if (a.tool === "computer_screenshot") return;
+  const sharedRead = [
+    "computer_snapshot",
+    "computer_read",
+    "computer_windows",
+    "computer_select",
+    "computer_wait",
+    "computer_view",
+  ].includes(a.tool);
+  if (a.approval_mode === "full" || sharedRead) {
     if (signal.aborted || !eligibleForFullAccess(a.tool, a.input)) return;
     await db.transaction().execute(async (trx) => {
       await sql`SELECT id FROM chat_runs WHERE id=${a.run_id}::uuid FOR UPDATE`.execute(
@@ -301,7 +318,7 @@ export async function attemptAutomaticApproval(
       if (
         signal.aborted ||
         !live ||
-        live.approval_mode !== "full" ||
+        (!sharedRead && live.approval_mode !== "full") ||
         live.input !== a.input ||
         live.tool !== a.tool ||
         scopeKey(live) !== scopeKey(a)
@@ -313,16 +330,17 @@ export async function attemptAutomaticApproval(
         )
       ).rows.length;
       if (changed) {
-        await sql`INSERT INTO permission_decisions(action_id,action_hash,source,decision,reason_code) VALUES (${a.id}::uuid,${hash(a)},'full','allow','FULL_ACCESS_RUN') ON CONFLICT DO NOTHING`.execute(
+        await sql`INSERT INTO permission_decisions(action_id,action_hash,source,decision,reason_code) VALUES (${a.id}::uuid,${hash(a)},${sharedRead ? "rule" : "full"},'allow',${sharedRead ? "SHARED_WINDOW" : "FULL_ACCESS_RUN"}) ON CONFLICT DO NOTHING`.execute(
           trx,
         );
-        await sql`INSERT INTO audit_events(organization_id,actor_id,event,target_id) VALUES (${a.organization_id}::uuid,${a.owner_id}::uuid,'permission.full.approved',${a.id})`.execute(
+        await sql`INSERT INTO audit_events(organization_id,actor_id,event,target_id) VALUES (${a.organization_id}::uuid,${a.owner_id}::uuid,${sharedRead ? "permission.rule.approved" : "permission.full.approved"},${a.id})`.execute(
           trx,
         );
       }
     });
     return;
   }
+  if (a.tool.startsWith("computer_")) return;
   const evidence = await reviewEvidence(db, a);
   const group = groupPermission(a.tool, a.input);
   const operations = trustedOperations(a.tool, a.input);

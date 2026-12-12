@@ -37,6 +37,7 @@ import { ComposerModeMenu } from "./ComposerModeMenu.tsx";
 import { ComposerModelPicker } from "./ComposerModelPicker.tsx";
 import { ConversationInfo } from "./ConversationInfo.tsx";
 import { CodeWorkspace } from "./CodeWorkspace.tsx";
+import { ComputerButton } from "./ComputerButton.tsx";
 import { BrowserPanel } from "./BrowserPanel.tsx";
 import { ContextMeter } from "./ContextMeter.tsx";
 import {
@@ -398,6 +399,11 @@ export function ChatWorkspace({
   }, []);
   const panelTrigger = useRef<HTMLButtonElement>(null);
   const browserTrigger = useRef<HTMLButtonElement>(null);
+  const computerBridge = window.runozaDesktop?.computer;
+  const [startComputer, setStartComputer] = useConversationDraft(
+    draftKey + ":computer-start",
+    false,
+  );
   const browserBridge = window.runozaDesktop?.browser;
   const [openBrowserOnEntry, setOpenBrowserOnEntry] = useConversationDraft(
     draftKey + ":browser-open-on-entry",
@@ -755,8 +761,20 @@ export function ChatWorkspace({
           : browserOpen
             ? browserGrant
             : null;
+      const access =
+        sharedBrowser && computerBridge
+          ? await computerBridge.state(chatId)
+          : null;
+      const computer = access
+        ? {
+            grant: access.grant,
+            control: access.control,
+            visual: !!access.visual,
+          }
+        : undefined;
       const signature = JSON.stringify([
         chatId,
+        computer,
         executionEnabled || sharedBrowser ? "server" : null,
         planning,
         options.planAcceptance,
@@ -785,6 +803,7 @@ export function ChatWorkspace({
             ? { executionTarget: "server" }
             : {}),
           ...(sharedBrowser ? { browserGrant: sharedBrowser } : {}),
+          ...(computer ? { computer } : {}),
           ...(sharedBrowser && browserBridge?.tabAction
             ? { browserTabs: true }
             : {}),
@@ -1057,6 +1076,30 @@ export function ChatWorkspace({
         alignItems="center"
         flexShrink={0}
       >
+        {computerBridge && codeEnabled && !readOnly && (
+          <ComputerButton
+            bridge={computerBridge}
+            locale={locale}
+            id={initialChat}
+            busy={busy}
+            autoStart={startComputer}
+            consumed={() => setStartComputer(false)}
+            create={() =>
+              void action(async () => {
+                const c = await api.request<Conversation>(
+                  "/conversations",
+                  "POST",
+                  { title: t("newChat"), ...(projectId ? { projectId } : {}) },
+                );
+                current.current = c.id;
+                setId(c.id);
+                await list();
+                patchDraft(c.id, { "computer-start": true });
+                selectConversation(c.id);
+              })
+            }
+          />
+        )}
         {browserBridge && !readOnly && (
           <Button
             ref={browserTrigger}

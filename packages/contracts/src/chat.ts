@@ -40,6 +40,7 @@ export interface ContextEstimate {
 export interface CodingConfig {
   browserTabs?: boolean;
   browserInteractions?: boolean;
+  computer?: { grant: string; control: boolean; visual?: boolean };
   browserScope?: boolean;
   research?: boolean;
   modelJournal?: boolean;

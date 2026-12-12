@@ -17,6 +17,7 @@ import {
 } from "@runoza/providers";
 import {
   isBrowserTool,
+  isComputerTool,
   recordedActionHeader,
   type ChatMessage,
 } from "@runoza/contracts";
@@ -87,16 +88,23 @@ export async function addActionHistory(db: Database, history: ChatMessage[]) {
     const actions = rows
       .filter((a) => a.assistant_message_id === message.id)
       .map(({ assistant_message_id: _, ...a }) =>
-        isBrowserTool(a.tool)
-          ? historicalBrowserAction(a)
-          : a.tool === "skills_read" &&
-              a.input.includes("builtin:runoza-browser")
-            ? {
-                ...a,
-                output:
-                  "Browser skill read in an earlier run. Load the current instructions before relying on them for a new browser task.",
-              }
-            : a,
+        isComputerTool(a.tool)
+          ? {
+              ...a,
+              input: "",
+              output:
+                "Earlier Mac window action. Its state and references expired. Read a fresh computer_snapshot if the user still shares the window.",
+            }
+          : isBrowserTool(a.tool)
+            ? historicalBrowserAction(a)
+            : a.tool === "skills_read" &&
+                a.input.includes("builtin:runoza-browser")
+              ? {
+                  ...a,
+                  output:
+                    "Browser skill read in an earlier run. Load the current instructions before relying on them for a new browser task.",
+                }
+              : a,
       );
     recorded.set(message.id, { content: message.content, actions });
     message.content += actionTranscript(actions);

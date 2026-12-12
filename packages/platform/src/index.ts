@@ -8,6 +8,7 @@ export interface PlatformAdapter {
 
 export type {
   DesktopBridge,
+  ComputerAccess,
   DesktopBrowser,
   DesktopBrowserState,
   DesktopFolder,

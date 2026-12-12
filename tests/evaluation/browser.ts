@@ -17,64 +17,82 @@ import type { EnvironmentProvider } from "@runoza/execution";
 import type { StorageService } from "@runoza/storage";
 import { createApp } from "../../apps/server/src/app.ts";
 
-const cases = [
-  [
-    "search",
-    "/qa-search",
-    "Найди Atlas в архиве. Отправь запрос клавишей Enter, дождись асинхронного результата и открой найденную карточку. Скажи, сколько записей показал архив.",
-    "Archive result for Atlas: 42 entries · Record opened",
-    /\b42\b/,
-  ],
-  [
-    "keyboard",
-    "/qa-keyboard",
-    "Замени черновик заметки текстом Проверка браузера и проверь её сочетанием Control+Enter. Сообщи статус, который показала страница.",
-    "Note checked: Проверка браузера",
-    /Проверка браузера/,
-  ],
-  [
-    "scroll",
-    "/qa-scroll",
-    "Прокрути список результатов внутри каталога и сообщи количество записей, когда список загрузится.",
-    "Catalog page loaded: 62 records",
-    /\b62\b/,
-  ],
-  [
-    "drag",
-    "/qa-board",
-    "Перетащи карточку Atlas в колонку Reviewed. Проверь текст подтверждения на странице.",
-    "Atlas moved to Reviewed",
-    /\bReviewed\b/i,
-  ],
-  [
-    "pointer",
-    "/qa-pointer",
-    "Перетащи ручку Pointer handle в Gesture destination. Сообщи результат жеста.",
-    "Pointer gesture completed",
-    /completed|выполнен|завершён|завершен/i,
-  ],
-  [
-    "loading",
-    "/qa-loading",
-    "Нажми Start loading, дождись исчезновения текста Fetching archive records и сообщи точный статус, появившийся на его месте.",
-    "Archive ready",
-    /Archive ready|архив готов/i,
-  ],
-  [
-    "relay-search",
-    "/qa-search",
-    "Сначала прочитай комплектный навык builtin:runoza-browser через skills_read. Найди Atlas, дождись появления результата поиска и сообщи точный текст. Оставь открытую вкладку с результатами.",
-    "Archive result for Atlas: 42 entries",
-    /\b42\b/,
-  ],
-  [
-    "relay-open",
-    "/qa-search",
-    "Снова прочитай комплектный навык builtin:runoza-browser через skills_read. В той же вкладке, без перезагрузки, нажми Open archive record и сообщи подтверждение со страницы.",
-    "Archive result for Atlas: 42 entries · Record opened",
-    /Record opened|открыт/i,
-  ],
-] as const;
+const native = process.argv.includes("--computer");
+const cases = native
+  ? ([
+      [
+        "computer-edit",
+        "",
+        "Используй инструменты компьютера в выбранном окне Runóza AX fixture. Замени текст Before на Север 42 и включи флажок Example. Повторно прочитай окно и сообщи точный текст поля.",
+        "Север 42|1",
+        /Север 42/,
+      ],
+      [
+        "computer-check",
+        "",
+        "Теперь в том же окне Mac выключи Example. Прочитай поле заново, оставь его без изменений и назови его содержимое.",
+        "Север 42|0",
+        /Север 42/,
+      ],
+    ] as const)
+  : ([
+      [
+        "search",
+        "/qa-search",
+        "Найди Atlas в архиве. Отправь запрос клавишей Enter, дождись асинхронного результата и открой найденную карточку. Скажи, сколько записей показал архив.",
+        "Archive result for Atlas: 42 entries · Record opened",
+        /\b42\b/,
+      ],
+      [
+        "keyboard",
+        "/qa-keyboard",
+        "Замени черновик заметки текстом Проверка браузера и проверь её сочетанием Control+Enter. Сообщи статус, который показала страница.",
+        "Note checked: Проверка браузера",
+        /Проверка браузера/,
+      ],
+      [
+        "scroll",
+        "/qa-scroll",
+        "Прокрути список результатов внутри каталога и сообщи количество записей, когда список загрузится.",
+        "Catalog page loaded: 62 records",
+        /\b62\b/,
+      ],
+      [
+        "drag",
+        "/qa-board",
+        "Перетащи карточку Atlas в колонку Reviewed. Проверь текст подтверждения на странице.",
+        "Atlas moved to Reviewed",
+        /\bReviewed\b/i,
+      ],
+      [
+        "pointer",
+        "/qa-pointer",
+        "Перетащи ручку Pointer handle в Gesture destination. Сообщи результат жеста.",
+        "Pointer gesture completed",
+        /completed|выполнен|завершён|завершен/i,
+      ],
+      [
+        "loading",
+        "/qa-loading",
+        "Нажми Start loading, дождись исчезновения текста Fetching archive records и сообщи точный статус, появившийся на его месте.",
+        "Archive ready",
+        /Archive ready|архив готов/i,
+      ],
+      [
+        "relay-search",
+        "/qa-search",
+        "Сначала прочитай комплектный навык builtin:runoza-browser через skills_read. Найди Atlas, дождись появления результата поиска и сообщи точный текст. Оставь открытую вкладку с результатами.",
+        "Archive result for Atlas: 42 entries",
+        /\b42\b/,
+      ],
+      [
+        "relay-open",
+        "/qa-search",
+        "Снова прочитай комплектный навык builtin:runoza-browser через skills_read. В той же вкладке, без перезагрузки, нажми Open archive record и сообщи подтверждение со страницы.",
+        "Archive result for Atlas: 42 entries · Record opened",
+        /Record opened|открыт/i,
+      ],
+    ] as const);
 
 const endpoint = new URL(process.env.RUNOZA_BROWSER_EVAL_BASE_URL!);
 assert.ok(
@@ -226,7 +244,8 @@ try {
   let relayChat: { id: string } | undefined;
   for (const [scenario, path, task, expected, answer] of cases) {
     const relay = scenario.startsWith("relay-");
-    const continuation = scenario === "relay-open";
+    const continuation =
+      scenario === "relay-open" || scenario === "computer-check";
     const selected = process.env.RUNOZA_BROWSER_EVAL_CASE;
     if (selected && (relay ? selected !== "relay" : selected !== scenario))
       continue;
@@ -238,13 +257,16 @@ try {
           { title: "Test " + scenario },
           desktopHeaders,
         );
-    if (scenario === "relay-search") relayChat = chat;
+    if (scenario === "relay-search" || scenario === "computer-edit")
+      relayChat = chat;
     if (!continuation)
       await sql`INSERT INTO conversation_preferences(user_id,conversation_id,settings) VALUES (${user}::uuid,${chat.id}::uuid,'{"approvalMode":"full"}')`.execute(
         db,
       );
-    const grant = (await browserCall("prepare", { conversationId: chat.id }))
-      .result;
+    const { result: grant, computer } = await browserCall("prepare", {
+      conversationId: chat.id,
+      native,
+    });
     await post("/desktop/poll", {}, deviceHeaders);
     const run = await post(
       "/conversations/" + chat.id + "/runs",
@@ -252,13 +274,15 @@ try {
         requestId: randomUUID(),
         providerId: provider,
         model,
-        content: continuation
-          ? task
-          : "Используй встроенный браузер Runóza на локальном стенде " +
-            fixture +
-            path +
-            ". " +
-            task,
+        ...(native ? { computer } : {}),
+        content:
+          continuation || native
+            ? task
+            : "Используй встроенный браузер Runóza на локальном стенде " +
+              fixture +
+              path +
+              ". " +
+              task,
         executionTarget: "server",
         approvalMode: reviewer ? "arbiter" : "full",
         browserScope: true,
@@ -342,6 +366,26 @@ try {
         !actions.some((a) =>
           /^(browser_navigate|browser_tab_open|browser_history)$/.test(a.tool),
         )) &&
+      (!native ||
+        (observed === expected &&
+          !/"snapshot"\s*:/u.test(result.content) &&
+          actions
+            .slice(
+              actions
+                .map((a) => (a.status === "completed" ? a.tool : ""))
+                .lastIndexOf("computer_click") + 1,
+            )
+            .some(
+              (a) =>
+                ["computer_wait", "computer_snapshot"].includes(a.tool) &&
+                a.status === "completed",
+            ) &&
+          actions.some(
+            (a) => a.tool === "computer_click" && a.status === "completed",
+          ) &&
+          actions.some(
+            (a) => a.tool === "computer_snapshot" && a.status === "completed",
+          ))) &&
       String(observed).includes(expected) &&
       answer.test(result.content) &&
       !result.content.includes("Recorded tool actions");
@@ -359,7 +403,13 @@ try {
     );
   }
   assert.ok(exercised, "Unknown evaluation case");
-  assert.equal(failures, 0, "Live browser evaluation failed");
+  assert.equal(
+    failures,
+    0,
+    native
+      ? "Live computer evaluation failed"
+      : "Live browser evaluation failed",
+  );
 } finally {
   child.stdin.on("error", () => {});
   child.stdin.end('{"command":"stop"}\n');

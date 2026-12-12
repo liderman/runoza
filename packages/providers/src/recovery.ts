@@ -35,7 +35,7 @@ export interface GenerationControl {
   signal: AbortSignal;
   kind?: "model" | "summary";
   recover?: boolean;
-  /** Retry a text-only browser turn once with this named tool. */
+  /** Retry an unverified text-only turn once with a read-only tool. */
   retryWithTool?: string;
 }
 const stableCodes = new Set([
@@ -53,6 +53,7 @@ const stableCodes = new Set([
   "PLAN_TARGET_CHANGED",
   "REVISION_UNAVAILABLE",
   "BROWSER_TOOL_REQUIRED",
+  "COMPUTER_TOOL_REQUIRED",
 ]);
 // Long-context prefill can take well over 30 seconds. Cancellation and the
 // run deadline remain authoritative; this bounds an individual HTTP request.
@@ -197,13 +198,16 @@ export function managedStream(
           if (event.type !== "start" || !started) out.push(event);
           if (event.type === "start") started = true;
         };
+        const requiredToolCode = control.retryWithTool?.startsWith("computer_")
+          ? "COMPUTER_TOOL_REQUIRED"
+          : "BROWSER_TOOL_REQUIRED";
         const raw = streamSimple(model, ctx, {
           ...options,
           signal,
           maxRetries: 0,
           onPayload: async (payload, m) => {
             const changed = (await options?.onPayload?.(payload, m)) ?? payload;
-            if (reason === "BROWSER_TOOL_REQUIRED" && control.retryWithTool)
+            if (reason === requiredToolCode && control.retryWithTool)
               return {
                 ...(changed as Record<string, unknown>),
                 tool_choice: {
@@ -308,7 +312,7 @@ export function managedStream(
             : control.retryWithTool &&
                 !turnTool &&
                 (final.stopReason === "stop" || final.stopReason === "length")
-              ? "BROWSER_TOOL_REQUIRED"
+              ? requiredToolCode
               : final.stopReason === "length"
                 ? "OUTPUT_LIMIT"
                 : final.stopReason === "error" || final.stopReason === "aborted"
@@ -329,9 +333,9 @@ export function managedStream(
         });
         parentId = attemptId;
         attemptId = undefined;
-        if (code === "BROWSER_TOOL_REQUIRED" && reason !== code && round < 2) {
+        if (code === requiredToolCode && reason !== code && round < 2) {
           // No tool was dispatched. Drop the unsupported prose and ask for an
-          // actual tool call without replaying any earlier browser action.
+          // actual tool call without replaying any earlier action.
           reason = code;
           round++;
           continue;

@@ -226,6 +226,57 @@ test("scoped permissions and independent reviewer preserve human control, ACL, b
       },
     );
     await t.test(
+      "computer access requires a live grant, never remembers clicks, and keeps screenshots manual",
+      async () => {
+        const r = await makeRun(),
+          device = randomUUID();
+        const observe = await action(r.id, "{}", "computer_snapshot");
+        await review(observe);
+        assert.equal(await status(observe), "pending");
+        await sql`INSERT INTO desktop_devices(id,owner_id,token_hash,name,last_seen) VALUES (${device}::uuid,${alice.id}::uuid,${randomUUID()},'Test Mac',now())`.execute(
+          db,
+        );
+        await sql`UPDATE chat_runs SET browser_device_id=${device}::uuid,browser_grant_id=gen_random_uuid(),coding_config=jsonb_build_object('computer',jsonb_build_object('grant',gen_random_uuid(),'control',true)) WHERE id=${r.id}::uuid`.execute(
+          db,
+        );
+        await review(observe);
+        assert.equal(await status(observe), "approved");
+        const click = await action(
+          r.id,
+          JSON.stringify({ ref: 1, snapshot: randomUUID() }),
+          "computer_click",
+        );
+        await review(click);
+        assert.equal(await status(click), "pending");
+        await call(
+          "/runs/" + r.id + "/approval",
+          "POST",
+          { actionId: click, allow: true, scope: "conversation" },
+          alice,
+          400,
+        );
+        await sql`UPDATE chat_runs SET approval_mode='arbiter' WHERE id=${r.id}::uuid`.execute(
+          db,
+        );
+        await review(click);
+        assert.equal(await status(click), "pending");
+        await sql`UPDATE chat_runs SET approval_mode='full' WHERE id=${r.id}::uuid`.execute(
+          db,
+        );
+        await review(click);
+        assert.equal(await status(click), "approved");
+        const shot = await action(r.id, "{}", "computer_screenshot");
+        await review(shot);
+        assert.equal(await status(shot), "pending");
+        await sql`UPDATE desktop_devices SET revoked_at=now() WHERE id=${device}::uuid`.execute(
+          db,
+        );
+        const revoked = await action(r.id, "{}", "computer_snapshot");
+        await review(revoked);
+        assert.equal(await status(revoked), "pending");
+      },
+    );
+    await t.test(
       "remembered approval matches exact action, actor, conversation and selected workspace",
       async () => {
         const r = await makeRun(),

@@ -24,7 +24,7 @@
     "check": "npm run lint && npm run typecheck && npm run build && npm test && npm run test:ui && npm run licenses",
     "format": "prettier --write compose.yaml apps packages scripts tests deploy .github",
     "build:web": "vite build --config apps/web/vite.config.ts",
-    "build:desktop": "vite build --config apps/desktop/vite.config.ts",
+    "build:desktop": "vite build --config apps/desktop/vite.config.ts && node scripts/build-computer.mjs",
     "desktop": "electron apps/desktop",
     "package:desktop": "npm run build:packages && npm run build:desktop && node scripts/package-desktop.mjs",
     "build:packages": "tsc -p tsconfig.build.json && node scripts/build.mjs",
@@ -35,6 +35,7 @@
     "eval:coding": "npm run build:packages && node --import tsx tests/evaluation/coding.ts",
     "eval:workflows": "npm run build:packages && node --import tsx tests/evaluation/workflows.ts",
     "eval:permissions": "npm run build:packages && node --import tsx tests/evaluation/permissions.ts",
+    "eval:computer": "npm run build:packages && node scripts/build-computer.mjs --test && node --import tsx tests/evaluation/browser.ts --computer",
     "eval:browser": "npm run build:packages && node --import tsx tests/evaluation/browser.ts"
   },
   "devDependencies": {

@@ -192,6 +192,10 @@ test("desktop linking, ownership, queue fencing, offline and revocation", async 
       ],
       ["browser_tab_close", { tabId }, { activeTabId: null, tabs: [] }],
     ] as const;
+    const computerGrant = randomUUID(),
+      windowSnapshot = randomUUID();
+    const visualSnapshot = randomUUID(),
+      sharedId = randomUUID();
     const nextSnapshot = randomUUID();
     const followUpCalls = [
       ["skills_read", { versionId: "builtin:runoza-browser" }, null],
@@ -227,6 +231,58 @@ test("desktop linking, ownership, queue fencing, offline and revocation", async 
         { snapshot: nextSnapshot, fromRef: 1, toRef: 2 },
         { dragged: true },
       ],
+      [
+        "computer_snapshot",
+        {},
+        {
+          snapshot: windowSnapshot,
+          window: "Fixture",
+          elements: [
+            { ref: 1, role: "AXButton", title: "Example", click: true },
+          ],
+        },
+      ],
+      [
+        "computer_click",
+        { snapshot: windowSnapshot, ref: 1 },
+        { dispatched: true },
+      ],
+      [
+        "computer_windows",
+        {},
+        { windows: [{ id: sharedId, label: "Fixture", active: true }] },
+      ],
+      ["computer_select", { id: sharedId }, { label: "Fixture" }],
+      ["computer_focus", {}, { active: true }],
+      [
+        "computer_view",
+        {},
+        {
+          window: "Fixture",
+          snapshot: visualSnapshot,
+          jpeg: "/9j/2Q==",
+          width: 800,
+          height: 640,
+          ocr: [{ text: "Fixture line", x: 40, y: 18 }],
+        },
+      ],
+      [
+        "computer_drag",
+        { snapshot: visualSnapshot, x: 15, y: 60, toX: 220, toY: 510 },
+        { dispatched: true },
+      ],
+      [
+        "computer_view",
+        {},
+        {
+          window: "Fixture",
+          snapshot: randomUUID(),
+          jpeg: "/9j/2Q==",
+          width: 800,
+          height: 640,
+          ocr: [],
+        },
+      ],
     ] as const;
     let round = 0;
     let followUp = false;
@@ -239,6 +295,15 @@ test("desktop linking, ownership, queue fencing, offline and revocation", async 
       };
       for (const [tool] of calls)
         assert.ok(tools.some((entry) => entry.function.name === tool));
+      assert.equal(
+        tools.some((entry) => entry.function.name === "computer_snapshot"),
+        followUp && !keepsSkippingTools,
+      );
+      assert.equal(
+        tools.some((entry) => entry.function.name === "computer_click"),
+        followUp && !keepsSkippingTools,
+      );
+      assert.ok(!JSON.stringify(req.body).includes(computerGrant));
       const pretend = followUp && (keepsSkippingTools || !skippedFollowUpTools);
       if (pretend) skippedFollowUpTools = true;
       const next = pretend
@@ -255,6 +320,15 @@ test("desktop linking, ownership, queue fencing, offline and revocation", async 
         tools.some((entry) => entry.function.name === "browser_drag"),
         followUp,
       );
+      if (keepsSkippingTools) {
+        assert.ok(!requestText.includes(windowSnapshot));
+        assert.ok(!requestText.includes(visualSnapshot));
+      }
+      if (next?.[0] === "computer_drag") {
+        assert.ok(requestText.includes(visualSnapshot));
+        assert.match(requestText, /Fixture line/);
+        assert.match(requestText, /data:image\/jpeg;base64,\/9j\/2Q==/);
+      }
       if (followUp) {
         if (next?.[0] === "browser_snapshot" && round === 3)
           assert.match(requestText, /nextOffset/);
@@ -342,6 +416,26 @@ test("desktop linking, ownership, queue fencing, offline and revocation", async 
     await call(browserPath, browserRunPayload, headers, 409);
     await call(
       browserPath,
+      {
+        ...browserRunPayload,
+        browserGrant: undefined,
+        computer: { grant: computerGrant, control: true },
+      },
+      desktopHeaders,
+      400,
+    );
+    await call(
+      browserPath,
+      {
+        ...browserRunPayload,
+        computer: { grant: computerGrant, control: true },
+        intent: "plan",
+      },
+      desktopHeaders,
+      400,
+    );
+    await call(
+      browserPath,
       { ...browserRunPayload, intent: "plan" },
       desktopHeaders,
       400,
@@ -389,6 +483,10 @@ test("desktop linking, ownership, queue fencing, offline and revocation", async 
         assert.equal(job.workspace_id, null);
         assert.equal(job.operation, "browser.action");
         assert.equal(job.payload.grantId, grantId);
+        assert.equal(
+          job.payload.computerGrant,
+          tool.startsWith("computer_") ? computerGrant : undefined,
+        );
         assert.equal(job.payload.tool, tool);
         assert.deepEqual(job.payload.args, args);
         await call("/desktop/jobs/" + job.id + "/result", { result }, dh);
@@ -436,9 +534,11 @@ test("desktop linking, ownership, queue fencing, offline and revocation", async 
         content:
           "Use the same tab and read builtin:runoza-browser before checking the page again",
         browserInteractions: true,
+        computer: { grant: computerGrant, control: true, visual: true },
       },
       desktopHeaders,
     );
+    assert.ok(!JSON.stringify(secondRun).includes(computerGrant));
     await checkBrowserRun(secondRun.id, followUpCalls);
     const second = (
       await sql<{

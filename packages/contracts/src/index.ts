@@ -75,3 +75,4 @@ export * from "./read-batch.ts";
 export * from "./research.ts";
 export * from "./rollback-preview.ts";
 export * from "./browser.ts";
+export * from "./computer.ts";

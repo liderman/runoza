@@ -36,6 +36,7 @@ export async function desktopBrowserAction(
   args: unknown,
   signal: AbortSignal,
   expectedOrigin?: string,
+  computerGrant?: string,
 ) {
   const check = async () => {
     signal.throwIfAborted();
@@ -52,6 +53,7 @@ export async function desktopBrowserAction(
       : { tool }),
     args,
     grantId: scope.browser_grant_id,
+    ...(computerGrant ? { computerGrant } : {}),
     lease,
   });
   await sql`INSERT INTO desktop_jobs(id,device_id,browser_run_id,conversation_id,operation,payload)

@@ -8,6 +8,28 @@ contextBridge.exposeInMainWorld(
     localExtensions: () => ipcRenderer.invoke("desktop:extensions:list"),
     readLocalSkill: (id) => ipcRenderer.invoke("desktop:extensions:read", id),
     chooseFolder: () => ipcRenderer.invoke("desktop:folder"),
+    ...(process.argv.includes("--runoza-computer")
+      ? {
+          computer: Object.freeze({
+            start: (id, locale) =>
+              ipcRenderer.invoke("desktop:computer:start", id, locale),
+            state: (id) => ipcRenderer.invoke("desktop:computer:state", id),
+            close: () => ipcRenderer.invoke("desktop:computer:close"),
+            onWindow: (callback) => {
+              const listener = (_, value) => callback(value);
+              ipcRenderer.on("desktop:computer:window", listener);
+              return () =>
+                ipcRenderer.removeListener("desktop:computer:window", listener);
+            },
+            onClose: (callback) => {
+              const listener = () => callback();
+              ipcRenderer.on("desktop:computer:state", listener);
+              return () =>
+                ipcRenderer.removeListener("desktop:computer:state", listener);
+            },
+          }),
+        }
+      : {}),
     browser: Object.freeze({
       interactions: true,
       scoped: true,

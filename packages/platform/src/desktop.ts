@@ -47,7 +47,22 @@ export interface DesktopBrowser {
   onState(listener: (state: DesktopBrowserState) => void): () => void;
   onReveal?(listener: (conversationId: string) => void): () => void;
 }
+export interface ComputerAccess {
+  visual?: boolean;
+  count?: number;
+  label: string;
+  control: boolean;
+  grant: string;
+  expires: number;
+}
 export interface DesktopBridge {
+  readonly computer?: {
+    start(id: string, locale: string): Promise<ComputerAccess | null>;
+    state(id: string): Promise<ComputerAccess | null>;
+    close(): Promise<void>;
+    onWindow?(callback: (state: ComputerAccess) => void): () => void;
+    onClose(callback: () => void): () => void;
+  };
   readonly browser?: DesktopBrowser;
   readonly platform?: string;
   status(): Promise<{

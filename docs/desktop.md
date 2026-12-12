@@ -115,3 +115,13 @@ repeated. Skills are called through `/`, and anchoring controls early loading, n
 
 CLI comes separately: `npm run package:cli` → `work/cli/runoza.mjs`. Desktop bundle does not
 require checkout/node_modules, LICENSE/NOTICE is saved. Details: [extensions](extensions-guide.md) and [pre-release checks](release-checklist.md).
+
+## Computer use on macOS 14 or newer
+
+Select the monitor icon in the desktop chat header. Choose up to twelve visible windows or apps to launch. Reading through Accessibility is the default. Enable control for clicks, typing, shortcuts, scrolling, dragging and app launches. Only selected apps can be launched, without arguments. Send a new execution request.
+
+Optional visual access lets the agent inspect window images and local OCR results without a separate prompt for each frame. Saving a screenshot as a chat attachment always requires confirmation. Window data can reach the server, chat participants and the model. Choose windows without sensitive content. See the [usage, limitations and test notes](research/computer-use.md).
+
+The indicator identifies the selected app. Click it or press **Command + Shift + Period** to revoke access. Switching conversations, locking the screen, sleep or a 15-minute timeout also ends sharing.
+
+The desktop build uses the macOS Swift compiler and SDK. The packaged app includes the helper. No Swift development tools are required on the end user's machine.

@@ -1,3 +1,4 @@
+import { COMPUTER_GUIDE } from "@runoza/contracts";
 import {
   dispatchConversationQueues,
   pauseConversationQueue,
@@ -288,6 +289,7 @@ export async function createRun(
     browserGrant?: string;
     browserTabs?: boolean;
     browserInteractions?: boolean;
+    computer?: { grant: string; control: boolean; visual?: boolean };
     browserScope?: boolean;
     approvalClient?: string;
     approvalMode?: "ask" | "arbiter" | "full";
@@ -370,6 +372,14 @@ export async function createRun(
       ...(input.browserTabs ? ["browserTabs"] : []),
       ...(input.browserScope ? ["browserScope"] : []),
       ...(input.browserInteractions ? ["browserInteractions"] : []),
+      ...(input.computer
+        ? [
+            "computer",
+            input.computer.grant,
+            input.computer.control,
+            !!input.computer.visual,
+          ]
+        : []),
     ]),
   );
   const create = async (trx: Database) => {
@@ -395,6 +405,7 @@ export async function createRun(
         browser_device_id: _device,
         ...run
       } = existing;
+      if (run.coding_config) delete run.coding_config.computer;
       return run;
     }
     if (queued !== "preview") await assertRollbackIdle(trx, c.id);
@@ -402,6 +413,7 @@ export async function createRun(
     let acceptedPlan: RunPlan | null = null;
     let planTarget: PlanTarget | null = null;
     let browserDevice: string | undefined;
+    if (input.computer && !input.browserGrant) fail(400, "INVALID_REQUEST");
     if (input.browserGrant) {
       if (
         queued ||
@@ -892,6 +904,7 @@ export async function createRun(
     const config = {
       ...(input.approvalClient ? { approvalClient: input.approvalClient } : {}),
       ...codingConfig(),
+      ...(browserDevice && input.computer ? { computer: input.computer } : {}),
       ...(browserDevice && input.browserTabs ? { browserTabs: true } : {}),
       ...(browserDevice && input.browserScope ? { browserScope: true } : {}),
       ...(browserDevice && input.browserInteractions
@@ -907,12 +920,12 @@ export async function createRun(
       browserSkill: Boolean(browserDevice),
     });
     const systemPrompt =
-      config.promptVersion === "legacy-v1"
+      (config.promptVersion === "legacy-v1"
         ? AGENT_SYSTEM_PROMPT +
           (browserDevice ? BROWSER_SKILL_HINT + "\n" : "") +
           projectInstructions +
           (intent === "plan" ? "\n" + PLANNING_PROMPT : "")
-        : prompt.text;
+        : prompt.text) + (config.computer ? COMPUTER_GUIDE : "");
     const budget = contextBudget(
       input.model,
       JSON.stringify({
@@ -981,7 +994,7 @@ export async function createRun(
       plan_target: planTarget,
       accepted_plan: acceptedPlan,
       plan_version: acceptedPlan ? 1 : 0,
-      coding_config: config,
+      coding_config: { ...config, computer: undefined },
       context_limit: limits.contextTokens,
       approval_mode: approvalMode,
       mode: input.mode ?? ("chat" as const),

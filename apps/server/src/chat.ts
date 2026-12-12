@@ -458,7 +458,7 @@ export async function registerChat(
           runs: (
             await sql<
               ChatRun & { extension_manifest: unknown }
-            >`SELECT id,conversation_id,user_message_id,assistant_message_id,status,error_code,model,provider_id,seq,usage,mode,intent,model_round,model_recovery_count,model_journal_state,model_journal_reason,generation_calls,recovery_count,plan_version,plan_target,accepted_plan,approval_mode,code_state,compaction_state,compaction_count,compaction_only,coding_config,context_estimate,microcompaction_count,skill_versions,mcp_connections,extension_manifest,created_at,finished_at,COALESCE(context_limit,(SELECT (m.metadata->>'contextLength')::integer FROM provider_models m WHERE m.provider_id=chat_runs.provider_id AND m.id=chat_runs.model)) AS context_limit,max_agent_steps,EXISTS(SELECT 1 FROM run_dismissals d WHERE d.run_id=chat_runs.id AND d.user_id=${u.id}::uuid) AS dismissed FROM chat_runs WHERE conversation_id=${req.params.id}::uuid ORDER BY created_at`.execute(
+            >`SELECT id,conversation_id,user_message_id,assistant_message_id,status,error_code,model,provider_id,seq,usage,mode,intent,model_round,model_recovery_count,model_journal_state,model_journal_reason,generation_calls,recovery_count,plan_version,plan_target,accepted_plan,approval_mode,code_state,compaction_state,compaction_count,compaction_only,coding_config - 'computer' AS coding_config,context_estimate,microcompaction_count,skill_versions,mcp_connections,extension_manifest,created_at,finished_at,COALESCE(context_limit,(SELECT (m.metadata->>'contextLength')::integer FROM provider_models m WHERE m.provider_id=chat_runs.provider_id AND m.id=chat_runs.model)) AS context_limit,max_agent_steps,EXISTS(SELECT 1 FROM run_dismissals d WHERE d.run_id=chat_runs.id AND d.user_id=${u.id}::uuid) AS dismissed FROM chat_runs WHERE conversation_id=${req.params.id}::uuid ORDER BY created_at`.execute(
               trx,
             )
           ).rows.map(({ extension_manifest, ...run }) => ({
@@ -690,6 +690,7 @@ export async function registerChat(
       browserGrant?: string;
       browserTabs?: boolean;
       browserInteractions?: boolean;
+      computer?: { grant: string; control: boolean; visual?: boolean };
       browserScope?: boolean;
       approvalClient?: string;
       executionTarget?: "server";
@@ -722,6 +723,14 @@ export async function registerChat(
             ),
             executionTarget: { enum: ["server"] },
             browserGrant: uuid,
+            computer: object(
+              {
+                grant: uuid,
+                control: { type: "boolean" },
+                visual: { type: "boolean" },
+              },
+              ["grant", "control"],
+            ),
             browserTabs: { type: "boolean" },
             browserInteractions: { type: "boolean" },
             browserScope: { type: "boolean" },

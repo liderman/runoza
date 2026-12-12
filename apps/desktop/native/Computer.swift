@@ -1,0 +1,317 @@
+import AppKit
+import CryptoKit
+import ScreenCaptureKit
+
+typealias Object = [String: Any]
+enum Failure: String, Error {
+  case notLaunched = "COMPUTER_LAUNCH_REQUIRED"
+  case unavailable = "COMPUTER_WINDOW_UNAVAILABLE"
+  case stale = "COMPUTER_STALE_SNAPSHOT"
+  case denied = "COMPUTER_ACCESS_DENIED"
+  case unknown = "COMPUTER_ACTION_UNKNOWN"
+  case unsupported = "COMPUTER_UNSUPPORTED"
+  case screen = "COMPUTER_SCREEN_PERMISSION"
+}
+
+func attribute(_ element: AXUIElement, _ key: String) -> CFTypeRef? {
+  var value: CFTypeRef?
+  guard AXUIElementCopyAttributeValue(element, key as CFString, &value) == .success else {
+    return nil
+  }
+  return value
+}
+func string(_ element: AXUIElement, _ key: String) -> String {
+  String(((attribute(element, key) as? String) ?? "").prefix(240))
+}
+func equal(_ value: CFTypeRef?, _ element: AXUIElement) -> Bool {
+  guard let value else { return false }
+  return CFEqual(value, element)
+}
+func rect(_ element: AXUIElement) -> CGRect? {
+  var p = CGPoint.zero
+  var s = CGSize.zero
+  guard let pos = attribute(element, "AXPosition"), CFGetTypeID(pos) == AXValueGetTypeID(),
+    let size = attribute(element, "AXSize"), CFGetTypeID(size) == AXValueGetTypeID(),
+    AXValueGetValue(pos as! AXValue, .cgPoint, &p), AXValueGetValue(size as! AXValue, .cgSize, &s)
+  else { return nil }
+  return CGRect(origin: p, size: s)
+}
+
+struct Target {
+  let process: NSRunningApplication
+  let app: AXUIElement
+  let window: AXUIElement
+  var label: String { (process.localizedName ?? "App") + " — " + string(window, "AXTitle") }
+  func check() throws {
+    guard !process.isTerminated, !process.isHidden,
+      let windows = attribute(app, "AXWindows") as? [AXUIElement],
+      windows.contains(where: { CFEqual($0, window) }),
+      (attribute(window, "AXMinimized") as? Bool) != true,
+      (attribute(window, "AXSheets") as? [AXUIElement] ?? []).isEmpty,
+      let frame = rect(window), !frame.isEmpty
+    else { throw Failure.unavailable }
+  }
+}
+
+// Keep the full value fingerprint local. A change after the displayed prefix also invalidates a ref.
+func fingerprint(_ node: AXUIElement) -> SHA256.Digest? {
+  guard let text = attribute(node, "AXValue") as? String else { return nil }
+  return SHA256.hash(data: Data(text.utf8))
+}
+func describe(_ node: AXUIElement) -> Object? {
+  let role = string(node, "AXRole")
+  if role.isEmpty || string(node, "AXSubrole") == "AXSecureTextField" || role == "AXSecureTextField"
+  {
+    return nil
+  }
+  var row: Object = ["role": role]
+  for (attr, key) in [
+    ("AXTitle", "title"), ("AXDescription", "label"), ("AXValue", "value"),
+    ("AXPlaceholderValue", "placeholder"),
+  ] {
+    let value = string(node, attr)
+    if !value.isEmpty { row[key] = value }
+  }
+  if let number = attribute(node, "AXValue") as? NSNumber { row["value"] = number }
+  if let text = attribute(node, "AXValue") as? String, text.prefix(241).count > 240 {
+    row["moreText"] = true
+  }
+  if attribute(node, "AXEnabled") as? Bool == false {
+    row["disabled"] = true
+    return row
+  }
+  var actions: CFArray?
+  AXUIElementCopyActionNames(node, &actions)
+  let names = actions as? [String] ?? []
+  if names.contains("AXPress") { row["click"] = true }
+  var settable: DarwinBoolean = false
+  if AXUIElementIsAttributeSettable(node, "AXValue" as CFString, &settable) == .success
+    && settable.boolValue
+  {
+    if ["AXTextArea", "AXTextField", "AXComboBox"].contains(role) { row["fill"] = true }
+    if role == "AXScrollBar" { row["scroll"] = string(node, "AXOrientation") }
+  }
+  if attribute(node, "AXFocused") as? Bool == true { row["focused"] = true }
+  return row
+}
+
+final class Session {
+  let target: Target
+  let control: Bool
+  var visual: WindowImage?
+  #if FIXTURE
+    var fixtureDelivery: ((CGEvent) -> Void)?
+  #endif
+  func requireEventAccess() throws {
+    #if FIXTURE
+      if fixtureDelivery != nil && target.process.processIdentifier == getpid() { return }
+    #endif
+    guard CGPreflightPostEventAccess() else { throw Failure.denied }
+  }
+  func post(_ event: CGEvent) {
+    #if FIXTURE
+      if let fixtureDelivery, target.process.processIdentifier == getpid() {
+        fixtureDelivery(event)
+        return
+      }
+    #endif
+    event.postToPid(target.process.processIdentifier)
+  }
+  var focus: AXUIElement?
+  var observedTitle: String?
+  var observedValue: SHA256.Digest?
+  var refs: [(AXUIElement, Object, SHA256.Digest?)] = []
+  init(_ target: Target, _ control: Bool) {
+    self.target = target
+    self.control = control
+  }
+  func snapshot() throws -> Object {
+    refs.removeAll()
+    rememberFocus()
+    var rows: [Object] = []
+    var visited = 0
+    var truncated = false
+    let deadline = Date(timeIntervalSinceNow: 6)
+    var remaining = 36000
+    func visit(_ node: AXUIElement, _ depth: Int) {
+      if visited >= 500 || rows.count >= 120 || depth > 24 || Date() > deadline {
+        truncated = true
+        return
+      }
+      visited += 1
+      guard let row = describe(node) else { return }
+      if row.count > 1 {
+        remaining -= (try? JSONSerialization.data(withJSONObject: row).count) ?? 36000
+        if remaining < 0 {
+          truncated = true
+          return
+        }
+        refs.append((node, row, fingerprint(node)))
+        rows.append(row.merging(["ref": refs.count]) { a, _ in a })
+      }
+      var children: CFArray?
+      if AXUIElementCopyAttributeValues(node, "AXChildren" as CFString, 0, 501, &children)
+        == .success
+      {
+        for child in children as? [AXUIElement] ?? [] {
+          if truncated { break }
+          visit(child, depth + 1)
+        }
+      }
+    }
+    visit(target.window, 0)
+    try target.check()
+    return [
+      "window": target.label,
+      "frontmost": target.process.isActive
+        && equal(attribute(target.app, "AXFocusedWindow"), target.window), "elements": rows,
+      "truncated": truncated,
+    ]
+  }
+  func perform(_ tool: String, _ args: Object) throws -> Object {
+    try target.check()
+    if tool == "computer_snapshot" || tool == "computer_wait" {
+      visual = nil
+      if tool == "computer_wait" {
+        guard let text = args["text"] as? String, !text.isEmpty, text.count <= 160 else {
+          throw Failure.unsupported
+        }
+        let deadline = Date(timeIntervalSinceNow: 4)
+        repeat {
+          let result = try snapshot()
+          if let rows = result["elements"] as? [Object],
+            rows.contains(where: { row in
+              ["title", "label", "value"].contains(where: {
+                (row[$0] as? String)?.localizedCaseInsensitiveContains(text) == true
+              })
+            })
+          {
+            return result.merging(["matched": true]) { a, _ in a }
+          }
+          if Date() >= deadline { return result.merging(["matched": false]) { a, _ in a } }
+          RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.25))
+        } while true
+      }
+      return try snapshot()
+    }
+    if tool == "computer_screenshot" || tool == "computer_view" {
+      refs.removeAll()
+      rememberFocus()
+      let frame = try capture(target)
+      visual = frame
+      #if FIXTURE
+        return try frame.result(ocrTimeout: 60)
+      #else
+        return try frame.result()
+      #endif
+    }
+    defer {
+      refs.removeAll()
+      visual = nil
+      focus = nil
+      observedTitle = nil
+    }
+    if control && tool == "computer_focus" {
+      try target.raise()
+      return ["active": true]
+    }
+    if control && ["computer_pointer", "computer_drag", "computer_wheel"].contains(tool) {
+      try pointer(tool, args)
+      return ["dispatched": true]
+    }
+    if control && (tool == "computer_type" || tool == "computer_key") {
+      try keyboard(tool, args)
+      return ["dispatched": true]
+    }
+    guard control || tool == "computer_read", let ref = args["ref"] as? Int, ref > 0,
+      ref <= refs.count
+    else { throw Failure.stale }
+    let (node, before, knownValue) = refs[ref - 1]
+    guard equal(attribute(node, "AXWindow"), target.window),
+      let row = describe(node), NSDictionary(dictionary: before).isEqual(to: row),
+      knownValue == fingerprint(node)
+    else { throw Failure.stale }
+    if tool == "computer_read" {
+      guard let text = attribute(node, "AXValue") as? String,
+        let offset = args["offset"] as? Int, offset >= 0, offset <= 1_000_000,
+        let start = text.index(text.startIndex, offsetBy: offset, limitedBy: text.endIndex)
+      else { throw Failure.unsupported }
+      let page = text[start...].prefix(4000)
+      var output: Object = ["text": String(page)]
+      if page.endIndex != text.endIndex { output["nextOffset"] = offset + page.count }
+      return output
+    }
+    guard row["disabled"] == nil else { throw Failure.unsupported }
+    let status: AXError
+    switch tool {
+    case "computer_click" where row["click"] != nil:
+      status = AXUIElementPerformAction(node, "AXPress" as CFString)
+    case "computer_fill" where row["fill"] != nil:
+      guard let text = args["text"] as? String, text.utf16.count <= 4000 else {
+        throw Failure.unsupported
+      }
+      status = AXUIElementSetAttributeValue(node, "AXValue" as CFString, text as CFString)
+    case "computer_scroll":
+      guard let axis = row["scroll"] as? String, let d = args["direction"] as? String,
+        (axis == "AXVerticalOrientation" ? ["up", "down"] : ["left", "right"]).contains(d),
+        let value = row["value"] as? Double
+      else { throw Failure.unsupported }
+      let next = min(1, max(0, value + (["up", "left"].contains(d) ? -0.15 : 0.15)))
+      status = AXUIElementSetAttributeValue(node, "AXValue" as CFString, NSNumber(value: next))
+    case "computer_press" where row["focused"] != nil:
+      let keys: [String: CGKeyCode] = [
+        "Enter": 36, "Escape": 53, "Tab": 48, "Shift+Tab": 48, "Space": 49, "ArrowLeft": 123,
+        "ArrowRight": 124, "ArrowUp": 126, "ArrowDown": 125, "PageUp": 116, "PageDown": 121,
+        "Backspace": 51,
+      ]
+      guard let key = args["key"] as? String, let code = keys[key],
+        let down = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: true),
+        let up = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: false)
+      else { throw Failure.unsupported }
+      guard equal(attribute(target.app, "AXFocusedWindow"), target.window),
+        equal(attribute(target.app, "AXFocusedUIElement"), node)
+      else { throw Failure.stale }
+      down.flags = key == "Shift+Tab" ? .maskShift : []
+      up.flags = down.flags
+      try target.resumeAfterApproval()
+      guard equal(attribute(target.app, "AXFocusedUIElement"), node) else { throw Failure.stale }
+      try requireEventAccess()
+      post(down)
+      post(up)
+      status = .success
+    default: throw Failure.unsupported
+    }
+    guard status == .success else { throw Failure.unknown }
+    return ["dispatched": true, "verify": "Read computer_snapshot again before reporting success."]
+  }
+}
+func send(_ object: Object) {
+  guard let data = try? JSONSerialization.data(withJSONObject: object) else { exit(1) }
+  FileHandle.standardOutput.write(data + Data([10]))
+}
+
+#if !FIXTURE
+  guard AXIsProcessTrusted() else {
+    send(["error": Failure.denied.rawValue])
+    exit(0)
+  }
+  guard let session = choose(CommandLine.arguments.last == "ru") else {
+    send(["cancelled": true])
+    exit(0)
+  }
+  send(session.state())
+  runRequests(session)
+#endif
+
+func runRequests(_ session: Requests) {
+  while let line = readLine() {
+    // NSRunningApplication updates focus and termination state on the main run loop.
+    RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.01))
+    do {
+      guard let input = try JSONSerialization.jsonObject(with: Data(line.utf8)) as? Object,
+        let tool = input["tool"] as? String, let args = input["args"] as? Object
+      else { throw Failure.unsupported }
+      send(try session.perform(tool, args))
+    } catch { send(["error": (error as? Failure ?? .unknown).rawValue]) }
+  }
+}

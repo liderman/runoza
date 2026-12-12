@@ -147,3 +147,23 @@ test("literal search is bounded on huge single-line JSON and has usable continua
   ])
     assert.throws(() => agentFilePath(path), /FILE_PATH/);
 });
+test("window image stays in the vision result, independent of base64 text length", async () => {
+  const data = "a".repeat(155000);
+  const tool: AgentTool = {
+    name: "computer_view",
+    description: "",
+    label: "View",
+    parameters: { type: "object", properties: {} },
+    execute: async () => ({
+      content: [
+        { type: "text", text: "Window" },
+        { type: "image", mimeType: "image/jpeg", data },
+      ],
+      details: {},
+    }),
+  };
+  const result = await limitToolResult(tool, async () =>
+    assert.fail("Unexpected file fallback"),
+  ).execute("id", {});
+  assert.equal(result.content[1]?.type, "image");
+});

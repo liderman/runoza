@@ -1,5 +1,7 @@
 import {
   isBrowserTool,
+  isComputerTool,
+  validComputerInput,
   needsBrowserConfirmation,
   permissionPattern,
   validBrowserInput,
@@ -14,6 +16,16 @@ export function safeRelativePath(path: unknown) {
   );
 }
 export function eligibleForFullAccess(tool: string, input: string) {
+  if (isComputerTool(tool)) {
+    try {
+      return (
+        tool !== "computer_screenshot" &&
+        validComputerInput(tool, JSON.parse(input))
+      );
+    } catch {
+      return false;
+    }
+  }
   if (isBrowserTool(tool)) {
     try {
       return validBrowserInput(tool, JSON.parse(input));

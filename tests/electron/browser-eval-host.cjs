@@ -31,6 +31,7 @@ app.enableSandbox();
     }
     send(channel, ...args);
   };
+  let computer, access, lastJob;
   const emit = (value) => process.stdout.write(JSON.stringify(value) + "\n");
   emit({ origin });
   try {
@@ -39,8 +40,59 @@ app.enableSandbox();
       const { id } = message;
       if (message.command === "stop") break;
       if (message.command === "prepare") {
-        emit({ id, result: panel.prepare(message.conversationId) });
+        if (message.native) lastJob = undefined;
+        if (message.native && !computer) {
+          const {
+            createComputer,
+            nativeDriver,
+          } = require("../../apps/desktop/src/computer.cjs");
+          const { globalShortcut, powerMonitor } = require("electron");
+          await win.loadURL(origin + "/chat#/chats/" + message.conversationId);
+          computer = createComputer(
+            win,
+            {
+              powerMonitor,
+              globalShortcut,
+              systemPreferences: { isTrustedAccessibilityClient: () => true },
+            },
+            (_, onExit) =>
+              nativeDriver(
+                "ipc",
+                onExit,
+                require("node:path").resolve("work/computer/fixture"),
+              ),
+          );
+          const { grant, control } = await computer.start(
+            message.conversationId,
+            "ru",
+          );
+          access = { grant, control };
+        }
+        emit({
+          id,
+          result: panel.prepare(message.conversationId),
+          computer: access,
+        });
       } else if (message.command === "observe") {
+        if (computer) {
+          if (!lastJob) {
+            emit({ id, result: "No computer actions" });
+            continue;
+          }
+          const { elements } = await computer.action({
+            ...lastJob,
+            id: message.id,
+            payload: {
+              ...lastJob.payload,
+              tool: "computer_snapshot",
+              args: {},
+            },
+          });
+          const field = elements.find((e) => e.fill);
+          const toggle = elements.find((e) => e.title === "Example");
+          emit({ id, result: field.value + "|" + Number(toggle.value) });
+          continue;
+        }
         const view = win.contentView.children.find(
           (entry) =>
             entry instanceof WebContentsView &&
@@ -64,13 +116,29 @@ app.enableSandbox();
             new URL(job.payload.args.url).origin !== origin
           )
             throw Error("BROWSER_URL_INVALID");
-          emit({ id, result: await panel.action(job) });
+          if (computer) {
+            if (
+              ![
+                "computer_windows",
+                "computer_select",
+                "computer_snapshot",
+                "computer_read",
+                "computer_wait",
+                "computer_click",
+                "computer_fill",
+              ].includes(job.payload.tool)
+            )
+              throw Error("FIXTURE_TOOL_DENIED");
+            lastJob = job;
+            emit({ id, result: await computer.action(job) });
+          } else emit({ id, result: await panel.action(job) });
         } catch (error) {
           emit({ id, error: String(error.message) });
         }
       } else throw Error("Unknown evaluation command");
     }
   } finally {
+    computer?.close();
     panel.close();
     server.close();
     win.destroy();

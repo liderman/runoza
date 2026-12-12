@@ -1,3 +1,4 @@
+import { stripWindowEchoes } from "./window-response.ts";
 import { remainingRunTime } from "./run-deadline.ts";
 export { remainingRunTime } from "./run-deadline.ts";
 import { createResearchTool, RESEARCH_PARENT_PROMPT } from "./research.ts";
@@ -17,6 +18,13 @@ import {
 import {
   toolAllowedInIntent,
   allBrowserTools,
+  computerTools,
+  computerReadTools,
+  computerControlTools,
+  computerVisualTools,
+  isComputerTool,
+  validComputerInput,
+  COMPUTER_GUIDE,
   browserTools,
   browserTabTools,
   browserInteractionTools,
@@ -33,6 +41,8 @@ import {
   BROWSER_SKILL_HINT,
   PLANNING_PROMPT,
   requestsLiveBrowser,
+  requestsLiveComputer,
+  nextComputerObservation,
 } from "./prompt.ts";
 import { buildAgentPrompt, type CodingConfig } from "./prompt.ts";
 export { buildAgentPrompt, codingConfig, PLANNING_PROMPT } from "./prompt.ts";
@@ -46,6 +56,56 @@ import { changeJournal, observeWorkspace } from "./change-journal.ts";
 import { agentFiles, createFileTools } from "./agent-files.ts";
 import { limitToolResult, resultText, textPage } from "./result-budget.ts";
 import { historyTool } from "./history-tools.ts";
+const deviceTools = { ...computerTools, ...allBrowserTools };
+function isDeviceTool(name: string): name is keyof typeof deviceTools {
+  return Object.hasOwn(deviceTools, name);
+}
+function deviceFailure(code: string, unknown: boolean) {
+  if (unknown)
+    return `${code}. The action may have taken effect. Inspect a fresh snapshot before repeating it.`;
+  switch (code) {
+    case "COMPUTER_LAUNCH_REQUIRED":
+      return (
+        code +
+        ". Check computer_windows. Use computer_launch with its id only if the user requested starting this app."
+      );
+    case "COMPUTER_WINDOW_UNAVAILABLE":
+      return (
+        code +
+        ". Inspect computer_windows and ask the user to restore or re-share the intended window."
+      );
+    case "COMPUTER_ACCESS_DENIED":
+      return (
+        code +
+        ". Stop. Ask the user to select the window again in Runóza and start a new request."
+      );
+    case "COMPUTER_SCREEN_PERMISSION":
+      return (
+        code +
+        ". Ask the user to allow Screen Recording for Runóza in macOS settings."
+      );
+    case "COMPUTER_STALE_SNAPSHOT":
+      return code + ". Read computer_snapshot again.";
+    case "BROWSER_STALE_SNAPSHOT":
+      return (
+        code +
+        ". Take a fresh browser_snapshot and use its exact ID and ref. References from earlier snapshots or runs cannot be reused."
+      );
+    case "BROWSER_PANEL_CLOSED":
+    case "BROWSER_PANEL_HIDDEN":
+      return (
+        code +
+        ". The browser panel must be open and visible in this conversation."
+      );
+    case "BROWSER_DRAG_ENDPOINT_HIDDEN":
+      return (
+        code +
+        ". Bring both endpoints into view together and take a fresh snapshot."
+      );
+    default:
+      return code;
+  }
+}
 export const AGENT_SYSTEM_PROMPT =
   "You are Runoza assistant. Answer conversational questions directly without tools. Use tools when the task needs execution or file work. Work in the selected workspace; commands start in its root. This conversation has a persistent workspace: inspect existing files before changing them. Files persist between messages and environment restarts. Attached text is included in conversation; use it to create input files as needed. Server environments can access public HTTP/HTTPS through a restricted proxy. Server Python packages may be installed with python -m pip. Desktop commands run on the selected computer, which may be macOS, Windows or Linux. Inspect the operating system, available interpreters and dependencies before choosing commands. Prefer a workspace virtual environment (python3 -m venv .venv), then its python -m pip; creating a venv bootstraps pip even if the global interpreter lacks pip; never change global Xcode or system settings. Do not hide installation errors with tail. If a command fails, diagnose its output, recover where possible and clearly explain any remaining blocker in the user’s language. Use files_list/read/search/create/write/delete for persistent conversation scratch files even without code execution. Tool responses above 50000 characters are saved completely under virtual runoza-files/ paths. Read small pages or search relevant passages, not the whole file. Virtual paths are not shell paths: use files_export in code mode to copy to the selected workspace, then grep/jq or other commands with bounded output. Never repeat a state-changing tool just to recover its output. Execute commands only through execute; return results with publish_file. Do not claim a command or test succeeded without its result. Workspace execution, workspace file changes, exports and MCP calls require user approval, a scoped remembered permission, the configured full-access mode, or approval from the independent reviewer. Conversation scratch-file operations and metadata reads do not require an execution environment or host permission. Never claim that your own risk assessment grants permission. Execution uses the configured step budget and a one-hour active-work budget; waiting for action approval does not consume that time.\n" +
   BROWSER_ACCESS_PROMPT +
@@ -348,6 +408,7 @@ export class PiAgentRuntime implements AgentRuntime {
         authorize: authorized,
       });
     const config = initialScope.coding_config;
+    const computerAccess = browserEnabled ? config?.computer : undefined;
     const prompt = buildAgentPrompt({
       code: initialScope.mode === "code",
       planning: initialScope.intent === "plan",
@@ -363,6 +424,7 @@ export class PiAgentRuntime implements AgentRuntime {
           input.instructions +
           (initialScope.intent === "plan" ? "\n" + PLANNING_PROMPT : "")
         : prompt.text) +
+      (computerAccess ? COMPUTER_GUIDE : "") +
       (config?.research && config.modelJournal ? RESEARCH_PARENT_PROMPT : "");
     await sql`UPDATE chat_runs SET prompt_fingerprint=${createHash("sha256").update(systemPrompt).digest("hex")} WHERE id=${input.id}::uuid AND lease IS NOT DISTINCT FROM ${runLease ?? null}::uuid`.execute(
       db,
@@ -426,6 +488,9 @@ export class PiAgentRuntime implements AgentRuntime {
       ...(browserEnabled
         ? [
             ...Object.keys(browserTools),
+            ...Object.keys(computerAccess ? computerReadTools : {}),
+            ...Object.keys(computerAccess?.control ? computerControlTools : {}),
+            ...Object.keys(computerAccess?.visual ? computerVisualTools : {}),
             ...Object.keys(config?.browserTabs ? browserTabTools : {}),
             ...Object.keys(
               config?.browserInteractions ? browserInteractionTools : {},
@@ -435,8 +500,8 @@ export class PiAgentRuntime implements AgentRuntime {
     ].map((name) => ({
       name,
       label: name,
-      description: isBrowserTool(name)
-        ? allBrowserTools[name].description
+      description: isDeviceTool(name)
+        ? deviceTools[name].description
         : name === "workspace_list"
           ? "List up to 200 entries in a relative workspace directory. Empty path lists the root. Requires approval. Never follows symlinks."
           : name === "edit_file"
@@ -456,8 +521,8 @@ export class PiAgentRuntime implements AgentRuntime {
                         : name === "read_file"
                           ? "Read a relative workspace file and its SHA-256 for conflict-safe edits. Up to 1 MiB; returns a bounded page with nextOffset (UTF-16 characters), total size and hash. Requires approval."
                           : "Save a relative regular workspace file as a downloadable artifact. Maximum 1 MiB. Requires approval.",
-      parameters: isBrowserTool(name)
-        ? allBrowserTools[name].parameters
+      parameters: isDeviceTool(name)
+        ? deviceTools[name].parameters
         : name === "workspace_list"
           ? {
               type: "object",
@@ -503,7 +568,10 @@ export class PiAgentRuntime implements AgentRuntime {
                       },
                       tool: { type: "string" },
                       offset: { type: "integer", minimum: 0 },
-                      arguments: { type: "object", additionalProperties: true },
+                      arguments: {
+                        type: "object",
+                        additionalProperties: true,
+                      },
                     },
                     required:
                       name === "mcp_call"
@@ -604,7 +672,14 @@ export class PiAgentRuntime implements AgentRuntime {
           { "runoza.tool": name, "runoza.run_id": input.id },
           async () => {
             await authorized(name.startsWith("mcp_") ? "mcp" : "code");
+            const computer = isComputerTool(name) ? name : undefined;
+            if (
+              computer &&
+              (!computerAccess || !validComputerInput(computer, args))
+            )
+              throw new ExecutionError("COMPUTER_INPUT_INVALID");
             const browser = isBrowserTool(name) ? name : undefined;
+            const deviceTool = computer ?? browser;
             if (browser && !validBrowserInput(browser, args))
               throw new ExecutionError("BROWSER_INPUT_INVALID");
             const resourceArgs = args as {
@@ -691,7 +766,7 @@ export class PiAgentRuntime implements AgentRuntime {
                 details: { actionId: action.id },
               };
             }
-            const value = browser
+            const value = deviceTool
               ? JSON.stringify(args)
               : mc
                 ? JSON.stringify({
@@ -758,15 +833,16 @@ export class PiAgentRuntime implements AgentRuntime {
 
             // A fabricated or previous-run reference can never pass Electron's
             // snapshot check. Ask for a new observation before prompting the user.
-            if (browser && Object.hasOwn(args as object, "snapshot")) {
+            if (deviceTool && Object.hasOwn(args as object, "snapshot")) {
               const { snapshot } = args as { snapshot: string };
               const known =
-                await sql`SELECT 1 FROM code_actions WHERE run_id=${input.id}::uuid AND tool IN ('browser_snapshot','browser_wait') AND status='completed' AND CASE WHEN output IS JSON OBJECT THEN output::jsonb->>'snapshot' END=${snapshot} LIMIT 1`.execute(
+                await sql`SELECT 1 FROM code_actions WHERE run_id=${input.id}::uuid AND tool = ANY(${computer ? ["computer_snapshot", "computer_wait", "computer_screenshot", "computer_view"] : ["browser_snapshot", "browser_wait"]}::text[]) AND status='completed' AND CASE WHEN output IS JSON OBJECT THEN output::jsonb->>'snapshot' END=${snapshot} LIMIT 1`.execute(
                   db,
                 );
               if (!known.rows.length) {
-                const output =
-                  "BROWSER_STALE_SNAPSHOT. Take a fresh browser_snapshot and use its exact ID and ref. References from earlier snapshots or runs cannot be reused.";
+                const output = computer
+                  ? "COMPUTER_STALE_SNAPSHOT. Read computer_snapshot again."
+                  : "BROWSER_STALE_SNAPSHOT. Take a fresh browser_snapshot and use its exact ID and ref. References from earlier snapshots or runs cannot be reused.";
                 const failed = (
                   await sql<{
                     id: string;
@@ -860,20 +936,21 @@ export class PiAgentRuntime implements AgentRuntime {
               }
               return lease!.executor;
             };
-            if (!mc && !browser) await acquire();
+            if (!mc && !deviceTool) await acquire();
             await state("running");
             let observed: Map<string, string> | undefined;
             try {
-              if (browser) {
+              if (deviceTool) {
                 const scope = await authorized("code");
                 const result = await desktopBrowserAction(
                   db,
                   input.id,
                   scope.lease,
-                  browser,
+                  deviceTool,
                   args,
                   signal,
                   claimed.origin ?? undefined,
+                  computer ? computerAccess?.grant : undefined,
                 );
                 await authorized("code");
                 let fileId: string | null = null;
@@ -881,7 +958,11 @@ export class PiAgentRuntime implements AgentRuntime {
                   | { type: "image"; data: string; mimeType: string }
                   | undefined;
                 let output: string;
-                if (browser === "browser_screenshot") {
+                if (
+                  browser === "browser_screenshot" ||
+                  computer === "computer_screenshot" ||
+                  computer === "computer_view"
+                ) {
                   const { jpeg, width, height, preview } = (result ?? {}) as {
                     jpeg?: unknown;
                     width?: number;
@@ -893,21 +974,38 @@ export class PiAgentRuntime implements AgentRuntime {
                     jpeg.length > 1_400_000 ||
                     !/^[A-Za-z0-9+/]+={0,2}$/.test(jpeg)
                   )
-                    throw new ExecutionError("BROWSER_SCREENSHOT_FAILED");
+                    throw new ExecutionError(
+                      computer
+                        ? "COMPUTER_SCREENSHOT_FAILED"
+                        : "BROWSER_SCREENSHOT_FAILED",
+                    );
                   const bytes = Buffer.from(jpeg, "base64");
                   if (
                     bytes.length > 1_048_576 ||
                     bytes[0] !== 0xff ||
                     bytes[1] !== 0xd8
                   )
-                    throw new ExecutionError("BROWSER_SCREENSHOT_FAILED");
-                  fileId = await save(
-                    "browser-screenshot.jpg",
-                    bytes,
-                    true,
-                    "image/jpeg",
-                  );
-                  if (
+                    throw new ExecutionError(
+                      computer
+                        ? "COMPUTER_SCREENSHOT_FAILED"
+                        : "BROWSER_SCREENSHOT_FAILED",
+                    );
+                  if (computer !== "computer_view")
+                    fileId = await save(
+                      computer
+                        ? "window-screenshot.jpg"
+                        : "browser-screenshot.jpg",
+                      bytes,
+                      true,
+                      "image/jpeg",
+                    );
+                  if (computer && browserVision)
+                    image = {
+                      type: "image",
+                      data: jpeg,
+                      mimeType: "image/jpeg",
+                    };
+                  else if (
                     browserVision &&
                     typeof preview === "string" &&
                     preview.length <= 16000 &&
@@ -921,12 +1019,30 @@ export class PiAgentRuntime implements AgentRuntime {
                         mimeType: "image/jpeg",
                       };
                   }
+                  const visual = result as {
+                    snapshot?: string;
+                    ocr?: unknown;
+                    ocrIncomplete?: boolean;
+                    window?: string;
+                  };
                   output = JSON.stringify({
+                    ...(computer
+                      ? {
+                          snapshot: visual.snapshot,
+                          ocr: visual.ocr,
+                          ocrIncomplete: visual.ocrIncomplete,
+                          window: visual.window,
+                        }
+                      : {}),
                     fileId,
                     width,
                     height,
-                    message:
-                      "Screenshot saved to the chat. Use browser_snapshot to inspect page text and controls.",
+                    message: computer
+                      ? (fileId ? "Shared window image saved to chat. " : "") +
+                        (visual.ocrIncomplete
+                          ? "OCR unavailable. Use the image or Accessibility. Never guess coordinates."
+                          : "OCR x,y centers and pointer coordinates use the supplied image pixels.")
+                      : "Screenshot saved to the chat. Use browser_snapshot to inspect page text and controls.",
                   });
                 } else output = JSON.stringify(result);
                 await sql`UPDATE code_actions SET status='completed',output=${output},file_id=${fileId}::uuid WHERE id=${a.id}::uuid AND status='running'`.execute(
@@ -1298,24 +1414,15 @@ export class PiAgentRuntime implements AgentRuntime {
                 e instanceof ExecutionError || e instanceof McpError
                   ? e.code
                   : "EXECUTION_UNKNOWN";
-              if (browser) {
+              if (deviceTool) {
                 if (signal.aborted) throw e;
                 const unknown = [
+                  "COMPUTER_ACTION_UNKNOWN",
                   "BROWSER_ACTION_UNKNOWN",
                   "EXECUTION_UNKNOWN",
                   "BROWSER_DEVICE_UNAVAILABLE",
                 ].includes(code);
-                const output = unknown
-                  ? `${code}. The action may have taken effect. Inspect a fresh snapshot before repeating it.`
-                  : code === "BROWSER_STALE_SNAPSHOT"
-                    ? `${code}. Take a fresh browser_snapshot and use its exact ID and ref. References from earlier snapshots or runs cannot be reused.`
-                    : ["BROWSER_PANEL_CLOSED", "BROWSER_PANEL_HIDDEN"].includes(
-                          code,
-                        )
-                      ? `${code}. The browser panel must be open and visible in this conversation.`
-                      : code === "BROWSER_DRAG_ENDPOINT_HIDDEN"
-                        ? `${code}. Bring both endpoints into view together and take a fresh snapshot.`
-                        : code;
+                const output = deviceFailure(code, unknown);
                 await sql`UPDATE code_actions SET status=${unknown ? "unknown" : "failed"},output=${output} WHERE id=${a.id}::uuid AND status='running'`.execute(
                   db,
                 );
@@ -1828,6 +1935,25 @@ export class PiAgentRuntime implements AgentRuntime {
           m.role === "toolResult" ? [m.toolName] : [],
         ),
       );
+      let verifyComputer: string | undefined =
+        computerAccess && !verifyBrowser && requestsLiveComputer(currentRequest)
+          ? "computer_snapshot"
+          : undefined;
+      const observeComputer = (name: string, failed: boolean) => {
+        if (
+          !computerAccess ||
+          !isComputerTool(name) ||
+          name === "computer_windows"
+        )
+          return;
+        verifyComputer = nextComputerObservation(
+          name,
+          failed,
+          !!computerAccess.visual,
+        );
+      };
+      for (const m of recovered?.messages ?? [])
+        if (m.role === "toolResult") observeComputer(m.toolName, !!m.isError);
       let browserCalled = [...currentResults].some(isBrowserTool);
       const agent = new Agent({
         initialState: {
@@ -1890,7 +2016,7 @@ export class PiAgentRuntime implements AgentRuntime {
               },
               signal,
               retryWithTool: !verifyBrowser
-                ? undefined
+                ? verifyComputer
                 : asksForBrowserSkill && !currentResults.has("skills_read")
                   ? "skills_read"
                   : browserCalled
@@ -1961,9 +2087,12 @@ export class PiAgentRuntime implements AgentRuntime {
       });
       const stop = () => agent.abort();
       signal.addEventListener("abort", stop, { once: true });
+      let possibleEcho = "",
+        startOfTurn = true;
       agent.subscribe(async (e) => {
         if (e.type === "message_end" && e.message.role === "toolResult") {
           currentResults.add(e.message.toolName);
+          observeComputer(e.message.toolName, !!e.message.isError);
           browserCalled ||= isBrowserTool(e.message.toolName);
         }
         // Each model turn is a separate paragraph; token deltas within a turn
@@ -1984,6 +2113,19 @@ export class PiAgentRuntime implements AgentRuntime {
         }
 
         if (e.type === "message_end" && e.message.role === "assistant") {
+          const remaining =
+            possibleEcho && stripWindowEchoes(possibleEcho, e.message.content);
+          if (remaining) {
+            text += remaining;
+            if (text.length > 2_000_000) {
+              fatal = "OUTPUT_LIMIT";
+              agent.abort();
+              return;
+            }
+            await input.onText(text);
+          }
+          possibleEcho = "";
+          startOfTurn = true;
           if (e.message.stopReason === "length") fatal = "OUTPUT_LIMIT";
           const u = e.message.usage;
           if (u.totalTokens > 0) {
@@ -2008,7 +2150,19 @@ export class PiAgentRuntime implements AgentRuntime {
           e.type === "message_update" &&
           e.assistantMessageEvent.type === "text_delta"
         ) {
-          text += e.assistantMessageEvent.delta;
+          const delta = possibleEcho + e.assistantMessageEvent.delta;
+          if (
+            computerAccess &&
+            startOfTurn &&
+            delta.length <= 96000 &&
+            /^\s*(?:\{|$)/u.test(delta)
+          ) {
+            possibleEcho = delta;
+            return;
+          }
+          startOfTurn = false;
+          possibleEcho = "";
+          text += delta;
           if (text.length > 2_000_000) {
             fatal = "OUTPUT_LIMIT";
             agent.abort();

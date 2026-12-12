@@ -1,0 +1,209 @@
+import AppKit
+
+extension Target {
+  // Returning to Runóza to approve an action must not redirect input there.
+  // Never steal focus back from a third app or a different window of the target.
+  func resumeAfterApproval() throws {
+    if !process.isActive, NSWorkspace.shared.frontmostApplication?.processIdentifier == getppid(),
+      equal(attribute(app, "AXFocusedWindow"), window)
+    {
+      try raise()
+    }
+    try requireFocus()
+  }
+  func requireFocus() throws {
+    try check()
+    guard process.isActive, equal(attribute(app, "AXFocusedWindow"), window) else {
+      throw Failure.stale
+    }
+  }
+
+  func raise() throws {
+    try check()
+    if !process.isActive { _ = process.activate(options: []) }
+    _ = AXUIElementPerformAction(window, "AXRaise" as CFString)
+    let deadline = Date(timeIntervalSinceNow: 1)
+    while Date() < deadline {
+      if (try? requireFocus()) != nil { return }
+      RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.03))
+    }
+    throw Failure.stale
+  }
+  func hit(_ point: CGPoint, in frame: WindowImage) throws {
+    guard rect(window) == frame.frame, frame.frame.contains(point),
+      let list = CGWindowListCopyWindowInfo(
+        [.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [Object]
+    else { throw Failure.stale }
+    for entry in list {
+      guard let bounds = entry[kCGWindowBounds as String] as? Object,
+        let area = CGRect(dictionaryRepresentation: bounds as CFDictionary),
+        area.contains(point), (entry[kCGWindowAlpha as String] as? Double ?? 1) > 0
+      else { continue }
+      guard entry[kCGWindowNumber as String] as? CGWindowID == frame.windowID,
+        entry[kCGWindowOwnerPID as String] as? pid_t == process.processIdentifier
+      else { throw Failure.stale }
+      return
+    }
+    throw Failure.stale
+  }
+}
+
+private let keyCodes: [String: CGKeyCode] = [
+  "Enter": 36, "Escape": 53, "Tab": 48, "Space": 49, "ArrowLeft": 123, "ArrowRight": 124,
+  "ArrowUp": 126, "ArrowDown": 125, "PageUp": 116, "PageDown": 121, "Backspace": 51,
+  "Home": 115, "End": 119, "Delete": 117, "a": 0, "f": 3, "g": 5, "z": 6, "s": 1, "n": 45,
+  "b": 11, "i": 34, "u": 32, "+": 24, "-": 27, "0": 29,
+]
+private let shortcuts: Set<String> = [
+  "Meta+a", "Meta+f", "Meta+g", "Meta+Shift+g", "Meta+z", "Meta+Shift+z", "Meta+s", "Meta+n",
+  "Meta+b", "Meta+i", "Meta+u", "Meta++", "Meta+-", "Meta+0", "Shift+Tab", "Shift+Enter",
+  "Meta+ArrowLeft", "Meta+ArrowRight", "Meta+ArrowUp", "Meta+ArrowDown",
+  "Shift+ArrowLeft", "Shift+ArrowRight", "Shift+ArrowUp", "Shift+ArrowDown",
+  "Alt+ArrowLeft", "Alt+ArrowRight", "Meta+Shift+ArrowLeft", "Meta+Shift+ArrowRight",
+]
+
+extension Session {
+  func rememberFocus() {
+    observedTitle = string(target.window, "AXTitle")
+    focus = nil
+    observedValue = nil
+    if let current = attribute(target.app, "AXFocusedUIElement"),
+      CFGetTypeID(current) == AXUIElementGetTypeID()
+    {
+      let node = current as! AXUIElement
+      guard string(node, "AXSubrole") != "AXSecureTextField",
+        string(node, "AXRole") != "AXSecureTextField"
+      else { return }
+      focus = node
+      observedValue = fingerprint(node)
+    }
+  }
+  func confirmFocus() throws {
+    try target.requireFocus()
+    guard let focus, observedTitle == string(target.window, "AXTitle"),
+      equal(attribute(target.app, "AXFocusedUIElement"), focus),
+      CFEqual(focus, target.window) || equal(attribute(focus, "AXWindow"), target.window),
+      string(focus, "AXSubrole") != "AXSecureTextField",
+      string(focus, "AXRole") != "AXSecureTextField"
+    else { throw Failure.stale }
+  }
+  func keyboard(_ tool: String, _ args: Object) throws {
+    try target.resumeAfterApproval()
+    try confirmFocus()
+    guard let focus, observedValue == fingerprint(focus) else { throw Failure.stale }
+    try requireEventAccess()
+    func press(_ code: CGKeyCode, flags: CGEventFlags = [], units: [UniChar] = []) throws {
+      guard let down = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: true),
+        let up = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: false)
+      else { throw Failure.unsupported }
+      down.flags = flags
+      up.flags = flags
+      if !units.isEmpty {
+        down.keyboardSetUnicodeString(stringLength: units.count, unicodeString: units)
+      }
+      post(down)
+      post(up)
+    }
+    if tool == "computer_type" {
+      guard let text = args["text"] as? String, !text.isEmpty, text.utf16.count <= 1000,
+        !text.unicodeScalars.contains(where: CharacterSet.controlCharacters.contains)
+      else { throw Failure.unsupported }
+      var sent = false
+      for character in text {
+        let units = Array(String(character).utf16)
+        do {
+          guard units.count <= 20 else { throw Failure.unsupported }
+          try confirmFocus()
+          try press(0, units: units)
+          sent = true
+          Thread.sleep(forTimeInterval: 0.004)
+        } catch {
+          if sent { throw Failure.unknown }
+          throw error
+        }
+      }
+    } else {
+      guard let key = args["key"] as? String,
+        shortcuts.contains(key) || (key.count > 1 && keyCodes[key] != nil),
+        let code = keyCodes[key == "Meta++" ? "+" : String(key.split(separator: "+").last ?? "")]
+      else { throw Failure.unsupported }
+      var flags: CGEventFlags = []
+      if key.contains("Meta+") { flags.insert(.maskCommand) }
+      if key.contains("Shift+") || key == "Meta++" { flags.insert(.maskShift) }
+      if key.contains("Alt+") { flags.insert(.maskAlternate) }
+      try press(code, flags: flags)
+    }
+  }
+
+  func pointer(_ tool: String, _ args: Object) throws {
+    guard let visual, observedTitle == string(target.window, "AXTitle") else { throw Failure.stale }
+    try target.resumeAfterApproval()
+    let start = try visual.point(args)
+    let end = tool == "computer_drag" ? try visual.point(args, "toX", "toY") : start
+    let current = try capture(target)
+    guard visual.matches(current, near: start), visual.matches(current, near: end) else {
+      throw Failure.stale
+    }
+    try target.requireFocus()
+    try target.hit(start, in: current)
+    try target.hit(end, in: current)
+    try requireEventAccess()
+    func sendPoint(_ event: CGEvent) {
+      event.setIntegerValueField(.mouseEventWindowUnderMousePointer, value: Int64(current.windowID))
+      event.setIntegerValueField(
+        .mouseEventWindowUnderMousePointerThatCanHandleThisEvent, value: Int64(current.windowID))
+      post(event)
+    }
+    if tool == "computer_wheel" {
+      guard let direction = args["direction"] as? String, let n = args["pixels"] as? Int,
+        (1...1600).contains(n),
+        ["up", "down", "left", "right"].contains(direction)
+      else { throw Failure.unsupported }
+      let delta = Int32(n * (["down", "right"].contains(direction) ? -1 : 1))
+      let vertical = ["up", "down"].contains(direction)
+      guard
+        let event = CGEvent(
+          scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2,
+          wheel1: vertical ? delta : 0, wheel2: vertical ? 0 : delta, wheel3: 0)
+      else { throw Failure.unsupported }
+      event.location = start
+      sendPoint(event)
+      return
+    }
+    let kind = tool == "computer_drag" ? "drag" : args["action"] as? String
+    guard let kind, ["click", "right", "double", "move", "drag"].contains(kind) else {
+      throw Failure.unsupported
+    }
+    let right = kind == "right"
+    func mouse(_ type: CGEventType, _ point: CGPoint, _ count: Int64 = 1) throws {
+      guard
+        let event = CGEvent(
+          mouseEventSource: nil, mouseType: type, mouseCursorPosition: point,
+          mouseButton: right ? .right : .left)
+      else { throw Failure.unknown }
+      event.flags = []
+      event.setIntegerValueField(.mouseEventClickState, value: count)
+      sendPoint(event)
+    }
+    try mouse(.mouseMoved, start)
+    if kind == "move" { return }
+    for count: Int64 in 1...(kind == "double" ? 2 : 1) {
+      try target.requireFocus()
+      try target.hit(start, in: current)
+      try mouse(right ? .rightMouseDown : .leftMouseDown, start, count)
+      var point = start
+      defer { try? mouse(right ? .rightMouseUp : .leftMouseUp, point, count) }
+      if kind == "drag" {
+        for step in 1...20 {
+          let t = CGFloat(step) / 20
+          let next = CGPoint(x: start.x + (end.x - start.x) * t, y: start.y + (end.y - start.y) * t)
+          guard (try? target.requireFocus()) != nil, (try? target.hit(next, in: current)) != nil
+          else { throw Failure.unknown }
+          try mouse(.leftMouseDragged, next)
+          point = next
+          Thread.sleep(forTimeInterval: 0.012)
+        }
+      }
+    }
+  }
+}

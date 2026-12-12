@@ -1,0 +1,331 @@
+import { test } from "node:test";
+import { strict as assert } from "node:assert";
+import { EventEmitter } from "node:events";
+import { randomUUID } from "node:crypto";
+import { createRequire } from "node:module";
+import {
+  validComputerInput,
+  toolAllowedInIntent,
+  computerTools,
+} from "../../packages/contracts/src/index.ts";
+import { eligibleForFullAccess } from "../../packages/permissions/src/policy.ts";
+const { createComputer } = createRequire(import.meta.url)(
+  "../../apps/desktop/src/computer.cjs",
+);
+test("computer intent, input and permission ceilings", () => {
+  const ref = { snapshot: randomUUID(), ref: 1 };
+  for (const name of Object.keys(computerTools))
+    assert.equal(toolAllowedInIntent("plan", name), false);
+  assert.equal(validComputerInput("computer_click", ref), true);
+  assert.equal(
+    validComputerInput("computer_read", { ...ref, offset: -1 }),
+    false,
+  );
+  assert.equal(
+    validComputerInput("computer_read", { ...ref, offset: 4000 }),
+    true,
+  );
+  assert.equal(validComputerInput("computer_click", { ...ref, ref: 0 }), false);
+  assert.equal(
+    validComputerInput("computer_fill", { ...ref, text: "ю".repeat(4001) }),
+    false,
+  );
+  assert.equal(
+    validComputerInput("computer_fill", { ...ref, text: "Тест" }),
+    true,
+  );
+  assert.equal(validComputerInput("computer_snapshot", { pid: 33 }), false);
+  assert.equal(
+    validComputerInput("computer_press", { ...ref, key: "Meta+V" }),
+    false,
+  );
+  assert.equal(
+    validComputerInput("computer_scroll", { ...ref, direction: "down" }),
+    true,
+  );
+  assert.equal(eligibleForFullAccess("computer_screenshot", "{}"), false);
+  assert.equal(
+    eligibleForFullAccess("computer_click", JSON.stringify(ref)),
+    true,
+  );
+});
+async function fixture(control = true, visual = false) {
+  const id = randomUUID();
+  const powerMonitor = new EventEmitter();
+  const webContents = Object.assign(new EventEmitter(), {
+    getURL: () => "https://example.test/#/chats/" + id,
+    send: () => {},
+  });
+  const win = Object.assign(new EventEmitter(), {
+    webContents,
+    isDestroyed: () => false,
+  });
+  let stopped = false;
+  let release = () => {};
+  const calls: string[] = [];
+  const broker = createComputer(
+    win,
+    {
+      powerMonitor,
+      systemPreferences: {
+        isTrustedAccessibilityClient: () => true,
+        getMediaAccessStatus: () => "granted",
+      },
+      globalShortcut: {
+        register: (_: string, cb: () => void) => {
+          release = cb;
+          return true;
+        },
+        unregister: () => {},
+      },
+    },
+    () => ({
+      request: async (input?: { tool: string }) => {
+        if (!input) return { label: "Fixture", control, visual };
+        calls.push(input.tool);
+        return input.tool === "computer_snapshot"
+          ? { elements: [{ ref: 1 }] }
+          : { dispatched: true };
+      },
+      stop: () => {
+        stopped = true;
+      },
+    }),
+  );
+  const session = await broker.start(id, "ru");
+  const run = randomUUID();
+  function job(tool: string, args = {}, grant = session.grant) {
+    return {
+      id: randomUUID(),
+      conversation_id: id,
+      browser_run_id: run,
+      payload: { computerGrant: grant, tool, args, lease: "one" },
+    };
+  }
+  return {
+    id,
+    broker,
+    job,
+    powerMonitor,
+    webContents,
+    calls,
+    release,
+    stopped: () => stopped,
+  };
+}
+test("native grant is separate, restricted to one chat, run, lease and observation", async () => {
+  const { id, broker, job, calls, release, stopped } = await fixture();
+  try {
+    await assert.rejects(
+      broker.action(job("computer_snapshot", {}, randomUUID())),
+      /DENIED/,
+    );
+    await assert.rejects(
+      broker.action({
+        ...job("computer_snapshot"),
+        conversation_id: randomUUID(),
+      }),
+      /DENIED/,
+    );
+    const a = await broker.action(job("computer_snapshot"));
+    const click = job("computer_click", { snapshot: a.snapshot, ref: 1 });
+    await assert.rejects(
+      broker.action({ ...click, browser_run_id: randomUUID() }),
+      /STALE/,
+    );
+    await assert.rejects(
+      broker.action({
+        ...click,
+        payload: { ...click.payload, lease: "another" },
+      }),
+      /STALE/,
+    );
+    await broker.action(click);
+    await assert.rejects(broker.action(click), /STALE/);
+    assert.deepEqual(calls, ["computer_snapshot", "computer_click"]);
+    release();
+    assert.ok(stopped());
+    assert.equal(broker.state(id), null);
+    await assert.rejects(broker.action(job("computer_snapshot")), /DENIED/);
+  } finally {
+    broker.close();
+  }
+});
+test("read-only is enforced locally and navigation, sleep, lock or crash revoke sharing", async () => {
+  for (const event of [
+    "lock-screen",
+    "suspend",
+    "render-process-gone",
+    "did-start-navigation",
+  ]) {
+    const { broker, job, webContents, powerMonitor, stopped } =
+      await fixture(false);
+    try {
+      const snapshot = await broker.action(job("computer_snapshot"));
+      await assert.rejects(
+        broker.action(
+          job("computer_click", { snapshot: snapshot.snapshot, ref: 1 }),
+        ),
+        /DENIED/,
+      );
+      webContents.emit(event, {
+        isMainFrame: true,
+        isSameDocument: true,
+        url: "https://example.test/#/other",
+      });
+      powerMonitor.emit(event);
+      assert.ok(stopped());
+    } finally {
+      broker.close();
+    }
+  }
+});
+import {
+  requestsLiveComputer,
+  nextComputerObservation,
+} from "../../packages/agent/src/prompt.ts";
+test("computer tasks require fresh evidence on follow-ups and after input", () => {
+  assert.ok(
+    requestsLiveComputer(
+      "Теперь в том же окне Mac выключи Example. Прочитай поле заново.",
+    ),
+  );
+  assert.ok(requestsLiveComputer("Click the checkbox in Zed"));
+  assert.ok(!requestsLiveComputer("Расскажи о погоде"));
+  assert.ok(!requestsLiveComputer("Не трогай окно, объясни как написать тест"));
+  assert.equal(
+    nextComputerObservation("computer_click", false, false),
+    "computer_snapshot",
+  );
+  assert.equal(
+    nextComputerObservation("computer_drag", false, true),
+    "computer_view",
+  );
+  assert.equal(
+    nextComputerObservation("computer_fill", true, false),
+    undefined,
+  );
+});
+test("visual and semantic observations cannot be substituted or replayed", async () => {
+  const { broker, job, calls } = await fixture(true, true);
+  try {
+    const ax = await broker.action(job("computer_wait", { text: "ready" }));
+    const point = { x: 1, y: 2, action: "click" };
+    await assert.rejects(
+      broker.action(
+        job("computer_pointer", { ...point, snapshot: ax.snapshot }),
+      ),
+      /STALE/,
+    );
+    const view = await broker.action(job("computer_view"));
+    await assert.rejects(
+      broker.action(
+        job("computer_fill", { snapshot: view.snapshot, ref: 1, text: "x" }),
+      ),
+      /STALE/,
+    );
+    const click = job("computer_pointer", {
+      ...point,
+      snapshot: view.snapshot,
+    });
+    await broker.action(click);
+    await assert.rejects(broker.action(click), /STALE/);
+    assert.deepEqual(calls, [
+      "computer_wait",
+      "computer_view",
+      "computer_pointer",
+    ]);
+    const snap = await broker.action(job("computer_snapshot"));
+    await broker.action(job("computer_select", { id: randomUUID() }));
+    await assert.rejects(
+      broker.action(
+        job("computer_type", { text: "x", snapshot: snap.snapshot }),
+      ),
+      /STALE/,
+    );
+  } finally {
+    broker.close();
+  }
+});
+test("opt-in is separate from control and launch takes opaque IDs only", async () => {
+  const { broker, job } = await fixture(true, false);
+  try {
+    await assert.rejects(broker.action(job("computer_view")), /DENIED/);
+  } finally {
+    broker.close();
+  }
+  const snapshot = randomUUID();
+  for (const x of [-1, 0.5, 1440, Infinity])
+    assert.equal(
+      validComputerInput("computer_pointer", {
+        x,
+        y: 1,
+        snapshot,
+        action: "click",
+      }),
+      false,
+    );
+  assert.ok(
+    validComputerInput("computer_pointer", {
+      x: 0,
+      y: 0,
+      snapshot,
+      action: "double",
+    }),
+  );
+  assert.ok(
+    !validComputerInput("computer_launch", { id: "/Applications/Notes.app" }),
+  );
+  assert.ok(
+    !validComputerInput("computer_launch", { id: randomUUID(), args: [] }),
+  );
+  assert.ok(!validComputerInput("computer_key", { snapshot, key: "Meta+v" }));
+  assert.ok(validComputerInput("computer_key", { snapshot, key: "Meta+f" }));
+  assert.ok(!validComputerInput("computer_type", { snapshot, text: "x\n" }));
+  assert.ok(
+    !validComputerInput("computer_drag", {
+      snapshot,
+      x: 5,
+      y: 2,
+      toX: 5,
+      toY: 2,
+    }),
+  );
+});
+import {
+  isWindowArgumentEcho,
+  stripWindowEchoes,
+} from "../../packages/agent/src/window-response.ts";
+test("only exact window tool echoes are hidden, including different key order", () => {
+  const parts = [
+    {
+      type: "toolCall",
+      name: "computer_click",
+      arguments: { ref: 2, snapshot: "example" },
+    },
+  ];
+  assert.ok(isWindowArgumentEcho('{"snapshot":"example","ref":2}', parts));
+  assert.ok(!isWindowArgumentEcho('{"ref":3,"snapshot":"example"}', parts));
+  assert.ok(!isWindowArgumentEcho('{"ref":2,"snapshot":"example"}', []));
+  assert.ok(
+    !isWindowArgumentEcho('{"ref":2,"snapshot":"example"}', [
+      { ...parts[0]!, name: "execute" },
+    ]),
+  );
+});
+test("repeated window observations before a reply do not leak internal snapshot identifiers", () => {
+  const record = JSON.stringify({
+    window: "Editor",
+    elements: [{ value: '} " {' }],
+    snapshot: randomUUID(),
+    truncated: false,
+  });
+  const userJson = '{"window":"useful data","elements":[]}';
+  assert.equal(
+    stripWindowEchoes(record + "\n\n" + record + "\n\nГотово", []),
+    "Готово",
+  );
+  assert.equal(stripWindowEchoes(record + "\n" + userJson, []), userJson);
+  assert.equal(stripWindowEchoes("Example " + record, []), "Example " + record);
+  assert.equal(stripWindowEchoes(record.slice(0, -1), []), record.slice(0, -1));
+});

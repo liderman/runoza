@@ -113,3 +113,50 @@ export function buildAgentPrompt(input: {
     sections: sections.map((s) => ({ id: s.id, chars: s.text.length })),
   };
 }
+
+// A shared Mac is also available for unrelated chat. Require fresh evidence
+// only for explicit interaction requests, including same-window follow-ups.
+export function requestsLiveComputer(text: string) {
+  const target =
+    /\b(?:mac|macos|desktop|computer|window|app|zed|zcode|finder)\b|(?:компьютер|окн[оеау]|приложени|редактор|флажок|чекбокс|курсор|монитор|горяч\p{L}* клавиш|поле ввода|том же поле|на экране)/iu;
+  const action =
+    /\b(?:use|click|type|write|fill|press|read|open|launch|check|uncheck|select|enable|disable|turn|drag|scroll|inspect|capture|switch|toggle|replace|enter|verify|look)\b|(?:используй|проверь|прочитай|открой|запусти|сделай|нажми|введи|выбери|включи|выключи|отключи|переключи|набери|напиши|прокрути|перетащи|замени|посмотри|найди|сними|покажи|кликни|поставь|убери)/iu;
+  return (
+    target.test(text) &&
+    action.test(text) &&
+    !/(?:не (?:трогай|управляй|используй|открывай)|без (?:управления|доступа)|do not (?:use|open|interact)|don't (?:use|open|interact))/iu.test(
+      text,
+    )
+  );
+}
+
+export function nextComputerObservation(
+  name: string,
+  failed: boolean,
+  visual: boolean,
+) {
+  if (failed) return undefined;
+  if (
+    [
+      "computer_snapshot",
+      "computer_read",
+      "computer_wait",
+      "computer_view",
+      "computer_screenshot",
+    ].includes(name)
+  )
+    return undefined;
+  if (name === "computer_windows") return undefined;
+  if (
+    visual &&
+    [
+      "computer_pointer",
+      "computer_drag",
+      "computer_wheel",
+      "computer_type",
+      "computer_key",
+    ].includes(name)
+  )
+    return "computer_view";
+  return "computer_snapshot";
+}

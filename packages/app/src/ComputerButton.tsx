@@ -1,0 +1,134 @@
+import { Display, DisplayPulse } from "@gravity-ui/icons";
+import { Button, Icon, Text } from "@gravity-ui/uikit";
+import type { ComputerAccess, DesktopBridge } from "@runoza/platform";
+import { useEffect, useRef, useState } from "react";
+
+type Props = {
+  bridge: NonNullable<DesktopBridge["computer"]>;
+  locale: "ru" | "en";
+  id: string | null;
+  busy: boolean;
+  create: () => void;
+  autoStart: boolean;
+  consumed: () => void;
+};
+export function ComputerButton({
+  bridge,
+  locale,
+  id,
+  busy,
+  create,
+  autoStart,
+  consumed,
+}: Props) {
+  const [access, setAccess] = useState<ComputerAccess | null>(null);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState(false);
+  const starting = useRef(false);
+  const ru = locale === "ru";
+  async function start() {
+    if (!id) return create();
+    if (starting.current) return;
+    starting.current = true;
+    setError(false);
+    setPending(true);
+    try {
+      setAccess(await bridge.start(id, locale));
+    } catch {
+      setError(true);
+    } finally {
+      starting.current = false;
+      setPending(false);
+    }
+  }
+  useEffect(() => {
+    let live = true;
+    setAccess(null);
+    if (id)
+      void bridge
+        .state(id)
+        .then((value) => {
+          if (live && !starting.current) setAccess(value);
+        })
+        .catch(() => {});
+    const updates = bridge.onWindow?.((value) => setAccess(value));
+    const unsubscribe = bridge.onClose(() => {
+      live = false;
+      setAccess(null);
+    });
+    return () => {
+      live = false;
+      unsubscribe();
+      updates?.();
+    };
+  }, [bridge, id]);
+  useEffect(() => {
+    if (autoStart && id) {
+      consumed();
+      void start();
+    }
+  }, [autoStart, id]);
+  const name = ru ? "Управление компьютером" : "Computer use";
+  const mode = access?.control
+    ? ru
+      ? "Управление"
+      : "Control"
+    : ru
+      ? "Просмотр"
+      : "View";
+  const stop = ru ? "Отключить доступ" : "Stop sharing";
+  const hint = access
+    ? [
+        mode,
+        access.label,
+        access.visual
+          ? ru
+            ? "Визуальный доступ"
+            : "Visual access"
+          : ru
+            ? "Снимки по запросу"
+            : "Screenshots on request",
+        (ru ? "До " : "Until ") +
+          new Date(access.expires).toLocaleTimeString(locale, {
+            hour: "2-digit",
+            minute: "2-digit",
+          }),
+        stop + " · ⌘⇧.",
+      ].join(" · ")
+    : error
+      ? ru
+        ? "Не удалось подключить окно. Проверьте универсальный доступ и сочетание ⌘⇧."
+        : "Cannot share window. Check Accessibility and the ⌘⇧. shortcut."
+      : ru
+        ? "Управление компьютером · выбрать окна или приложения для следующего запроса"
+        : "Computer use · choose windows or apps for the next request";
+  return (
+    <Button
+      view={error ? "outlined-danger" : "flat"}
+      selected={!!access}
+      loading={pending}
+      disabled={!access && busy}
+      aria-label={access ? stop + " · " + access.label : name}
+      title={hint}
+      onClick={() => {
+        if (access)
+          void bridge
+            .close()
+            .then(() => setAccess(null))
+            .catch(() => setError(true));
+        else void start();
+      }}
+    >
+      <Icon data={access ? DisplayPulse : Display} />
+      {access && (
+        <Text variant="caption-2">
+          {mode} · {access.label.split(" — ")[0].slice(0, 16)}
+          {(access.count ?? 0) > 1 ? " +" + (access.count! - 1) : ""} ×
+        </Text>
+      )}
+      {error && !access && (
+        <Text variant="caption-2">{ru ? "Нет доступа" : "Unavailable"}</Text>
+      )}
+    </Button>
+  );
+}
