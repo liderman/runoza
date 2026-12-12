@@ -4,8 +4,16 @@ import { sql, type Database } from "@runoza/db";
 import { extensionCatalog, skillVersion, skillPath } from "@runoza/resources";
 import { ExecutionError } from "@runoza/execution";
 import type { StorageService } from "@runoza/storage";
+import { COMPUTER_SKILL_ID, computerSkillText } from "./device-scope.ts";
 import { BROWSER_SKILL_ID } from "./prompt.ts";
 
+const computerSkill = {
+  id: COMPUTER_SKILL_ID,
+  name: "Runóza Computer Use",
+  description:
+    "Shared macOS apps, windows, keyboard, mouse and Accessibility. Управление компьютером, окнами и приложениями Mac.",
+  version: 1,
+};
 const browserSkill = {
   id: BROWSER_SKILL_ID,
   name: "Runóza Browser",
@@ -30,6 +38,7 @@ export function createSkillTools(
     intent: string;
   }>,
   onTool?: (id: string) => Promise<void>,
+  devices?: { browser: boolean; computer?: unknown },
 ): AgentTool[] {
   type Deferred = {
     id: string;
@@ -95,6 +104,12 @@ export function createSkillTools(
       ).rows[0];
       if (!run) throw new ExecutionError("RUN_CANCELLED");
       const builtin = canReadBrowser(scope);
+      const bundled = builtin
+        ? [
+            ...(devices?.browser !== false ? [browserSkill] : []),
+            ...(devices?.computer ? [computerSkill] : []),
+          ]
+        : [];
       if (!scope.flags.skills && !builtin)
         throw new ExecutionError("CAPABILITY_DISABLED");
       let result: unknown;
@@ -105,7 +120,8 @@ export function createSkillTools(
         path?: string;
       };
       const wantsBuiltin =
-        name === "skills_read" && a.versionId === browserSkill.id;
+        name === "skills_read" &&
+        bundled.find((skill) => skill.id === a.versionId);
       const useExtensions = !wantsBuiltin && scope.flags.skills;
       const catalog = useExtensions
         ? await extensionCatalog(
@@ -139,7 +155,7 @@ export function createSkillTools(
           .toLocaleLowerCase()
           .split(/\s+/)
           .filter(Boolean);
-        const sorted = (builtin ? [browserSkill, ...available] : available)
+        const sorted = [...bundled, ...available]
           .map((s) => ({
             s,
             score: words.reduce(
@@ -168,13 +184,16 @@ export function createSkillTools(
           nextOffset: offset + 20 < sorted.length ? offset + 20 : null,
         };
       } else if (wantsBuiltin && builtin) {
-        const instructions = await readFile(
-          new URL("./skills/browser/SKILL.md", import.meta.url),
-          "utf8",
-        );
+        const instructions =
+          wantsBuiltin.id === computerSkill.id
+            ? await computerSkillText()
+            : await readFile(
+                new URL("./skills/browser/SKILL.md", import.meta.url),
+                "utf8",
+              );
         result = {
-          name: browserSkill.name,
-          version: browserSkill.version,
+          name: wantsBuiltin.name,
+          version: wantsBuiltin.version,
           instructions,
           files: [],
         };

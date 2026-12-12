@@ -37,6 +37,8 @@ export function buildAgentPrompt(input: {
   instructions: string;
   structuredTools?: boolean;
   browserSkill?: boolean;
+  nativeOnly?: boolean;
+  windowTask?: boolean;
 }) {
   const sections: { id: string; text: string }[] = [
     {
@@ -66,7 +68,15 @@ export function buildAgentPrompt(input: {
       text: "Conversation scratch files use virtual runoza-files/ paths, not shell paths. Use files_list/read/search/create/write/delete even without code execution. Large tool results are saved completely. Read bounded pages or relevant matches using files_read or history_read with the saved actionId; do not reload all output. Reuse evidence already retrieved. Export a saved dataset once for local analysis and combine related queries in one script instead of repeatedly exporting and rereading the same data. Previously compacted material can be read again when needed. Missing evidence is not proof an action failed.",
     },
   ];
-  if (input.code) {
+  if (input.nativeOnly) {
+    const skip = new Set([
+      "browser_access",
+      ...(input.windowTask ? ["context"] : []),
+    ]);
+    for (let i = sections.length - 1; i >= 0; i--)
+      if (skip.has(sections[i]!.id)) sections.splice(i, 1);
+  }
+  if (input.code && !input.windowTask) {
     sections.push({
       id: "coding",
       text: "Before editing, inspect relevant files and repository instructions. Match existing conventions and make the smallest complete change that satisfies the request. Once enough facts are known, implement the change. Inspect failures and adjust the next action instead of repeating the same failed request. Validate changed behavior with the smallest meaningful check. Use execute with checkLabel to record an actual verification command; a label describes that command, not proof of overall task completion. Planned tests are not passed tests. Report saved results and remaining limitations. Observe the configured step budget and one-hour active-work budget. Waiting for action approval does not consume that time.",
@@ -120,7 +130,7 @@ export function requestsLiveComputer(text: string) {
   const target =
     /\b(?:mac|macos|desktop|computer|window|app|zed|zcode|finder)\b|(?:компьютер|окн[оеау]|приложени|редактор|флажок|чекбокс|курсор|монитор|горяч\p{L}* клавиш|поле ввода|том же поле|на экране)/iu;
   const action =
-    /\b(?:use|click|type|write|fill|press|read|open|launch|check|uncheck|select|enable|disable|turn|drag|scroll|inspect|capture|switch|toggle|replace|enter|verify|look)\b|(?:используй|проверь|прочитай|открой|запусти|сделай|нажми|введи|выбери|включи|выключи|отключи|переключи|набери|напиши|прокрути|перетащи|замени|посмотри|найди|сними|покажи|кликни|поставь|убери)/iu;
+    /\b(?:configure|connect|setup|use|click|type|write|fill|press|read|open|launch|check|uncheck|select|enable|disable|turn|drag|scroll|inspect|capture|switch|toggle|replace|enter|verify|look)\b|(?:измени|сохрани|настрой|подключи|добавь|заполни|используй|проверь|прочитай|открой|запусти|сделай|нажми|введи|выбери|включи|выключи|отключи|переключи|набери|напиши|прокрути|перетащи|замени|посмотри|найди|сними|покажи|кликни|поставь|убери)/iu;
   return (
     target.test(text) &&
     action.test(text) &&
@@ -141,6 +151,7 @@ export function nextComputerObservation(
       "computer_snapshot",
       "computer_read",
       "computer_wait",
+      "computer_find",
       "computer_view",
       "computer_screenshot",
     ].includes(name)

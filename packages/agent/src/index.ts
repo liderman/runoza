@@ -1,4 +1,7 @@
-import { stripWindowEchoes } from "./window-response.ts";
+import {
+  stripWindowEchoes,
+  isUndispatchedWindowArgs,
+} from "./window-response.ts";
 import { remainingRunTime } from "./run-deadline.ts";
 export { remainingRunTime } from "./run-deadline.ts";
 import { createResearchTool, RESEARCH_PARENT_PROMPT } from "./research.ts";
@@ -24,7 +27,6 @@ import {
   computerVisualTools,
   isComputerTool,
   validComputerInput,
-  COMPUTER_GUIDE,
   browserTools,
   browserTabTools,
   browserInteractionTools,
@@ -112,6 +114,13 @@ export const AGENT_SYSTEM_PROMPT =
   "\n";
 import { skillResource } from "./skill-resource.ts";
 import { createMcpDiscovery } from "./mcp-discovery.ts";
+import {
+  deviceScope,
+  deviceInstructions,
+  controlNotice,
+  COMPUTER_SKILL_ID,
+} from "./device-scope.ts";
+export { deviceScope, deviceInstructions } from "./device-scope.ts";
 import { createSkillTools } from "./skill-tools.ts";
 export { BROWSER_SKILL_HINT } from "./prompt.ts";
 import { attemptAutomaticApproval } from "@runoza/permissions";
@@ -385,7 +394,7 @@ export class PiAgentRuntime implements AgentRuntime {
       )
     ).rows;
     const initialScope = await authorized();
-    const browserEnabled =
+    const deviceEnabled =
       initialScope.mode === "code" &&
       initialScope.flags.code &&
       initialScope.intent === "execute" &&
@@ -408,7 +417,14 @@ export class PiAgentRuntime implements AgentRuntime {
         authorize: authorized,
       });
     const config = initialScope.coding_config;
-    const computerAccess = browserEnabled ? config?.computer : undefined;
+    const latest = input.history.at(-1);
+    const currentRequest = latest?.role === "user" ? latest.content : "";
+    const devices = deviceScope(
+      currentRequest,
+      deviceEnabled,
+      config?.computer,
+    );
+    const { computer: computerAccess, browser: browserEnabled } = devices;
     const prompt = buildAgentPrompt({
       code: initialScope.mode === "code",
       planning: initialScope.intent === "plan",
@@ -416,16 +432,20 @@ export class PiAgentRuntime implements AgentRuntime {
       instructions: input.instructions,
       structuredTools: config?.structuredTools,
       browserSkill: browserEnabled,
+      nativeOnly: devices.nativeOnly,
+      windowTask: devices.windowTask,
     });
     const systemPrompt =
-      (!config || config.promptVersion === "legacy-v1"
+      ((!config || config.promptVersion === "legacy-v1") && !devices.nativeOnly
         ? AGENT_SYSTEM_PROMPT +
           (browserEnabled ? BROWSER_SKILL_HINT + "\n" : "") +
           input.instructions +
           (initialScope.intent === "plan" ? "\n" + PLANNING_PROMPT : "")
         : prompt.text) +
-      (computerAccess ? COMPUTER_GUIDE : "") +
-      (config?.research && config.modelJournal ? RESEARCH_PARENT_PROMPT : "");
+      (await deviceInstructions(devices)) +
+      (config?.research && config.modelJournal && !devices.windowTask
+        ? RESEARCH_PARENT_PROMPT
+        : "");
     await sql`UPDATE chat_runs SET prompt_fingerprint=${createHash("sha256").update(systemPrompt).digest("hex")} WHERE id=${input.id}::uuid AND lease IS NOT DISTINCT FROM ${runLease ?? null}::uuid`.execute(
       db,
     );
@@ -485,12 +505,13 @@ export class PiAgentRuntime implements AgentRuntime {
         ? ["skills_copy"]
         : []),
       ...(connections.length ? ["mcp_list", "mcp_call"] : []),
+      ...Object.keys(computerAccess ? computerReadTools : {}),
+      ...Object.keys(computerAccess?.control ? computerControlTools : {}),
+      ...Object.keys(computerAccess?.visual ? computerVisualTools : {}),
       ...(browserEnabled
         ? [
             ...Object.keys(browserTools),
-            ...Object.keys(computerAccess ? computerReadTools : {}),
-            ...Object.keys(computerAccess?.control ? computerControlTools : {}),
-            ...Object.keys(computerAccess?.visual ? computerVisualTools : {}),
+
             ...Object.keys(config?.browserTabs ? browserTabTools : {}),
             ...Object.keys(
               config?.browserInteractions ? browserInteractionTools : {},
@@ -836,7 +857,7 @@ export class PiAgentRuntime implements AgentRuntime {
             if (deviceTool && Object.hasOwn(args as object, "snapshot")) {
               const { snapshot } = args as { snapshot: string };
               const known =
-                await sql`SELECT 1 FROM code_actions WHERE run_id=${input.id}::uuid AND tool = ANY(${computer ? ["computer_snapshot", "computer_wait", "computer_screenshot", "computer_view"] : ["browser_snapshot", "browser_wait"]}::text[]) AND status='completed' AND CASE WHEN output IS JSON OBJECT THEN output::jsonb->>'snapshot' END=${snapshot} LIMIT 1`.execute(
+                await sql`SELECT 1 FROM code_actions WHERE run_id=${input.id}::uuid AND tool = ANY(${computer ? ["computer_snapshot", "computer_find", "computer_wait", "computer_screenshot", "computer_view"] : ["browser_snapshot", "browser_wait"]}::text[]) AND status='completed' AND CASE WHEN output IS JSON OBJECT THEN output::jsonb->>'snapshot' END=${snapshot} LIMIT 1`.execute(
                   db,
                 );
               if (!known.rows.length) {
@@ -1521,7 +1542,7 @@ export class PiAgentRuntime implements AgentRuntime {
             input.onTool,
           ),
         );
-      if (initialScope.flags.skills || browserEnabled)
+      if (initialScope.flags.skills || deviceEnabled)
         tools.push(
           ...createSkillTools(
             db,
@@ -1531,6 +1552,7 @@ export class PiAgentRuntime implements AgentRuntime {
             initialScope.flags.skills === true,
             () => authorized(),
             input.onTool,
+            devices,
           ),
         );
       if (initialScope.mode === "code")
@@ -1742,9 +1764,15 @@ export class PiAgentRuntime implements AgentRuntime {
         };
       };
       const boundedTools = tools
+        .filter(
+          (tool) =>
+            !devices.windowTask ||
+            isComputerTool(tool.name) ||
+            ["skills_read", "skills_search", "plan_update"].includes(tool.name),
+        )
         .filter((tool) => toolAllowedInIntent(initialScope.intent, tool.name))
         .map(bound);
-      if (config?.readBatch) {
+      if (config?.readBatch && !devices.windowTask) {
         const batch = createReadBatchTool({
           tools: boundedTools,
           signal,
@@ -1794,7 +1822,7 @@ export class PiAgentRuntime implements AgentRuntime {
             : 0,
         compat: { supportsStore: false, maxTokensField: "max_tokens" },
       };
-      if (config?.research && config.modelJournal) {
+      if (config?.research && config.modelJournal && !devices.windowTask) {
         const research = createResearchTool({
           db,
           runId: input.id,
@@ -1902,6 +1930,21 @@ export class PiAgentRuntime implements AgentRuntime {
           })
         : undefined;
       const recovered = await roundJournal?.restore();
+      if (devices.nativeOnly && !recovered) {
+        const read = tools.find((t) => t.name === "skills_read");
+        await read?.execute(
+          "computer-skill-" + input.id,
+          { versionId: COMPUTER_SKILL_ID },
+          signal,
+        );
+        const notice = controlNotice(devices, currentRequest);
+        if (notice) {
+          await authorized();
+          await input.onText(notice);
+          retain = true;
+          return { usage: measured };
+        }
+      }
       if (recovered && recovered.blocked !== undefined) {
         await roundJournal?.blocked(recovered.blocked);
         throw new ExecutionError(recovered.blocked);
@@ -1925,8 +1968,7 @@ export class PiAgentRuntime implements AgentRuntime {
           recovered.lastInputTokens ?? measured.lastInputTokens;
         if (text.trim() && !text.endsWith("\n\n")) text += "\n\n";
       }
-      const latest = input.history.at(-1);
-      const currentRequest = latest?.role === "user" ? latest.content : "";
+
       const verifyBrowser =
         browserEnabled && requestsLiveBrowser(currentRequest);
       const asksForBrowserSkill = currentRequest.includes(BROWSER_SKILL_ID);
@@ -1936,7 +1978,9 @@ export class PiAgentRuntime implements AgentRuntime {
         ),
       );
       let verifyComputer: string | undefined =
-        computerAccess && !verifyBrowser && requestsLiveComputer(currentRequest)
+        computerAccess?.control &&
+        !verifyBrowser &&
+        requestsLiveComputer(currentRequest)
           ? "computer_snapshot"
           : undefined;
       const observeComputer = (name: string, failed: boolean) => {
@@ -1954,6 +1998,8 @@ export class PiAgentRuntime implements AgentRuntime {
       };
       for (const m of recovered?.messages ?? [])
         if (m.role === "toolResult") observeComputer(m.toolName, !!m.isError);
+      let retryWindowArgs = false,
+        retriedWindowArgs = false;
       let browserCalled = [...currentResults].some(isBrowserTool);
       const agent = new Agent({
         initialState: {
@@ -2047,6 +2093,16 @@ export class PiAgentRuntime implements AgentRuntime {
             !["stop", "toolUse"].includes(message.stopReason)
           )
             return;
+          if (retryWindowArgs) {
+            retryWindowArgs = false;
+            retriedWindowArgs = true;
+            agent.steer({
+              role: "user",
+              timestamp: Date.now(),
+              content:
+                "[Runóza protocol correction] The last JSON response did not call a tool. Follow only the original request and permissions. Inspect current state with computer_windows and a fresh observation. Do not replay changes or use IDs from previous turns. Use actual tool calls, then answer in words.",
+            });
+          }
           const additions = (await input.takeInputs?.()) ?? [];
           for (const addition of additions) agent.steer(addition);
           if (additions.length && text.trim() && !text.endsWith("\n\n"))
@@ -2115,7 +2171,16 @@ export class PiAgentRuntime implements AgentRuntime {
         if (e.type === "message_end" && e.message.role === "assistant") {
           const remaining =
             possibleEcho && stripWindowEchoes(possibleEcho, e.message.content);
-          if (remaining) {
+          if (
+            devices.windowTask &&
+            e.message.stopReason === "stop" &&
+            remaining &&
+            isUndispatchedWindowArgs(remaining)
+          ) {
+            // Never execute JSON from prose. Ask for a new observation once.
+            if (retriedWindowArgs) fatal = "COMPUTER_TOOL_REQUIRED";
+            else retryWindowArgs = true;
+          } else if (remaining) {
             text += remaining;
             if (text.length > 2_000_000) {
               fatal = "OUTPUT_LIMIT";

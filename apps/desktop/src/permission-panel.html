@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; base-uri 'none'"
+    />
+    <title>Runóza</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+      }
+      body {
+        margin: 16px;
+        font:
+          13px/1.35 -apple-system,
+          sans-serif;
+        background: Canvas;
+        color: CanvasText;
+        user-select: none;
+        -webkit-app-region: drag;
+      }
+      header,
+      #tile {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        font-size: 15px;
+      }
+      header {
+        justify-content: space-between;
+      }
+      button,
+      #tile {
+        -webkit-app-region: no-drag;
+      }
+      button {
+        color: inherit;
+        border: 0;
+        border-radius: 50%;
+        font-size: 18px;
+        width: 24px;
+        height: 24px;
+        line-height: 20px;
+        cursor: pointer;
+      }
+      #tile {
+        justify-content: center;
+        cursor: grab;
+        height: 58px;
+        background: color-mix(in srgb, Highlight 9%, transparent);
+        border: 1px dashed Highlight;
+        border-radius: 12px;
+        margin: 12px 0;
+        font-weight: 600;
+      }
+      img {
+        pointer-events: none;
+      }
+      p {
+        margin: 0;
+        opacity: 0.82;
+      }
+    </style>
+  </head>
+  <body>
+    <header><strong></strong><button>×</button></header>
+    <div id="tile" draggable="true">
+      <img
+        draggable="false"
+        alt=""
+        width="42"
+        height="42"
+        src="../assets/icon.png"
+      />Runóza
+    </div>
+    <p></p>
+  </body>
+</html>

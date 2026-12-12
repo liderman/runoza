@@ -40,7 +40,7 @@ app.enableSandbox();
       const { id } = message;
       if (message.command === "stop") break;
       if (message.command === "prepare") {
-        if (message.native) lastJob = undefined;
+        if (message.native && !message.viewOnly) lastJob = undefined;
         if (message.native && !computer) {
           const {
             createComputer,
@@ -123,6 +123,9 @@ app.enableSandbox();
                 "computer_select",
                 "computer_snapshot",
                 "computer_read",
+                "computer_find",
+                "computer_focus_element",
+                "computer_action",
                 "computer_wait",
                 "computer_click",
                 "computer_fill",

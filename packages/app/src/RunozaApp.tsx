@@ -24,6 +24,7 @@ import { ExtensionsHub } from "./ExtensionsHub.tsx";
 import { BrandLogo } from "./BrandLogo.tsx";
 import { AssistantSettings } from "./AssistantSettings.tsx";
 import { ModelSettings } from "./ModelSettings.tsx";
+import { ComputerSettings } from "./ComputerSettings.tsx";
 import { DesktopConnect, DesktopDevices } from "./DesktopConnect.tsx";
 import { UserAccessEditor } from "./UserAccessEditor.tsx";
 import { SettingsLayout } from "./SettingsLayout.tsx";
@@ -783,6 +784,17 @@ function RunozaAppContent({
                   title:
                     locale === "ru" ? "Разрешения агента" : "Agent permissions",
                 },
+                ...(window.runozaDesktop?.computer?.permissions
+                  ? [
+                      {
+                        id: "computer",
+                        title:
+                          locale === "ru"
+                            ? "Управление компьютером"
+                            : "Computer use",
+                      },
+                    ]
+                  : []),
                 { id: "sessions", title: t("sessions") },
                 {
                   id: "devices",
@@ -800,6 +812,13 @@ function RunozaAppContent({
               {settingsSection === "permissions" && (
                 <PermissionGrants api={api} locale={locale} />
               )}
+              {settingsSection === "computer" &&
+                window.runozaDesktop?.computer?.permissions && (
+                  <ComputerSettings
+                    locale={locale}
+                    bridge={window.runozaDesktop.computer}
+                  />
+                )}
               {settingsSection === "devices" && (
                 <DesktopDevices api={api} locale={locale} />
               )}

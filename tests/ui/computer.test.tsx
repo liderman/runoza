@@ -80,3 +80,52 @@ for (const locale of ["ru", "en"] as const)
       },
     );
   }
+
+import { ComputerSettings } from "../../packages/app/src/ComputerSettings.tsx";
+for (const locale of ["ru", "en"] as const)
+  for (const theme of ["light", "dark"] as const) {
+    test(
+      "Mac settings, focus refresh and permission links " +
+        locale +
+        " " +
+        theme,
+      async () => {
+        const user = userEvent.setup();
+        const bridge = {
+          permissions: vi.fn(async () => ({
+            accessibility: true,
+            screen: false,
+          })),
+          openSettings: vi.fn(async () => {}),
+        };
+        render(
+          <ThemeProvider theme={theme}>
+            <div style={{ width: 340 }}>
+              <ComputerSettings bridge={bridge} locale={locale} />
+            </div>
+          </ThemeProvider>,
+        );
+        const allowed = locale === "ru" ? "Разрешено" : "Allowed";
+        await screen.findByText(allowed);
+        const buttons = screen.getAllByRole("button");
+        await user.tab();
+        expect(document.activeElement).toBe(buttons[0]);
+        await user.keyboard("{Enter}");
+        expect(bridge.openSettings).toHaveBeenCalledWith(
+          "accessibility",
+          locale,
+        );
+        await user.hover(buttons[1]!);
+        await user.click(buttons[1]!);
+        expect(bridge.openSettings).toHaveBeenCalledWith("screen", locale);
+        bridge.permissions.mockResolvedValue({
+          accessibility: true,
+          screen: true,
+        });
+        window.dispatchEvent(new Event("focus"));
+        await waitFor(() =>
+          expect(screen.getAllByText(allowed)).toHaveLength(2),
+        );
+      },
+    );
+  }

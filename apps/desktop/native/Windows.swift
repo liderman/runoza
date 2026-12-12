@@ -66,8 +66,8 @@ func choose(_ ru: Bool, entries: [Choice]) -> DesktopSession? {
   alert.messageText = ru ? "Доступ к приложениям Mac" : "Share Mac apps"
   alert.informativeText =
     ru
-    ? "Выберите окна или разрешите запуск приложений. Агент получит доступ к первому окну запущенного приложения. Данные будут видны модели и участникам чата. Доступ на 15 минут. Остановить — ⌘⇧."
-    : "Choose windows or allow apps to launch and share their first window. Data goes to the model and chat participants. Sharing lasts 15 minutes. Press ⌘⇧. to stop."
+    ? "По умолчанию доступен только просмотр. Для кликов и ввода включите «Управление». Выберите окна или разрешите запуск приложений. Агент получит доступ к первому окну запущенного приложения. Данные будут видны модели и участникам чата. Доступ на 15 минут. Остановить — ⌘⇧."
+    : "View only by default. Enable Control for clicks and typing. Choose windows or allow apps to launch and share their first window. Data goes to the model and chat participants. Sharing lasts 15 minutes. Press ⌘⇧. to stop."
   let box = NSView(frame: NSRect(x: 0, y: 0, width: 440, height: 326))
   let scroll = NSScrollView(frame: NSRect(x: 0, y: 78, width: 440, height: 248))
   scroll.hasVerticalScroller = true
@@ -206,7 +206,7 @@ final class DesktopSession: Requests {
           "active": $0.id == selected?.id,
         ]
       }
-      return ["windows": windows]
+      return ["windows": windows, "control": control, "visual": visual]
     }
     if tool == "computer_select" || tool == "computer_launch" {
       guard let id = args["id"] as? String, let index = choices.firstIndex(where: { $0.id == id })

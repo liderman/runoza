@@ -64,6 +64,11 @@ app
           conversation_id: id,
           payload: { tool, args, computerGrant: state.grant, lease: run },
         });
+      const found = await call("computer_find", { text: "beFOre" });
+      assert.equal(found.elements.length, 1);
+      const target = { snapshot: found.snapshot, ref: found.elements[0].ref };
+      assert.equal(found.elements[0].focusable, true);
+      await call("computer_focus_element", target);
       const a = await call("computer_snapshot");
       const field = a.elements.find((r) => r.fill);
       assert.equal(field.value, "Before");

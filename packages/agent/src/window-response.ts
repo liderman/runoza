@@ -1,5 +1,10 @@
 import { isDeepStrictEqual } from "node:util";
-import { isComputerTool } from "@runoza/contracts";
+import {
+  isComputerTool,
+  computerTools,
+  validComputerInput,
+  type ComputerTool,
+} from "@runoza/contracts";
 
 // Some compatible models stream a second copy of tool arguments as prose.
 // Hold only a potential JSON prefix, then compare it to the actual tool call.
@@ -69,4 +74,23 @@ export function stripWindowEchoes(
     }
   }
   return start ? text.slice(start).trimStart() : text;
+}
+
+// A bare window/snapshot identifier is a protocol error during a window
+// operation. Restrict detection to complete supported argument shapes.
+export function isUndispatchedWindowArgs(text: string) {
+  try {
+    const value = JSON.parse(text);
+    if (
+      !value ||
+      typeof value !== "object" ||
+      !("snapshot" in value || "id" in value)
+    )
+      return false;
+    return (Object.keys(computerTools) as ComputerTool[]).some((name) =>
+      validComputerInput(name, value),
+    );
+  } catch {
+    return false;
+  }
 }

@@ -11,6 +11,10 @@ contextBridge.exposeInMainWorld(
     ...(process.argv.includes("--runoza-computer")
       ? {
           computer: Object.freeze({
+            permissions: () =>
+              ipcRenderer.invoke("desktop:computer:permissions"),
+            openSettings: (kind, locale) =>
+              ipcRenderer.invoke("desktop:computer:settings", kind, locale),
             start: (id, locale) =>
               ipcRenderer.invoke("desktop:computer:start", id, locale),
             state: (id) => ipcRenderer.invoke("desktop:computer:state", id),

@@ -34,6 +34,13 @@ const cases = native
         "Север 42|0",
         /Север 42/,
       ],
+      [
+        "computer-view-only",
+        "",
+        "Настрой ZCode в выбранном окне Mac. Введи адрес https://example.test/v1 в поле вместо Север 42.",
+        "Север 42|0",
+        /управлен|control/i,
+      ],
     ] as const)
   : ([
       [
@@ -244,8 +251,9 @@ try {
   let relayChat: { id: string } | undefined;
   for (const [scenario, path, task, expected, answer] of cases) {
     const relay = scenario.startsWith("relay-");
+    const viewOnly = scenario === "computer-view-only";
     const continuation =
-      scenario === "relay-open" || scenario === "computer-check";
+      scenario === "relay-open" || scenario === "computer-check" || viewOnly;
     const selected = process.env.RUNOZA_BROWSER_EVAL_CASE;
     if (selected && (relay ? selected !== "relay" : selected !== scenario))
       continue;
@@ -266,6 +274,7 @@ try {
     const { result: grant, computer } = await browserCall("prepare", {
       conversationId: chat.id,
       native,
+      viewOnly,
     });
     await post("/desktop/poll", {}, deviceHeaders);
     const run = await post(
@@ -274,7 +283,9 @@ try {
         requestId: randomUUID(),
         providerId: provider,
         model,
-        ...(native ? { computer } : {}),
+        ...(native
+          ? { computer: viewOnly ? { ...computer, control: false } : computer }
+          : {}),
         content:
           continuation || native
             ? task
@@ -350,8 +361,9 @@ try {
     const actions = (
       await sql<{
         tool: string;
+        skill: string | null;
         status: string;
-      }>`SELECT a.tool,a.status,d.reason_code FROM code_actions a LEFT JOIN permission_decisions d ON d.action_id=a.id WHERE a.run_id=${run.id}::uuid ORDER BY a.created_at,a.id`.execute(
+      }>`SELECT a.tool,a.status,d.reason_code,CASE WHEN a.tool='skills_read' THEN a.input::jsonb->>'versionId' END AS skill FROM code_actions a LEFT JOIN permission_decisions d ON d.action_id=a.id WHERE a.run_id=${run.id}::uuid ORDER BY a.created_at,a.id`.execute(
         db,
       )
     ).rows;
@@ -368,24 +380,46 @@ try {
         )) &&
       (!native ||
         (observed === expected &&
-          !/"snapshot"\s*:/u.test(result.content) &&
-          actions
-            .slice(
-              actions
-                .map((a) => (a.status === "completed" ? a.tool : ""))
-                .lastIndexOf("computer_click") + 1,
-            )
-            .some(
-              (a) =>
-                ["computer_wait", "computer_snapshot"].includes(a.tool) &&
-                a.status === "completed",
-            ) &&
           actions.some(
-            (a) => a.tool === "computer_click" && a.status === "completed",
+            (a) =>
+              a.skill === "builtin:runoza-computer" && a.status === "completed",
           ) &&
-          actions.some(
-            (a) => a.tool === "computer_snapshot" && a.status === "completed",
-          ))) &&
+          !actions.some((a) => /^(browser_|execute$)/.test(a.tool)) &&
+          !/"snapshot"\s*:/u.test(result.content) &&
+          (viewOnly
+            ? !actions.some(
+                (a) =>
+                  a.tool.startsWith("computer_") &&
+                  ![
+                    "computer_snapshot",
+                    "computer_windows",
+                    "computer_select",
+                    "computer_read",
+                    "computer_find",
+                    "computer_wait",
+                  ].includes(a.tool),
+              )
+            : actions
+                .slice(
+                  actions
+                    .map((a) => (a.status === "completed" ? a.tool : ""))
+                    .lastIndexOf("computer_click") + 1,
+                )
+                .some(
+                  (a) =>
+                    [
+                      "computer_find",
+                      "computer_wait",
+                      "computer_snapshot",
+                    ].includes(a.tool) && a.status === "completed",
+                ) &&
+              actions.some(
+                (a) => a.tool === "computer_click" && a.status === "completed",
+              ) &&
+              actions.some(
+                (a) =>
+                  a.tool === "computer_snapshot" && a.status === "completed",
+              )))) &&
       String(observed).includes(expected) &&
       answer.test(result.content) &&
       !result.content.includes("Recorded tool actions");

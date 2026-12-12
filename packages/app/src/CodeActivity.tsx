@@ -82,6 +82,9 @@ const labels = {
     computer_launch: "Компьютер · запустить приложение",
     computer_view: "Компьютер · посмотреть окно",
     computer_focus: "Компьютер · активировать окно",
+    computer_find: "Компьютер · найти элемент",
+    computer_focus_element: "Компьютер · установить фокус",
+    computer_action: "Компьютер · действие с элементом",
     computer_wait: "Компьютер · дождаться текста",
     computer_pointer: "Компьютер · действие мышью",
     computer_wheel: "Компьютер · прокрутить в точке",
@@ -158,6 +161,9 @@ const labels = {
     computer_launch: "Computer · launch app",
     computer_view: "Computer · observe window",
     computer_focus: "Computer · focus window",
+    computer_find: "Computer · find element",
+    computer_focus_element: "Computer · focus element",
+    computer_action: "Computer · element action",
     computer_wait: "Computer · wait for text",
     computer_pointer: "Computer · pointer",
     computer_wheel: "Computer · wheel",
@@ -1090,6 +1096,7 @@ function computerTarget(action: CodeAction, actions: CodeAction[]) {
       (a) =>
         [
           "computer_snapshot",
+          "computer_find",
           "computer_wait",
           "computer_view",
           "computer_screenshot",

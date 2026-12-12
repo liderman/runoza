@@ -34,6 +34,23 @@ type RecordedActions = Map<
   { content: string; actions: RecordedAction[] }
 >;
 function actionTranscript(actions: RecordedAction[]) {
+  // Desktop references are single-use. Historical action IDs in assistant
+  // prose can otherwise be mistaken for live window IDs on a follow-up.
+  if (
+    actions.some((a) => isComputerTool(a.tool)) &&
+    actions.every(
+      (a) =>
+        isComputerTool(a.tool) ||
+        (a.tool === "skills_read" &&
+          a.input.includes("builtin:runoza-computer")),
+    )
+  ) {
+    return (
+      "\n[Previous Mac window operations, expired. Observe current state before acting. " +
+      actions.map((a) => a.tool + " (" + a.status + ")").join(", ") +
+      "]"
+    );
+  }
   return actions.length
     ? "\n" + recordedActionHeader + "\n" + JSON.stringify(actions)
     : "";
@@ -98,13 +115,20 @@ export async function addActionHistory(db: Database, history: ChatMessage[]) {
           : isBrowserTool(a.tool)
             ? historicalBrowserAction(a)
             : a.tool === "skills_read" &&
-                a.input.includes("builtin:runoza-browser")
+                a.input.includes("builtin:runoza-computer")
               ? {
                   ...a,
                   output:
-                    "Browser skill read in an earlier run. Load the current instructions before relying on them for a new browser task.",
+                    "Computer Use instructions from a prior run. Check current sharing and permissions.",
                 }
-              : a,
+              : a.tool === "skills_read" &&
+                  a.input.includes("builtin:runoza-browser")
+                ? {
+                    ...a,
+                    output:
+                      "Browser skill read in an earlier run. Load the current instructions before relying on them for a new browser task.",
+                  }
+                : a,
       );
     recorded.set(message.id, { content: message.content, actions });
     message.content += actionTranscript(actions);

@@ -1,4 +1,3 @@
-import { COMPUTER_GUIDE } from "@runoza/contracts";
 import {
   dispatchConversationQueues,
   pauseConversationQueue,
@@ -42,6 +41,8 @@ import {
 import {
   AGENT_SYSTEM_PROMPT,
   BROWSER_SKILL_HINT,
+  deviceScope,
+  deviceInstructions,
   codingConfig,
   buildAgentPrompt,
 } from "@runoza/agent";
@@ -911,21 +912,28 @@ export async function createRun(
         ? { browserInteractions: true }
         : {}),
     };
+    const devices = deviceScope(
+      input.content ?? "",
+      Boolean(browserDevice),
+      config.computer,
+    );
     const prompt = buildAgentPrompt({
       code: input.mode === "code",
       planning: intent === "plan",
       target: c.desktop_workspace_id ? "desktop" : "server",
       instructions: projectInstructions,
       structuredTools: config.structuredTools,
-      browserSkill: Boolean(browserDevice),
+      browserSkill: devices.browser,
+      nativeOnly: devices.nativeOnly,
+      windowTask: devices.windowTask,
     });
     const systemPrompt =
-      (config.promptVersion === "legacy-v1"
+      (config.promptVersion === "legacy-v1" && !devices.nativeOnly
         ? AGENT_SYSTEM_PROMPT +
           (browserDevice ? BROWSER_SKILL_HINT + "\n" : "") +
           projectInstructions +
           (intent === "plan" ? "\n" + PLANNING_PROMPT : "")
-        : prompt.text) + (config.computer ? COMPUTER_GUIDE : "");
+        : prompt.text) + (await deviceInstructions(devices));
     const budget = contextBudget(
       input.model,
       JSON.stringify({

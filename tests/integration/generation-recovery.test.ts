@@ -492,6 +492,39 @@ test(
         },
       );
       await t.test(
+        "preloading Computer Use permits a fresh observation retry, actual tool dispatch prevents replay",
+        async () => {
+          const run = await setup("summary", "code", 8),
+            lease = randomUUID();
+          await sql`UPDATE chat_runs SET status='running',lease=${lease}::uuid WHERE id=${run.id}::uuid`.execute(
+            db,
+          );
+          const budget = generationBudget(db, run.id, {
+            lease,
+            authorize: async () => {},
+          });
+          await sql`INSERT INTO code_actions(run_id,tool,input,status,output) VALUES (${run.id}::uuid,'skills_read','{"versionId":"builtin:runoza-computer"}','completed','{}')`.execute(
+            db,
+          );
+          const attempt = {
+            kind: "retry" as const,
+            contextLimit: 32768,
+            outputLimit: 128,
+          };
+          assert.equal(await budget.canRecover(), true);
+          await budget.begin(attempt);
+          await budget.toolSeen();
+          assert.equal(await budget.canRecover(), false);
+          await assert.rejects(
+            () => budget.begin(attempt),
+            /RECOVERY_TOOL_CALL/,
+          );
+          await sql`UPDATE chat_runs SET status='cancelled' WHERE id=${run.id}::uuid`.execute(
+            db,
+          );
+        },
+      );
+      await t.test(
         "summaries share durable reservations; reconstruction cannot reset quota or deadline",
         async () => {
           const run = await setup("summary", "code", 1),

@@ -95,7 +95,7 @@ async function actionFor(db: Database, id: string) {
     await sql<Action>`SELECT a.id,a.run_id,a.tool,a.input,r.owner_id,r.conversation_id,r.approval_mode,r.intent,COALESCE((SELECT parent_id FROM messages WHERE id=r.assistant_message_id),r.user_message_id) AS user_message_id,c.project_id,r.coding_config->>'browserScope'='true' AS browser_scope,r.coding_config->>'approvalClient' AS client_id,c.organization_id,c.desktop_workspace_id FROM code_actions a JOIN chat_runs r ON r.id=a.run_id JOIN conversations c ON c.id=r.conversation_id JOIN users u ON u.id=r.owner_id JOIN memberships m ON m.user_id=u.id AND m.organization_id=c.organization_id JOIN feature_flags f ON f.organization_id=c.organization_id WHERE a.id=${id}::uuid AND a.status='pending' AND r.status='running' AND NOT u.disabled
       AND (left(a.tool,9)<>'computer_' OR (
         r.browser_device_id IS NOT NULL AND r.coding_config->'computer'->>'grant' IS NOT NULL
-        AND (a.tool IN ('computer_snapshot','computer_read','computer_screenshot','computer_windows','computer_select','computer_wait') OR
+        AND (a.tool IN ('computer_snapshot','computer_read','computer_screenshot','computer_windows','computer_select','computer_find','computer_wait') OR
              CASE WHEN a.tool='computer_view' THEN r.coding_config->'computer'->>'visual'='true' ELSE r.coding_config->'computer'->>'control'='true' END)
         AND EXISTS(SELECT 1 FROM desktop_devices d WHERE d.id=r.browser_device_id AND d.owner_id=r.owner_id AND d.revoked_at IS NULL)
       )) AND (c.desktop_workspace_id IS NULL OR EXISTS(SELECT 1 FROM desktop_workspaces w JOIN desktop_devices d ON d.id=w.device_id WHERE w.id=c.desktop_workspace_id AND d.owner_id=u.id AND d.revoked_at IS NULL)) AND f.flags->>'chat'='true' AND (CASE WHEN a.tool IN ('mcp_list','mcp_call') THEN f.flags->>'mcp'='true' ELSE f.flags->>'code'='true' AND r.mode='code' END) AND ((c.project_id IS NULL AND c.owner_id=u.id) OR EXISTS(SELECT 1 FROM projects p LEFT JOIN project_members pm ON pm.project_id=p.id AND pm.user_id=u.id WHERE p.id=c.project_id AND (p.owner_id=u.id OR pm.role='editor')))`.execute(
@@ -305,6 +305,7 @@ export async function attemptAutomaticApproval(
     "computer_read",
     "computer_windows",
     "computer_select",
+    "computer_find",
     "computer_wait",
     "computer_view",
   ].includes(a.tool);

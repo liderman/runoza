@@ -313,9 +313,25 @@ app.whenReady().then(async () => {
   });
   browser = createBrowserPanel(win);
   if (supportsComputer) {
+    const settings =
+      require("./computer-permissions.cjs").createComputerPermissions(
+        win,
+        require("electron"),
+      );
+    ipcMain.handle("desktop:computer:permissions", (e) => {
+      trusted(e);
+      return settings.status();
+    });
+    ipcMain.handle("desktop:computer:settings", (e, kind, locale) => {
+      trusted(e);
+      if (!config.token) throw Error("COMPUTER_UNAVAILABLE");
+      return settings.open(kind, locale);
+    });
     computer = require("./computer.cjs").createComputer(
       win,
       require("electron"),
+      undefined,
+      settings,
     );
     for (const method of ["start", "state", "close"])
       ipcMain.handle("desktop:computer:" + method, (e, ...args) => {

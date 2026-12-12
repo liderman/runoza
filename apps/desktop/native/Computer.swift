@@ -84,6 +84,16 @@ func describe(_ node: AXUIElement) -> Object? {
   AXUIElementCopyActionNames(node, &actions)
   let names = actions as? [String] ?? []
   if names.contains("AXPress") { row["click"] = true }
+  let supported = names.filter {
+    ["AXIncrement", "AXDecrement", "AXShowMenu", "AXPick"].contains($0)
+  }
+  if !supported.isEmpty { row["actions"] = supported.sorted() }
+  var focusable: DarwinBoolean = false
+  if AXUIElementIsAttributeSettable(node, "AXFocused" as CFString, &focusable) == .success
+    && focusable.boolValue
+  {
+    row["focusable"] = true
+  }
   var settable: DarwinBoolean = false
   if AXUIElementIsAttributeSettable(node, "AXValue" as CFString, &settable) == .success
     && settable.boolValue
@@ -125,7 +135,7 @@ final class Session {
     self.target = target
     self.control = control
   }
-  func snapshot() throws -> Object {
+  func snapshot(_ query: String? = nil) throws -> Object {
     refs.removeAll()
     rememberFocus()
     var rows: [Object] = []
@@ -134,13 +144,21 @@ final class Session {
     let deadline = Date(timeIntervalSinceNow: 6)
     var remaining = 36000
     func visit(_ node: AXUIElement, _ depth: Int) {
-      if visited >= 500 || rows.count >= 120 || depth > 24 || Date() > deadline {
+      if visited >= (query == nil ? 500 : 1500) || rows.count >= 120 || depth > 24
+        || Date() > deadline
+      {
         truncated = true
         return
       }
       visited += 1
       guard let row = describe(node) else { return }
-      if row.count > 1 {
+      let matches =
+        query.map { term in
+          ["title", "role", "label", "value", "placeholder"].contains { key in
+            (row[key] as? String)?.localizedCaseInsensitiveContains(term) == true
+          }
+        } ?? true
+      if row.count > 1 && matches {
         remaining -= (try? JSONSerialization.data(withJSONObject: row).count) ?? 36000
         if remaining < 0 {
           truncated = true
@@ -150,7 +168,8 @@ final class Session {
         rows.append(row.merging(["ref": refs.count]) { a, _ in a })
       }
       var children: CFArray?
-      if AXUIElementCopyAttributeValues(node, "AXChildren" as CFString, 0, 501, &children)
+      if AXUIElementCopyAttributeValues(
+        node, "AXChildren" as CFString, 0, query == nil ? 501 : 1501, &children)
         == .success
       {
         for child in children as? [AXUIElement] ?? [] {
@@ -170,6 +189,13 @@ final class Session {
   }
   func perform(_ tool: String, _ args: Object) throws -> Object {
     try target.check()
+    if tool == "computer_find" {
+      guard let text = args["text"] as? String, !text.isEmpty, text.count <= 160 else {
+        throw Failure.unsupported
+      }
+      visual = nil
+      return try snapshot(text)
+    }
     if tool == "computer_snapshot" || tool == "computer_wait" {
       visual = nil
       if tool == "computer_wait" {
@@ -244,6 +270,13 @@ final class Session {
     guard row["disabled"] == nil else { throw Failure.unsupported }
     let status: AXError
     switch tool {
+    case "computer_focus_element" where row["focusable"] != nil:
+      status = AXUIElementSetAttributeValue(node, "AXFocused" as CFString, kCFBooleanTrue)
+    case "computer_action":
+      guard let name = args["action"] as? String,
+        (row["actions"] as? [String])?.contains(name) == true
+      else { throw Failure.unsupported }
+      status = AXUIElementPerformAction(node, name as CFString)
     case "computer_click" where row["click"] != nil:
       status = AXUIElementPerformAction(node, "AXPress" as CFString)
     case "computer_fill" where row["fill"] != nil:

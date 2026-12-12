@@ -70,6 +70,7 @@ function createComputer(
   win,
   { globalShortcut, systemPreferences, dialog, shell, powerMonitor },
   launch = nativeDriver,
+  settings,
 ) {
   let active;
   function close() {
@@ -127,7 +128,10 @@ function createComputer(
           : ["Open Settings", "Cancel"],
         cancelId: 1,
       });
-      if (!response) systemPreferences.isTrustedAccessibilityClient(true);
+      if (!response) {
+        if (settings) await settings.open("accessibility", locale);
+        else systemPreferences.isTrustedAccessibilityClient(true);
+      }
       return null;
     }
     const session = { id };
@@ -174,7 +178,8 @@ function createComputer(
     if (session.job) throw Error("COMPUTER_BUSY");
     const visual = ["computer_screenshot", "computer_view"].includes(tool);
     const observe =
-      visual || ["computer_snapshot", "computer_wait"].includes(tool);
+      visual ||
+      ["computer_snapshot", "computer_find", "computer_wait"].includes(tool);
     const manage = [
       "computer_windows",
       "computer_select",
@@ -189,6 +194,8 @@ function createComputer(
     const focusInput = ["computer_type", "computer_key"].includes(tool);
     const element = [
       "computer_read",
+      "computer_action",
+      "computer_focus_element",
       "computer_click",
       "computer_fill",
       "computer_scroll",
@@ -236,9 +243,11 @@ function createComputer(
           cancelId: 1,
         });
         if (!response && active === session)
-          await shell.openExternal(
-            "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture",
-          );
+          if (settings) await settings.open("screen", session.ru ? "ru" : "en");
+          else
+            await shell.openExternal(
+              "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture",
+            );
         throw Error("COMPUTER_SCREEN_PERMISSION");
       }
       const result = await session.driver.request({ tool, args });

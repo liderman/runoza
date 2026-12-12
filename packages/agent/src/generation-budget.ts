@@ -3,6 +3,14 @@ import { RESEARCH_LIMITS } from "@runoza/contracts";
 import { sql, type Database } from "@runoza/db";
 import { ProviderError, type GenerationHooks } from "@runoza/providers";
 
+// Computer Use is preloaded before the first model call. Its immutable
+// read is logged in chat but does not dispatch a model tool. A real model
+// tool call still sets generation_tool_seen, even for this same skill.
+const toolSeen = sql`(generation_tool_seen OR EXISTS(
+ SELECT 1 FROM code_actions a WHERE a.run_id=chat_runs.id
+ AND NOT (a.tool='skills_read' AND a.status='completed' AND a.input='{"versionId":"builtin:runoza-computer"}')
+))`;
+
 /** Reservations count even if cancelled before HTTP dispatch; the budget never
  * resets when context is compacted or the UI reconnects. */
 export function generationBudget(
@@ -31,7 +39,7 @@ export function generationBudget(
             generation_tool_seen: boolean;
             max_agent_steps: number;
             expired: boolean;
-          }>`SELECT status,lease,generation_calls,recovery_count,(generation_tool_seen OR EXISTS(SELECT 1 FROM code_actions a WHERE a.run_id=chat_runs.id)) AS generation_tool_seen,max_agent_steps,(${remainingRunTime("chat_runs")} <= 0) AS expired FROM chat_runs WHERE id=${runId}::uuid FOR UPDATE`.execute(
+          }>`SELECT status,lease,generation_calls,recovery_count,${toolSeen} AS generation_tool_seen,max_agent_steps,(${remainingRunTime("chat_runs")} <= 0) AS expired FROM chat_runs WHERE id=${runId}::uuid FOR UPDATE`.execute(
             trx,
           )
         ).rows[0];
@@ -122,7 +130,7 @@ export function generationBudget(
       const r = (
         await sql<{
           generation_tool_seen: boolean;
-        }>`SELECT (generation_tool_seen OR EXISTS(SELECT 1 FROM code_actions a WHERE a.run_id=chat_runs.id)) AS generation_tool_seen FROM chat_runs WHERE id=${runId}::uuid AND lease IS NOT DISTINCT FROM ${options.lease}::uuid AND status='running'`.execute(
+        }>`SELECT ${toolSeen} AS generation_tool_seen FROM chat_runs WHERE id=${runId}::uuid AND lease IS NOT DISTINCT FROM ${options.lease}::uuid AND status='running'`.execute(
           db,
         )
       ).rows[0];

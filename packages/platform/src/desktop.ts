@@ -57,6 +57,11 @@ export interface ComputerAccess {
 }
 export interface DesktopBridge {
   readonly computer?: {
+    permissions?(): Promise<{ accessibility: boolean; screen: boolean }>;
+    openSettings?(
+      kind: "accessibility" | "screen",
+      locale: "ru" | "en",
+    ): Promise<void>;
     start(id: string, locale: string): Promise<ComputerAccess | null>;
     state(id: string): Promise<ComputerAccess | null>;
     close(): Promise<void>;

@@ -329,3 +329,113 @@ test("repeated window observations before a reply do not leak internal snapshot 
   assert.equal(stripWindowEchoes("Example " + record, []), "Example " + record);
   assert.equal(stripWindowEchoes(record.slice(0, -1), []), record.slice(0, -1));
 });
+
+import {
+  deviceScope,
+  deviceInstructions,
+} from "../../packages/agent/src/device-scope.ts";
+import { buildAgentPrompt } from "../../packages/agent/src/prompt.ts";
+test("Desktop app settings do not leak browser tools or suggest editing the server", async () => {
+  const grant = { grant: randomUUID(), control: false };
+  const native = deviceScope(
+    "Настрой ZCode на Mac, укажи URL https://example.test/v1",
+    true,
+    grant,
+  );
+  assert.equal(native.browser, false);
+  assert.equal(native.windowTask, true);
+  const text = await deviceInstructions(native);
+  assert.match(text, /VIEW ONLY/);
+  assert.match(text, /Runóza Computer Use/);
+  assert.ok(!text.includes(grant.grant));
+  const prompt = buildAgentPrompt({
+    ...native,
+    code: true,
+    planning: false,
+    target: "server",
+    instructions: "",
+  });
+  assert.doesNotMatch(
+    prompt.text,
+    /browser_access|execution_target|through execute/,
+  );
+  assert.equal(
+    deviceScope("Проверь окно ZCode, не используй браузер", true, grant)
+      .browser,
+    false,
+  );
+  assert.equal(
+    deviceScope(
+      "Open the embedded browser and inspect the Mac window",
+      true,
+      grant,
+    ).browser,
+    true,
+  );
+  assert.equal(
+    deviceScope("Прочитай исходники в проекте и открой Zed", true, grant)
+      .windowTask,
+    false,
+  );
+  assert.equal(deviceScope("Открой сайт", true).browser, true);
+  assert.equal(deviceScope("Open Mac", false, grant).computer, undefined);
+});
+test("Only advertised class of AX operations and bounded searches are valid", () => {
+  const ref = { snapshot: randomUUID(), ref: 1 };
+  assert.ok(validComputerInput("computer_find", { text: "Example" }));
+  assert.ok(!validComputerInput("computer_find", { text: " ".repeat(161) }));
+  assert.ok(validComputerInput("computer_focus_element", ref));
+  assert.ok(
+    validComputerInput("computer_action", { ...ref, action: "AXIncrement" }),
+  );
+  assert.ok(
+    !validComputerInput("computer_action", { ...ref, action: "AXDelete" }),
+  );
+});
+
+import { controlNotice } from "../../packages/agent/src/device-scope.ts";
+test("View mode blocks direct edits before generation, without blocking inspection", () => {
+  const access = { grant: randomUUID(), control: false };
+  for (const task of [
+    "Настрой ZCode с Qwen3",
+    "Введи адрес в поле ввода",
+    "Click the button in the Mac app",
+  ]) {
+    const scope = deviceScope(task, true, access);
+    assert.match(controlNotice(scope, task) ?? "", /Управление|Control/);
+    assert.equal(
+      controlNotice(
+        deviceScope(task, true, { ...access, control: true }),
+        task,
+      ),
+      undefined,
+    );
+  }
+  for (const task of [
+    "Прочитай поле ввода, не нажми кнопку",
+    "Посмотри окно Mac",
+    "Объясни как настроить ZCode",
+    "Read this window, don't click",
+  ]) {
+    assert.equal(
+      controlNotice(deviceScope(task, true, access), task),
+      undefined,
+    );
+  }
+});
+import { isUndispatchedWindowArgs } from "../../packages/agent/src/window-response.ts";
+test("Standalone window argument objects do not masquerade as a final answer", () => {
+  assert.ok(isUndispatchedWindowArgs(JSON.stringify({ id: randomUUID() })));
+  assert.ok(
+    isUndispatchedWindowArgs(
+      JSON.stringify({ snapshot: randomUUID(), ref: 3 }),
+    ),
+  );
+  assert.ok(
+    !isUndispatchedWindowArgs(
+      JSON.stringify({ id: randomUUID(), title: "Invoice" }),
+    ),
+  );
+  assert.ok(!isUndispatchedWindowArgs('{"id":42}'));
+  assert.ok(!isUndispatchedWindowArgs("Done"));
+});

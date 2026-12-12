@@ -1,0 +1,144 @@
+import { useEffect, useState } from "react";
+import { Display, LayoutHeaderCursor } from "@gravity-ui/icons";
+import { Alert, Button, Flex, Icon, Label, Text } from "@gravity-ui/uikit";
+import { Panel } from "@runoza/ui";
+import type { DesktopBridge } from "@runoza/platform";
+
+type Permission = "accessibility" | "screen";
+export function ComputerSettings({
+  bridge,
+  locale,
+}: {
+  bridge: Pick<
+    NonNullable<DesktopBridge["computer"]>,
+    "permissions" | "openSettings"
+  >;
+  locale: "ru" | "en";
+}) {
+  const ru = locale === "ru";
+  const [status, setStatus] = useState<Record<Permission, boolean>>();
+  const [error, setError] = useState(false);
+  const [pending, setPending] = useState<Permission>();
+  useEffect(() => {
+    let live = true,
+      checking = false;
+    const refresh = async () => {
+      if (checking) return;
+      checking = true;
+      try {
+        const value = await bridge.permissions?.();
+        if (live) setStatus(value);
+      } catch {
+        if (live) setStatus(undefined);
+      } finally {
+        checking = false;
+      }
+    };
+    void refresh();
+    const timer = setInterval(refresh, 2500);
+    window.addEventListener("focus", refresh);
+    return () => {
+      live = false;
+      clearInterval(timer);
+      window.removeEventListener("focus", refresh);
+    };
+  }, [bridge]);
+  async function open(kind: Permission) {
+    setError(false);
+    setPending(kind);
+    try {
+      await bridge.openSettings?.(kind, locale);
+    } catch {
+      setError(true);
+    } finally {
+      setPending(undefined);
+    }
+  }
+  const rows = [
+    {
+      kind: "accessibility",
+      icon: LayoutHeaderCursor,
+      title: ru ? "Универсальный доступ" : "Accessibility",
+      detail: ru
+        ? "Читать элементы выбранного окна. Для кликов и ввода дополнительно включите «Управление» при выборе окна."
+        : "Read controls in a shared window. For clicks and typing also enable Control when sharing.",
+    },
+    {
+      kind: "screen",
+      icon: Display,
+      title: ru ? "Запись экрана" : "Screen Recording",
+      detail: ru
+        ? "Делать снимки выбранного окна и распознавать текст. Для работы по структуре окна это разрешение не требуется."
+        : "Capture the shared window and recognize text. Optional when using only accessibility controls.",
+    },
+  ] as const;
+  return (
+    <Panel title={ru ? "Управление компьютером" : "Computer use"}>
+      <Text>
+        {ru
+          ? "Откройте настройки macOS и включите Runóza. Если приложения нет в списке, перетащите его из плавающего окна."
+          : "Open System Settings and turn on Runóza. If it is missing, drag it from the floating panel into the list."}
+      </Text>
+      <Flex direction="column" gap="spacing-5">
+        {rows.map(({ kind, icon, title, detail }) => (
+          <Flex key={kind} alignItems="center" gap="spacing-3" wrap="wrap">
+            <Icon data={icon} size={22} />
+            <Flex
+              direction="column"
+              gap="spacing-1"
+              style={{ flex: "1 1 240px" }}
+            >
+              <Flex alignItems="center" wrap="wrap" gap="spacing-2">
+                <Text variant="subheader-2">{title}</Text>
+                <Label
+                  theme={
+                    !status ? "unknown" : status[kind] ? "success" : "warning"
+                  }
+                >
+                  {!status
+                    ? ru
+                      ? "Нет данных"
+                      : "Unknown"
+                    : status[kind]
+                      ? ru
+                        ? "Разрешено"
+                        : "Allowed"
+                      : ru
+                        ? "Нет доступа"
+                        : "Not allowed"}
+                </Label>
+              </Flex>
+              <Text color="secondary">{detail}</Text>
+            </Flex>
+            <Button
+              view="outlined"
+              disabled={!!pending || !bridge.openSettings}
+              loading={pending === kind}
+              aria-label={
+                (ru ? "Открыть настройки · " : "Open Settings · ") + title
+              }
+              onClick={() => void open(kind)}
+            >
+              {ru ? "Открыть настройки" : "Open Settings"}
+            </Button>
+          </Flex>
+        ))}
+        {error && (
+          <Alert
+            theme="warning"
+            message={
+              ru
+                ? "Откройте «Конфиденциальность и безопасность» в системных настройках Mac."
+                : "Open Privacy & Security in System Settings."
+            }
+          />
+        )}
+        <Text color="secondary">
+          {ru
+            ? "Если macOS попросит, перезапустите Runóza. Затем нажмите значок монитора в чате и выберите окна. Остановить доступ можно в любой момент сочетанием ⌘⇧."
+            : "Restart Runóza if prompted by macOS. Then click the monitor in chat and select windows. Press ⌘⇧. to stop sharing at any time."}
+        </Text>
+      </Flex>
+    </Panel>
+  );
+}
