@@ -66,7 +66,9 @@ test(
         "\n\n";
       const first = list.length === 1;
       const tool =
-        body.model === "partial-tool" || (body.model === "forged" && !first);
+        body.model === "observe" ||
+        body.model === "partial-tool" ||
+        (body.model === "forged" && !first);
       reply.raw.write(
         chunk(
           tool
@@ -77,8 +79,14 @@ test(
                     id: "tool",
                     type: "function",
                     function: {
-                      name: "execute",
-                      arguments: '{"command":"touch forbidden"',
+                      name:
+                        body.model === "observe"
+                          ? "computer_snapshot"
+                          : "execute",
+                      arguments:
+                        body.model === "observe"
+                          ? "{}"
+                          : '{"command":"touch forbidden"',
                     },
                   },
                 ],
@@ -160,7 +168,9 @@ test(
           messages: [{ role: "user", content: "Fixture", timestamp: 1 }],
           tools: [
             {
-              name: "execute",
+              name: name.startsWith("observe")
+                ? "computer_snapshot"
+                : "execute",
               description: "fixture",
               parameters: {
                 type: "object",
@@ -171,7 +181,13 @@ test(
           ],
         }),
         { apiKey: "fixture" },
-        { hooks, signal: controller.signal },
+        {
+          hooks,
+          signal: controller.signal,
+          ...(name.startsWith("observe")
+            ? { requireObservation: true, retryWithTool: "computer_snapshot" }
+            : {}),
+        },
       );
       let text = "",
         tools = 0,
@@ -247,6 +263,29 @@ test(
         assert.equal(after.attempts.length, 1);
         assert.equal(after.text, prefix);
       });
+      await t.test(
+        "verify a Mac action in the next normal step without retrying its side effects",
+        async () => {
+          for (const name of ["observe", "observe-ignored"]) {
+            const r = await run(name, { seen: true });
+            assert.equal(r.attempts.length, 1);
+            assert.equal(r.attempts[0]?.kind, "model");
+            assert.equal(r.bodies[0].tool_choice, undefined);
+            assert.equal(r.text, "");
+            assert.equal(r.tools, 1);
+            assert.equal(r.result.stopReason, "toolUse");
+            assert.equal(r.result.content.length, 1);
+            const read = r.result.content[0]!;
+            assert.ok(read.type === "toolCall");
+            assert.equal(read.name, "computer_snapshot");
+            assert.deepEqual(read.arguments, {});
+            assert.equal(
+              read.id.startsWith("verify_"),
+              name === "observe-ignored",
+            );
+          }
+        },
+      );
       await t.test("forged continuation tool", async () => {
         const r = await run("forged");
         assert.equal(r.tools, 0);

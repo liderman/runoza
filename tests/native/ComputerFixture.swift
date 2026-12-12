@@ -201,6 +201,45 @@ let inventory = try readyToLaunch.perform("computer_windows", [:])["windows"] as
 precondition(inventory.first?["launch"] as? Bool == true)
 another.orderOut(nil)
 print("Two windows, view/launch denial, coordinate scaling, stale pixels and bounds OK")
+if CommandLine.arguments.last == "web-button" {
+  // Emulate Chromium's focusable AXButton with our own AppKit button.
+  // Intercept the outgoing key pair. No events leave the fixture process.
+  class TestButton: NSButton { override var acceptsFirstResponder: Bool { true } }
+  let button = TestButton(frame: NSRect(x: 304, y: 153, width: 100, height: 32))
+  button.title = "Navigate"
+  button.bezelStyle = .rounded
+  window.contentView?.addSubview(button)
+  window.makeKeyAndOrderFront(nil)
+  ui.activate(ignoringOtherApps: true)
+  RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.6))
+  var sent: [CGEvent] = []
+  fixture.fixtureDelivery = { sent.append($0) }
+  func observeButton() throws -> Int {
+    let rows = try fixture.snapshot("Navigate")["elements"] as! [Object]
+    guard
+      let button = rows.first(where: {
+        $0["role"] as? String == "AXButton" && $0["focusable"] != nil
+      }), let ref = button["ref"] as? Int
+    else { fatalError("Fixture button unavailable") }
+    fixture.webButtons.insert(ref)
+    return ref
+  }
+  let ref = try observeButton()
+  let result = try fixture.perform("computer_click", ["ref": ref])
+  precondition(result["method"] as? String == "focusedButton")
+  precondition(sent.count == 2 && sent[0].type == .keyDown && sent[1].type == .keyUp)
+  precondition(sent.allSatisfy { $0.getIntegerValueField(.keyboardEventKeycode) == 49 })
+  sent.removeAll()
+  let staleRef = try observeButton()
+  button.title = "Changed"
+  do {
+    _ = try fixture.perform("computer_click", ["ref": staleRef])
+    fatalError("Changed button activated")
+  } catch Failure.stale {}
+  precondition(sent.isEmpty)
+  print("Focused web button dispatched once and stale target rejected")
+  exit(0)
+}
 if CommandLine.arguments.last == "visual" {
   window.makeKeyAndOrderFront(nil)
   ui.activate(ignoringOtherApps: true)

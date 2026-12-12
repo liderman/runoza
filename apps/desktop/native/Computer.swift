@@ -6,6 +6,7 @@ typealias Object = [String: Any]
 enum Failure: String, Error {
   case notLaunched = "COMPUTER_LAUNCH_REQUIRED"
   case unavailable = "COMPUTER_WINDOW_UNAVAILABLE"
+  case focusRequired = "COMPUTER_FOCUS_REQUIRED"
   case stale = "COMPUTER_STALE_SNAPSHOT"
   case denied = "COMPUTER_ACCESS_DENIED"
   case unknown = "COMPUTER_ACTION_UNKNOWN"
@@ -130,6 +131,7 @@ final class Session {
   var focus: AXUIElement?
   var observedTitle: String?
   var observedValue: SHA256.Digest?
+  var webButtons = Set<Int>()
   var refs: [(AXUIElement, Object, SHA256.Digest?)] = []
   init(_ target: Target, _ control: Bool) {
     self.target = target
@@ -137,13 +139,14 @@ final class Session {
   }
   func snapshot(_ query: String? = nil) throws -> Object {
     refs.removeAll()
+    webButtons.removeAll()
     rememberFocus()
     var rows: [Object] = []
     var visited = 0
     var truncated = false
     let deadline = Date(timeIntervalSinceNow: 6)
     var remaining = 36000
-    func visit(_ node: AXUIElement, _ depth: Int) {
+    func visit(_ node: AXUIElement, _ depth: Int, _ web: Bool = false) {
       if visited >= (query == nil ? 500 : 1500) || rows.count >= 120 || depth > 24
         || Date() > deadline
       {
@@ -165,6 +168,9 @@ final class Session {
           return
         }
         refs.append((node, row, fingerprint(node)))
+        if web, row["role"] as? String == "AXButton", row["click"] != nil {
+          webButtons.insert(refs.count)
+        }
         rows.append(row.merging(["ref": refs.count]) { a, _ in a })
       }
       var children: CFArray?
@@ -174,7 +180,7 @@ final class Session {
       {
         for child in children as? [AXUIElement] ?? [] {
           if truncated { break }
-          visit(child, depth + 1)
+          visit(child, depth + 1, web || row["role"] as? String == "AXWebArea")
         }
       }
     }
@@ -278,6 +284,14 @@ final class Session {
       else { throw Failure.unsupported }
       status = AXUIElementPerformAction(node, name as CFString)
     case "computer_click" where row["click"] != nil:
+      if webButtons.contains(ref), row["focusable"] != nil {
+        try activateWebButton(node, before, knownValue)
+        return [
+          "dispatched": true, "method": "focusedButton",
+          "verify":
+            "Check the new heading or content with computer_snapshot. A dispatched click does not prove a change. Do not retry on uncertain state.",
+        ]
+      }
       status = AXUIElementPerformAction(node, "AXPress" as CFString)
     case "computer_fill" where row["fill"] != nil:
       guard let text = args["text"] as? String, text.utf16.count <= 4000 else {
@@ -301,13 +315,13 @@ final class Session {
         let down = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: true),
         let up = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: false)
       else { throw Failure.unsupported }
+      try target.resumeAfterApproval()
       guard equal(attribute(target.app, "AXFocusedWindow"), target.window),
-        equal(attribute(target.app, "AXFocusedUIElement"), node)
+        equal(attribute(target.app, "AXFocusedUIElement"), node), knownValue == fingerprint(node)
       else { throw Failure.stale }
       down.flags = key == "Shift+Tab" ? .maskShift : []
       up.flags = down.flags
-      try target.resumeAfterApproval()
-      guard equal(attribute(target.app, "AXFocusedUIElement"), node) else { throw Failure.stale }
+
       try requireEventAccess()
       post(down)
       post(up)

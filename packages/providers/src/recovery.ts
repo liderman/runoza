@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 import {
   createAssistantMessageEventStream,
@@ -37,6 +38,9 @@ export interface GenerationControl {
   recover?: boolean;
   /** Retry an unverified text-only turn once with a read-only tool. */
   retryWithTool?: string;
+  /** Post-action verification belongs to the next normal model step.
+   * Recovery is forbidden once a real tool has run. */
+  requireObservation?: boolean;
 }
 const stableCodes = new Set([
   "PROVIDER_CONNECTION_FAILED",
@@ -333,7 +337,55 @@ export function managedStream(
         });
         parentId = attemptId;
         attemptId = undefined;
-        if (code === requiredToolCode && reason !== code && round < 2) {
+        // The model stopped with prose before verifying a dispatched action.
+        // Schedule a runtime-owned read through the normal Pi tool pipeline.
+        // Never reconstruct a call from prose, replay the change or grant
+        // access. Interrupted streams and partial tool calls stay errors.
+        if (
+          code === "COMPUTER_TOOL_REQUIRED" &&
+          control.requireObservation &&
+          !seenTool &&
+          !round &&
+          (control.retryWithTool === "computer_snapshot" ||
+            control.retryWithTool === "computer_view")
+        ) {
+          signal.throwIfAborted();
+          await hooks.toolSeen();
+          signal.throwIfAborted();
+          const toolCall = {
+            type: "toolCall" as const,
+            id: "verify_" + randomUUID(),
+            name: control.retryWithTool,
+            arguments: {},
+          };
+          const message: AssistantMessage = {
+            ...aggregate,
+            content: [toolCall],
+            stopReason: "toolUse",
+            usage: total,
+          };
+          out.push({ type: "start", partial: message });
+          out.push({
+            type: "toolcall_start",
+            contentIndex: 0,
+            partial: message,
+          });
+          out.push({
+            type: "toolcall_end",
+            contentIndex: 0,
+            toolCall,
+            partial: message,
+          });
+          out.push({ type: "done", reason: "toolUse", message });
+          return;
+        }
+        if (
+          code === requiredToolCode &&
+          reason !== code &&
+          round < 2 &&
+          !control.requireObservation &&
+          (await hooks.canRecover())
+        ) {
           // No tool was dispatched. Drop the unsupported prose and ask for an
           // actual tool call without replaying any earlier action.
           reason = code;

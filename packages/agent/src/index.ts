@@ -1,6 +1,7 @@
 import {
   stripWindowEchoes,
   isUndispatchedWindowArgs,
+  windowEvidence,
 } from "./window-response.ts";
 import { remainingRunTime } from "./run-deadline.ts";
 export { remainingRunTime } from "./run-deadline.ts";
@@ -62,7 +63,12 @@ const deviceTools = { ...computerTools, ...allBrowserTools };
 function isDeviceTool(name: string): name is keyof typeof deviceTools {
   return Object.hasOwn(deviceTools, name);
 }
-function deviceFailure(code: string, unknown: boolean) {
+function deviceFailure(
+  code: string,
+  unknown: boolean,
+  tool: string,
+  visual: boolean,
+) {
   if (unknown)
     return `${code}. The action may have taken effect. Inspect a fresh snapshot before repeating it.`;
   switch (code) {
@@ -86,8 +92,13 @@ function deviceFailure(code: string, unknown: boolean) {
         code +
         ". Ask the user to allow Screen Recording for Runóza in macOS settings."
       );
+    case "COMPUTER_FOCUS_REQUIRED":
+      return (
+        code +
+        ". The selected window is not frontmost. Use computer_focus then obtain a fresh observation. If focus cannot be restored ask the user to bring the shared window forward."
+      );
     case "COMPUTER_STALE_SNAPSHOT":
-      return code + ". Read computer_snapshot again.";
+      return windowRefreshHint(tool, visual);
     case "BROWSER_STALE_SNAPSHOT":
       return (
         code +
@@ -117,6 +128,8 @@ import { createMcpDiscovery } from "./mcp-discovery.ts";
 import {
   deviceScope,
   deviceInstructions,
+  windowRefreshHint,
+  windowObservationValid,
   controlNotice,
   COMPUTER_SKILL_ID,
 } from "./device-scope.ts";
@@ -425,6 +438,7 @@ export class PiAgentRuntime implements AgentRuntime {
       config?.computer,
     );
     const { computer: computerAccess, browser: browserEnabled } = devices;
+    let windowInputAttempted = false;
     const prompt = buildAgentPrompt({
       code: initialScope.mode === "code",
       planning: initialScope.intent === "plan",
@@ -856,13 +870,27 @@ export class PiAgentRuntime implements AgentRuntime {
             // snapshot check. Ask for a new observation before prompting the user.
             if (deviceTool && Object.hasOwn(args as object, "snapshot")) {
               const { snapshot } = args as { snapshot: string };
-              const known =
-                await sql`SELECT 1 FROM code_actions WHERE run_id=${input.id}::uuid AND tool = ANY(${computer ? ["computer_snapshot", "computer_find", "computer_wait", "computer_screenshot", "computer_view"] : ["browser_snapshot", "browser_wait"]}::text[]) AND status='completed' AND CASE WHEN output IS JSON OBJECT THEN output::jsonb->>'snapshot' END=${snapshot} LIMIT 1`.execute(
-                  db,
-                );
-              if (!known.rows.length) {
+              const known = computer
+                ? windowObservationValid(
+                    computer,
+                    args as { snapshot: string; ref?: number },
+                    (
+                      await sql<{
+                        tool: string;
+                        output: string;
+                      }>`SELECT tool,output FROM code_actions WHERE run_id=${input.id}::uuid AND left(tool,9)='computer_' AND status IN ('completed','unknown','failed') ORDER BY created_at DESC,id DESC LIMIT 1`.execute(
+                        db,
+                      )
+                    ).rows[0],
+                  )
+                : (
+                    await sql`SELECT 1 FROM code_actions WHERE run_id=${input.id}::uuid AND tool IN ('browser_snapshot','browser_wait') AND status='completed' AND CASE WHEN output IS JSON OBJECT THEN output::jsonb->>'snapshot' END=${snapshot} LIMIT 1`.execute(
+                      db,
+                    )
+                  ).rows.length > 0;
+              if (!known) {
                 const output = computer
-                  ? "COMPUTER_STALE_SNAPSHOT. Read computer_snapshot again."
+                  ? windowRefreshHint(computer, !!computerAccess?.visual)
                   : "BROWSER_STALE_SNAPSHOT. Take a fresh browser_snapshot and use its exact ID and ref. References from earlier snapshots or runs cannot be reused.";
                 const failed = (
                   await sql<{
@@ -1065,7 +1093,12 @@ export class PiAgentRuntime implements AgentRuntime {
                           : "OCR x,y centers and pointer coordinates use the supplied image pixels.")
                       : "Screenshot saved to the chat. Use browser_snapshot to inspect page text and controls.",
                   });
-                } else output = JSON.stringify(result);
+                } else
+                  output = JSON.stringify(
+                    computer
+                      ? windowEvidence(result, windowInputAttempted)
+                      : result,
+                  );
                 await sql`UPDATE code_actions SET status='completed',output=${output},file_id=${fileId}::uuid WHERE id=${a.id}::uuid AND status='running'`.execute(
                   db,
                 );
@@ -1443,7 +1476,12 @@ export class PiAgentRuntime implements AgentRuntime {
                   "EXECUTION_UNKNOWN",
                   "BROWSER_DEVICE_UNAVAILABLE",
                 ].includes(code);
-                const output = deviceFailure(code, unknown);
+                const output = deviceFailure(
+                  code,
+                  unknown,
+                  name,
+                  !!computerAccess?.visual,
+                );
                 await sql`UPDATE code_actions SET status=${unknown ? "unknown" : "failed"},output=${output} WHERE id=${a.id}::uuid AND status='running'`.execute(
                   db,
                 );
@@ -1980,9 +2018,10 @@ export class PiAgentRuntime implements AgentRuntime {
       let verifyComputer: string | undefined =
         computerAccess?.control &&
         !verifyBrowser &&
-        requestsLiveComputer(currentRequest)
+        (devices.windowTask || requestsLiveComputer(currentRequest))
           ? "computer_snapshot"
           : undefined;
+      let afterWindowAction = false;
       const observeComputer = (name: string, failed: boolean) => {
         if (
           !computerAccess ||
@@ -1990,6 +2029,12 @@ export class PiAgentRuntime implements AgentRuntime {
           name === "computer_windows"
         )
           return;
+        if (
+          Object.hasOwn(computerControlTools, name) &&
+          name !== "computer_focus"
+        )
+          windowInputAttempted = true;
+        afterWindowAction = true;
         verifyComputer = nextComputerObservation(
           name,
           failed,
@@ -2061,6 +2106,11 @@ export class PiAgentRuntime implements AgentRuntime {
                 },
               },
               signal,
+              requireObservation:
+                !verifyBrowser &&
+                afterWindowAction &&
+                !!verifyComputer &&
+                boundedTools.some((t) => t.name === verifyComputer),
               retryWithTool: !verifyBrowser
                 ? verifyComputer
                 : asksForBrowserSkill && !currentResults.has("skills_read")
@@ -2100,7 +2150,7 @@ export class PiAgentRuntime implements AgentRuntime {
               role: "user",
               timestamp: Date.now(),
               content:
-                "[Runóza protocol correction] The last JSON response did not call a tool. Follow only the original request and permissions. Inspect current state with computer_windows and a fresh observation. Do not replay changes or use IDs from previous turns. Use actual tool calls, then answer in words.",
+                "[Runóza protocol correction] The last JSON response was not a final answer. Follow only the original request and permissions. Inspect the selected window with a fresh computer_snapshot. Do not replay changes or use IDs from previous turns. Use actual tool calls, then answer in words.",
             });
           }
           const additions = (await input.takeInputs?.()) ?? [];
@@ -2174,8 +2224,8 @@ export class PiAgentRuntime implements AgentRuntime {
           if (
             devices.windowTask &&
             e.message.stopReason === "stop" &&
-            remaining &&
-            isUndispatchedWindowArgs(remaining)
+            possibleEcho.trim() &&
+            (!remaining || isUndispatchedWindowArgs(remaining))
           ) {
             // Never execute JSON from prose. Ask for a new observation once.
             if (retriedWindowArgs) fatal = "COMPUTER_TOOL_REQUIRED";
@@ -2220,7 +2270,7 @@ export class PiAgentRuntime implements AgentRuntime {
             computerAccess &&
             startOfTurn &&
             delta.length <= 96000 &&
-            /^\s*(?:\{|$)/u.test(delta)
+            /^\s*(?:\{|\[\s*(?:\{|$)|$)/u.test(delta)
           ) {
             possibleEcho = delta;
             return;

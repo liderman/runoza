@@ -386,6 +386,7 @@ try {
           ) &&
           !actions.some((a) => /^(browser_|execute$)/.test(a.tool)) &&
           !/"snapshot"\s*:/u.test(result.content) &&
+          !/"reason"\s*:\s*"confirmation_required"/u.test(result.content) &&
           (viewOnly
             ? !actions.some(
                 (a) =>

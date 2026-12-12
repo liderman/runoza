@@ -1,4 +1,5 @@
 import AppKit
+import CryptoKit
 
 extension Target {
   // Returning to Runóza to approve an action must not redirect input there.
@@ -9,6 +10,7 @@ extension Target {
     {
       try raise()
     }
+    if !process.isActive { throw Failure.focusRequired }
     try requireFocus()
   }
   func requireFocus() throws {
@@ -20,14 +22,17 @@ extension Target {
 
   func raise() throws {
     try check()
-    if !process.isActive { _ = process.activate(options: []) }
+    if !process.isActive {
+      _ = process.activate(options: [])
+      _ = AXUIElementSetAttributeValue(app, "AXFrontmost" as CFString, kCFBooleanTrue)
+    }
     _ = AXUIElementPerformAction(window, "AXRaise" as CFString)
     let deadline = Date(timeIntervalSinceNow: 1)
     while Date() < deadline {
       if (try? requireFocus()) != nil { return }
       RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.03))
     }
-    throw Failure.stale
+    throw Failure.focusRequired
   }
   func hit(_ point: CGPoint, in frame: WindowImage) throws {
     guard rect(window) == frame.frame, frame.frame.contains(point),
@@ -63,6 +68,52 @@ private let shortcuts: Set<String> = [
 ]
 
 extension Session {
+  // Some Chromium controls acknowledge AXPress without activating their
+  // DOM button. Choose the delivery method before dispatch, never replay a
+  // click. Space is sent to the shared PID only after proving focus on the
+  // exact same button (not a text field or another app's current focus).
+  func activateWebButton(_ node: AXUIElement, _ before: Object, _ value: SHA256.Digest?) throws {
+    try target.resumeAfterApproval()
+    try requireEventAccess()
+    guard before["role"] as? String == "AXButton", before["focusable"] != nil,
+      before["click"] != nil, before["disabled"] == nil
+    else { throw Failure.unsupported }
+    func verify(_ focused: Bool) throws {
+      try target.requireFocus()
+      guard observedTitle == string(target.window, "AXTitle"),
+        equal(attribute(node, "AXWindow"), target.window),
+        var fresh = describe(node), value == fingerprint(node)
+      else { throw Failure.stale }
+      var expected = before
+      expected.removeValue(forKey: "focused")
+      fresh.removeValue(forKey: "focused")
+      guard NSDictionary(dictionary: expected).isEqual(to: fresh) else { throw Failure.stale }
+      if focused {
+        guard equal(attribute(target.app, "AXFocusedUIElement"), node),
+          attribute(node, "AXFocused") as? Bool == true,
+          let frame = rect(target.window), let bounds = rect(node), !bounds.isEmpty,
+          frame.intersects(bounds), attribute(node, "AXHidden") as? Bool != true
+        else { throw Failure.stale }
+        // Keyboard delivery follows the verified focused element, independent
+        // of a tooltip or pointer overlay. Pointer events still require hit().
+      }
+    }
+    try verify(false)
+    if !equal(attribute(target.app, "AXFocusedUIElement"), node) {
+      guard AXUIElementSetAttributeValue(node, "AXFocused" as CFString, kCFBooleanTrue) == .success
+      else { throw Failure.unsupported }
+      let deadline = Date(timeIntervalSinceNow: 0.65)
+      repeat {
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.03))
+        if equal(attribute(target.app, "AXFocusedUIElement"), node) { break }
+      } while Date() < deadline
+    }
+    try verify(true)
+    rememberFocus()
+    guard let focus, CFEqual(focus, node), observedValue == value else { throw Failure.stale }
+    try keyboard("computer_key", ["key": "Space"])
+    RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.12))
+  }
   func rememberFocus() {
     observedTitle = string(target.window, "AXTitle")
     focus = nil

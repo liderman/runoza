@@ -125,7 +125,7 @@ export const computerControlTools = {
     },
   ),
   computer_click: tool(
-    "Press a control marked click using its accessibility action.",
+    "Activate one button marked click in the selected window. Focus the window first if needed. Verify the destination by heading or changed content, not by the sidebar label.",
     { snapshot, ref },
   ),
   computer_fill: tool(

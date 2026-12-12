@@ -6,6 +6,35 @@ import {
   type ComputerTool,
 } from "@runoza/contracts";
 
+// Describe state explicitly. Numeric AXValue can be mistaken for an element
+// index, especially when the previous request changed the same control.
+export function windowEvidence(result: unknown, inputAttempted: boolean) {
+  if (
+    !result ||
+    typeof result !== "object" ||
+    !("elements" in result) ||
+    !Array.isArray(result.elements)
+  )
+    return result;
+  return {
+    ...result,
+    elements: result.elements.map((row) => {
+      if (
+        row?.role !== "AXCheckBox" ||
+        ![0, 1, true, false].includes(row.value)
+      )
+        return row;
+      return { ...row, checked: Boolean(row.value) };
+    }),
+    ...(inputAttempted
+      ? {}
+      : {
+          inputStatus:
+            "Observation only. No UI input has been attempted in this request. Compare the current state with the request. Do not claim a change based on reading, or repeat an action if the requested state is already present.",
+        }),
+  };
+}
+
 // Some compatible models stream a second copy of tool arguments as prose.
 // Hold only a potential JSON prefix, then compare it to the actual tool call.
 export function isWindowArgumentEcho(
@@ -27,7 +56,7 @@ export function isWindowArgumentEcho(
 }
 
 // A model can also quote the entire previous observation before answering.
-// Only strip complete leading JSON objects with the private snapshot shape.
+// Only strip complete leading snapshots and internal confirmation envelopes.
 // A bare object with user data, markdown or braces inside strings is preserved.
 export function stripWindowEchoes(
   text: string,
@@ -53,6 +82,17 @@ export function stripWindowEchoes(
       if (!isWindowArgumentEcho(chunk, parts)) {
         try {
           const obj = JSON.parse(chunk);
+          if (
+            obj.reason === "confirmation_required" &&
+            typeof obj.action === "string" &&
+            isComputerTool(obj.action) &&
+            typeof obj.step?.id === "string" &&
+            typeof obj.ask?.question === "string" &&
+            Array.isArray(obj.ask.choices)
+          ) {
+            start = i + 1;
+            continue;
+          }
           if (
             typeof obj.window !== "string" ||
             typeof obj.snapshot !== "string" ||
@@ -81,6 +121,18 @@ export function stripWindowEchoes(
 export function isUndispatchedWindowArgs(text: string) {
   try {
     const value = JSON.parse(text);
+    // Some compatible models emit a JSON-RPC error as their final answer
+    // without calling anything. Match only known desktop tool identifiers.
+    const error = (
+      Array.isArray(value) && value.length === 1 ? value[0] : value
+    )?.error;
+    if (
+      Number.isInteger(error?.code) &&
+      typeof error.message === "string" &&
+      typeof error.data?.id === "string" &&
+      isComputerTool(error.data.id.replace(/^runoza-computer\//u, ""))
+    )
+      return true;
     if (
       !value ||
       typeof value !== "object" ||

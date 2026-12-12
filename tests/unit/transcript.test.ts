@@ -72,3 +72,16 @@ test("existing responses hide the echoed suffix while preserving their tool entr
     parts: null,
   });
 });
+
+import { windowHistoryHeader } from "../../packages/contracts/src/index.ts";
+test("Assistant replies do not leak the internal window history summary", () => {
+  const text = "Сделано. ";
+  const echo = windowHistoryHeader + "computer_click (completed)]";
+  for (let i = 1; i <= echo.length; i++)
+    assert.equal(assistantAnswerText(text + echo.slice(0, i), true), text);
+  assert.equal(assistantAnswerText(text + echo), text);
+  assert.equal(
+    assistantAnswerText(text + "[Previous Mac]"),
+    text + "[Previous Mac]",
+  );
+});

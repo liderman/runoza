@@ -81,6 +81,17 @@ export async function assistantSettings(db: Database, org: string) {
           null);
   return { settings, models, selected, autoSelected };
 }
+export function generatedTitle(raw: string) {
+  // Local models sometimes put reasoning in the ordinary text channel.
+  // An incomplete reasoning block must never become the conversation title.
+  return raw
+    .replace(/<(think|analysis)>[\s\S]*?(?:<\/\1>|$)/giu, "")
+    .trim()
+    .replace(/^[#*"'«]+|[*"'»]+$/g, "")
+    .split("\n")[0]!
+    .trim()
+    .slice(0, 120);
+}
 export async function generateTitle(
   db: Database,
   providerKey: string,
@@ -125,12 +136,7 @@ export async function generateTitle(
     )) {
       if (event.type === "delta") title += event.text;
     }
-    title = title
-      .trim()
-      .replace(/^[#*"'«]+|[*"'»]+$/g, "")
-      .split("\n")[0]!
-      .trim()
-      .slice(0, 120);
+    title = generatedTitle(title);
     if (title)
       await sql`UPDATE conversations SET title=${title} WHERE id=${conversationId}::uuid AND title_state='done' AND title=left(${prompt},80)`.execute(
         db,

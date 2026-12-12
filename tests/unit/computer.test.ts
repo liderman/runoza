@@ -325,6 +325,20 @@ test("repeated window observations before a reply do not leak internal snapshot 
     stripWindowEchoes(record + "\n\n" + record + "\n\nГотово", []),
     "Готово",
   );
+  const approval = JSON.stringify({
+    action: "computer_click",
+    reason: "confirmation_required",
+    step: { id: "click" },
+    ask: { question: "Allow?", choices: [] },
+  });
+  assert.equal(
+    stripWindowEchoes(approval + "\n" + approval + "\nГотово", []),
+    "Готово",
+  );
+  assert.equal(
+    stripWindowEchoes(approval.replace("computer_click", "other"), []),
+    approval.replace("computer_click", "other"),
+  );
   assert.equal(stripWindowEchoes(record + "\n" + userJson, []), userJson);
   assert.equal(stripWindowEchoes("Example " + record, []), "Example " + record);
   assert.equal(stripWindowEchoes(record.slice(0, -1), []), record.slice(0, -1));
@@ -423,7 +437,10 @@ test("View mode blocks direct edits before generation, without blocking inspecti
     );
   }
 });
-import { isUndispatchedWindowArgs } from "../../packages/agent/src/window-response.ts";
+import {
+  isUndispatchedWindowArgs,
+  windowEvidence,
+} from "../../packages/agent/src/window-response.ts";
 test("Standalone window argument objects do not masquerade as a final answer", () => {
   assert.ok(isUndispatchedWindowArgs(JSON.stringify({ id: randomUUID() })));
   assert.ok(
@@ -438,4 +455,80 @@ test("Standalone window argument objects do not masquerade as a final answer", (
   );
   assert.ok(!isUndispatchedWindowArgs('{"id":42}'));
   assert.ok(!isUndispatchedWindowArgs("Done"));
+  const error = {
+    code: -32602,
+    message: "Missing required parameter 'id'.",
+    data: { id: "runoza-computer/computer_select" },
+  };
+  assert.ok(isUndispatchedWindowArgs(JSON.stringify([{ error }])));
+  assert.ok(
+    !isUndispatchedWindowArgs(
+      JSON.stringify([{ error: { ...error, data: { id: "unrelated" } } }]),
+    ),
+  );
+});
+import {
+  windowObservationValid,
+  windowRefreshHint,
+} from "../../packages/agent/src/device-scope.ts";
+test("Desktop input validates the latest observation and ref before approval", () => {
+  const snapshot = randomUUID(),
+    args = { snapshot, ref: 26 };
+  const ax = {
+    tool: "computer_snapshot",
+    output: JSON.stringify({ snapshot, elements: [{ ref: 26, click: true }] }),
+  };
+  const visual = {
+    tool: "computer_view",
+    output: JSON.stringify({ snapshot }),
+  };
+  assert.ok(windowObservationValid("computer_click", args, ax));
+  assert.ok(
+    !windowObservationValid("computer_click", { ...args, ref: 85 }, ax),
+  );
+  assert.ok(
+    !windowObservationValid(
+      "computer_click",
+      { ...args, snapshot: randomUUID() },
+      ax,
+    ),
+  );
+  assert.ok(!windowObservationValid("computer_press", args, ax));
+  assert.ok(!windowObservationValid("computer_scroll", args, ax));
+  assert.ok(
+    !windowObservationValid("computer_click", args, {
+      ...ax,
+      tool: "computer_focus_element",
+    }),
+  );
+  assert.ok(!windowObservationValid("computer_click", args, visual));
+  assert.ok(!windowObservationValid("computer_wheel", { snapshot }, ax));
+  assert.ok(windowObservationValid("computer_pointer", { snapshot }, visual));
+  assert.match(windowRefreshHint("computer_pointer", true), /computer_view/);
+  assert.match(windowRefreshHint("computer_press", true), /computer_snapshot/);
+});
+test("A user acknowledging newly shared window access stays in the Mac task", () => {
+  const text = "только что дал доступ к инструментам";
+  const scope = deviceScope(text, true, { grant: randomUUID(), control: true });
+  assert.equal(scope.windowTask, true);
+  assert.equal(scope.browser, false);
+  assert.equal(deviceScope(text, true).windowTask, false);
+});
+test("AX evidence distinguishes a read from input and mixed from unchecked", () => {
+  const elements = [
+    { role: "AXCheckBox", value: 1 },
+    { role: "AXCheckBox", value: 0 },
+    { role: "AXCheckBox", value: 2 },
+    { role: "AXTextField", value: "1" },
+  ];
+  const before = windowEvidence({ elements }, false) as {
+    elements: { checked?: boolean }[];
+    inputStatus: string;
+  };
+  assert.match(before.inputStatus, /Observation only/);
+  assert.deepEqual(
+    before.elements.map((e) => e.checked),
+    [true, false, undefined, undefined],
+  );
+  assert.ok(!("inputStatus" in (windowEvidence({ elements }, true) as object)));
 });

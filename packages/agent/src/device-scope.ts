@@ -24,8 +24,14 @@ export function deviceScope(text: string, connected: boolean, shared?: Access) {
       /\b(?:browser|website|web page|browser_use)\b|(?:в браузере|через браузер|на сайте|открой сайт|веб-страниц|встроенн\p{L}* браузер)|builtin:runoza-browser/iu.test(
         text,
       ));
+  const accessFollowUp =
+    /^(?:(?:я|только что|сейчас|теперь|уже|just|i|now)\s+)*(?:(?:дал[аи]?|выдал[аи]?|предоставил[аи]?|открыл[аи]?) доступ(?: к (?:инструментам|окну|приложению|компьютеру))?|включил[аи]? управление|подключил[аи]? окно|(?:granted|enabled) (?:access|control)|shared (?:the )?window)[.!\s]*$/iu.test(
+      text.trim(),
+    );
   const nativeRequest =
-    requestsLiveComputer(text) || text.includes(COMPUTER_SKILL_ID);
+    requestsLiveComputer(text) ||
+    text.includes(COMPUTER_SKILL_ID) ||
+    accessFollowUp;
   const browser = connected && (!computer || explicitWeb);
   const nativeOnly = !!computer && !browser;
   const workspace =
@@ -89,4 +95,59 @@ export function controlNotice(
   return /[а-яё]/iu.test(text)
     ? "Окно подключено в режиме «Просмотр». Ничего не изменено. Нажмите на индикатор окна в чате, чтобы отключить просмотр. Затем нажмите значок монитора, выберите окно, включите «Управление» и нажмите «Поделиться». Повторите запрос."
     : "The window is shared in View mode. Nothing was changed. Click the shared window indicator to stop sharing. Click the monitor, choose the window, enable Control and click Share. Then repeat your request.";
+}
+
+// Reject unusable inputs before prompting. The Mac independently enforces
+// lease, timing, element identity and live window state at dispatch.
+const coordinates = new Set([
+  "computer_pointer",
+  "computer_drag",
+  "computer_wheel",
+]);
+export function windowRefreshHint(tool: string, visual: boolean) {
+  const code = "COMPUTER_STALE_SNAPSHOT. ";
+  if (coordinates.has(tool))
+    return (
+      code +
+      (visual
+        ? "Call computer_view for a new visual snapshot. Use only its exact snapshot ID and image pixels."
+        : "Coordinates require a new approved image. Prefer an AX element with computer_find or computer_snapshot.")
+    );
+  return (
+    code +
+    "Read computer_snapshot or computer_find again. Use only the new snapshot and its listed refs. Do not retry a change without checking the outcome first."
+  );
+}
+export function windowObservationValid(
+  tool: string,
+  args: { snapshot: string; ref?: number },
+  previous?: { tool: string; output: string },
+) {
+  if (!previous) return false;
+  const visual = ["computer_view", "computer_screenshot"].includes(
+    previous.tool,
+  );
+  if (
+    !visual &&
+    !["computer_snapshot", "computer_wait", "computer_find"].includes(
+      previous.tool,
+    )
+  )
+    return false;
+  try {
+    const result = JSON.parse(previous.output);
+    if (result.snapshot !== args.snapshot) return false;
+    if (coordinates.has(tool)) return visual;
+    if (args.ref === undefined)
+      return tool === "computer_key" || tool === "computer_type";
+    if (visual || !Array.isArray(result.elements)) return false;
+    return result.elements.some(
+      (e: { ref: number; focused?: boolean; scroll?: string }) =>
+        e.ref === args.ref &&
+        (tool !== "computer_press" || e.focused === true) &&
+        (tool !== "computer_scroll" || !!e.scroll),
+    );
+  } catch {
+    return false;
+  }
 }

@@ -284,6 +284,33 @@ test("desktop linking, ownership, queue fencing, offline and revocation", async 
         },
       ],
     ] as const;
+    const verifiedSnapshot = randomUUID();
+    const nativeCalls = [
+      [
+        "computer_snapshot",
+        {},
+        {
+          window: "Fixture",
+          snapshot: windowSnapshot,
+          elements: [{ ref: 1, role: "AXButton", click: true }],
+        },
+      ],
+      [
+        "computer_click",
+        { snapshot: windowSnapshot, ref: 1 },
+        { dispatched: true },
+      ],
+      [
+        "computer_snapshot",
+        {},
+        {
+          window: "Fixture",
+          snapshot: verifiedSnapshot,
+          elements: [{ ref: 1, role: "AXHeading", title: "Opened" }],
+        },
+      ],
+    ] as const;
+    let nativeOnly = false;
     let round = 0;
     let followUp = false;
     let skippedFollowUpTools = false;
@@ -293,6 +320,51 @@ test("desktop linking, ownership, queue fencing, offline and revocation", async 
         tools: { function: { name: string } }[];
         tool_choice?: { function: { name: string } };
       };
+      if (nativeOnly) {
+        assert.ok(
+          !tools.some(
+            (t) =>
+              t.function.name === "execute" ||
+              t.function.name.startsWith("browser_"),
+          ),
+        );
+        const step = round++;
+        const call = step < 2 ? nativeCalls[step] : undefined;
+        if (step === 3)
+          assert.ok(JSON.stringify(req.body).includes(verifiedSnapshot));
+        const delta = call
+          ? {
+              tool_calls: [
+                {
+                  index: 0,
+                  id: "native_" + step,
+                  type: "function",
+                  function: {
+                    name: call[0],
+                    arguments: JSON.stringify(call[1]),
+                  },
+                },
+              ],
+            }
+          : { content: step === 2 ? "Premature success" : "Verified heading." };
+        const chunk = (delta: object, finish_reason: string | null) =>
+          "data: " +
+          JSON.stringify({
+            id: "native",
+            object: "chat.completion.chunk",
+            created: 1,
+            model: "fixture",
+            choices: [{ index: 0, delta, finish_reason }],
+          }) +
+          "\n\n";
+        return reply
+          .type("text/event-stream")
+          .send(
+            chunk(delta, null) +
+              chunk({}, call ? "tool_calls" : "stop") +
+              "data: [DONE]\n\n",
+          );
+      }
       for (const [tool] of calls)
         assert.ok(tools.some((entry) => entry.function.name === tool));
       assert.equal(
@@ -460,7 +532,7 @@ test("desktop linking, ownership, queue fencing, offline and revocation", async 
     } as unknown as StorageService;
     async function checkBrowserRun(
       runId: string,
-      expectedCalls: typeof calls | typeof followUpCalls,
+      expectedCalls: typeof calls | typeof followUpCalls | typeof nativeCalls,
     ) {
       const completion = executeRun(
         db,
@@ -596,6 +668,31 @@ test("desktop linking, ownership, queue fencing, offline and revocation", async 
       { kind: "model", error_code: "BROWSER_TOOL_REQUIRED" },
       { kind: "retry", error_code: "BROWSER_TOOL_REQUIRED" },
     ]);
+    // A model that claims success too early must not trigger a replay of
+    // the click. The desktop sees exactly one extra, read-only action.
+    nativeOnly = true;
+    round = 0;
+    const nativeRun = await call(
+      browserPath,
+      {
+        ...browserRunPayload,
+        requestId: randomUUID(),
+        content: "Click the button in the Mac window and check the heading.",
+        computer: { grant: computerGrant, control: true },
+      },
+      desktopHeaders,
+    );
+    await checkBrowserRun(nativeRun.id, nativeCalls);
+    const verified = (
+      await sql`SELECT r.status,m.content FROM chat_runs r JOIN messages m ON m.id=r.assistant_message_id WHERE r.id=${nativeRun.id}::uuid`.execute(
+        db,
+      )
+    ).rows[0];
+    assert.deepEqual(verified, {
+      status: "completed",
+      content: "Verified heading.",
+    });
+    assert.equal(round, 4);
     await sql`UPDATE desktop_devices SET last_seen=now()-interval '1 minute' WHERE id=${device.deviceId}::uuid`.execute(
       db,
     );

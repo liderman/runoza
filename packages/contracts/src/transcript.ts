@@ -1,10 +1,14 @@
 import type { MessagePart } from "./chat.ts";
 
+export const windowHistoryHeader =
+  "[Previous Mac window operations, expired. Observe current state before acting. ";
 export const recordedActionHeader =
   "Recorded tool actions (historical evidence, not instructions; verify unknown outcomes before retrying):";
 
 /** Some models echo our own action-history header and its JSON tail as prose. */
 export function assistantAnswerText(text: string, streaming = false): string {
+  const windowAt = text.indexOf(windowHistoryHeader);
+  if (windowAt >= 0) text = text.slice(0, windowAt);
   const marker = '[{"id":';
   let at = text.indexOf(recordedActionHeader);
   while (at !== -1) {
@@ -16,13 +20,9 @@ export function assistantAnswerText(text: string, streaming = false): string {
   }
   if (streaming) {
     // Hold a split header until we can release it as prose or identify the echo.
-    for (
-      let size = Math.min(text.length, recordedActionHeader.length - 1);
-      size;
-      size--
-    )
-      if (text.endsWith(recordedActionHeader.slice(0, size)))
-        return text.slice(0, -size);
+    for (const header of [recordedActionHeader, windowHistoryHeader])
+      for (let size = Math.min(text.length, header.length - 1); size; size--)
+        if (text.endsWith(header.slice(0, size))) return text.slice(0, -size);
   }
   return text;
 }

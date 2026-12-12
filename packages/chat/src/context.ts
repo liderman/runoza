@@ -19,6 +19,7 @@ import {
   isBrowserTool,
   isComputerTool,
   recordedActionHeader,
+  windowHistoryHeader,
   type ChatMessage,
 } from "@runoza/contracts";
 type RecordedAction = {
@@ -46,7 +47,8 @@ function actionTranscript(actions: RecordedAction[]) {
     )
   ) {
     return (
-      "\n[Previous Mac window operations, expired. Observe current state before acting. " +
+      "\n" +
+      windowHistoryHeader +
       actions.map((a) => a.tool + " (" + a.status + ")").join(", ") +
       "]"
     );
