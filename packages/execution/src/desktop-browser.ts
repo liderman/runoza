@@ -56,11 +56,12 @@ export async function desktopBrowserAction(
     ...(computerGrant ? { computerGrant } : {}),
     lease,
   });
-  await sql`INSERT INTO desktop_jobs(id,device_id,browser_run_id,conversation_id,operation,payload)
-    VALUES (${id}::uuid,${scope.browser_device_id}::uuid,${runId}::uuid,${scope.conversation_id}::uuid,'browser.action',${payload}::jsonb)`.execute(
+  const accessRequest = tool === "computer_request_access";
+  await sql`INSERT INTO desktop_jobs(id,device_id,browser_run_id,conversation_id,operation,payload,expires_at)
+    VALUES (${id}::uuid,${scope.browser_device_id}::uuid,${runId}::uuid,${scope.conversation_id}::uuid,'browser.action',${payload}::jsonb, now()+make_interval(secs => ${accessRequest ? 190 : 70}))`.execute(
     db,
   );
-  const deadline = Date.now() + 30_000;
+  const deadline = Date.now() + (accessRequest ? 180_000 : 30_000);
   try {
     while (Date.now() < deadline) {
       await check();

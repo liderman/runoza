@@ -77,6 +77,7 @@ const labels = {
     mcp_schema: "Схема инструмента MCP",
     mcp_list: "MCP · список инструментов",
     mcp_call: "MCP · вызов инструмента",
+    computer_request_access: "Компьютер · запросить доступ к приложению",
     computer_windows: "Компьютер · доступные окна",
     computer_select: "Компьютер · выбрать окно",
     computer_launch: "Компьютер · запустить приложение",
@@ -156,6 +157,7 @@ const labels = {
     mcp_schema: "MCP tool schema",
     mcp_list: "MCP · list tools",
     mcp_call: "MCP · call tool",
+    computer_request_access: "Computer · request app access",
     computer_windows: "Computer · shared windows",
     computer_select: "Computer · select window",
     computer_launch: "Computer · launch app",
@@ -529,7 +531,8 @@ export function CodeActivity({
                       className="agent-approval-resource"
                     >
                       {codeActionTitle(pending, locale)}
-                      {computer && computerTarget(pending, data?.actions ?? [])}
+                      {computer &&
+                        computerTarget(pending, query.data?.actions ?? [])}
                     </Text>
                     {!pending.tool.startsWith("mcp_") && (
                       <Text
@@ -972,6 +975,10 @@ export function approvalReason(reason: string, locale: "ru" | "en") {
       "В полученных данных есть посторонние инструкции. Проверьте действие перед запуском.",
       "Retrieved data contains untrusted instructions. Review the action before running it.",
     ],
+    LOCAL_CONSENT_REQUEST: [
+      "Запрос отправлен на Mac. Доступ выдаётся только в системном диалоге.",
+      "Request sent to the Mac. Access requires local confirmation.",
+    ],
     SHARED_WINDOW: [
       "Разрешено при выборе окна",
       "Allowed when sharing this window",
@@ -1128,6 +1135,7 @@ export function codeActionTitle(action: CodeAction, locale: "ru" | "en") {
   if (action.tool.startsWith("computer_")) {
     try {
       const {
+        app,
         key,
         direction,
         text,
@@ -1163,6 +1171,8 @@ export function codeActionTitle(action: CodeAction, locale: "ru" | "en") {
           (toX !== undefined ? " → (" + toX + ", " + toY + ")" : "")
         );
       }
+      if (action.tool === "computer_request_access")
+        return label + " · " + preview(String(app));
       const value = key ?? direction ?? text;
       return typeof value === "string" ? label + " · " + preview(value) : label;
     } catch {

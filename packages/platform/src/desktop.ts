@@ -62,6 +62,10 @@ export interface DesktopBridge {
       kind: "accessibility" | "screen",
       locale: "ru" | "en",
     ): Promise<void>;
+    prepare?(
+      id: string,
+      locale: string,
+    ): Promise<{ grant: string; control: false; canRequest: true } | null>;
     start(id: string, locale: string): Promise<ComputerAccess | null>;
     state(id: string): Promise<ComputerAccess | null>;
     close(): Promise<void>;

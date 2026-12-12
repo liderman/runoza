@@ -333,7 +333,7 @@ app.whenReady().then(async () => {
       undefined,
       settings,
     );
-    for (const method of ["start", "state", "close"])
+    for (const method of ["start", "prepare", "state", "close"])
       ipcMain.handle("desktop:computer:" + method, (e, ...args) => {
         trusted(e);
         if (!config.token) throw Error("COMPUTER_UNAVAILABLE");

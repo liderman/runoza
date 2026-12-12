@@ -690,7 +690,12 @@ export async function registerChat(
       browserGrant?: string;
       browserTabs?: boolean;
       browserInteractions?: boolean;
-      computer?: { grant: string; control: boolean; visual?: boolean };
+      computer?: {
+        grant: string;
+        control: boolean;
+        visual?: boolean;
+        canRequest?: boolean;
+      };
       browserScope?: boolean;
       approvalClient?: string;
       executionTarget?: "server";
@@ -728,6 +733,7 @@ export async function registerChat(
                 grant: uuid,
                 control: { type: "boolean" },
                 visual: { type: "boolean" },
+                canRequest: { type: "boolean" },
               },
               ["grant", "control"],
             ),

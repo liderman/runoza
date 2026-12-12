@@ -62,6 +62,11 @@ export function stripWindowEchoes(
   text: string,
   parts: Parameters<typeof isWindowArgumentEcho>[1],
 ) {
+  // Some compatible models prefix a tool turn with a placeholder.
+  if (
+    parts.some((p) => p.type === "toolCall" && p.name && isComputerTool(p.name))
+  )
+    text = text.replace(/^\s*\[No response\]\s*/iu, "");
   let start = 0,
     depth = 0,
     quoted = false,
@@ -118,9 +123,20 @@ export function stripWindowEchoes(
 
 // A bare window/snapshot identifier is a protocol error during a window
 // operation. Restrict detection to complete supported argument shapes.
-export function isUndispatchedWindowArgs(text: string) {
+export function isUndispatchedWindowArgs(text: string, observed = false) {
   try {
     const value = JSON.parse(text);
+    // This is a model-generated text message after a successful observation.
+    // Real transport errors never enter the response-text path.
+    if (
+      observed &&
+      typeof value?.error === "string" &&
+      Object.keys(value).length === 1 &&
+      /^(?:too many requests\b|rate limit exceeded\b|service unavailable\b)/iu.test(
+        value.error,
+      )
+    )
+      return true;
     // Some compatible models emit a JSON-RPC error as their final answer
     // without calling anything. Match only known desktop tool identifiers.
     const error = (
@@ -136,7 +152,11 @@ export function isUndispatchedWindowArgs(text: string) {
     if (
       !value ||
       typeof value !== "object" ||
-      !("snapshot" in value || "id" in value)
+      !(
+        "snapshot" in value ||
+        "id" in value ||
+        ("app" in value && "purpose" in value)
+      )
     )
       return false;
     return (Object.keys(computerTools) as ComputerTool[]).some((name) =>

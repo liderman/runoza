@@ -12,6 +12,7 @@ import {
   type TrustCapability,
   type ReviewSummary,
 } from "@runoza/contracts";
+import { assessComputer } from "./computer.ts";
 import { reviewOutputParameters } from "./output.ts";
 import {
   permissionPattern,
@@ -95,8 +96,10 @@ async function actionFor(db: Database, id: string) {
     await sql<Action>`SELECT a.id,a.run_id,a.tool,a.input,r.owner_id,r.conversation_id,r.approval_mode,r.intent,COALESCE((SELECT parent_id FROM messages WHERE id=r.assistant_message_id),r.user_message_id) AS user_message_id,c.project_id,r.coding_config->>'browserScope'='true' AS browser_scope,r.coding_config->>'approvalClient' AS client_id,c.organization_id,c.desktop_workspace_id FROM code_actions a JOIN chat_runs r ON r.id=a.run_id JOIN conversations c ON c.id=r.conversation_id JOIN users u ON u.id=r.owner_id JOIN memberships m ON m.user_id=u.id AND m.organization_id=c.organization_id JOIN feature_flags f ON f.organization_id=c.organization_id WHERE a.id=${id}::uuid AND a.status='pending' AND r.status='running' AND NOT u.disabled
       AND (left(a.tool,9)<>'computer_' OR (
         r.browser_device_id IS NOT NULL AND r.coding_config->'computer'->>'grant' IS NOT NULL
-        AND (a.tool IN ('computer_snapshot','computer_read','computer_screenshot','computer_windows','computer_select','computer_find','computer_wait') OR
-             CASE WHEN a.tool='computer_view' THEN r.coding_config->'computer'->>'visual'='true' ELSE r.coding_config->'computer'->>'control'='true' END)
+        AND (CASE WHEN a.tool='computer_request_access' THEN r.coding_config->'computer'->>'canRequest'='true'
+          WHEN r.coding_config->'computer'->>'canRequest'='true' AND r.coding_config->'computer'->>'control' IS DISTINCT FROM 'true' THEN false
+          ELSE (a.tool IN ('computer_snapshot','computer_read','computer_screenshot','computer_windows','computer_select','computer_find','computer_wait') OR
+             CASE WHEN a.tool='computer_view' THEN r.coding_config->'computer'->>'visual'='true' ELSE r.coding_config->'computer'->>'control'='true' END) END)
         AND EXISTS(SELECT 1 FROM desktop_devices d WHERE d.id=r.browser_device_id AND d.owner_id=r.owner_id AND d.revoked_at IS NULL)
       )) AND (c.desktop_workspace_id IS NULL OR EXISTS(SELECT 1 FROM desktop_workspaces w JOIN desktop_devices d ON d.id=w.device_id WHERE w.id=c.desktop_workspace_id AND d.owner_id=u.id AND d.revoked_at IS NULL)) AND f.flags->>'chat'='true' AND (CASE WHEN a.tool IN ('mcp_list','mcp_call') THEN f.flags->>'mcp'='true' ELSE f.flags->>'code'='true' AND r.mode='code' END) AND ((c.project_id IS NULL AND c.owner_id=u.id) OR EXISTS(SELECT 1 FROM projects p LEFT JOIN project_members pm ON pm.project_id=p.id AND pm.user_id=u.id WHERE p.id=c.project_id AND (p.owner_id=u.id OR pm.role='editor')))`.execute(
       db,
@@ -236,6 +239,21 @@ export async function rememberDecision(
     db,
   );
 }
+async function computerEvidence(db: Database, a: Action) {
+  if (!a.tool.startsWith("computer_")) return;
+  const last = (
+    await sql<{
+      output: string | null;
+    }>`SELECT CASE WHEN status='completed' AND tool IN
+    ('computer_snapshot','computer_wait','computer_find','computer_view','computer_screenshot')
+    AND created_at>now()-interval '120 seconds' THEN output END AS output
+    FROM code_actions WHERE run_id=${a.run_id}::uuid AND id<>${a.id}::uuid
+    AND left(tool,9)='computer_' ORDER BY created_at DESC,id DESC LIMIT 1`.execute(
+      db,
+    )
+  ).rows[0];
+  return assessComputer(a.tool, a.input, last?.output);
+}
 async function reviewEvidence(db: Database, a: Action) {
   if (["browser_click", "browser_fill", "browser_press"].includes(a.tool)) {
     const observation = (
@@ -300,6 +318,7 @@ export async function attemptAutomaticApproval(
     );
   if (denied.rows.length || requireManual) return;
   if (a.tool === "computer_screenshot") return;
+  const localConsent = a.tool === "computer_request_access";
   const sharedRead = [
     "computer_snapshot",
     "computer_read",
@@ -309,7 +328,10 @@ export async function attemptAutomaticApproval(
     "computer_wait",
     "computer_view",
   ].includes(a.tool);
-  if (a.approval_mode === "full" || sharedRead) {
+  const computer =
+    sharedRead || localConsent ? undefined : await computerEvidence(db, a);
+  const sharedRule = sharedRead || localConsent || computer?.routine === true;
+  if (a.approval_mode === "full" || sharedRule) {
     if (signal.aborted || !eligibleForFullAccess(a.tool, a.input)) return;
     await db.transaction().execute(async (trx) => {
       await sql`SELECT id FROM chat_runs WHERE id=${a.run_id}::uuid FOR UPDATE`.execute(
@@ -319,7 +341,8 @@ export async function attemptAutomaticApproval(
       if (
         signal.aborted ||
         !live ||
-        (!sharedRead && live.approval_mode !== "full") ||
+        (!sharedRule && live.approval_mode !== "full") ||
+        (computer?.routine && !(await computerEvidence(trx, live))?.routine) ||
         live.input !== a.input ||
         live.tool !== a.tool ||
         scopeKey(live) !== scopeKey(a)
@@ -331,18 +354,21 @@ export async function attemptAutomaticApproval(
         )
       ).rows.length;
       if (changed) {
-        await sql`INSERT INTO permission_decisions(action_id,action_hash,source,decision,reason_code) VALUES (${a.id}::uuid,${hash(a)},${sharedRead ? "rule" : "full"},'allow',${sharedRead ? "SHARED_WINDOW" : "FULL_ACCESS_RUN"}) ON CONFLICT DO NOTHING`.execute(
+        await sql`INSERT INTO permission_decisions(action_id,action_hash,source,decision,reason_code) VALUES (${a.id}::uuid,${hash(a)},${sharedRule ? "rule" : "full"},'allow',${localConsent ? "LOCAL_CONSENT_REQUEST" : sharedRule ? "SHARED_WINDOW" : "FULL_ACCESS_RUN"}) ON CONFLICT DO NOTHING`.execute(
           trx,
         );
-        await sql`INSERT INTO audit_events(organization_id,actor_id,event,target_id) VALUES (${a.organization_id}::uuid,${a.owner_id}::uuid,${sharedRead ? "permission.rule.approved" : "permission.full.approved"},${a.id})`.execute(
+        await sql`INSERT INTO audit_events(organization_id,actor_id,event,target_id) VALUES (${a.organization_id}::uuid,${a.owner_id}::uuid,${sharedRule ? "permission.rule.approved" : "permission.full.approved"},${a.id})`.execute(
           trx,
         );
       }
     });
     return;
   }
-  if (a.tool.startsWith("computer_")) return;
-  const evidence = await reviewEvidence(db, a);
+  if (a.tool.startsWith("computer_") && !computer) return;
+  const evidence = {
+    ...(await reviewEvidence(db, a)),
+    computerTarget: computer && !computer.routine ? computer.target : undefined,
+  };
   const group = groupPermission(a.tool, a.input);
   const operations = trustedOperations(a.tool, a.input);
   const trustKey = a.desktop_workspace_id
@@ -584,6 +610,7 @@ export async function attemptAutomaticApproval(
     !boundary &&
     !escalated &&
     (eligibleForArbiter(a.tool, a.input) ||
+      !!evidence.computerTarget ||
       !!evidence.browserTarget ||
       !!evidence.artifactHash);
   if (reviewable) {
@@ -836,6 +863,14 @@ export async function attemptAutomaticApproval(
     if (!available) {
       decision = "human";
       reason = "ARBITER_UNAVAILABLE";
+    }
+    if (
+      evidence.computerTarget &&
+      JSON.stringify(await computerEvidence(trx, live)) !==
+        JSON.stringify(computer)
+    ) {
+      decision = "human";
+      reason = "POLICY_CHANGED";
     }
     if (decision === "allow" && reviewable)
       await sql`UPDATE code_actions SET status='approved',decided_at=now() WHERE id=${a.id}::uuid AND status='pending' AND input=${a.input} AND tool=${a.tool}`.execute(

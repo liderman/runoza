@@ -72,15 +72,30 @@ function deviceFailure(
   if (unknown)
     return `${code}. The action may have taken effect. Inspect a fresh snapshot before repeating it.`;
   switch (code) {
+    case "COMPUTER_ACCESS_DECLINED":
+      return (
+        code +
+        ". Access declined. Stop. Do not ask again or use other tools to bypass the decision."
+      );
     case "COMPUTER_LAUNCH_REQUIRED":
       return (
         code +
         ". Check computer_windows. Use computer_launch with its id only if the user requested starting this app."
       );
     case "COMPUTER_WINDOW_UNAVAILABLE":
+      if (tool === "computer_request_access")
+        return (
+          code +
+          ". No unambiguous eligible app or window matched. Ask the user to open the app or verify its exact name. Stop."
+        );
       return (
         code +
         ". Inspect computer_windows and ask the user to restore or re-share the intended window."
+      );
+    case "COMPUTER_ACCESSIBILITY_REQUIRED":
+      return (
+        code +
+        ". Ask the user to enable Accessibility in Runóza Computer Use settings and continue. Do not retry now."
       );
     case "COMPUTER_ACCESS_DENIED":
       return (
@@ -432,12 +447,30 @@ export class PiAgentRuntime implements AgentRuntime {
     const config = initialScope.coding_config;
     const latest = input.history.at(-1);
     const currentRequest = latest?.role === "user" ? latest.content : "";
+    const continuation = /^(?:продолж(?:и|ай)|дальше|continue|resume)[.! ]*$/iu;
+    const previous =
+      continuation.test(currentRequest.trim()) && config?.computer?.canRequest
+        ? input.history
+            .slice(0, -1)
+            .reverse()
+            .find(
+              (m) => m.role === "user" && !continuation.test(m.content.trim()),
+            )
+        : undefined;
     const devices = deviceScope(
-      currentRequest,
+      previous && requestsLiveComputer(previous.content)
+        ? previous.content
+        : currentRequest,
       deviceEnabled,
       config?.computer,
     );
-    const { computer: computerAccess, browser: browserEnabled } = devices;
+    const { browser: browserEnabled } = devices;
+    const computerAccess = devices.computer
+      ? { ...devices.computer }
+      : undefined;
+    const needsApp = () =>
+      !!computerAccess?.canRequest && !computerAccess.control;
+    let requestDenied = false;
     let windowInputAttempted = false;
     const prompt = buildAgentPrompt({
       code: initialScope.mode === "code",
@@ -519,8 +552,13 @@ export class PiAgentRuntime implements AgentRuntime {
         ? ["skills_copy"]
         : []),
       ...(connections.length ? ["mcp_list", "mcp_call"] : []),
+      ...(computerAccess?.canRequest ? ["computer_request_access"] : []),
       ...Object.keys(computerAccess ? computerReadTools : {}),
-      ...Object.keys(computerAccess?.control ? computerControlTools : {}),
+      ...Object.keys(
+        computerAccess?.control || computerAccess?.canRequest
+          ? computerControlTools
+          : {},
+      ),
       ...Object.keys(computerAccess?.visual ? computerVisualTools : {}),
       ...(browserEnabled
         ? [
@@ -713,6 +751,24 @@ export class PiAgentRuntime implements AgentRuntime {
               (!computerAccess || !validComputerInput(computer, args))
             )
               throw new ExecutionError("COMPUTER_INPUT_INVALID");
+            if (
+              computer &&
+              (computer === "computer_request_access"
+                ? requestDenied
+                : needsApp())
+            )
+              return {
+                content: [
+                  {
+                    type: "text",
+                    text: requestDenied
+                      ? "Access refused. Stop."
+                      : "Call computer_request_access for the intended Mac app first.",
+                  },
+                ],
+                details: {},
+                isError: true,
+              };
             const browser = isBrowserTool(name) ? name : undefined;
             const deviceTool = computer ?? browser;
             if (browser && !validBrowserInput(browser, args))
@@ -915,15 +971,16 @@ export class PiAgentRuntime implements AgentRuntime {
               )
             ).rows[0]!;
             const actionId = a.id;
-            await input.onTool?.(a.id);
+            if (!computer) await input.onTool?.(a.id);
             const reviewedArtifact = await attemptAutomaticApproval(
               db,
               a.id,
               this.providerKey,
               signal,
-              uncertainCommand,
+              uncertainCommand && computer !== "computer_request_access",
             ).catch(() => {});
-            await state("waiting_approval");
+            if (computer) await input.onTool?.(a.id);
+            let waiting = false;
             const capability = name.startsWith("mcp_")
               ? "mcp"
               : name === "skills_copy"
@@ -940,8 +997,11 @@ export class PiAgentRuntime implements AgentRuntime {
                     db,
                   )
                 ).rows[0]?.status ?? "cancelled";
-              if (decision === "pending")
+              if (decision === "pending") {
+                if (!waiting) await state("waiting_approval");
+                waiting = true;
                 await delay(300, undefined, { signal });
+              }
             }
             if (decision !== "approved")
               return {
@@ -1002,6 +1062,25 @@ export class PiAgentRuntime implements AgentRuntime {
                   computer ? computerAccess?.grant : undefined,
                 );
                 await authorized("code");
+                if (
+                  computer === "computer_request_access" &&
+                  computerAccess?.canRequest
+                ) {
+                  if (
+                    (result as { control?: boolean } | null)?.control !== true
+                  )
+                    throw new ExecutionError("COMPUTER_ACCESS_DENIED");
+                  const updated =
+                    await sql`UPDATE chat_runs SET coding_config=jsonb_set(coding_config,'{computer,control}','true'::jsonb)
+                    WHERE id=${input.id}::uuid AND status='running' AND lease IS NOT DISTINCT FROM ${scope.lease}::uuid
+                    AND coding_config->'computer'->>'grant'=${computerAccess.grant}
+                    AND coding_config->'computer'->>'canRequest'='true' RETURNING id`.execute(
+                      db,
+                    );
+                  if (!updated.rows.length)
+                    throw new ExecutionError("COMPUTER_ACCESS_DENIED");
+                  computerAccess.control = true;
+                }
                 let fileId: string | null = null;
                 let image:
                   | { type: "image"; data: string; mimeType: string }
@@ -2016,12 +2095,15 @@ export class PiAgentRuntime implements AgentRuntime {
         ),
       );
       let verifyComputer: string | undefined =
-        computerAccess?.control &&
+        (computerAccess?.control || needsApp()) &&
         !verifyBrowser &&
         (devices.windowTask || requestsLiveComputer(currentRequest))
-          ? "computer_snapshot"
+          ? needsApp()
+            ? "computer_request_access"
+            : "computer_snapshot"
           : undefined;
       let afterWindowAction = false;
+      let observedWindow = false;
       const observeComputer = (name: string, failed: boolean) => {
         if (
           !computerAccess ||
@@ -2034,6 +2116,19 @@ export class PiAgentRuntime implements AgentRuntime {
           name !== "computer_focus"
         )
           windowInputAttempted = true;
+        if (name === "computer_request_access" && failed) {
+          requestDenied = true;
+          verifyComputer = undefined;
+          return;
+        }
+        observedWindow =
+          !failed &&
+          [
+            "computer_snapshot",
+            "computer_wait",
+            "computer_find",
+            "computer_view",
+          ].includes(name);
         afterWindowAction = true;
         verifyComputer = nextComputerObservation(
           name,
@@ -2069,6 +2164,17 @@ export class PiAgentRuntime implements AgentRuntime {
                   ...(payload as Record<string, unknown>),
                   ...input.reasoning,
                 };
+                if (
+                  (needsApp() || requestDenied) &&
+                  Array.isArray(body.tools)
+                ) {
+                  body.tools = body.tools.filter((tool) => {
+                    const name = tool.function?.name ?? tool.name;
+                    if (name === "computer_request_access")
+                      return !requestDenied;
+                    return !needsApp() || !name?.startsWith("computer_");
+                  });
+                }
                 if (input.reasoning?.max_tokens === undefined)
                   delete body.max_tokens;
                 delete body.max_completion_tokens;
@@ -2150,7 +2256,11 @@ export class PiAgentRuntime implements AgentRuntime {
               role: "user",
               timestamp: Date.now(),
               content:
-                "[Runóza protocol correction] The last JSON response was not a final answer. Follow only the original request and permissions. Inspect the selected window with a fresh computer_snapshot. Do not replay changes or use IDs from previous turns. Use actual tool calls, then answer in words.",
+                "[Runóza protocol correction] The previous JSON was generated text, not a tool result. Follow only the original request and permissions. " +
+                (needsApp()
+                  ? "If permitted, ask for the named app with computer_request_access first. Respect refusals. "
+                  : "Inspect the selected window with a fresh computer_snapshot. ") +
+                "Do not replay changes or use IDs from previous turns. Use actual tool calls, then answer in words.",
             });
           }
           const additions = (await input.takeInputs?.()) ?? [];
@@ -2225,7 +2335,7 @@ export class PiAgentRuntime implements AgentRuntime {
             devices.windowTask &&
             e.message.stopReason === "stop" &&
             possibleEcho.trim() &&
-            (!remaining || isUndispatchedWindowArgs(remaining))
+            (!remaining || isUndispatchedWindowArgs(remaining, observedWindow))
           ) {
             // Never execute JSON from prose. Ask for a new observation once.
             if (retriedWindowArgs) fatal = "COMPUTER_TOOL_REQUIRED";
@@ -2268,6 +2378,7 @@ export class PiAgentRuntime implements AgentRuntime {
           const delta = possibleEcho + e.assistantMessageEvent.delta;
           if (
             computerAccess &&
+            (!needsApp() || devices.windowTask) &&
             startOfTurn &&
             delta.length <= 96000 &&
             /^\s*(?:\{|\[\s*(?:\{|$)|$)/u.test(delta)

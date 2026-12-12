@@ -48,6 +48,9 @@ for (const locale of ["ru", "en"] as const)
           </ThemeProvider>,
         );
         const button = screen.getByRole("button");
+        expect(button.title).toContain(
+          locale === "ru" ? "запросит доступ" : "will ask for app access",
+        );
         await user.hover(button);
         await user.tab();
         expect(document.activeElement).toBe(button);

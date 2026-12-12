@@ -241,6 +241,53 @@ test("scoped permissions and independent reviewer preserve human control, ACL, b
         );
         await review(observe);
         assert.equal(await status(observe), "approved");
+        const focus = await action(r.id, "{}", "computer_focus");
+        await review(focus);
+        assert.equal(await status(focus), "approved");
+        const snapshot = randomUUID();
+        const observed = JSON.stringify({
+          window: "Editor",
+          snapshot,
+          elements: [
+            { ref: 1, role: "AXButton", title: "Настройки", click: true },
+            { ref: 2, role: "AXButton", title: "Delete", click: true },
+          ],
+        });
+        await sql`UPDATE code_actions SET status='completed' WHERE id=${focus}::uuid`.execute(
+          db,
+        );
+        const fresh = await action(r.id, "{}", "computer_snapshot");
+        await sql`UPDATE code_actions SET status='completed',output=${observed} WHERE id=${fresh}::uuid`.execute(
+          db,
+        );
+        const safe = await action(
+          r.id,
+          JSON.stringify({ snapshot, ref: 1 }),
+          "computer_click",
+        );
+        await review(safe);
+        assert.equal(await status(safe), "approved");
+        await sql`UPDATE code_actions SET status='completed' WHERE id=${safe}::uuid`.execute(
+          db,
+        );
+        const stale = await action(
+          r.id,
+          JSON.stringify({ snapshot, ref: 1 }),
+          "computer_click",
+        );
+        await review(stale);
+        assert.equal(await status(stale), "pending");
+        const next = await action(r.id, "{}", "computer_snapshot");
+        await sql`UPDATE code_actions SET status='completed',output=${observed} WHERE id=${next}::uuid`.execute(
+          db,
+        );
+        const dangerous = await action(
+          r.id,
+          JSON.stringify({ snapshot, ref: 2 }),
+          "computer_click",
+        );
+        await review(dangerous);
+        assert.equal(await status(dangerous), "pending");
         const click = await action(
           r.id,
           JSON.stringify({ ref: 1, snapshot: randomUUID() }),

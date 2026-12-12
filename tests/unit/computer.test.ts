@@ -49,7 +49,7 @@ test("computer intent, input and permission ceilings", () => {
     true,
   );
 });
-async function fixture(control = true, visual = false) {
+async function fixture(control = true, visual = false, onDemand = false) {
   const id = randomUUID();
   const powerMonitor = new EventEmitter();
   const webContents = Object.assign(new EventEmitter(), {
@@ -80,8 +80,17 @@ async function fixture(control = true, visual = false) {
       },
     },
     () => ({
-      request: async (input?: { tool: string }) => {
-        if (!input) return { label: "Fixture", control, visual };
+      request: async (input?: { tool: string; args?: { app: string } }) => {
+        if (!input)
+          return onDemand
+            ? { count: 0 }
+            : { label: "Fixture", control, visual };
+        if (input.tool === "computer_request_access") {
+          calls.push(input.tool);
+          return input.args?.app === "Decline"
+            ? { declined: true }
+            : { control: true, label: input.args?.app, count: calls.length };
+        }
         calls.push(input.tool);
         return input.tool === "computer_snapshot"
           ? { elements: [{ ref: 1 }] }
@@ -92,7 +101,9 @@ async function fixture(control = true, visual = false) {
       },
     }),
   );
-  const session = await broker.start(id, "ru");
+  const session = onDemand
+    ? broker.prepare(id, "ru")
+    : await broker.start(id, "ru");
   const run = randomUUID();
   function job(tool: string, args = {}, grant = session.grant) {
     return {
@@ -455,6 +466,20 @@ test("Standalone window argument objects do not masquerade as a final answer", (
   );
   assert.ok(!isUndispatchedWindowArgs('{"id":42}'));
   assert.ok(!isUndispatchedWindowArgs("Done"));
+  const placeholder = JSON.stringify({
+    error: "Too many requests, please wait before trying again.",
+  });
+  assert.ok(isUndispatchedWindowArgs(placeholder, true));
+  assert.ok(!isUndispatchedWindowArgs(placeholder));
+  assert.ok(!isUndispatchedWindowArgs('{"error":"Missing file"}', true));
+  assert.ok(isUndispatchedWindowArgs('{"app":"Fixture","purpose":"Read"}'));
+  assert.equal(
+    stripWindowEchoes("[No response]", [
+      { type: "toolCall", name: "computer_snapshot" },
+    ]),
+    "",
+  );
+  assert.equal(stripWindowEchoes("[No response]", []), "[No response]");
   const error = {
     code: -32602,
     message: "Missing required parameter 'id'.",
@@ -531,4 +556,138 @@ test("AX evidence distinguishes a read from input and mixed from unchecked", () 
     [true, false, undefined, undefined],
   );
   assert.ok(!("inputStatus" in (windowEvidence({ elements }, true) as object)));
+});
+
+import { assessComputer } from "../../packages/permissions/src/computer.ts";
+
+test("local consent is requested on demand, scoped and revocable", async () => {
+  const { id, broker, job, calls, powerMonitor } = await fixture(
+    true,
+    false,
+    true,
+  );
+  try {
+    const request = { app: "Editor", purpose: "Read the selected file" };
+    assert.equal(broker.state(id), null);
+    await assert.rejects(broker.action(job("computer_snapshot")), /DENIED/);
+    await assert.rejects(
+      broker.action(job("computer_request_access", request, randomUUID())),
+      /DENIED/,
+    );
+    await assert.rejects(
+      broker.action({
+        ...job("computer_request_access", request),
+        conversation_id: randomUUID(),
+      }),
+      /DENIED/,
+    );
+    assert.deepEqual(calls, []);
+    await broker.action(job("computer_request_access", request));
+    assert.equal(broker.state(id).control, true);
+    const expires = broker.state(id).expires;
+    const obs = await broker.action(job("computer_snapshot"));
+    await broker.action(
+      job("computer_request_access", { ...request, app: "Viewer" }),
+    );
+    assert.equal(broker.state(id).label, "Viewer");
+    assert.equal(broker.state(id).expires, expires);
+    await assert.rejects(
+      broker.action(job("computer_click", { snapshot: obs.snapshot, ref: 1 })),
+      /STALE/,
+    );
+    powerMonitor.emit("lock-screen");
+    assert.equal(broker.state(id), null);
+    await assert.rejects(
+      broker.action(job("computer_request_access", request)),
+      /DENIED/,
+    );
+  } finally {
+    broker.close();
+  }
+});
+
+test("declining consent suppresses prompts for that run and view mode never upgrades", async () => {
+  for (const manual of [true, false]) {
+    const { id, broker, job, calls } = await fixture(false, false, !manual);
+    try {
+      for (const app of ["Decline", "Alias"]) {
+        await assert.rejects(
+          broker.action(
+            job("computer_request_access", { app, purpose: "Read document" }),
+          ),
+          manual ? /DENIED/ : /DECLINED/,
+        );
+      }
+      assert.equal(calls.length, manual ? 0 : 1);
+      assert.ok(!broker.state(id)?.control);
+    } finally {
+      broker.close();
+    }
+  }
+});
+
+test("prepared Mac route keeps web tasks available and does not imply control", async () => {
+  const prepared = { grant: randomUUID(), control: false, canRequest: true };
+  assert.ok(deviceScope("Открой сайт", true, prepared).browser);
+  const text = "Открой настройки в приложении Mac";
+  const scope = deviceScope(text, true, prepared);
+  assert.equal(scope.windowTask, true);
+  assert.equal(controlNotice(scope, text), undefined);
+  assert.ok(
+    validComputerInput("computer_request_access", {
+      app: "Preview",
+      purpose: "Read",
+    }),
+  );
+  for (const app of [
+    "",
+    "  ",
+    "/Applications/Preview.app",
+    "bad\nname",
+    "file:",
+    "a\\b",
+    "app\u202e",
+  ])
+    assert.ok(
+      !validComputerInput("computer_request_access", { app, purpose: "Read" }),
+    );
+});
+
+test("Mac policy resolves a single current AX target and escalates dangerous or unclear effects", () => {
+  const snapshot = randomUUID(),
+    input = JSON.stringify({ snapshot, ref: 1 });
+  const assess = (title: string, overrides = {}, id = snapshot) =>
+    assessComputer(
+      "computer_click",
+      input,
+      JSON.stringify({
+        window: "Editor — Document",
+        snapshot: id,
+        elements: [
+          { ref: 1, title, role: "AXButton", click: true, ...overrides },
+        ],
+      }),
+    );
+  assert.equal(assess("Settings")?.routine, true);
+  assert.equal(assess("Настройки")?.routine, true);
+  assert.equal(assess("OpenAI", { sortable: true })?.routine, false);
+  assert.equal(assess("Settings", { disabled: true }), undefined);
+  assert.equal(assess("Settings", {}, randomUUID()), undefined);
+  for (const label of [
+    "Delete",
+    "Удалить всё",
+    "Send",
+    "Run command",
+    "Разрешить доступ",
+    "API key",
+    "Pay",
+    "",
+  ])
+    assert.equal(assess(label), undefined);
+  assert.equal(assessComputer("computer_focus", "{}")?.routine, true);
+  assert.equal(
+    assessComputer("computer_key", JSON.stringify({ snapshot, key: "Enter" })),
+    undefined,
+  );
+  assert.equal(assessComputer("computer_click", input, "{}"), undefined);
 });

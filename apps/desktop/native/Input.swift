@@ -1,6 +1,17 @@
 import AppKit
 import CryptoKit
 
+func isSortable(_ node: AXUIElement) -> Bool {
+  let description = string(node, "AXRoleDescription").lowercased()
+  return ["sortable", "draggable", "перетаскиваем", "сортируем"].contains {
+    description.contains($0)
+  }
+}
+
+func startsSort(_ node: AXUIElement, _ key: String) -> Bool {
+  ["Space", "Enter", "Shift+Enter"].contains(key) && isSortable(node)
+}
+
 extension Target {
   // Returning to Runóza to approve an action must not redirect input there.
   // Never steal focus back from a third app or a different window of the target.
@@ -9,6 +20,8 @@ extension Target {
       equal(attribute(app, "AXFocusedWindow"), window)
     {
       try raise()
+      // Chromium restores focus asynchronously after the approval UI closes.
+      RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.12))
     }
     if !process.isActive { throw Failure.focusRequired }
     try requireFocus()
@@ -68,6 +81,79 @@ private let shortcuts: Set<String> = [
 ]
 
 extension Session {
+  // Space and Return start a drag in sortable web lists. Send a single
+  // window-relative mouse pair to the target PID. No screen pixels or
+  // global mouse events are needed to resolve a semantic control.
+  func clickSortable(_ node: AXUIElement, _ before: Object, _ value: SHA256.Digest?) throws {
+    try target.resumeAfterApproval()
+    try requireEventAccess()
+    guard let bounds = rect(node), !bounds.isEmpty, let frame = rect(target.window),
+      attribute(node, "AXHidden") as? Bool != true
+    else { throw Failure.stale }
+    let point = CGPoint(x: bounds.midX, y: bounds.midY)
+    guard frame.contains(point) else { throw Failure.stale }
+    func hitWindow() throws -> CGWindowID {
+      try target.requireFocus()
+      guard
+        let list = CGWindowListCopyWindowInfo(
+          [.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [Object],
+        let entry = list.first(where: { entry in
+          guard let data = entry[kCGWindowBounds as String] as? Object,
+            let area = CGRect(dictionaryRepresentation: data as CFDictionary)
+          else { return false }
+          return area.contains(point) && (entry[kCGWindowAlpha as String] as? Double ?? 1) > 0
+        }), let id = entry[kCGWindowNumber as String] as? CGWindowID,
+        entry[kCGWindowOwnerPID as String] as? pid_t == target.process.processIdentifier,
+        let data = entry[kCGWindowBounds as String] as? Object,
+        CGRect(dictionaryRepresentation: data as CFDictionary) == frame,
+        rect(target.window) == frame, rect(node) == bounds,
+        observedTitle == string(target.window, "AXTitle"),
+        equal(attribute(node, "AXWindow"), target.window),
+        let row = describe(node), NSDictionary(dictionary: before).isEqual(to: row),
+        fingerprint(node) == value
+      else { throw Failure.stale }
+      var element: AXUIElement?
+      guard
+        AXUIElementCopyElementAtPosition(target.app, Float(point.x), Float(point.y), &element)
+          == .success
+      else { throw Failure.stale }
+      // A label/icon inside the original control is fine. Never activate
+      // an overlapping different button, menu, sheet, or window.
+      for _ in 0..<6 {
+        guard let hit = element else { throw Failure.stale }
+        if CFEqual(hit, node) { return id }
+        guard ["AXStaticText", "AXImage", "AXGroup"].contains(string(hit, "AXRole")),
+          describe(hit)?["click"] == nil,
+          let parent = attribute(hit, "AXParent"), CFGetTypeID(parent) == AXUIElementGetTypeID()
+        else { throw Failure.stale }
+        element = (parent as! AXUIElement)
+      }
+      throw Failure.stale
+    }
+    let id = try hitWindow()
+    func event(_ type: NSEvent.EventType) throws -> CGEvent {
+      let local = CGPoint(x: point.x - frame.minX, y: frame.maxY - point.y)
+      guard
+        let mouse = NSEvent.mouseEvent(
+          with: type, location: local, modifierFlags: [],
+          timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: Int(id),
+          context: nil, eventNumber: 1, clickCount: 1, pressure: type == .leftMouseDown ? 1 : 0),
+        let cg = mouse.cgEvent
+      else { throw Failure.unsupported }
+      cg.location = point
+      cg.setIntegerValueField(.mouseEventWindowUnderMousePointer, value: Int64(id))
+      cg.setIntegerValueField(
+        .mouseEventWindowUnderMousePointerThatCanHandleThisEvent, value: Int64(id))
+      return cg
+    }
+    let down = try event(.leftMouseDown)
+    let up = try event(.leftMouseUp)
+    guard try hitWindow() == id else { throw Failure.stale }
+    post(down)
+    post(up)
+    RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.25))
+  }
+
   // Some Chromium controls acknowledge AXPress without activating their
   // DOM button. Choose the delivery method before dispatch, never replay a
   // click. Space is sent to the shared PID only after proving focus on the
@@ -175,6 +261,7 @@ extension Session {
       }
     } else {
       guard let key = args["key"] as? String,
+        !startsSort(focus, key),
         shortcuts.contains(key) || (key.count > 1 && keyCodes[key] != nil),
         let code = keyCodes[key == "Meta++" ? "+" : String(key.split(separator: "+").last ?? "")]
       else { throw Failure.unsupported }

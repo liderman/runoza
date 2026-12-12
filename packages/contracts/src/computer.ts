@@ -168,6 +168,10 @@ export const computerControlTools = {
   ),
 };
 export const computerTools = {
+  computer_request_access: tool(
+    "Ask the Mac user to share a specific app for this task. Exact application name or bundle ID and a short reason in the user's language. Never include secrets. If declined, stop. On success use computer_snapshot.",
+    { app: text(80, 1), purpose: text(200, 1) },
+  ),
   ...computerReadTools,
   ...computerVisualTools,
   ...computerControlTools,
@@ -200,6 +204,15 @@ export function validComputerInput(name: ComputerTool, raw: unknown): boolean {
     )
   )
     return false;
+  if (name === "computer_request_access")
+    return (
+      !!String(args.app).trim() &&
+      !!String(args.purpose).trim() &&
+      !/[\/\\:]/u.test(String(args.app)) &&
+      !/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(
+        String(args.app) + String(args.purpose),
+      )
+    );
   if (
     name === "computer_type" &&
     /[\p{Cc}\p{Zl}\p{Zp}]/u.test(String(args.text))

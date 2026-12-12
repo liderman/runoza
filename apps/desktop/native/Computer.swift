@@ -66,6 +66,7 @@ func describe(_ node: AXUIElement) -> Object? {
     return nil
   }
   var row: Object = ["role": role]
+  if isSortable(node) { row["sortable"] = true }
   for (attr, key) in [
     ("AXTitle", "title"), ("AXDescription", "label"), ("AXValue", "value"),
     ("AXPlaceholderValue", "placeholder"),
@@ -259,6 +260,11 @@ final class Session {
       ref <= refs.count
     else { throw Failure.stale }
     let (node, before, knownValue) = refs[ref - 1]
+    if tool != "computer_read", control, !target.process.isActive,
+      NSWorkspace.shared.frontmostApplication?.processIdentifier == getppid()
+    {
+      try target.resumeAfterApproval()
+    }
     guard equal(attribute(node, "AXWindow"), target.window),
       let row = describe(node), NSDictionary(dictionary: before).isEqual(to: row),
       knownValue == fingerprint(node)
@@ -284,6 +290,14 @@ final class Session {
       else { throw Failure.unsupported }
       status = AXUIElementPerformAction(node, name as CFString)
     case "computer_click" where row["click"] != nil:
+      if row["sortable"] != nil {
+        try clickSortable(node, before, knownValue)
+        return [
+          "dispatched": true, "method": "windowClick",
+          "verify":
+            "Inspect the destination heading. Do not send Space, Enter or drag to a sortable item.",
+        ]
+      }
       if webButtons.contains(ref), row["focusable"] != nil {
         try activateWebButton(node, before, knownValue)
         return [
@@ -312,6 +326,7 @@ final class Session {
         "Backspace": 51,
       ]
       guard let key = args["key"] as? String, let code = keys[key],
+        !startsSort(node, key),
         let down = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: true),
         let up = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: false)
       else { throw Failure.unsupported }
@@ -342,11 +357,16 @@ func send(_ object: Object) {
     send(["error": Failure.denied.rawValue])
     exit(0)
   }
-  guard let session = choose(CommandLine.arguments.last == "ru", entries: candidates()) else {
+  let onDemand = CommandLine.arguments.dropFirst().first == "--on-demand"
+  guard
+    let session = onDemand
+      ? DesktopSession([], true, false)
+      : choose(CommandLine.arguments.last == "ru", entries: candidates())
+  else {
     send(["cancelled": true])
     exit(0)
   }
-  if NSApp.isActive { NSApp.deactivate() }
+  if !onDemand && NSApplication.shared.isActive { NSApp.deactivate() }
   send(session.state())
   runRequests(session)
 #endif

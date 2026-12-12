@@ -8,6 +8,7 @@ let window = NSWindow(
 window.title = "Runóza AX fixture"
 let field = NSTextField(frame: NSRect(x: 20, y: 160, width: 280, height: 30))
 field.stringValue = "Before"
+field.placeholderString = "Example text"
 let password = NSSecureTextField(frame: NSRect(x: 20, y: 120, width: 280, height: 30))
 password.stringValue = "never-share-this"
 let toggle = NSButton(checkboxWithTitle: "Example", target: nil, action: nil)
@@ -52,6 +53,27 @@ if CommandLine.arguments.last == "picker" {
     precondition(picker?.isVisible == false && ui.modalWindow == nil)
     send(desktop.state())
   }
+  runRequests(desktop)
+  exit(0)
+}
+if CommandLine.arguments.last == "consent" {
+  // Synthetic app only. No real process is enumerated or shared.
+  let desktop = DesktopSession([], true, false)
+  desktop.fixtureCandidates = [Choice(target)]
+  let consent = Timer(timeInterval: 0.1, repeats: true) { timer in
+    guard let modal = ui.modalWindow, let content = modal.contentView else { return }
+    func approve(_ view: NSView) -> Bool {
+      if let button = view as? NSButton, button.title == "Allow" {
+        precondition(button.keyEquivalent != "\r")
+        button.performClick(nil)
+        return true
+      }
+      return view.subviews.contains(where: approve)
+    }
+    if approve(content) { timer.invalidate() }
+  }
+  RunLoop.main.add(consent, forMode: .modalPanel)
+  send(desktop.state())
   runRequests(desktop)
   exit(0)
 }
@@ -230,6 +252,19 @@ if CommandLine.arguments.last == "web-button" {
   precondition(sent.count == 2 && sent[0].type == .keyDown && sent[1].type == .keyUp)
   precondition(sent.allSatisfy { $0.getIntegerValueField(.keyboardEventKeycode) == 49 })
   sent.removeAll()
+  button.setAccessibilityRoleDescription("sortable")
+  let sortable = try observeButton()
+  precondition(startsSort(fixture.refs[sortable - 1].0, "Enter"))
+  let activated = try fixture.perform("computer_click", ["ref": sortable])
+  precondition(activated["method"] as? String == "windowClick")
+  precondition(sent.map(\.type) == [.leftMouseDown, .leftMouseUp])
+  for event in sent {
+    guard let mouse = NSEvent(cgEvent: event) else { fatalError("Invalid mouse event") }
+    precondition(mouse.windowNumber == window.windowNumber)
+    precondition(button.frame.contains(mouse.locationInWindow))
+  }
+  sent.removeAll()
+  button.setAccessibilityRoleDescription("button")
   let staleRef = try observeButton()
   button.title = "Changed"
   do {

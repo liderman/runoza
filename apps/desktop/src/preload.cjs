@@ -17,6 +17,8 @@ contextBridge.exposeInMainWorld(
               ipcRenderer.invoke("desktop:computer:settings", kind, locale),
             start: (id, locale) =>
               ipcRenderer.invoke("desktop:computer:start", id, locale),
+            prepare: (id, locale) =>
+              ipcRenderer.invoke("desktop:computer:prepare", id, locale),
             state: (id) => ipcRenderer.invoke("desktop:computer:state", id),
             close: () => ipcRenderer.invoke("desktop:computer:close"),
             onWindow: (callback) => {

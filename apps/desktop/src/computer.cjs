@@ -9,10 +9,15 @@ function nativeDriver(
   language,
   onExit,
   executable = join(__dirname, "../dist/runoza-computer"),
+  onDemand = false,
 ) {
-  const child = spawn(executable, [language], {
-    stdio: ["pipe", "pipe", "ignore"],
-  });
+  const child = spawn(
+    executable,
+    onDemand ? ["--on-demand", language] : [language],
+    {
+      stdio: ["pipe", "pipe", "ignore"],
+    },
+  );
   const lines = createInterface({ input: child.stdout });
   let pending;
   function finish(value, error) {
@@ -51,9 +56,13 @@ function nativeDriver(
             },
             !payload
               ? 600000
-              : ["computer_view", "computer_screenshot"].includes(payload.tool)
-                ? 22000
-                : 12000,
+              : payload.tool === "computer_request_access"
+                ? 170000
+                : ["computer_view", "computer_screenshot"].includes(
+                      payload.tool,
+                    )
+                  ? 22000
+                  : 12000,
           ),
         };
         if (payload) child.stdin.write(JSON.stringify(payload) + "\n");
@@ -73,7 +82,17 @@ function createComputer(
   settings,
 ) {
   let active;
+  // A prepared route can only present a local consent dialog. There is no
+  // native session, access to window data or control until the user accepts.
+  let prepared;
+  function prepare(id, locale) {
+    if (!uuid.test(id) || active) return null;
+    if (prepared?.id !== id)
+      prepared = { id, grant: randomUUID(), ru: locale === "ru" };
+    return { grant: prepared.grant, control: false, canRequest: true };
+  }
   function close() {
+    prepared = undefined;
     const session = active;
     if (!session) return;
     active = undefined;
@@ -87,10 +106,11 @@ function createComputer(
     new URL(win.webContents.getURL()).hash.split("?")[0] === "#/chats/" + id;
   win.webContents.on("did-start-navigation", (event) => {
     if (
-      active &&
+      (active || prepared) &&
       event.isMainFrame &&
       (!event.isSameDocument ||
-        new URL(event.url).hash.split("?")[0] !== "#/chats/" + active.id)
+        new URL(event.url).hash.split("?")[0] !==
+          "#/chats/" + (active ?? prepared).id)
     )
       close();
   });
@@ -99,7 +119,7 @@ function createComputer(
   powerMonitor.on("lock-screen", close);
   powerMonitor.on("suspend", close);
   function state(id) {
-    return active?.grant && active.id === id
+    return active?.grant && active.label && active.id === id
       ? {
           label: active.label,
           control: active.control,
@@ -111,6 +131,9 @@ function createComputer(
       : null;
   }
   async function start(id, locale) {
+    // Creating a conversation and navigating to its hash can race the picker.
+    for (let n = 0; uuid.test(id) && !current(id) && !active && n < 15; n++)
+      await new Promise((resolve) => setTimeout(resolve, 30));
     if (!uuid.test(id) || !current(id) || active)
       throw Error("COMPUTER_UNAVAILABLE");
     const ru = locale === "ru";
@@ -134,6 +157,7 @@ function createComputer(
       }
       return null;
     }
+    prepared = undefined;
     const session = { id };
     active = session;
     try {
@@ -163,9 +187,81 @@ function createComputer(
       if (active === session && !session.grant) close();
     }
   }
+  async function requestAccess(job, route) {
+    const { args } = job.payload;
+    if (
+      typeof args?.app !== "string" ||
+      !args.app.trim() ||
+      args.app.length > 80 ||
+      typeof args.purpose !== "string" ||
+      !args.purpose.trim() ||
+      args.purpose.length > 200 ||
+      /[\/\\:]/u.test(args.app) ||
+      /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(args.app + args.purpose) ||
+      (active && !active.control)
+    )
+      throw Error("COMPUTER_ACCESS_DENIED");
+    if (route.declined === job.browser_run_id)
+      throw Error("COMPUTER_ACCESS_DECLINED");
+    if (!systemPreferences.isTrustedAccessibilityClient(false))
+      throw Error("COMPUTER_ACCESSIBILITY_REQUIRED");
+    const initial = !active;
+    const session = active ?? { ...route, count: 0 };
+    active = session;
+    session.job = job.id;
+    session.snapshot = null;
+    try {
+      if (initial) {
+        session.shortcut = globalShortcut.register(shortcut, close);
+        if (!session.shortcut) throw Error("COMPUTER_SHORTCUT_UNAVAILABLE");
+        session.driver = launch(
+          route.ru ? "ru" : "en",
+          () => {
+            if (active === session) close();
+          },
+          undefined,
+          true,
+        );
+        const ready = await session.driver.request();
+        if (ready.count !== 0 || active !== session || !current(session.id))
+          throw Error("COMPUTER_ACCESS_DENIED");
+      }
+      const result = await session.driver.request({
+        tool: "computer_request_access",
+        args,
+      });
+      if (active !== session || !current(session.id))
+        throw Error("COMPUTER_ACTION_UNKNOWN");
+      if (result.declined) {
+        route.declined = job.browser_run_id;
+        throw Error("COMPUTER_ACCESS_DECLINED");
+      }
+      if (!result.control || !result.label || !(result.count > 0))
+        throw Error("COMPUTER_ACCESS_DENIED");
+      if (initial) {
+        prepared = undefined;
+        session.expires = Date.now() + 900000;
+        session.timer = setTimeout(close, 900000);
+      }
+      session.control = true;
+      session.visual = result.visual === true;
+      session.label = result.label;
+      session.count = result.count;
+      win.webContents.send("desktop:computer:window", state(session.id));
+      return result;
+    } finally {
+      session.job = null;
+      if (initial && active === session && !session.label) {
+        active = undefined;
+        if (session.shortcut) globalShortcut.unregister(shortcut);
+        session.driver?.stop();
+      }
+    }
+  }
   async function action(job) {
-    const session = active;
     const { computerGrant, tool, args } = job.payload;
+    const request = tool === "computer_request_access";
+    const session = active ?? (request ? prepared : null);
     if (
       !session?.grant ||
       session.grant !== computerGrant ||
@@ -176,6 +272,7 @@ function createComputer(
     )
       throw Error("COMPUTER_ACCESS_DENIED");
     if (session.job) throw Error("COMPUTER_BUSY");
+    if (request) return requestAccess(job, session);
     const visual = ["computer_screenshot", "computer_view"].includes(tool);
     const observe =
       visual ||
@@ -292,6 +389,7 @@ function createComputer(
   }
   return {
     start,
+    prepare,
     state,
     close,
     action,

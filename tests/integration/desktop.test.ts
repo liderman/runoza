@@ -287,12 +287,19 @@ test("desktop linking, ownership, queue fencing, offline and revocation", async 
     const verifiedSnapshot = randomUUID();
     const nativeCalls = [
       [
+        "computer_request_access",
+        { app: "Fixture", purpose: "Inspect heading" },
+        { control: true, label: "Fixture", count: 1 },
+      ],
+      [
         "computer_snapshot",
         {},
         {
           window: "Fixture",
           snapshot: windowSnapshot,
-          elements: [{ ref: 1, role: "AXButton", click: true }],
+          elements: [
+            { ref: 1, role: "AXButton", title: "Settings", click: true },
+          ],
         },
       ],
       [
@@ -329,8 +336,20 @@ test("desktop linking, ownership, queue fencing, offline and revocation", async 
           ),
         );
         const step = round++;
-        const call = step < 2 ? nativeCalls[step] : undefined;
-        if (step === 3)
+        assert.ok(
+          tools.some((t) => t.function.name === "computer_request_access"),
+        );
+        assert.equal(
+          tools.some((t) => t.function.name === "computer_click"),
+          step > 0,
+        );
+        assert.equal(
+          tools.some((t) => t.function.name === "computer_snapshot"),
+          step > 0,
+        );
+        assert.ok(!JSON.stringify(req.body).includes(computerGrant));
+        const call = step < 3 ? nativeCalls[step] : undefined;
+        if (step === 4)
           assert.ok(JSON.stringify(req.body).includes(verifiedSnapshot));
         const delta = call
           ? {
@@ -346,7 +365,7 @@ test("desktop linking, ownership, queue fencing, offline and revocation", async 
                 },
               ],
             }
-          : { content: step === 2 ? "Premature success" : "Verified heading." };
+          : { content: step === 3 ? "Premature success" : "Verified heading." };
         const chunk = (delta: object, finish_reason: string | null) =>
           "data: " +
           JSON.stringify({
@@ -677,8 +696,10 @@ test("desktop linking, ownership, queue fencing, offline and revocation", async 
       {
         ...browserRunPayload,
         requestId: randomUUID(),
-        content: "Click the button in the Mac window and check the heading.",
-        computer: { grant: computerGrant, control: true },
+        content:
+          "Click the Settings button in the Fixture Mac window and check the heading.",
+        approvalMode: "ask",
+        computer: { grant: computerGrant, control: false, canRequest: true },
       },
       desktopHeaders,
     );
@@ -692,7 +713,7 @@ test("desktop linking, ownership, queue fencing, offline and revocation", async 
       status: "completed",
       content: "Verified heading.",
     });
-    assert.equal(round, 4);
+    assert.equal(round, 5);
     await sql`UPDATE desktop_devices SET last_seen=now()-interval '1 minute' WHERE id=${device.deviceId}::uuid`.execute(
       db,
     );

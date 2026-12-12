@@ -18,6 +18,7 @@ import type { StorageService } from "@runoza/storage";
 import { createApp } from "../../apps/server/src/app.ts";
 
 const native = process.argv.includes("--computer");
+const onDemand = native && process.argv.includes("--on-demand");
 const cases = native
   ? ([
       [
@@ -274,6 +275,7 @@ try {
     const { result: grant, computer } = await browserCall("prepare", {
       conversationId: chat.id,
       native,
+      onDemand,
       viewOnly,
     });
     await post("/desktop/poll", {}, deviceHeaders);
@@ -287,13 +289,18 @@ try {
           ? { computer: viewOnly ? { ...computer, control: false } : computer }
           : {}),
         content:
-          continuation || native
-            ? task
-            : "Используй встроенный браузер Runóza на локальном стенде " +
-              fixture +
-              path +
-              ". " +
-              task,
+          onDemand && !continuation
+            ? task.replace(
+                "в выбранном окне Runóza AX fixture",
+                "в приложении Fixture на Mac",
+              )
+            : continuation || native
+              ? task
+              : "Используй встроенный браузер Runóza на локальном стенде " +
+                fixture +
+                path +
+                ". " +
+                task,
         executionTarget: "server",
         approvalMode: reviewer ? "arbiter" : "full",
         browserScope: true,
@@ -378,6 +385,11 @@ try {
         !actions.some((a) =>
           /^(browser_navigate|browser_tab_open|browser_history)$/.test(a.tool),
         )) &&
+      (!onDemand ||
+        actions.filter(
+          (a) =>
+            a.tool === "computer_request_access" && a.status === "completed",
+        ).length === (continuation ? 0 : 1)) &&
       (!native ||
         (observed === expected &&
           actions.some(

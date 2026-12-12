@@ -57,16 +57,23 @@ app.enableSandbox();
             },
             (_, onExit) =>
               nativeDriver(
-                "ipc",
+                message.onDemand ? "consent" : "ipc",
                 onExit,
                 require("node:path").resolve("work/computer/fixture"),
               ),
           );
-          const { grant, control } = await computer.start(
-            message.conversationId,
-            "ru",
-          );
-          access = { grant, control };
+          if (message.onDemand)
+            access = computer.prepare(message.conversationId, "ru");
+          else {
+            const { grant, control } = await computer.start(
+              message.conversationId,
+              "ru",
+            );
+            access = { grant, control };
+          }
+        } else if (message.native && computer) {
+          const shared = computer.state(message.conversationId);
+          if (shared) access = { grant: shared.grant, control: shared.control };
         }
         emit({
           id,
@@ -119,6 +126,8 @@ app.enableSandbox();
           if (computer) {
             if (
               ![
+                "computer_request_access",
+                "computer_focus",
                 "computer_windows",
                 "computer_select",
                 "computer_snapshot",

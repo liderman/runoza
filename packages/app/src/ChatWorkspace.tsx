@@ -770,8 +770,14 @@ export function ChatWorkspace({
             grant: access.grant,
             control: access.control,
             visual: !!access.visual,
+            ...(computerBridge?.prepare && access.control
+              ? { canRequest: true }
+              : {}),
           }
-        : undefined;
+        : sharedBrowser && computerBridge?.prepare
+          ? ((await computerBridge.prepare(chatId, locale).catch(() => null)) ??
+            undefined)
+          : undefined;
       const signature = JSON.stringify([
         chatId,
         computer,

@@ -100,8 +100,8 @@ export function ComputerButton({
         ? "Не удалось подключить окно. Проверьте универсальный доступ и сочетание ⌘⇧."
         : "Cannot share window. Check Accessibility and the ⌘⇧. shortcut."
       : ru
-        ? "Управление компьютером · выбрать окна или приложения для следующего запроса"
-        : "Computer use · choose windows or apps for the next request";
+        ? "Агент запросит доступ к приложению сам. Нажмите, чтобы выбрать окна заранее."
+        : "The agent will ask for app access when needed. Click to share windows in advance.";
   return (
     <Button
       view={error ? "outlined-danger" : "flat"}

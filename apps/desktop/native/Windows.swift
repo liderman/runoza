@@ -10,7 +10,11 @@ struct Choice {
   init(_ target: Target) {
     self.target = target
     launchURL = nil
-    bundle = target.process.bundleIdentifier ?? ""
+    #if FIXTURE
+      bundle = target.process.processIdentifier == getpid() ? "Fixture" : ""
+    #else
+      bundle = target.process.bundleIdentifier ?? ""
+    #endif
   }
   init(_ url: URL, _ bundle: String) {
     target = nil
@@ -29,7 +33,12 @@ func availableWindows(_ process: NSRunningApplication) -> [Target] {
   }
 }
 
-func candidates() -> [Choice] {
+func matchesApp(_ request: String, _ name: String?, _ id: String, _ url: URL?) -> Bool {
+  [name, id, url?.deletingPathExtension().lastPathComponent].compactMap { $0 }
+    .contains { $0.caseInsensitiveCompare(request) == .orderedSame }
+}
+
+func candidates(_ request: String? = nil) -> [Choice] {
   let denied: Set<String> = [
     "app.runoza.desktop", "com.apple.systempreferences", "com.apple.passwords",
     "com.apple.keychainaccess", "com.apple.securityagent", "com.apple.terminal",
@@ -44,6 +53,9 @@ func candidates() -> [Choice] {
     guard process.activationPolicy == .regular, process.processIdentifier != getppid(),
       !process.isHidden, !denied.contains(bundle)
     else { continue }
+    if let request, !matchesApp(request, process.localizedName, bundle, process.bundleURL) {
+      continue
+    }
     list += availableWindows(process).map(Choice.init)
   }
   for root in ["/Applications", "/System/Applications"] {
@@ -53,6 +65,7 @@ func candidates() -> [Choice] {
       guard let app = Bundle(url: url), let id = app.bundleIdentifier, app.executableURL != nil,
         url.resolvingSymlinksInPath().path == url.path, seen.insert(id.lowercased()).inserted
       else { continue }
+      if let request, !matchesApp(request, nil, id, url) { continue }
       list.append(Choice(url, id))
     }
   }
@@ -198,7 +211,75 @@ final class DesktopSession: Requests {
     if let current = selected { info["active"] = current.id }
     return info
   }
+  #if FIXTURE
+    var fixtureCandidates: [Choice] = []
+  #endif
+  private func requestAccess(_ args: Object) throws -> Object {
+    guard control, let app = args["app"] as? String, let reason = args["purpose"] as? String,
+      (1...80).contains(app.count), (1...200).contains(reason.count),
+      app.rangeOfCharacter(from: CharacterSet(charactersIn: "/\\:")) == nil,
+      (app + reason).rangeOfCharacter(from: .controlCharacters.union(.newlines)) == nil
+    else { throw Failure.denied }
+    let name = app.trimmingCharacters(in: .whitespaces)
+    guard !name.isEmpty else { throw Failure.denied }
+    #if FIXTURE
+      let items = fixtureCandidates.filter { $0.target != nil && $0.bundle == name }
+    #else
+      let items = candidates(name)
+    #endif
+    guard let first = items.first, !first.bundle.isEmpty,
+      items.allSatisfy({
+        $0.bundle == first.bundle
+          && $0.target?.process.processIdentifier == first.target?.process.processIdentifier
+      })
+    else { throw Failure.unavailable }
+    if let existing = choices.first(where: { choice in
+      guard let target = choice.target else { return false }
+      return items.contains { $0.target.map { CFEqual(target.window, $0.window) } == true }
+    }) {
+      select(existing)
+      return state()
+    }
+    guard items.count + choices.count <= 12 else { throw Failure.unsupported }
+    let ru = CommandLine.arguments.last == "ru"
+    let ui = NSApplication.shared
+    ui.setActivationPolicy(.accessory)
+    let alert = NSAlert()
+    let title = first.target?.process.localizedName ?? first.label
+    let launch = first.launchURL != nil
+    alert.messageText =
+      ru
+      ? (launch
+        ? "Запустить «\(title)» и разрешить управление?" : "Разрешить управление «\(title)»?")
+      : (launch ? "Launch and control \(title)?" : "Allow control of \(title)?")
+    let images =
+      visual
+      ? (ru ? " Включены снимки окон." : " Window images included.") : ""
+    let scope =
+      ru
+      ? "Окон: \(items.count). Чтение, клики и ввод в этом чате до конца сеанса (до 15 минут). Данные увидят модель и участники чата.\(images) Остановить — ⌘⇧."
+      : "\(items.count) window(s). Read, click and type in this chat for the remaining session (up to 15 minutes). Data goes to the model and chat participants.\(images) Press ⌘⇧. to stop."
+    alert.informativeText =
+      first.bundle + "\n\n" + scope + "\n\n"
+      + (ru ? "Цель агента — " : "Agent request — ") + reason
+    alert.addButton(withTitle: ru ? "Разрешить" : "Allow")
+    alert.addButton(withTitle: ru ? "Отказать" : "Decline")
+    alert.buttons[0].keyEquivalent = ""
+    alert.buttons[1].keyEquivalent = "\r"
+    ui.activate(ignoringOtherApps: true)
+    let answer = alert.runModal()
+    alert.window.orderOut(nil)
+    ui.deactivate()
+    guard answer == .alertFirstButtonReturn else { return ["declined": true] }
+    let approved = launch ? [Choice(try launchApproved(first))] : items
+    for item in approved { try item.target?.check() }
+    choices += approved
+    select(approved[0])
+    return state()
+  }
+
   func perform(_ tool: String, _ args: Object) throws -> Object {
+    if tool == "computer_request_access" { return try requestAccess(args) }
     if tool == "computer_windows" {
       let windows: [Object] = choices.map {
         [

@@ -290,7 +290,12 @@ export async function createRun(
     browserGrant?: string;
     browserTabs?: boolean;
     browserInteractions?: boolean;
-    computer?: { grant: string; control: boolean; visual?: boolean };
+    computer?: {
+      grant: string;
+      control: boolean;
+      visual?: boolean;
+      canRequest?: boolean;
+    };
     browserScope?: boolean;
     approvalClient?: string;
     approvalMode?: "ask" | "arbiter" | "full";
@@ -379,6 +384,7 @@ export async function createRun(
             input.computer.grant,
             input.computer.control,
             !!input.computer.visual,
+            ...(input.computer.canRequest ? ["request"] : []),
           ]
         : []),
     ]),
