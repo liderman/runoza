@@ -157,6 +157,15 @@ try {
   await sql`INSERT INTO provider_models(provider_id,id,enabled) VALUES (${provider}::uuid,${model},true)`.execute(
     db,
   );
+  const reviewer = process.env.REVIEW_MODEL;
+  if (reviewer) {
+    await sql`INSERT INTO provider_models(provider_id,id,enabled) VALUES (${provider},${reviewer},true) ON CONFLICT DO NOTHING`.execute(
+      db,
+    );
+    await sql`INSERT INTO permission_settings(organization_id,enabled,provider_id,model,reviewer_json,output_tokens) VALUES (${org},true,${provider},${reviewer},${process.env.REVIEW_JSON === "1"},8192)`.execute(
+      db,
+    );
+  }
   const session = await newSession(db, user);
   const headers = {
     origin,
@@ -251,7 +260,8 @@ try {
             ". " +
             task,
         executionTarget: "server",
-        approvalMode: "full",
+        approvalMode: reviewer ? "arbiter" : "full",
+        browserScope: true,
         browserGrant: grant,
         browserTabs: true,
         browserInteractions: true,
@@ -263,7 +273,12 @@ try {
       db,
       encryptionKey,
       run.id,
-      new PiAgentRuntime(db, environments, storage as StorageService),
+      new PiAgentRuntime(
+        db,
+        environments,
+        storage as StorageService,
+        encryptionKey,
+      ),
     ).finally(() => {
       done = true;
     });
@@ -278,9 +293,25 @@ try {
           deviceHeaders,
         );
       }
+      if (reviewer) {
+        const pending = (
+          await sql<{
+            tool: string;
+            reason: string;
+          }>`SELECT a.tool,a.input,d.reason_code AS reason,(SELECT left(output,1200) FROM code_actions WHERE run_id=a.run_id AND tool IN ('browser_snapshot','browser_wait') ORDER BY created_at DESC LIMIT 1) observation FROM code_actions a JOIN permission_decisions d ON d.action_id=a.id WHERE a.run_id=${run.id} AND a.status='pending'`.execute(
+            db,
+          )
+        ).rows[0];
+        if (pending) {
+          console.log("Unexpected manual review", pending);
+          await post("/runs/" + run.id + "/cancel", {}, desktopHeaders);
+          break;
+        }
+      }
       if (!done) await delay(200);
     }
-    assert.ok(done, "Evaluation run exceeded its time budget");
+    if (!done && Date.now() >= deadline)
+      await post("/runs/" + run.id + "/cancel", {}, desktopHeaders);
     await completion;
     const { result: observed } = await browserCall("observe");
     const result = (
@@ -296,7 +327,7 @@ try {
       await sql<{
         tool: string;
         status: string;
-      }>`SELECT tool,status FROM code_actions WHERE run_id=${run.id}::uuid ORDER BY created_at,id`.execute(
+      }>`SELECT a.tool,a.status,d.reason_code FROM code_actions a LEFT JOIN permission_decisions d ON d.action_id=a.id WHERE a.run_id=${run.id}::uuid ORDER BY a.created_at,a.id`.execute(
         db,
       )
     ).rows;
@@ -322,7 +353,7 @@ try {
         status: result.status,
         error: result.error_code,
         observed,
-        answer: result.content.slice(-600),
+        answer: result.content.slice(0, 900),
         actions,
       }),
     );

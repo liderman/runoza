@@ -33,6 +33,8 @@
     "runoza": "node scripts/runoza.mjs",
     "package:cli": "npm run build:server && node scripts/package-cli.mjs",
     "eval:coding": "npm run build:packages && node --import tsx tests/evaluation/coding.ts",
+    "eval:workflows": "npm run build:packages && node --import tsx tests/evaluation/workflows.ts",
+    "eval:permissions": "npm run build:packages && node --import tsx tests/evaluation/permissions.ts",
     "eval:browser": "npm run build:packages && node --import tsx tests/evaluation/browser.ts"
   },
   "devDependencies": {

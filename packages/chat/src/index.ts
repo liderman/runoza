@@ -288,6 +288,8 @@ export async function createRun(
     browserGrant?: string;
     browserTabs?: boolean;
     browserInteractions?: boolean;
+    browserScope?: boolean;
+    approvalClient?: string;
     approvalMode?: "ask" | "arbiter" | "full";
     mode?: "chat" | "code";
     executionTarget?: "server";
@@ -366,6 +368,7 @@ export async function createRun(
       ...(input.planAcceptance ? ["planAcceptance", input.planAcceptance] : []),
       ...(input.browserGrant ? ["browserGrant", input.browserGrant] : []),
       ...(input.browserTabs ? ["browserTabs"] : []),
+      ...(input.browserScope ? ["browserScope"] : []),
       ...(input.browserInteractions ? ["browserInteractions"] : []),
     ]),
   );
@@ -887,8 +890,10 @@ export async function createRun(
           JSON.stringify(acceptedPlan)
         : "");
     const config = {
+      ...(input.approvalClient ? { approvalClient: input.approvalClient } : {}),
       ...codingConfig(),
       ...(browserDevice && input.browserTabs ? { browserTabs: true } : {}),
+      ...(browserDevice && input.browserScope ? { browserScope: true } : {}),
       ...(browserDevice && input.browserInteractions
         ? { browserInteractions: true }
         : {}),

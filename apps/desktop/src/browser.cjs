@@ -382,7 +382,23 @@ function createBrowserPanel(window) {
       AbortSignal.timeout(16000),
     ]);
     tasks.set(job.id, controller);
-    const { tool, args } = payload;
+    const { args } = payload;
+    const scoped = payload.tool === "browser_scoped";
+    const tool = scoped ? payload.operation : payload.tool;
+    if (
+      scoped &&
+      (![
+        "browser_snapshot",
+        "browser_wait",
+        "browser_scroll",
+        "browser_click",
+        "browser_fill",
+        "browser_press",
+      ].includes(tool) ||
+        typeof payload.expectedOrigin !== "string" ||
+        !payload.expectedOrigin.startsWith("https://"))
+    )
+      throw Error("BROWSER_INPUT_INVALID");
     const checkScope = () => {
       if (
         panel !== scope ||
@@ -447,13 +463,19 @@ function createBrowserPanel(window) {
       await ensureVisible();
       const check = () => {
         checkVisible();
+        if (
+          scoped &&
+          (!browserUrl(target.contents.getURL()) ||
+            new URL(target.contents.getURL()).origin !== payload.expectedOrigin)
+        )
+          throw Error("BROWSER_STALE_SNAPSHOT");
         if (scope.active !== target || !scope.tabs.has(target.id))
           throw Error("BROWSER_ACTION_UNKNOWN");
       };
       const evaluate = (args) =>
         target.contents.executeJavaScriptInIsolatedWorld(330, [
           {
-            code: `(${browserPage.toString()})(${JSON.stringify(tool)},${JSON.stringify(args)})`,
+            code: `(${browserPage.toString()})(${JSON.stringify(tool)},${JSON.stringify(scoped ? { ...args, expectedOrigin: payload.expectedOrigin } : args)})`,
           },
         ]);
       check();

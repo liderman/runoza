@@ -654,6 +654,7 @@ export class PiAgentRuntime implements AgentRuntime {
               );
             const fingerprint = mc
               ? JSON.stringify([
+                  mc.configuration_version,
                   mc.transport,
                   mc.endpoint,
                   mc.command,
@@ -701,6 +702,30 @@ export class PiAgentRuntime implements AgentRuntime {
                     cwd: mc.cwd,
                     envRefs: mc.env_refs,
                     ...(args as Record<string, unknown>),
+                    configurationHash: createHash("sha256")
+                      .update(fingerprint)
+                      .digest("hex"),
+                    parameterHash: createHash("sha256")
+                      .update(
+                        JSON.stringify(
+                          Object.entries(
+                            (args as { arguments?: Record<string, unknown> })
+                              .arguments ?? {},
+                          )
+                            .filter(
+                              ([k, v]) =>
+                                !(
+                                  ["page", "offset", "limit"].includes(k) &&
+                                  typeof v === "number" &&
+                                  Number.isInteger(v) &&
+                                  v >= 0 &&
+                                  v <= 500
+                                ),
+                            )
+                            .sort(([a], [b]) => a.localeCompare(b)),
+                        ),
+                      )
+                      .digest("hex"),
                   })
                 : resource
                   ? JSON.stringify({
@@ -731,6 +756,32 @@ export class PiAgentRuntime implements AgentRuntime {
                           name === "execute" ? "command" : "path"
                         ]!;
 
+            // A fabricated or previous-run reference can never pass Electron's
+            // snapshot check. Ask for a new observation before prompting the user.
+            if (browser && Object.hasOwn(args as object, "snapshot")) {
+              const { snapshot } = args as { snapshot: string };
+              const known =
+                await sql`SELECT 1 FROM code_actions WHERE run_id=${input.id}::uuid AND tool IN ('browser_snapshot','browser_wait') AND status='completed' AND CASE WHEN output IS JSON OBJECT THEN output::jsonb->>'snapshot' END=${snapshot} LIMIT 1`.execute(
+                  db,
+                );
+              if (!known.rows.length) {
+                const output =
+                  "BROWSER_STALE_SNAPSHOT. Take a fresh browser_snapshot and use its exact ID and ref. References from earlier snapshots or runs cannot be reused.";
+                const failed = (
+                  await sql<{
+                    id: string;
+                  }>`INSERT INTO code_actions(run_id,tool,input,status,output) VALUES (${input.id}::uuid,${name},${value},'failed',${output}) RETURNING id`.execute(
+                    db,
+                  )
+                ).rows[0]!;
+                await input.onTool?.(failed.id);
+                return {
+                  content: [{ type: "text", text: output }],
+                  details: { actionId: failed.id },
+                  isError: true,
+                };
+              }
+            }
             const a = (
               await sql<{
                 id: string;
@@ -740,13 +791,13 @@ export class PiAgentRuntime implements AgentRuntime {
             ).rows[0]!;
             const actionId = a.id;
             await input.onTool?.(a.id);
-            if (!uncertainCommand)
-              await attemptAutomaticApproval(
-                db,
-                a.id,
-                this.providerKey,
-                signal,
-              ).catch(() => {});
+            const reviewedArtifact = await attemptAutomaticApproval(
+              db,
+              a.id,
+              this.providerKey,
+              signal,
+              uncertainCommand,
+            ).catch(() => {});
             await state("waiting_approval");
             const capability = name.startsWith("mcp_")
               ? "mcp"
@@ -781,10 +832,14 @@ export class PiAgentRuntime implements AgentRuntime {
               };
             await authorized(capability);
             const claimed = (
-              await sql`UPDATE code_actions SET status='running' WHERE id=${a.id}::uuid AND status='approved' RETURNING id`.execute(
+              await sql<{
+                id: string;
+                origin: string | null;
+                trusted: boolean;
+              }>`UPDATE code_actions SET status='running' WHERE id=${a.id}::uuid AND status='approved' RETURNING id,(SELECT bound_origin FROM permission_decisions WHERE action_id=${a.id}::uuid AND source='rule') AS origin,EXISTS(SELECT 1 FROM permission_decisions WHERE action_id=${a.id}::uuid AND source='rule' AND trust_key IS NOT NULL) AS trusted`.execute(
                 db,
               )
-            ).rows.length;
+            ).rows[0];
             if (!claimed) throw new ExecutionError("ACTION_CONFLICT");
             const acquire = async () => {
               await authorized("code");
@@ -818,6 +873,7 @@ export class PiAgentRuntime implements AgentRuntime {
                   browser,
                   args,
                   signal,
+                  claimed.origin ?? undefined,
                 );
                 await authorized("code");
                 let fileId: string | null = null;
@@ -1039,6 +1095,7 @@ export class PiAgentRuntime implements AgentRuntime {
                       lease!.executor,
                       args as SearchInput,
                       signal,
+                      claimed.trusted,
                     ),
                   ),
                   exitCode: 0,
@@ -1205,6 +1262,12 @@ export class PiAgentRuntime implements AgentRuntime {
                 const data = Buffer.from(encoded, "base64");
                 if (!data.length || data.length > 1048576)
                   throw new ExecutionError("ARTIFACT_INVALID");
+                if (
+                  reviewedArtifact &&
+                  createHash("sha256").update(data).digest("hex") !==
+                    reviewedArtifact
+                )
+                  throw new ExecutionError("FILE_CONFLICT");
                 fileId = await save(value, data);
               }
               const output =

@@ -200,6 +200,9 @@ for (const theme of ["light", "dark"] as const)
         }),
       );
       await user.click(
+        screen.getByText(locale === "ru" ? "Другие варианты" : "More options"),
+      );
+      await user.click(
         screen.getByRole("combobox", {
           name: locale === "ru" ? "Область разрешения" : "Approval scope",
         }),
@@ -208,8 +211,8 @@ for (const theme of ["light", "dark"] as const)
         await screen.findByRole("option", {
           name:
             locale === "ru"
-              ? "git diff … · в этой беседе · 30 дней"
-              : "git diff … · this conversation · 30 days",
+              ? "git diff … · в этой беседе"
+              : "git diff … · this conversation",
         }),
       );
       await user.click(
@@ -227,4 +230,297 @@ for (const theme of ["light", "dark"] as const)
         }),
       );
     });
+    test(`${theme}/${locale}: remembers only HTTPS navigation for this chat`, async () => {
+      let body: unknown;
+      const transport: typeof fetch = async (_url, options) => {
+        if (options?.method === "POST") {
+          body = JSON.parse(String(options.body));
+          return Response.json({ ok: true });
+        }
+        return Response.json({
+          mode: "code",
+          state: "waiting_approval",
+          canApprove: true,
+          localWorkspace: true,
+          actions: [
+            {
+              id: "navigate",
+              tool: "browser_navigate",
+              input: '{"url":"https://shop.example/search?q=tv"}',
+              status: "pending",
+              output: "",
+              exit_code: null,
+              file_id: null,
+            },
+          ],
+        });
+      };
+      const run = {
+        id: "run",
+        conversation_id: "chat",
+        user_message_id: "u",
+        assistant_message_id: "a",
+        status: "running" as const,
+        error_code: null,
+        model: "fixture",
+        provider_id: "p",
+        seq: 0,
+        usage: null,
+      };
+      render(
+        <ThemeProvider theme={theme}>
+          <AppDataProvider>
+            <CodeActivity
+              api={createIdentityClient("http://fixture.test", transport)}
+              run={run}
+              locale={locale}
+            />
+          </AppDataProvider>
+        </ThemeProvider>,
+      );
+      const user = userEvent.setup();
+      await user.click(
+        await screen.findByText(
+          locale === "ru" ? "Другие варианты" : "More options",
+        ),
+      );
+      await user.click(await screen.findByRole("combobox"));
+      await user.click(
+        await screen.findByRole("option", { name: /https:\/\/shop\.example/ }),
+      );
+      await screen.findByText(
+        locale === "ru" ? /Для кликов/ : /Clicks, typing/,
+      );
+      await user.click(
+        screen.getByRole("button", {
+          name:
+            locale === "ru" ? "Разрешить и запомнить" : "Allow and remember",
+        }),
+      );
+      await waitFor(() =>
+        expect(body).toEqual({
+          actionId: "navigate",
+          allow: true,
+          scope: "conversation",
+          match: "group",
+        }),
+      );
+    });
   }
+
+import { TrustSettings } from "../../packages/app/src/TrustSettings";
+for (const locale of ["ru", "en"] as const)
+  for (const theme of ["light", "dark"] as const)
+    test(
+      theme + "/" + locale + ": edit and revoke trust for one selected project",
+      async () => {
+        const user = userEvent.setup();
+        const item = {
+          target: "project:fixture",
+          name: "Atlas",
+          capabilities: [] as string[],
+          version: null as string | null,
+        };
+        const transport: typeof fetch = async (_url, options) => {
+          if (options?.method === "PUT") {
+            const body = JSON.parse(String(options.body));
+            expect(body.target).toBe(item.target);
+            expect(body.version).toBe(item.version);
+            item.capabilities = body.capabilities;
+            item.version = String(Number(item.version) + 1);
+            return Response.json({ ok: true });
+          }
+          return Response.json({
+            targets: [
+              item,
+              { ...item, target: "desktop:other", name: "Hidden" },
+            ],
+          });
+        };
+        render(
+          <ThemeProvider theme={theme}>
+            <AppDataProvider>
+              <TrustSettings
+                api={createIdentityClient("http://fixture.test", transport)}
+                project="fixture"
+                locale={locale}
+              />
+            </AppDataProvider>
+          </ThemeProvider>,
+        );
+        await user.click(await screen.findByText(/Atlas/));
+        expect(screen.queryByText(/Hidden/)).toBeNull();
+        const boxes = await screen.findAllByRole("checkbox");
+        expect(boxes).toHaveLength(6);
+        await user.click(boxes[0]!);
+        const save = () =>
+          screen.getByRole("button", {
+            name: locale === "ru" ? "Сохранить права" : "Save permissions",
+          });
+        await user.click(save());
+        await waitFor(() => expect(item.capabilities).toEqual(["read"]));
+        await user.click(
+          await screen.findByRole("button", {
+            name: locale === "ru" ? "Снять все" : "Clear all",
+          }),
+        );
+        await user.click(save());
+        await waitFor(() => expect(item.capabilities).toEqual([]));
+      },
+    );
+
+import { ReviewerDiagnostics } from "../../packages/app/src/ReviewerDiagnostics";
+for (const locale of ["en", "ru"] as const) {
+  const ru = locale === "ru";
+  test(
+    locale +
+      " repeated approvals offer explicit opt-in with a separate run lifetime",
+    async () => {
+      const user = userEvent.setup();
+      let body: unknown;
+      const api = createIdentityClient(
+        "http://fixture.test",
+        async (_url, options) => {
+          if (options?.method === "POST") {
+            body = JSON.parse(String(options.body));
+            return Response.json({ ok: true });
+          }
+          return Response.json({
+            state: "waiting_approval",
+            mode: "code",
+            canApprove: true,
+            suggestion: { count: 3, actionId: "a" },
+            actions: [
+              {
+                id: "a",
+                tool: "execute",
+                input: "git diff --stat",
+                status: "pending",
+                output: "",
+              },
+            ],
+          });
+        },
+      );
+      render(
+        <ThemeProvider theme={ru ? "dark" : "light"}>
+          <AppDataProvider>
+            <CodeActivity
+              api={api}
+              locale={locale}
+              run={{
+                id: "r",
+                status: "running",
+                conversation_id: "c",
+                user_message_id: "u",
+                assistant_message_id: "a",
+                error_code: null,
+                model: "fixture",
+                provider_id: "p",
+                seq: 0,
+                usage: null,
+              }}
+            />
+          </AppDataProvider>
+        </ThemeProvider>,
+      );
+      const box = await screen.findByRole("checkbox");
+      expect((box as HTMLInputElement).checked).toBe(false);
+      expect(screen.queryByRole("combobox")).toBeNull();
+      await user.click(box);
+      await user.click(
+        screen.getByText(ru ? "Другие варианты" : "More options"),
+      );
+      await user.click(
+        screen.getByRole("combobox", {
+          name: ru ? "Срок разрешения" : "Permission duration",
+        }),
+      );
+      await user.click(
+        await screen.findByRole("option", {
+          name: ru ? "До конца запуска" : "This run",
+        }),
+      );
+      await user.click(
+        screen.getByRole("button", {
+          name: ru ? "Разрешить и запомнить" : "Allow and remember",
+        }),
+      );
+      await waitFor(() =>
+        expect(body).toEqual({
+          actionId: "a",
+          allow: true,
+          scope: "conversation",
+          match: "related",
+          duration: "run",
+        }),
+      );
+    },
+  );
+  test(
+    locale + " analytics does not send an action to the model until requested",
+    async () => {
+      const user = userEvent.setup();
+      let body: unknown;
+      const api = createIdentityClient(
+        "http://fixture.test",
+        async (_url, options) => {
+          if (options?.method === "POST") {
+            body = JSON.parse(String(options.body));
+            return Response.json({
+              results: [
+                { tool: "execute", decision: "human", passed: true, ms: 90 },
+              ],
+            });
+          }
+          return Response.json({
+            stats: { total: 42 },
+            recent: [
+              {
+                id: "a",
+                model: "old",
+                tool: "execute",
+                created_at: "2026-01-02T10:00:00Z",
+                reason: "ARBITER_UNCERTAIN",
+              },
+            ],
+          });
+        },
+      );
+      render(
+        <ThemeProvider theme={ru ? "light" : "dark"}>
+          <AppDataProvider>
+            <ReviewerDiagnostics
+              api={api}
+              locale={locale}
+              model="new"
+              providerId="p"
+              maxTokens={1024}
+            />
+          </AppDataProvider>
+        </ThemeProvider>,
+      );
+      await screen.findByText("42");
+      await user.click(screen.getByRole("combobox"));
+      await user.click(
+        await screen.findByRole("option", { name: /ARBITER_UNCERTAIN/ }),
+      );
+      expect(body).toBeUndefined();
+      await user.click(
+        screen.getByRole("button", {
+          name: ru
+            ? "Отправить на повторную проверку"
+            : "Send for another review",
+        }),
+      );
+      await waitFor(() =>
+        expect(body).toEqual({
+          model: "new",
+          providerId: "p",
+          maxTokens: 1024,
+          actionId: "a",
+        }),
+      );
+    },
+  );
+}

@@ -26,6 +26,7 @@ export async function mcpConfig(
       interactive: boolean;
       endpoint: string;
       command: string[];
+      configuration_version: string;
       allowed_tools: string[];
       owner_id: string;
       ciphertext: string | null;
@@ -48,7 +49,7 @@ export async function mcpConfig(
           envRefs?: Record<string, string>;
         }[];
       };
-    }>`SELECT (f.flags->>'mcpForms' IS DISTINCT FROM 'false' AND NOT EXISTS(SELECT 1 FROM schedule_runs sr WHERE sr.chat_run_id=r.id)) AS interactive,m.id,m.name,m.transport,m.endpoint,m.command,m.allowed_tools,m.device_id,m.cwd,m.env_refs,m.config_source,r.owner_id,r.extension_manifest,v.organization_id,v.project_id,v.id AS conversation_id,c.ciphertext FROM chat_runs r JOIN conversations v ON v.id=r.conversation_id JOIN feature_flags f ON f.organization_id=v.organization_id AND f.flags->>'mcp'='true' JOIN mcp_connections m ON m.organization_id=v.organization_id AND r.mcp_connections ? m.id::text LEFT JOIN mcp_credentials c ON c.connection_id=m.id AND c.user_id=r.owner_id WHERE r.id=${runId}::uuid AND r.status='running' AND m.id=${connectionId}::uuid AND m.enabled`.execute(
+    }>`SELECT (f.flags->>'mcpForms' IS DISTINCT FROM 'false' AND NOT EXISTS(SELECT 1 FROM schedule_runs sr WHERE sr.chat_run_id=r.id)) AS interactive,concat_ws(':',m.xmin::text,c.xmin::text,(SELECT generation::text FROM mcp_oauth_owners o WHERE o.connection_id=m.id AND o.owner_id=r.owner_id)) AS configuration_version,m.id,m.name,m.transport,m.endpoint,m.command,m.allowed_tools,m.device_id,m.cwd,m.env_refs,m.config_source,r.owner_id,r.extension_manifest,v.organization_id,v.project_id,v.id AS conversation_id,c.ciphertext FROM chat_runs r JOIN conversations v ON v.id=r.conversation_id JOIN feature_flags f ON f.organization_id=v.organization_id AND f.flags->>'mcp'='true' JOIN mcp_connections m ON m.organization_id=v.organization_id AND r.mcp_connections ? m.id::text LEFT JOIN mcp_credentials c ON c.connection_id=m.id AND c.user_id=r.owner_id WHERE r.id=${runId}::uuid AND r.status='running' AND m.id=${connectionId}::uuid AND m.enabled`.execute(
       db,
     )
   ).rows[0];
@@ -121,6 +122,7 @@ export async function runMcp(
   const m = await mcpConfig(db, runId, args.connectionId);
   if (
     JSON.stringify([
+      m.configuration_version,
       m.transport,
       m.endpoint,
       m.command,

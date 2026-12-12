@@ -1,3 +1,4 @@
+import { approvalClient } from "./approval-session.ts";
 import { RunPlanProgress } from "./RunPlan.tsx";
 import type { RunPlan } from "@runoza/contracts";
 import {
@@ -779,12 +780,16 @@ export function ChatWorkspace({
       await api
         .request<ChatRun>("/conversations/" + chatId + "/runs", "POST", {
           requestId: pending.current.requestId,
+          approvalClient,
           ...((executionEnabled || sharedBrowser) && !command
             ? { executionTarget: "server" }
             : {}),
           ...(sharedBrowser ? { browserGrant: sharedBrowser } : {}),
           ...(sharedBrowser && browserBridge?.tabAction
             ? { browserTabs: true }
+            : {}),
+          ...(sharedBrowser && browserBridge?.scoped
+            ? { browserScope: true }
             : {}),
           ...(sharedBrowser && browserBridge?.interactions
             ? { browserInteractions: true }

@@ -7,7 +7,11 @@ import type { GenerationAttempt } from "@runoza/contracts";
 import { readRunPlan, writeRunPlan } from "@runoza/resources";
 import { planContentSchema, type PlanContent } from "@runoza/contracts";
 import type { StorageService } from "@runoza/storage";
-import { rememberDecision, type GrantScope } from "@runoza/permissions";
+import {
+  suggestionFor,
+  rememberDecision,
+  type GrantScope,
+} from "@runoza/permissions";
 import { registerPermissions } from "./permissions.ts";
 import {
   validToolAnswer,
@@ -686,6 +690,8 @@ export async function registerChat(
       browserGrant?: string;
       browserTabs?: boolean;
       browserInteractions?: boolean;
+      browserScope?: boolean;
+      approvalClient?: string;
       executionTarget?: "server";
       mode?: "chat" | "code";
       requestId: string;
@@ -718,6 +724,8 @@ export async function registerChat(
             browserGrant: uuid,
             browserTabs: { type: "boolean" },
             browserInteractions: { type: "boolean" },
+            browserScope: { type: "boolean" },
+            approvalClient: uuid,
             mode: { enum: ["chat", "code"] },
             requestId: uuid,
             providerId: uuid,
@@ -1055,7 +1063,20 @@ export async function registerChat(
           owner_id: string;
         }>`SELECT owner_id FROM chat_runs WHERE id=${r.id}::uuid`.execute(db)
       ).rows[0]!;
+      const pendingId =
+        owner.owner_id === u.id && r.status === "running"
+          ? (
+              await sql<{
+                id: string;
+              }>`SELECT id FROM code_actions WHERE run_id=${r.id} AND status='pending' ORDER BY created_at,id LIMIT 1`.execute(
+                db,
+              )
+            ).rows[0]?.id
+          : undefined;
       return {
+        suggestion: pendingId
+          ? { actionId: pendingId, ...(await suggestionFor(db, pendingId)) }
+          : undefined,
         mode: r.mode,
         canManage: owner.owner_id === u.id,
         questions:
@@ -1067,6 +1088,11 @@ export async function registerChat(
               ).rows
             : [],
         state: r.code_state,
+        browserScope: !!(
+          await sql`SELECT id FROM chat_runs WHERE id=${r.id}::uuid AND coding_config->>'browserScope'='true'`.execute(
+            db,
+          )
+        ).rows.length,
         canApprove: owner.owner_id === u.id && r.status === "running",
         localWorkspace: Boolean(
           (
@@ -1076,7 +1102,7 @@ export async function registerChat(
           ).rows.length,
         ),
         actions: (
-          await sql`SELECT a.id,a.tool,a.input,a.status,a.output,a.exit_code,a.file_id,a.check_label,a.review_state,d.source AS approval_source,d.reason_code AS approval_reason,d.usage AS reviewer_usage,d.elapsed_ms AS reviewer_elapsed_ms FROM code_actions a LEFT JOIN permission_decisions d ON d.action_id=a.id WHERE run_id=${r.id}::uuid ORDER BY a.created_at,a.id`.execute(
+          await sql`SELECT a.id,a.tool,a.input,a.status,a.output,a.exit_code,a.file_id,a.check_label,a.review_state,d.source AS approval_source,d.review,d.reason_code AS approval_reason,d.usage AS reviewer_usage,d.elapsed_ms AS reviewer_elapsed_ms FROM code_actions a LEFT JOIN permission_decisions d ON d.action_id=a.id WHERE run_id=${r.id}::uuid ORDER BY a.created_at,a.id`.execute(
             db,
           )
         ).rows,
@@ -1133,7 +1159,11 @@ export async function registerChat(
       actionId: string;
       allow: boolean;
       scope?: GrantScope;
-      match?: "exact" | "related";
+      duration?: "run" | "session" | "month" | "always";
+      block?: boolean;
+      clientId?: string;
+      mute?: boolean;
+      match?: "exact" | "related" | "group" | "browse" | "controls";
     };
   }>(
     "/api/v1/runs/:id/approval",
@@ -1145,7 +1175,13 @@ export async function registerChat(
             actionId: uuid,
             allow: { type: "boolean" },
             scope: { enum: ["once", "conversation", "workspace"] },
-            match: { enum: ["exact", "related"] },
+            duration: { enum: ["run", "session", "month", "always"] },
+            block: { type: "boolean" },
+            clientId: uuid,
+            mute: { type: "boolean" },
+            match: {
+              enum: ["exact", "related", "group", "browse", "controls"],
+            },
           },
           ["actionId", "allow"],
         ),
@@ -1179,6 +1215,7 @@ export async function registerChat(
           req.body.scope ?? "once",
           req.body.allow,
           req.body.match ?? "exact",
+          req.body,
         );
         const a = (
           await sql`UPDATE code_actions SET status=${req.body.allow ? "approved" : "denied"},decided_at=now() WHERE id=${req.body.actionId}::uuid AND run_id=${r.id}::uuid AND status='pending' RETURNING id`.execute(

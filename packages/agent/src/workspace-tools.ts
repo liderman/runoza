@@ -1,4 +1,4 @@
-import { permissionPattern } from "@runoza/contracts";
+import { groupPermission, permissionPattern } from "@runoza/contracts";
 import { createHash } from "node:crypto";
 import { ExecutionError, type Executor } from "@runoza/execution";
 export function editContent(content: string, oldText: string, newText: string) {
@@ -32,6 +32,7 @@ export async function workspaceSearch(
   executor: Executor,
   args: SearchInput,
   signal: AbortSignal,
+  trustedOnly = false,
 ) {
   const { path: root, query, glob = "*", limit = 30, maxBytes = 262144 } = args;
   if (
@@ -99,7 +100,12 @@ export async function workspaceSearch(
       )
         continue;
       const path = dir ? `${dir}/${entry.name}` : entry.name;
-      if (!permissionPattern("read_file", path)) continue;
+      if (
+        trustedOnly
+          ? !groupPermission("read_file", path)
+          : !permissionPattern("read_file", path)
+      )
+        continue;
       if (entry.kind === "directory") {
         if (path.split("/").length < 20 && queue.length < 200) queue.push(path);
         else truncated = true;

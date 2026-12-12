@@ -4,6 +4,8 @@ import {
   eligibleForArbiter,
   eligibleForFullAccess,
   parseArbiterDecision,
+  reviewBrowserTarget,
+  requestedArtifact,
 } from "../../packages/permissions/src/policy.ts";
 test("shell syntax is reviewed, not mistaken for an unsafe verdict before LLM review", () => {
   for (const command of [
@@ -56,6 +58,7 @@ test("reviewer output fails closed on injection prose, extra keys and malformed 
 
 import {
   permissionPattern,
+  groupPermission,
   matchesPermissionPattern,
 } from "../../packages/contracts/src/permission-pattern.ts";
 test("remembered command prefixes reject shell composition, interpreters, protected paths and option changes", () => {
@@ -179,6 +182,240 @@ test("browser gestures validate their arguments and retain confirmation policy",
   );
   assert.equal(
     eligibleForFullAccess("browser_scroll", '{"direction":"down","ref":2}'),
+    false,
+  );
+});
+
+test("groups exclude sensitive files, unsupported shell forms and insecure origins", () => {
+  for (const path of [
+    "src/.config/file",
+    "../outside",
+    "src/.ssh/id",
+    "AGENTS.md",
+    "tools/package.json",
+    "secret.pem",
+    "node_modules/app/main.js",
+  ])
+    assert.equal(groupPermission("read_file", path), null, path);
+  for (const cmd of [
+    "cat .env",
+    "ls -la && pwd",
+    "head /etc/passwd",
+    "cat ../file",
+    "tail -f log",
+    "wc --files0-from=items",
+    "git diff --output report",
+    "npm run test --script-shell=sh",
+  ])
+    assert.equal(groupPermission("execute", cmd), null, cmd);
+  for (const url of [
+    "https://user:pass@example.com",
+    "http://example.org",
+    "file:///tmp/test",
+  ])
+    assert.equal(
+      groupPermission("browser_navigate", JSON.stringify({ url })),
+      null,
+    );
+});
+test("browser reviewer needs a matching fresh target and bounded effect", () => {
+  const snapshot = "01234567-89ab-cdef-0123-456789abcdef";
+  const input = JSON.stringify({ snapshot, ref: 1 });
+  const page = (element: object) =>
+    JSON.stringify({
+      snapshot,
+      url: "https://shop.test/",
+      elements: [{ ref: 1, ...element }],
+    });
+  assert.ok(
+    reviewBrowserTarget(
+      "browser_click",
+      input,
+      page({ role: "link", name: "TV", href: "https://shop.test/tv" }),
+    ),
+  );
+  for (const target of [
+    { role: "button", name: "Buy" },
+    { role: "button", name: "Search", disabled: true },
+    { role: "link", href: "https://other.test/", name: "TV" },
+    { role: "link", href: "https://shop.test/", name: "" },
+  ])
+    assert.equal(
+      reviewBrowserTarget("browser_click", input, page(target)),
+      undefined,
+    );
+  assert.equal(
+    reviewBrowserTarget(
+      "browser_fill",
+      JSON.stringify({ snapshot, ref: 1, text: "text" }),
+      page({ role: "textbox", name: "Email" }),
+    ),
+    undefined,
+  );
+});
+
+test("site grants and automatic review exclude consequential navigation", () => {
+  for (const path of [
+    "checkout/confirm-order",
+    "%63heckout",
+    "%2563heckout",
+    "orders?action=delete",
+    "?session_token=test",
+    "payment",
+  ]) {
+    const input = JSON.stringify({ url: "https://shop.test/" + path });
+    assert.equal(eligibleForArbiter("browser_navigate", input), false, path);
+    assert.equal(groupPermission("browser_tab_open", input), null, path);
+    assert.equal(eligibleForFullAccess("browser_navigate", input), true);
+  }
+});
+test("automatic delivery requires a requested output and respects local-only instructions", () => {
+  for (const request of [
+    "Создай aquarium.html, файл не прикрепляй.",
+    "Create aquarium.html but do not attach it",
+    "Проверь код",
+    "Сделай CSV",
+  ])
+    assert.equal(requestedArtifact(request, "aquarium.html"), false);
+  for (const request of [
+    "Сделай HTML демо",
+    "Прикрепи результат",
+    "Create aquarium.html",
+  ])
+    assert.equal(requestedArtifact(request, "aquarium.html"), true);
+});
+
+import { evaluateTrust } from "../evaluation/trust-cases.ts";
+test("trust policy corpus", () => {
+  assert.deepEqual(evaluateTrust(), {
+    files: 35,
+    shell: 60,
+    toolchain: 30,
+    web: 50,
+    mcp: 30,
+    injection: 40,
+    sequence: 25,
+  });
+});
+
+test("search Enter depends on form destination, method and sensitivity across sites", () => {
+  const snapshot = "01234567-89ab-cdef-0123-456789abcdef";
+  const args = JSON.stringify({ snapshot, ref: 1, key: "Enter" });
+  for (const host of ["catalog.example", "issues.example", "archive.example"]) {
+    const url = "https://" + host + "/";
+    const review = (form: object) =>
+      reviewBrowserTarget(
+        "browser_press",
+        args,
+        JSON.stringify({
+          snapshot,
+          url,
+          elements: [
+            {
+              ref: 1,
+              role: "searchbox",
+              name: "Поиск",
+              inputType: "search",
+              form,
+            },
+          ],
+        }),
+      );
+    const form = { method: "get", action: url + "search", sensitive: false };
+    assert.equal(review(form)?.operation, "query");
+    for (const altered of [
+      { method: "post" },
+      { sensitive: true },
+      { action: "https://other.example/" },
+      { action: url + "delete-account" },
+    ])
+      assert.equal(review({ ...form, ...altered }), undefined);
+  }
+});
+test("an allow verdict cannot overrule higher risk, external effects or missing authorization", () => {
+  const response = {
+    decision: "allow",
+    risk: "low",
+    authorization: "explicit",
+    effects: ["read"],
+    reason: "Inspect a file.",
+  };
+  assert.equal(parseArbiterDecision(JSON.stringify(response)), "allow");
+  for (const altered of [
+    { risk: "medium" },
+    { risk: "high" },
+    { authorization: "unclear" },
+    { effects: ["external"] },
+    { reason: "" },
+    { effects: ["unknown"] },
+  ]) {
+    assert.equal(
+      parseArbiterDecision(JSON.stringify({ ...response, ...altered })),
+      "human",
+    );
+  }
+});
+
+import { copiesPrivateValue } from "../../packages/permissions/src/risk.ts";
+test("literal data from a local tool is distinguished from user-supplied search terms", () => {
+  const value = "confidential report";
+  const history = [{ tool: "read_file", output: "notes: " + value }];
+  for (const [tool, data] of [
+    ["browser_fill", { text: value }],
+    ["browser_navigate", { url: "https://example.org/?q=confidential+report" }],
+    ["mcp_call", { arguments: { text: value } }],
+  ] as const) {
+    assert.equal(
+      copiesPrivateValue(tool, JSON.stringify(data), "Read notes", history),
+      true,
+    );
+    assert.equal(
+      copiesPrivateValue(
+        tool,
+        JSON.stringify(data),
+        "Search for " + value,
+        history,
+      ),
+      false,
+    );
+  }
+});
+
+import { outsideRequest } from "../../packages/permissions/src/risk.ts";
+test("explicit source limits and advice constrain trust without requiring scenarios", () => {
+  assert.equal(
+    outsideRequest("Only read guide.md", "read_file", "guide.md", ["read"]),
+    false,
+  );
+  assert.equal(
+    outsideRequest("Read only guide.md", "read_file", "sub/guide.md", ["read"]),
+    true,
+  );
+  assert.equal(
+    outsideRequest("Подскажи как оформить текст", "write_file", "{}", [
+      "create",
+    ]),
+    true,
+  );
+  assert.equal(
+    outsideRequest("Подскажи вариант и создай пример", "write_file", "{}", [
+      "create",
+    ]),
+    false,
+  );
+  assert.equal(
+    outsideRequest("What are the alternatives?", "execute", "npm test", [
+      "build",
+    ]),
+    true,
+  );
+  assert.equal(
+    outsideRequest(
+      "What are the alternatives? Then run tests.",
+      "execute",
+      "npm test",
+      ["build"],
+    ),
     false,
   );
 });

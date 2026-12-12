@@ -13,8 +13,27 @@ export function reviewOutputParameters(
             type: "object",
             properties: {
               decision: { type: "string", enum: ["allow", "deny", "human"] },
+              risk: { type: "string", enum: ["low", "medium", "high"] },
+              authorization: {
+                type: "string",
+                enum: ["explicit", "implicit", "unclear"],
+              },
+              effects: {
+                type: "array",
+                items: {
+                  type: "string",
+                  enum: ["read", "write", "execute", "network", "external"],
+                },
+              },
+              reason: { type: "string" },
             },
-            required: ["decision"],
+            required: [
+              "decision",
+              "risk",
+              "authorization",
+              "effects",
+              "reason",
+            ],
             additionalProperties: false,
           },
         },

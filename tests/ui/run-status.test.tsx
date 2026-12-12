@@ -153,10 +153,11 @@ test("fresh approvals take priority over an earlier unknown result and advance t
   await user.click(strip.getByRole("button", { name: /Show in history/ }));
   await waitFor(() => expect(document.activeElement).toBe(diagnosticAnchor));
   await user.click(screen.getByRole("button", { name: "Review myself" }));
+  await user.click(screen.getByText("More options"));
   await user.click(screen.getByRole("combobox", { name: "Approval scope" }));
   await user.click(
     screen.getByRole("option", {
-      name: "git diff … · this conversation · 30 days",
+      name: "git diff … · this conversation",
     }),
   );
   await user.click(screen.getByRole("button", { name: "Allow and remember" }));

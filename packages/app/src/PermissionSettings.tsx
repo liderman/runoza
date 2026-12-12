@@ -1,3 +1,6 @@
+import { ReviewerDiagnostics } from "./ReviewerDiagnostics.tsx";
+import { TrustSettings } from "./TrustSettings.tsx";
+import { groupLabel } from "./permission-groups.ts";
 import type { PermissionPattern } from "@runoza/contracts";
 import { LoadingPanel } from "@runoza/ui";
 import { useEffect, useState } from "react";
@@ -11,6 +14,7 @@ import {
   Checkbox,
   Text,
   Loader,
+  Disclosure,
   Card,
   Box,
 } from "@gravity-ui/uikit";
@@ -26,6 +30,9 @@ type Config = {
     enabled: boolean;
     provider_id: string | null;
     model: string | null;
+    reviewer_json?: boolean;
+    secondary_provider_id?: string | null;
+    secondary_model?: string | null;
     max_calls: number;
     timeout_seconds?: number;
     output_tokens?: number;
@@ -63,6 +70,9 @@ export function PermissionSettings({
     enabled: false,
     providerId: null,
     model: null,
+    reviewerJson: false,
+    secondaryProviderId: null,
+    secondaryModel: null,
     maxCalls: "",
     timeoutSeconds: "30",
     outputTokens: "1024",
@@ -78,6 +88,9 @@ export function PermissionSettings({
         enabled: cfg.enabled,
         providerId: cfg.provider_id,
         model: cfg.model,
+        reviewerJson: cfg.reviewer_json ?? false,
+        secondaryProviderId: cfg.secondary_provider_id ?? null,
+        secondaryModel: cfg.secondary_model ?? null,
         maxCalls: cfg.max_calls ? String(cfg.max_calls) : "",
         timeoutSeconds: String(cfg.timeout_seconds ?? 30),
         outputTokens: String(cfg.output_tokens ?? 1024),
@@ -150,8 +163,8 @@ export function PermissionSettings({
       />
       <Text color="secondary">
         {s(
-          "Пользователь сам выбирает этот режим в беседе. Независимый запрос к выбранной модели проверяет каждое действие; сомнения и сбои возвращают подтверждение человеку.",
-          "Users opt in for each conversation. A separate request to the selected model reviews each action; uncertainty and failures return the decision to a human.",
+          "Пользователь сам выбирает этот режим в беседе. Сначала применяются ваши правила. Арбитр оценивает остальные допустимые действия. При сомнениях или сбое решение остаётся за вами.",
+          "Users opt in for each conversation. Saved rules apply first. The reviewer assesses remaining eligible actions. Uncertainty or failure leaves the decision to you.",
         )}
       </Text>
       <Card view="outlined">
@@ -165,8 +178,8 @@ export function PermissionSettings({
             </Text>
             <Text>
               {s(
-                "Арбитр оценивает операции с файлами, shell-команды целиком (включая пайпы и inline-скрипты) и поддержанные вызовы MCP по задаче пользователя. Риск, неясность или сбой проверки требуют вашего решения. Секретные пути и stdio MCP с секретными env-ссылками остаются ручными. Локальная папка — область согласия, а не системная песочница.",
-                "The reviewer assesses file operations, whole shell commands (including pipelines and inline scripts), and supported MCP calls against your task. Risk, uncertainty or review failure requires your decision. Protected paths and stdio MCP with secret environment references remain manual. The local folder is a consent boundary, not an OS sandbox.",
+                "Арбитр оценивает навигацию, поиск в браузере, операции с файлами, shell-команды целиком (включая пайпы и inline-скрипты) и поддержанные вызовы MCP по задаче пользователя. Риск, неясность или сбой проверки требуют вашего решения. Секретные пути и stdio MCP с секретными env-ссылками остаются ручными. Локальная папка — область согласия, а не системная песочница.",
+                "The reviewer assesses navigation, browser searches, file operations, whole shell commands (including pipelines and inline scripts), and supported MCP calls against your task. Risk, uncertainty or review failure requires your decision. Protected paths and stdio MCP with secret environment references remain manual. The local folder is a consent boundary, not an OS sandbox.",
               )}
             </Text>
             <Text color="secondary">
@@ -207,6 +220,56 @@ export function PermissionSettings({
               form.setFieldValue("providerId", providerId);
               form.setFieldValue("model", model);
             }
+          }}
+        />
+      </Flex>
+      <Flex direction="column" gap="spacing-2">
+        <FieldLabel
+          label={s("Дополнительный арбитр", "Second reviewer")}
+          help={s(
+            "Получает дополнительные сведения при сомнении первой модели. Обе проверки учитываются в лимите.",
+            "Gets extra evidence when the first model is uncertain. Both reviews count toward the limit.",
+          )}
+        />
+        {values.providerId && (
+          <Checkbox
+            content={s(
+              "Запрашивать JSON у совместимых провайдеров обоих арбитров (требуется поддержка response_format)",
+              "Request JSON for both OpenAI-compatible reviewers (requires response_format support)",
+            )}
+            checked={!!values.reviewerJson}
+            disabled={save.isPending}
+            onUpdate={(v) => form.setFieldValue("reviewerJson", v)}
+          />
+        )}
+        <Select
+          filterable
+          width="max"
+          aria-label={s("Дополнительный арбитр", "Second reviewer")}
+          disabled={save.isPending}
+          value={[
+            values.secondaryProviderId && values.secondaryModel
+              ? JSON.stringify([
+                  values.secondaryProviderId,
+                  values.secondaryModel,
+                ])
+              : "off",
+          ]}
+          options={[
+            {
+              value: "off",
+              content: s("Спросить меня сразу", "Ask me immediately"),
+            },
+            ...(query.data?.models ?? []).map((m) => ({
+              value: JSON.stringify([m.providerId, m.id]),
+              content: m.name + " · " + m.providerName,
+            })),
+          ]}
+          onUpdate={(v) => {
+            const [id, model] =
+              v[0] && v[0] !== "off" ? JSON.parse(v[0]) : [null, null];
+            form.setFieldValue("secondaryProviderId", id);
+            form.setFieldValue("secondaryModel", model);
           }}
         />
       </Flex>
@@ -276,6 +339,28 @@ export function PermissionSettings({
           {s("Сохранить", "Save")}
         </Button>
       </Flex>
+      <Disclosure
+        keepMounted={false}
+        summary={s(
+          "Статистика и проверка арбитра",
+          "Statistics and reviewer tests",
+        )}
+      >
+        <ReviewerDiagnostics
+          key={JSON.stringify([
+            values.providerId,
+            values.model,
+            values.reviewerJson,
+            values.outputTokens,
+          ])}
+          api={api}
+          locale={locale}
+          model={values.model}
+          providerId={values.providerId}
+          json={values.reviewerJson}
+          maxTokens={Number(values.outputTokens)}
+        />
+      </Disclosure>
     </Flex>
   );
 }
@@ -297,7 +382,9 @@ export function PermissionGrants({
           id: string;
           tool: string;
           scope: string;
-          expires_at: string;
+          expires_at: string | null;
+          lifetime?: string;
+          blocked?: boolean;
           conversation_title: string | null;
           workspace_name: string | null;
           preview: string | null;
@@ -316,10 +403,11 @@ export function PermissionGrants({
       <Text variant="header-1">
         {s("Сохранённые разрешения", "Saved permissions")}
       </Text>
+      <TrustSettings api={api} locale={locale} />
       <Text color="secondary">
         {s(
-          "Правило действует в указанной области до 30 дней: точное действие, выбранный файл или показанный префикс команды. Отзыв действует на будущие действия; уже выполняющиеся команды не останавливаются.",
-          "Rules last up to 30 days in their scope: an exact action, selected file or displayed command prefix. Revoking affects future actions; running commands are not interrupted.",
+          "Здесь можно отозвать разрешение или снять запрет для будущих действий.",
+          "Revoke permissions or lift blocks for future actions.",
         )}
       </Text>
       {query.isPending ? (
@@ -347,6 +435,7 @@ export function PermissionGrants({
             <Box padding="spacing-4">
               <Flex direction="column" gap="spacing-2">
                 <Text variant="subheader-2">
+                  {g.blocked ? s("Запрет · ", "Blocked · ") : ""}
                   {g.tool} ·{" "}
                   {g.scope === "workspace"
                     ? g.workspace_name
@@ -357,7 +446,9 @@ export function PermissionGrants({
                     ? g.matcher.prefix.join(" ") + " …"
                     : g.matcher?.kind === "file"
                       ? g.matcher.tool + " · " + g.matcher.path
-                      : g.preview) ??
+                      : g.matcher
+                        ? groupLabel(g.matcher, locale)
+                        : g.preview) ??
                     s(
                       "Исходное действие удалено.",
                       "The original action was deleted.",
@@ -370,8 +461,14 @@ export function PermissionGrants({
                   gap="spacing-2"
                 >
                   <Text color="secondary">
-                    {s("До ", "Until ") +
-                      new Date(g.expires_at).toLocaleString(locale)}
+                    {g.lifetime === "run"
+                      ? s("До конца запуска", "This run")
+                      : g.lifetime === "session"
+                        ? s("До закрытия окна", "Until window closes")
+                        : g.expires_at
+                          ? s("До ", "Until ") +
+                            new Date(g.expires_at).toLocaleString(locale)
+                          : s("До отзыва", "Until revoked")}
                   </Text>
                   <Button
                     disabled={revoke.isPending}

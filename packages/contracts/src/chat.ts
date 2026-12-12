@@ -40,6 +40,7 @@ export interface ContextEstimate {
 export interface CodingConfig {
   browserTabs?: boolean;
   browserInteractions?: boolean;
+  browserScope?: boolean;
   research?: boolean;
   modelJournal?: boolean;
   readBatch?: boolean;
@@ -182,6 +183,7 @@ export interface CodeAction {
   check_label?: string | null;
   review_state?: "reviewing" | "completed" | null;
   approval_source?: "human" | "rule" | "arbiter" | "full" | null;
+  review?: import("./permissions.ts").ReviewSummary | null;
   approval_reason?: string | null;
   reviewer_usage?: {
     input: number;
@@ -198,6 +200,8 @@ export interface CodeAction {
   file_id: string | null;
 }
 export interface CodeActivity {
+  suggestion?: { actionId: string; count?: number; muted?: boolean };
+  browserScope?: boolean;
   questions?: import("./tool-input.ts").ToolQuestion[];
   localWorkspace?: boolean;
   canManage?: boolean;

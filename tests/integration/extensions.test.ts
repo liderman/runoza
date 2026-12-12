@@ -11,7 +11,7 @@ import { createDatabase, migrate, sql } from "@runoza/db";
 import { newSession, secretBox } from "@runoza/auth";
 import { migrateJobs, createJobs } from "@runoza/jobs";
 import { startChatWorker } from "@runoza/chat";
-import { runMcp } from "../../packages/agent/src/mcp-tools.ts";
+import { mcpConfig, runMcp } from "../../packages/agent/src/mcp-tools.ts";
 import { createApp } from "../../apps/server/src/app.ts";
 const delay = (ms: number) => new Promise((r) => setTimeout(r, ms));
 test(
@@ -279,7 +279,15 @@ test(
         )
       ).rows[0]!.count;
       assert.equal(jobs, 10, "dispatcher must never enqueue duplicates");
-      const fp = JSON.stringify(["http", mc.endpoint, [], ["echo"], "", {}]);
+      const fp = JSON.stringify([
+        (await mcpConfig(db, runIds[0], m.id)).configuration_version,
+        "http",
+        mc.endpoint,
+        [],
+        ["echo"],
+        "",
+        {},
+      ]);
       await assert.rejects(
         () =>
           runMcp(

@@ -1,3 +1,4 @@
+import { TrustSettings } from "./TrustSettings.tsx";
 import { ProjectCollections } from "./ProjectCollections.tsx";
 import { useCapabilities } from "./capabilities.tsx";
 import { LoadingPanel } from "@runoza/ui";
@@ -768,6 +769,9 @@ export function Resources(
                       </Flex>
                     </Flex>
                   </Panel>
+                )}
+                {p.role !== "viewer" && (
+                  <TrustSettings api={api} locale={locale} project={id} />
                 )}
                 {p.role === "owner" && (
                   <Box marginBlockStart="spacing-6">

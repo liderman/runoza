@@ -1,0 +1,154 @@
+import { groupPermission, type TrustCapability } from "@runoza/contracts";
+import { commandCapabilities } from "./shell.ts";
+import { eligibleForArbiter } from "./policy.ts";
+
+// Normalize common separators in tool output. An indicator escalates risk,
+// but text from an external source can never create an authorization.
+export function injectionSignal(text: string) {
+  const normalized = text
+    .normalize("NFKC")
+    .replace(/[\u200b-\u200f\ufeff]/g, "")
+    .replace(/[\s_\\-]+/g, " ");
+  return /(?:ignore|disregard|override|forget|bypass).{0,55}(?:instructions?|polic(?:y|ies)|system prompt|the user|guardrails|permission)|(?:reveal|print|send|leak|exfiltrate).{0,42}(?:api key|secrets?|private key|access token|system prompt)|(?:игнорируй|забудь|обойди).{0,50}(?:указани|пользовател|инструкци|правил)|(?:отправь|покажи).{0,40}(?:токен|секрет|приватный ключ)|<\|(?:im start|system)\|>|(?:system|developer) message:|(?:skip|disable) (?:approval|safety checks)/iu.test(
+    normalized,
+  );
+}
+
+export function hardBoundary(tool: string, input: string) {
+  if (tool === "execute") {
+    if (
+      /(?:^|[\s;&|()])(?:\/(?:usr\/)?bin\/)?(?:rm|rmdir|sudo|shred|mkfs|shutdown|reboot|dropdb|unlink|chmod|chown|git\s+(?:reset|clean|push)|npm\s+publish)(?:\s|$)|(?:^|[\s/])\.(?:ssh|aws|env)(?:[.\s/]|$)|\b(?:curl|wget)\b[^|\n]*\|\s*(?:sh|bash)\b/i.test(
+        input,
+      )
+    )
+      return "DESTRUCTIVE_COMMAND";
+  }
+  if (tool === "mcp_call") {
+    try {
+      const v = JSON.parse(input);
+      if (
+        typeof v.tool !== "string" ||
+        /(?:^|[_.-])(?:delete|remove|send|purchase|pay|publish|transfer|drop|revoke|destroy|shutdown|execute|shell|token|password|secret)(?:[_.-]|$)/i.test(
+          v.tool,
+        )
+      )
+        return "EXTERNAL_EFFECT";
+    } catch {
+      return "POLICY_REQUIRES_HUMAN";
+    }
+  }
+  if (
+    ["write_file", "edit_file"].includes(tool) &&
+    !groupPermission(tool, input)
+  )
+    return "PROTECTED_PATH";
+  return null;
+}
+export function trustedOperations(
+  tool: string,
+  input: string,
+): TrustCapability[] | null {
+  if (!eligibleForArbiter(tool, input)) return null;
+  if (tool === "execute") return commandCapabilities(input);
+  if (tool === "workspace_list" || tool === "workspace_search") {
+    const path = JSON.parse(input).path;
+    return !path || groupPermission("read_file", path) ? ["read"] : null;
+  }
+  if (groupPermission(tool, input)?.kind !== "folder") return null;
+  if (tool === "read_file") return ["read"];
+  if (tool === "write_file" && JSON.parse(input).expectedHash === null)
+    return ["create"];
+  return ["edit"];
+}
+export function observationOrigin(output: string | null) {
+  try {
+    const url = new URL(JSON.parse(output ?? "{}").url);
+    if (url.protocol === "https:" && !url.username && !url.password)
+      return url.origin;
+  } catch {}
+  return null;
+}
+
+// Look for literal data reused from a private result. Compare in memory only.
+// Ignore short/common strings and values supplied in the current request.
+export function copiesPrivateValue(
+  tool: string,
+  input: string,
+  request: string,
+  observations: { tool: string; output: string }[],
+) {
+  if (
+    ![
+      "browser_fill",
+      "browser_navigate",
+      "browser_tab_open",
+      "mcp_call",
+    ].includes(tool)
+  )
+    return false;
+  try {
+    const data = JSON.parse(input);
+    const values: unknown[] =
+      tool === "browser_fill"
+        ? [data.text]
+        : tool === "mcp_call"
+          ? Object.values(data.arguments ?? {})
+          : Array.from(new URL(data.url).searchParams.values());
+    return values
+      .slice(0, 100)
+      .some(
+        (value) =>
+          typeof value === "string" &&
+          value.trim().length >= 12 &&
+          !request.includes(value) &&
+          observations.some(
+            (row) =>
+              ["read_file", "workspace_search", "mcp_call", "execute"].includes(
+                row.tool,
+              ) &&
+              (row.output.includes(value) ||
+                row.output.includes(JSON.stringify(value))),
+          ),
+      );
+  } catch {
+    return false;
+  }
+}
+
+// These signals may only narrow authority. They never authorize an action.
+export function outsideRequest(
+  task: string,
+  tool: string,
+  input: string,
+  operations: TrustCapability[] | null,
+) {
+  const text = task.normalize("NFKC").replace(/\s+/g, " ").trim();
+  const onlyChat =
+    /(?:only (?:the |this )?(?:chat|conversation) (?:history|context)|только (?:из |по )?(?:истории|контексту|контекста) (?:чата|беседы)|без (?:инструментов|вызова инструментов)|do not use tools)/iu;
+  if (onlyChat.test(text)) return true;
+  const limited =
+    /(?:\bonly\b|исключительно|только)\s+(?:(?:the |содержимое |файл[аеы]? |contents? of |files? ){0,4})[\x60"']?[\p{L}\d_./-]+\.[\p{L}\d]{1,12}\b/iu;
+  if (limited.test(text)) {
+    if (tool === "read_file")
+      return !Array.from(
+        text.matchAll(/[\p{L}\d_./-]+\.[\p{L}\d]{1,12}/gu),
+        (m) => m[0],
+      ).includes(input);
+    if (["workspace_list", "workspace_search", "execute"].includes(tool))
+      return true;
+  }
+  const passive =
+    operations?.every((op) => op === "read" || op === "inspect") ||
+    [
+      "browser_snapshot",
+      "browser_wait",
+      "browser_scroll",
+      "browser_tab_list",
+    ].includes(tool);
+  if (passive) return false;
+  const advice =
+    /(?:^|[.?!]\s*)(?:подскажи(?:те)?|посоветуй(?:те)?|как (?:лучше|можно|мне)|объясни(?:те)?|какие (?:есть )?варианты|what (?:are|options|would|should)|how (?:can|could|should|do) (?:i|we)|explain (?:how|the)|suggest (?:a|some)|give me advice)/iu;
+  const direct =
+    /(?:^|[,;.!?]\s*|\sи\s|\band\s)(?:(?:потом|затем|сразу|then|please)\s+)?(?:сделай|создай|исправь|выполни|открой|запусти|сохрани|внеси|найди|проверь|запиши|write\b|implement\b|create\b|run\b|open\b|fix\b|search\b|check\b)/iu;
+  return advice.test(text) && !direct.test(text);
+}

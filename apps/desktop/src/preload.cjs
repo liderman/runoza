@@ -10,6 +10,7 @@ contextBridge.exposeInMainWorld(
     chooseFolder: () => ipcRenderer.invoke("desktop:folder"),
     browser: Object.freeze({
       interactions: true,
+      scoped: true,
       open: (id) => ipcRenderer.invoke("desktop:browser:open", id),
       prepare: (id) => ipcRenderer.invoke("desktop:browser:prepare", id),
       dismiss: (id) => ipcRenderer.invoke("desktop:browser:dismiss", id),

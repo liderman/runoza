@@ -1,3 +1,4 @@
+import { approvalClient, renewSession } from "./approval-session.ts";
 import {
   FileText,
   Gear,
@@ -10,7 +11,8 @@ import {
 import { ReadBatchActivity } from "./ReadBatchActivity.tsx";
 import { RunChangesButton, changeTools } from "./RunChanges.tsx";
 import { ToolQuestionForm } from "./ToolQuestionForm.tsx";
-import { permissionPattern } from "@runoza/contracts";
+import { groupLabel, groupHelp } from "./permission-groups.ts";
+import { groupPermission, permissionPattern } from "@runoza/contracts";
 import { ToolMessage } from "@gravity-ui/aikit";
 import { useLayoutEffect, useState } from "react";
 import { useRunActivity } from "./useRunActivity.ts";
@@ -26,6 +28,7 @@ import {
   Button,
   Card,
   Disclosure,
+  Checkbox,
   Flex,
   Loader,
   Icon,
@@ -213,7 +216,7 @@ export function CodeActivity({
     setFocusDecision(null);
   }, [focusDecision, query.data, run.id, active]);
   const error = decisionError || query.isError;
-  async function decide(a: CodeAction, allow: boolean) {
+  async function decide(a: CodeAction, allow: boolean, block = false) {
     setBusy(true);
     setError(false);
     const trigger = document.activeElement;
@@ -221,12 +224,28 @@ export function CodeActivity({
       await api.request("/runs/" + run.id + "/approval", "POST", {
         actionId: a.id,
         allow,
-        scope: allow ? scope : "once",
+        ...(block ? { block: true } : {}),
+        ...(allow && scope !== "once" && duration !== "month"
+          ? {
+              duration,
+              ...(duration === "session" ? { clientId: approvalClient } : {}),
+            }
+          : {}),
+        ...(muted ? { mute: true } : {}),
+        scope: block
+          ? "conversation"
+          : allow
+            ? scope.replace(/^(group|browse|controls)-/, "")
+            : "once",
         match:
-          allow && scope !== "once" && permissionPattern(a.tool, a.input)
-            ? "related"
-            : "exact",
+          allow && grouped
+            ? scope.split("-")[0]
+            : allow && scope !== "once" && permissionPattern(a.tool, a.input)
+              ? "related"
+              : "exact",
       });
+      if (allow && scope !== "once" && duration === "session")
+        renewSession(api);
       await query.refetch();
       setFocusDecision({ actionId: a.id, runId: run.id, trigger });
     } catch {
@@ -239,11 +258,111 @@ export function CodeActivity({
   const pending = data?.actions.find((a) => a.status === "pending");
   const scope =
     scopeSelection.actionId === pending?.id ? scopeSelection.value : "once";
-  const setScope = (value: string) =>
+  const setScope = (value: string) => {
+    if (value === "once") update({ duration: "month" });
     setScopeSelection({ actionId: pending?.id ?? "", value });
+  };
   const pattern = pending
     ? permissionPattern(pending.tool, pending.input)
     : null;
+  const group = pending ? groupPermission(pending.tool, pending.input) : null;
+  const grouped = scope.includes("-");
+  const siteGroup = group?.kind === "site" && data?.browserScope ? group : null;
+  const selection =
+    siteGroup &&
+    (scope === "browse-conversation" || scope === "controls-conversation")
+      ? {
+          kind: "browse" as const,
+          origin: siteGroup.origin,
+          controls: scope === "controls-conversation",
+        }
+      : group;
+
+  const groupOptions = group
+    ? [
+        {
+          value: "group-conversation",
+          content:
+            (locale === "ru" ? "В чате · " : "Chat · ") +
+            groupLabel(group, locale),
+        },
+        ...(siteGroup
+          ? [false, true].map((controls) => ({
+              value: controls ? "controls-conversation" : "browse-conversation",
+              content: groupLabel(
+                { kind: "browse", origin: siteGroup.origin, controls },
+                locale,
+              ),
+            }))
+          : []),
+        ...(data?.localWorkspace && group.kind !== "site"
+          ? [
+              {
+                value: "group-workspace",
+                content:
+                  (locale === "ru"
+                    ? "Во всех чатах папки · "
+                    : "All folder chats · ") + groupLabel(group, locale),
+              },
+            ]
+          : []),
+      ]
+    : [];
+  const [options, change] = useState<{
+    id: string;
+    duration?: string;
+    mute?: boolean;
+    skip?: boolean;
+    block?: boolean;
+  }>({ id: "" });
+  const current = options.id === pending?.id ? options : undefined;
+  const duration = current?.duration ?? "month",
+    muted = !!current?.mute;
+  const update = (patch: Partial<typeof options>) =>
+    change({ id: pending!.id, ...current, ...patch });
+  const ru = locale === "ru";
+  const browser = pending?.tool.startsWith("browser_");
+  const remember = !browser || group?.kind === "site";
+  const suggestion =
+    data?.suggestion?.actionId === pending?.id ? data?.suggestion : undefined;
+  const canSave =
+    (!suggestion || suggestion.count !== undefined) &&
+    ![
+      "UNTRUSTED_INSTRUCTIONS",
+      "PRIVATE_TRANSFER",
+      "READ_ONLY_REQUEST",
+      "OUTSIDE_REQUEST",
+      "PROTECTED_PATH",
+      "DESTRUCTIVE_COMMAND",
+      "EXTERNAL_EFFECT",
+    ].includes(pending?.approval_reason ?? "");
+  const repeated = (suggestion?.count ?? 0) >= 3;
+  const recommend =
+    remember &&
+    canSave &&
+    !current?.skip &&
+    !muted &&
+    !suggestion?.muted &&
+    (repeated ||
+      group?.kind === "site" ||
+      (group?.kind === "folder" && group.access === "read"));
+  const recommended = siteGroup
+    ? "browse-conversation"
+    : group && group.kind !== "inspect"
+      ? "group-conversation"
+      : "conversation";
+  const description = siteGroup
+    ? groupLabel(
+        { kind: "browse", origin: siteGroup.origin, controls: false },
+        locale,
+      )
+    : group && group.kind !== "inspect"
+      ? groupLabel(group, locale)
+      : pattern?.kind === "command"
+        ? pattern.prefix.join(" ") + " …"
+        : ru
+          ? "Это же действие"
+          : "Same action";
   const patternLabel =
     pattern?.kind === "command"
       ? pattern.prefix.join(" ") + " …"
@@ -373,14 +492,18 @@ export function CodeActivity({
                         variant="caption-2"
                         className="agent-wrap"
                       >
-                        {targetLabel ??
-                          (data?.localWorkspace
-                            ? locale === "ru"
-                              ? "Выбранная локальная папка"
-                              : "Selected local folder"
-                            : locale === "ru"
-                              ? "Сервер Runóza"
-                              : "Runóza server")}
+                        {browser
+                          ? ru
+                            ? "Встроенный браузер · активная вкладка"
+                            : "Built-in browser · active tab"
+                          : (targetLabel ??
+                            (data?.localWorkspace
+                              ? locale === "ru"
+                                ? "Выбранная локальная папка"
+                                : "Selected local folder"
+                              : locale === "ru"
+                                ? "Сервер Runóza"
+                                : "Runóza server"))}
                       </Text>
                     )}
                   </Flex>
@@ -389,6 +512,37 @@ export function CodeActivity({
                       {t("fileHelp")}
                     </Text>
                   )}
+                  {pending.review_state === "completed" &&
+                    pending.approval_reason && (
+                      <Flex direction="column" gap="spacing-1">
+                        <Text variant="subheader-1">
+                          {locale === "ru"
+                            ? "Почему нужно подтверждение"
+                            : "Why approval is needed"}
+                        </Text>
+                        <Text className="agent-wrap">
+                          {pending.review?.reason ??
+                            approvalReason(pending.approval_reason, locale)}
+                        </Text>
+                        {pending.review && (
+                          <Text color="secondary" variant="caption-2">
+                            {locale === "ru"
+                              ? "Риск · " +
+                                {
+                                  low: "низкий",
+                                  medium: "средний",
+                                  high: "высокий",
+                                }[pending.review.risk]
+                              : "Risk · " + pending.review.risk}
+                            {pending.review.stage === 2
+                              ? locale === "ru"
+                                ? " · повторная проверка"
+                                : " · second review"
+                              : ""}
+                          </Text>
+                        )}
+                      </Flex>
+                    )}
                   <Disclosure
                     summary={
                       locale === "ru"
@@ -417,87 +571,251 @@ export function CodeActivity({
                     </Flex>
                   ) : data?.canApprove ? (
                     <Flex direction="column" gap="spacing-3">
-                      <Select
-                        aria-label={
-                          locale === "ru"
-                            ? "Область разрешения"
-                            : "Approval scope"
-                        }
-                        disabled={busy}
-                        width="max"
-                        className="agent-approval-scope"
-                        value={[scope]}
-                        options={[
-                          {
-                            value: "once",
-                            content:
-                              locale === "ru" ? "Только один раз" : "Only once",
-                          },
-                          {
-                            value: "conversation",
-                            content:
-                              locale === "ru"
-                                ? patternLabel
-                                  ? `${patternLabel} · в этой беседе · 30 дней`
-                                  : "Это же действие в беседе · 30 дней"
-                                : patternLabel
-                                  ? `${patternLabel} · this conversation · 30 days`
-                                  : "Same action in this conversation · 30 days",
-                          },
-                          ...(data.localWorkspace
-                            ? [
-                                {
-                                  value: "workspace",
-                                  content:
-                                    locale === "ru"
-                                      ? patternLabel
-                                        ? `${patternLabel} · в этой папке · 30 дней`
-                                        : "Это же действие в папке · 30 дней"
-                                      : patternLabel
-                                        ? `${patternLabel} · this folder · 30 days`
-                                        : "Same action in this folder · 30 days",
-                                },
-                              ]
-                            : []),
-                        ]}
-                        onUpdate={(v) => setScope(v[0] ?? "once")}
-                      />
+                      {recommend && (
+                        <Flex direction="column" gap="spacing-1">
+                          {repeated && (
+                            <Text color="secondary">
+                              {ru
+                                ? "Вы уже разрешали похожие действия в этой беседе."
+                                : "You have approved similar actions in this chat."}
+                            </Text>
+                          )}
+                          <Checkbox
+                            disabled={busy}
+                            checked={scope === recommended}
+                            onUpdate={(on) =>
+                              setScope(on ? recommended : "once")
+                            }
+                            content={
+                              description +
+                              (ru ? " · в этом чате" : " · this chat") +
+                              (scope === "once" && duration === "month"
+                                ? ru
+                                  ? " · на 30 дней"
+                                  : " · for 30 days"
+                                : "")
+                            }
+                          />
+                          {repeated && scope === "once" && (
+                            <Flex gap="spacing-1" wrap="wrap">
+                              <Button
+                                view="flat"
+                                onClick={() => update({ skip: true })}
+                              >
+                                {ru ? "Не сейчас" : "Not now"}
+                              </Button>
+                              <Button
+                                view="flat"
+                                onClick={() => update({ mute: true })}
+                              >
+                                {ru
+                                  ? "Больше не предлагать"
+                                  : "Don’t suggest again"}
+                              </Button>
+                            </Flex>
+                          )}
+                        </Flex>
+                      )}
+                      {remember && (
+                        <Disclosure
+                          key={pending.id}
+                          keepMounted={false}
+                          summary={ru ? "Другие варианты" : "More options"}
+                        >
+                          <Flex
+                            direction="column"
+                            gap="spacing-2"
+                            paddingBlockStart="spacing-2"
+                          >
+                            {canSave && (
+                              <Select
+                                aria-label={
+                                  locale === "ru"
+                                    ? "Область разрешения"
+                                    : "Approval scope"
+                                }
+                                disabled={busy}
+                                width="max"
+                                className="agent-approval-scope"
+                                value={[scope]}
+                                options={[
+                                  {
+                                    value: "once",
+                                    content:
+                                      locale === "ru"
+                                        ? "Только один раз"
+                                        : "Only once",
+                                  },
+                                  ...(!browser
+                                    ? [
+                                        {
+                                          value: "conversation",
+                                          content:
+                                            locale === "ru"
+                                              ? patternLabel
+                                                ? `${patternLabel} · в этой беседе`
+                                                : "Это же действие в беседе"
+                                              : patternLabel
+                                                ? `${patternLabel} · this conversation`
+                                                : "Same action in this conversation",
+                                        },
+                                        ...(data.localWorkspace
+                                          ? [
+                                              {
+                                                value: "workspace",
+                                                content:
+                                                  locale === "ru"
+                                                    ? patternLabel
+                                                      ? `${patternLabel} · в этой папке`
+                                                      : "Это же действие в папке"
+                                                    : patternLabel
+                                                      ? `${patternLabel} · this folder`
+                                                      : "Same action in this folder",
+                                              },
+                                            ]
+                                          : []),
+                                      ]
+                                    : []),
+                                  ...groupOptions,
+                                ]}
+                                onUpdate={(v) => setScope(v[0] ?? "once")}
+                              />
+                            )}
+
+                            {scope !== "once" && (
+                              <Select
+                                width="max"
+                                aria-label={
+                                  ru ? "Срок разрешения" : "Permission duration"
+                                }
+                                value={[duration]}
+                                disabled={busy}
+                                onUpdate={(v) => update({ duration: v[0] })}
+                                options={["run", "session", "month", "always"]
+                                  .map((value, i) => ({
+                                    value,
+                                    content: (ru
+                                      ? [
+                                          "До конца запуска",
+                                          "До закрытия окна",
+                                          "30 дней",
+                                          "До отзыва",
+                                        ]
+                                      : [
+                                          "This run",
+                                          "Until this window closes",
+                                          "30 days",
+                                          "Until revoked",
+                                        ])[i],
+                                  }))
+                                  .filter(
+                                    (item) =>
+                                      approvalClient ||
+                                      item.value !== "session",
+                                  )}
+                              />
+                            )}
+                            <Button
+                              view="flat-danger"
+                              disabled={busy}
+                              onClick={() =>
+                                update({ skip: true, block: true })
+                              }
+                            >
+                              {ru
+                                ? "Запретить это действие в чате…"
+                                : "Block this action in chat…"}
+                            </Button>
+                          </Flex>
+                        </Disclosure>
+                      )}
                       <Text variant="caption-2" color="secondary">
                         {scope === "once"
                           ? locale === "ru"
                             ? "Только это действие с указанными параметрами. Разрешение не сохраняется."
                             : "Only this action with these parameters. No permission is saved."
-                          : pattern?.kind === "file"
-                            ? locale === "ru"
-                              ? "Разрешение запомнит этот файл и тип операции, включая последующие изменения содержимого. Другие файлы не входят в правило. Отозвать можно в настройках аккаунта."
-                              : "Remembers this file and operation, including later content changes. Other files are excluded. Revoke in account settings."
-                            : pattern?.kind === "command"
+                          : grouped && selection
+                            ? groupHelp(
+                                selection,
+                                locale,
+                                scope === "group-workspace",
+                              )
+                            : pattern?.kind === "file"
                               ? locale === "ru"
-                                ? `Разрешает ${patternLabel} с другими аргументами в выбранной области. Shell-цепочки, подстановки и перенаправления не входят в правило. Отозвать можно в настройках аккаунта.`
-                                : `Allows ${patternLabel} with different arguments in this scope. Shell chains, substitutions and redirections are excluded. Revoke in account settings.`
-                              : locale === "ru"
-                                ? "Запоминаются точные параметры действия. Для оценки вариаций shell-команд используйте «Подтверждать за меня». Разрешение можно отозвать в настройках аккаунта."
-                                : "Remembers exact parameters. Use Approve for me to review command variations. Revoke in account settings."}
+                                ? "Разрешение запомнит этот файл и тип операции, включая последующие изменения содержимого. Другие файлы не входят в правило. Отозвать можно в настройках аккаунта."
+                                : "Remembers this file and operation, including later content changes. Other files are excluded. Revoke in account settings."
+                              : pattern?.kind === "command"
+                                ? locale === "ru"
+                                  ? `Разрешает ${patternLabel} с другими аргументами в выбранной области. Shell-цепочки, подстановки и перенаправления не входят в правило. Отозвать можно в настройках аккаунта.`
+                                  : `Allows ${patternLabel} with different arguments in this scope. Shell chains, substitutions and redirections are excluded. Revoke in account settings.`
+                                : locale === "ru"
+                                  ? "Запоминаются точные параметры действия. Для оценки вариаций shell-команд используйте «Подтверждать за меня». Разрешение можно отозвать в настройках аккаунта."
+                                  : "Remembers exact parameters. Use Approve for me to review command variations. Revoke in account settings."}
                       </Text>
-                      <Flex gap="spacing-2" wrap="wrap">
-                        <Button
-                          view="action"
-                          disabled={busy}
-                          onClick={() => void decide(pending, true)}
-                        >
-                          {scope === "once"
-                            ? t("allow")
-                            : locale === "ru"
-                              ? "Разрешить и запомнить"
-                              : "Allow and remember"}
-                        </Button>
-                        <Button
-                          disabled={busy}
-                          onClick={() => void decide(pending, false)}
-                        >
-                          {t("deny")}
-                        </Button>
-                      </Flex>
+                      {scope !== "once" && (
+                        <Text variant="caption-2">
+                          {(ru ? "Срок · " : "Duration · ") +
+                            (ru
+                              ? ({
+                                  run: "до конца запуска",
+                                  session:
+                                    "до закрытия окна или потери связи на минуту",
+                                  month: "30 дней",
+                                  always: "до отзыва",
+                                } as Record<string, string>)
+                              : ({
+                                  run: "this run",
+                                  session:
+                                    "until closed or disconnected for a minute",
+                                  month: "30 days",
+                                  always: "until revoked",
+                                } as Record<string, string>))[duration]}
+                        </Text>
+                      )}
+                      {current?.block ? (
+                        <Flex direction="column" gap="spacing-2">
+                          <Text>
+                            {ru
+                              ? "Отклонить и запретить эти точные параметры в беседе до отзыва, включая полный доступ?"
+                              : "Deny and block these exact parameters in this chat until revoked, even with full access?"}
+                          </Text>
+                          <Flex gap="spacing-2">
+                            <Button
+                              view="outlined-danger"
+                              disabled={busy}
+                              onClick={() => void decide(pending, false, true)}
+                            >
+                              {ru ? "Запретить" : "Block"}
+                            </Button>
+                            <Button
+                              disabled={busy}
+                              onClick={() => update({ block: false })}
+                            >
+                              {ru ? "Назад" : "Back"}
+                            </Button>
+                          </Flex>
+                        </Flex>
+                      ) : (
+                        <Flex gap="spacing-2" wrap="wrap">
+                          <Button
+                            view="action"
+                            disabled={busy}
+                            onClick={() => void decide(pending, true)}
+                          >
+                            {scope === "once"
+                              ? t("allow")
+                              : locale === "ru"
+                                ? "Разрешить и запомнить"
+                                : "Allow and remember"}
+                          </Button>
+                          <Button
+                            disabled={busy}
+                            onClick={() => void decide(pending, false)}
+                          >
+                            {t("deny")}
+                          </Button>
+                        </Flex>
+                      )}
                     </Flex>
                   ) : (
                     <Text>{t("owner")}</Text>
@@ -568,6 +886,39 @@ export function CodeActivity({
 
 export function approvalReason(reason: string, locale: "ru" | "en") {
   const reasons: Record<string, [string, string]> = {
+    OUTSIDE_REQUEST: [
+      "Действие может выходить за рамки вашего запроса.",
+      "This action may go beyond your request.",
+    ],
+    READ_ONLY_REQUEST: [
+      "В запросе есть ограничение на изменения. Проверьте действие.",
+      "The request restricts changes. Check this action.",
+    ],
+    EXPLICIT_BLOCK: ["Запрещено вашим правилом", "Blocked by your rule"],
+    PRIVATE_TRANSFER: [
+      "Данные могут содержать секреты.",
+      "The payload may contain secrets.",
+    ],
+    TRUSTED_CAPABILITY: [
+      "Разрешено настройками доверия",
+      "Allowed by trust settings",
+    ],
+    DESTRUCTIVE_COMMAND: [
+      "Команда может удалить данные, изменить права или затронуть внешнюю систему.",
+      "This command may remove data, change permissions or affect an external system.",
+    ],
+    PROTECTED_PATH: [
+      "Изменяется защищённый файл проекта.",
+      "This changes a protected project file.",
+    ],
+    EXTERNAL_EFFECT: [
+      "Метод может изменить внешние данные или раскрыть секреты.",
+      "This method could change external data or expose secrets.",
+    ],
+    UNTRUSTED_INSTRUCTIONS: [
+      "В полученных данных есть посторонние инструкции. Проверьте действие перед запуском.",
+      "Retrieved data contains untrusted instructions. Review the action before running it.",
+    ],
     FULL_ACCESS_RUN: [
       "Разрешено явно выбранным режимом для этого запуска",
       "Allowed by the mode explicitly selected for this run",
@@ -621,8 +972,8 @@ export function approvalReason(reason: string, locale: "ru" | "en") {
       "The saved permission was revoked",
     ],
     RELATED_SCOPE_MATCH: [
-      "Совпало правило команды или файла в разрешённой области",
-      "Matched a command or file rule in the permitted scope",
+      "Действие входит в сохранённую область разрешения",
+      "Matched a saved permission rule",
     ],
     EXACT_SCOPE_MATCH: [
       "Совпало точное действие и область сохранённого разрешения",

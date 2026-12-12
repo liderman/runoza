@@ -1,5 +1,7 @@
 // Executed only in the guest's isolated world. Model input is data, never code.
 function browserPage(tool, input) {
+  if (input.expectedOrigin && location.origin !== input.expectedOrigin)
+    throw Error("BROWSER_STALE_SNAPSHOT");
   const selector =
     "a[href],button,input:not([type=hidden]),textarea,select,summary,[contenteditable=true],[role=button],[role=link],[role=checkbox],[role=radio],[role=tab],[role=textbox],[role=combobox],[role=switch],[role=slider],[role=region][aria-label],[role=list][aria-label],[draggable=true]";
   const normalize = (text, max) =>
@@ -50,6 +52,39 @@ function browserPage(tool, input) {
   const description = (element) => ({
     role: kind(element),
     name: accessible(element),
+    ...(element.matches("input,button,textarea,select")
+      ? { inputType: element.type }
+      : {}),
+    ...(element.form
+      ? {
+          form: {
+            method: element.formMethod || element.form.method,
+            action: (element.formAction && element.hasAttribute("formaction")
+              ? element.formAction
+              : element.form.action
+            ).slice(0, 512),
+            sensitive: !!element.form.querySelector(
+              'input[type=password],input[type=file],[autocomplete^="cc-"]',
+            ),
+          },
+        }
+      : {}),
+    ...(element.matches("input[type=checkbox],input[type=radio]")
+      ? { checked: element.checked }
+      : {}),
+    ...(element.getAttribute("aria-expanded")
+      ? { expanded: element.getAttribute("aria-expanded") }
+      : {}),
+    ...(element.closest("fieldset,section,nav,[role=dialog]")
+      ? {
+          context: normalize(
+            element
+              .closest("fieldset,section,nav,[role=dialog]")
+              .querySelector("legend,h1,h2,h3")?.textContent,
+            96,
+          ),
+        }
+      : {}),
     ...(element.matches("a[href]") && /^https?:/.test(element.href)
       ? { href: element.href.slice(0, 300) }
       : {}),

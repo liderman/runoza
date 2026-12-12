@@ -184,6 +184,21 @@ async function main() {
       (await win.webContents.session.cookies.get({ name: "fixture" })).length,
       0,
     );
+    await assert.rejects(
+      panel.action({
+        id: randomUUID(),
+        conversation_id: conversationId,
+        browser_run_id: browserRunId,
+        payload: {
+          tool: "browser_scoped",
+          operation: "browser_snapshot",
+          expectedOrigin: "https://other.example",
+          args: {},
+          grantId: shared.grantId,
+        },
+      }),
+      /BROWSER_STALE_SNAPSHOT/,
+    );
     let snapshot = await run("browser_snapshot");
     assert.match(snapshot.text, /Browser test panel/);
     assert.ok(

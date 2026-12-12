@@ -1,0 +1,203 @@
+import { useState } from "react";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import {
+  Alert,
+  Button,
+  Checkbox,
+  Disclosure,
+  Flex,
+  Text,
+} from "@gravity-ui/uikit";
+import {
+  trustCapabilities,
+  type TrustCapability,
+  type TrustTarget,
+} from "@runoza/contracts";
+import type { IdentityClient } from "@runoza/api-client";
+
+const labels: Record<TrustCapability, [string, string]> = {
+  read: ["Чтение, список и поиск файлов", "Read, list and search files"],
+  create: ["Создание новых файлов", "Create new files"],
+  edit: ["Изменение существующих файлов", "Edit existing files"],
+  inspect: [
+    "Команды просмотра и проверки синтаксиса",
+    "Inspection and syntax checks",
+  ],
+  build: [
+    "Сборка и тесты с запуском кода проекта",
+    "Build and test with project code execution",
+  ],
+  install: [
+    "Установка зафиксированных зависимостей без скриптов",
+    "Install locked dependencies without scripts",
+  ],
+};
+type Props = { api: IdentityClient; locale: "ru" | "en"; project?: string };
+const trustQuery = ["permissions", "trust"];
+function RuleEditor({
+  api,
+  locale,
+  item,
+}: {
+  api: IdentityClient;
+  locale: Props["locale"];
+  item: TrustTarget;
+}) {
+  const ru = locale === "ru";
+  const cache = useQueryClient();
+  const [values, setValues] = useState(item.capabilities);
+  const dirty = trustCapabilities.some(
+    (c) => values.includes(c) !== item.capabilities.includes(c),
+  );
+  const save = useMutation({
+    mutationFn: async () => {
+      await api.request("/permissions/trust", "PUT", {
+        target: item.target,
+        capabilities: values,
+        version: item.version,
+      });
+      await cache.invalidateQueries({ queryKey: trustQuery });
+    },
+  });
+  return (
+    <Flex direction="column" gap="spacing-3" paddingBlockStart="spacing-2">
+      <Text color="secondary">
+        {ru
+          ? "Для ваших запусков во всех чатах этой области до отзыва. Команды имеют права пользователя среды и могут переходить по символическим ссылкам."
+          : "For your runs in all chats in this scope until revoked. Shell commands have the environment user’s access and can follow symbolic links."}
+      </Text>
+      {trustCapabilities.map((c) => (
+        <Checkbox
+          key={c}
+          content={labels[c][ru ? 0 : 1]}
+          checked={values.includes(c)}
+          disabled={save.isPending}
+          onUpdate={(checked) =>
+            setValues((prev) =>
+              checked ? [...prev, c] : prev.filter((x) => x !== c),
+            )
+          }
+        />
+      ))}
+      {values.includes("inspect") && (
+        <Text color="secondary" variant="caption-2">
+          pwd, cd, ls, cat, wc, head, tail, git status/diff/log/show/ls-files,
+          node --check.{" "}
+          {ru
+            ? "Git и Node могут запускать код из локальной конфигурации."
+            : "Git and Node may run code from local configuration."}
+        </Text>
+      )}
+      {values.includes("build") && (
+        <Text color="secondary" variant="caption-2">
+          npm test, npm run build/test/check/lint, cargo build/test/check, go
+          test, pytest
+        </Text>
+      )}
+      {values.includes("install") && (
+        <Text color="secondary" variant="caption-2">
+          npm ci --ignore-scripts, pnpm install --frozen-lockfile
+          --ignore-scripts, cargo fetch --locked
+        </Text>
+      )}
+      {save.isError && (
+        <Alert
+          theme="danger"
+          message={
+            ru
+              ? "Не удалось обновить права. Проверьте текущие настройки."
+              : "Could not update trust. Check the current settings."
+          }
+          actions={
+            <Button
+              onClick={() =>
+                void cache.invalidateQueries({ queryKey: trustQuery })
+              }
+            >
+              {ru ? "Обновить" : "Refresh"}
+            </Button>
+          }
+        />
+      )}
+      <Flex gap="spacing-2" wrap="wrap">
+        <Button
+          view="action"
+          disabled={!dirty}
+          loading={save.isPending}
+          onClick={() => save.mutate()}
+        >
+          {ru ? "Сохранить права" : "Save permissions"}
+        </Button>
+        <Button
+          disabled={!values.length || save.isPending}
+          onClick={() => setValues([])}
+        >
+          {ru ? "Снять все" : "Clear all"}
+        </Button>
+      </Flex>
+    </Flex>
+  );
+}
+export function TrustSettings({ api, locale, project }: Props) {
+  const query = useQuery({
+    queryKey: trustQuery,
+    queryFn: ({ signal }) =>
+      api.request<{ targets: TrustTarget[] }>(
+        "/permissions/trust",
+        "GET",
+        undefined,
+        { signal },
+      ),
+  });
+  const ru = locale === "ru";
+  if (query.isError)
+    return (
+      <Button onClick={() => void query.refetch()}>
+        {ru ? "Загрузить настройки доверия" : "Reload trust settings"}
+      </Button>
+    );
+  const targets =
+    query.data?.targets?.filter(
+      (t) => !project || t.target === "project:" + project,
+    ) ?? [];
+  if (!targets.length) return null;
+  return (
+    <Flex direction="column" gap="spacing-3" paddingBlockStart="spacing-3">
+      <Text variant="subheader-2">
+        {project
+          ? ru
+            ? "Доверие к проекту на сервере"
+            : "Server project trust"
+          : ru
+            ? "Доверенные области"
+            : "Trusted workspaces"}
+      </Text>
+      {targets.map((item) => (
+        <Disclosure
+          key={item.target}
+          summary={
+            (item.target.startsWith("desktop:")
+              ? ru
+                ? "Папка"
+                : "Folder"
+              : ru
+                ? "Проект"
+                : "Project") +
+            " · " +
+            item.name +
+            " · " +
+            (item.capabilities.length ||
+              (ru ? "Всегда проверять" : "Review each action"))
+          }
+        >
+          <RuleEditor
+            key={item.version}
+            item={item}
+            api={api}
+            locale={locale}
+          />
+        </Disclosure>
+      ))}
+    </Flex>
+  );
+}
