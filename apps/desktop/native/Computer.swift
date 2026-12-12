@@ -295,23 +295,36 @@ func send(_ object: Object) {
     send(["error": Failure.denied.rawValue])
     exit(0)
   }
-  guard let session = choose(CommandLine.arguments.last == "ru") else {
+  guard let session = choose(CommandLine.arguments.last == "ru", entries: candidates()) else {
     send(["cancelled": true])
     exit(0)
   }
+  if NSApp.isActive { NSApp.deactivate() }
   send(session.state())
   runRequests(session)
 #endif
 
+// Keep AppKit responsive while the user is composing a message. Read the
+// pipe off the main thread, but run one AX operation at a time on the UI
+// thread. A run-loop block (rather than main.sync) lets screen capture and
+// app-launch callbacks use the main dispatch queue during nested run loops.
 func runRequests(_ session: Requests) {
-  while let line = readLine() {
-    // NSRunningApplication updates focus and termination state on the main run loop.
-    RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.01))
-    do {
-      guard let input = try JSONSerialization.jsonObject(with: Data(line.utf8)) as? Object,
-        let tool = input["tool"] as? String, let args = input["args"] as? Object
-      else { throw Failure.unsupported }
-      send(try session.perform(tool, args))
-    } catch { send(["error": (error as? Failure ?? .unknown).rawValue]) }
+  DispatchQueue.global(qos: .userInitiated).async {
+    while let line = readLine() {
+      let finished = DispatchSemaphore(value: 0)
+      RunLoop.main.perform(inModes: [.default]) {
+        defer { finished.signal() }
+        do {
+          guard let input = try JSONSerialization.jsonObject(with: Data(line.utf8)) as? Object,
+            let tool = input["tool"] as? String, let args = input["args"] as? Object
+          else { throw Failure.unsupported }
+          send(try session.perform(tool, args))
+        } catch { send(["error": (error as? Failure ?? .unknown).rawValue]) }
+      }
+      CFRunLoopWakeUp(CFRunLoopGetMain())
+      finished.wait()
+    }
+    exit(0)
   }
+  NSApplication.shared.run()
 }

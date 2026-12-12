@@ -59,10 +59,9 @@ func candidates() -> [Choice] {
   return list
 }
 
-func choose(_ ru: Bool) -> DesktopSession? {
+func choose(_ ru: Bool, entries: [Choice]) -> DesktopSession? {
   let ui = NSApplication.shared
   ui.setActivationPolicy(.accessory)
-  let entries = candidates()
   let alert = NSAlert()
   alert.messageText = ru ? "Доступ к приложениям Mac" : "Share Mac apps"
   alert.informativeText =
@@ -111,7 +110,12 @@ func choose(_ ru: Bool) -> DesktopSession? {
   alert.buttons[0].keyEquivalent = ""
   alert.buttons[1].keyEquivalent = "\r"
   ui.activate(ignoringOtherApps: true)
-  while alert.runModal() == .alertFirstButtonReturn {
+  while true {
+    let choice = alert.runModal()
+    // Ending a modal session does not guarantee that its window has been
+    // removed by the time the helper starts waiting for commands.
+    alert.window.orderOut(nil)
+    guard choice == .alertFirstButtonReturn else { return nil }
     let choices = entries.indices.filter { items[$0].state == .on }.map { entries[$0] }
     if choices.isEmpty || choices.count > 12 {
       alert.messageText =
@@ -136,7 +140,6 @@ func choose(_ ru: Bool) -> DesktopSession? {
       return DesktopSession(choices, control.state == .on, visual.state == .on)
     }
   }
-  return nil
 }
 
 func launchApproved(_ item: Choice) throws -> Target {

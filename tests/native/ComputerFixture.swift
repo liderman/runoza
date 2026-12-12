@@ -22,6 +22,39 @@ guard let axWindow = (attribute(axApp, "AXWindows") as? [AXUIElement])?.first el
 }
 let target = Target(process: process, app: axApp, window: axWindow)
 let fixture = Session(target, true)
+if CommandLine.arguments.last == "picker" {
+  // Exercise the real picker, but expose only this process's synthetic window.
+  // Leave stdin idle until the main thread has run a delayed callback.
+  func buttons(_ view: NSView) -> [NSButton] {
+    if let button = view as? NSButton { return [button] }
+    return view.subviews.flatMap(buttons)
+  }
+  var picker: NSWindow?
+  let select = Timer(timeInterval: 0.25, repeats: false) { _ in
+    guard let modal = ui.modalWindow, let content = modal.contentView else {
+      fatalError("Missing picker")
+    }
+    picker = modal
+    let controls = buttons(content)
+    guard let item = controls.first(where: { $0.title == target.label }),
+      let control = controls.first(where: { $0.title.hasPrefix("Управление ·") }),
+      let share = controls.first(where: { $0.title == "Поделиться" })
+    else { fatalError("Missing picker controls") }
+    precondition(control.state == .off)
+    item.performClick(nil)
+    control.performClick(nil)
+    share.performClick(nil)
+  }
+  RunLoop.main.add(select, forMode: .modalPanel)
+  guard let desktop = choose(true, entries: [Choice(target)]) else { fatalError("No selection") }
+  if ui.isActive { ui.deactivate() }
+  DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+    precondition(picker?.isVisible == false && ui.modalWindow == nil)
+    send(desktop.state())
+  }
+  runRequests(desktop)
+  exit(0)
+}
 if CommandLine.arguments.last == "ipc" {
   let desktop = DesktopSession([Choice(target)], true, false)
   send(desktop.state())

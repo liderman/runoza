@@ -28,6 +28,13 @@ app
         contextIsolation: true,
       },
     });
+    // The fixture only acknowledges sharing once the picker is gone and
+    // AppKit runs a delayed callback while no commands are being sent.
+    const watchdog = setTimeout(() => {
+      console.error("Picker did not close or AppKit stopped responding");
+      broker.close();
+      app.exit(1);
+    }, 15000);
     const broker = createComputer(
       win,
       {
@@ -36,7 +43,7 @@ app
         systemPreferences: { isTrustedAccessibilityClient: () => true },
       },
       (_, onExit) =>
-        nativeDriver("ipc", onExit, resolve("work/computer/fixture")),
+        nativeDriver("picker", onExit, resolve("work/computer/fixture")),
     );
     try {
       const id = randomUUID(),
@@ -48,6 +55,7 @@ app
       const state = await win.webContents.executeJavaScript(
         'window.runozaDesktop.computer.start("' + id + '","en")',
       );
+      clearTimeout(watchdog);
       assert.match(state.label, /AX fixture/);
       const call = (tool, args = {}) =>
         broker.action({
@@ -85,6 +93,7 @@ app
         "Electron → Swift → test window: snapshot, Unicode edit, click, re-observe and navigation revocation OK",
       );
     } finally {
+      clearTimeout(watchdog);
       broker.close();
       win.destroy();
     }
