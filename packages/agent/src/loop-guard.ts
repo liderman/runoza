@@ -45,28 +45,56 @@ export class InspectionHistory {
     ).length;
     const related = this.recent.filter((x) => x.target === target).length;
     if (identical >= 3) return "duplicate";
-    if (
-      identical === 2 ||
-      related === 4 ||
-      related === 7 ||
-      (this.recent.length === 12 && related >= 5)
-    )
-      return "refocus";
+    // A series of different queries can still be circling one source. Keep
+    // new evidence, including distinct line ranges and revision comparisons.
+    if (related >= 5) return "conclude";
+    if (identical === 2 || related === 4) return "refocus";
   }
 }
 
 export function inspectionTarget(name: string, args: unknown) {
   const payload = args as { command?: string; path?: string };
   if (["read_file", "workspace_list", "workspace_search"].includes(name))
-    return payload.path ?? ".";
+    return payload.path?.replace(/^\.\//, "") || ".";
   if (name !== "execute" || !payload.command) return;
   const command = payload.command;
   const git = command.match(/(?:^|&&\s*)git status(?: |$)/);
   if (git) return command.slice(0, git.index) + "git status";
+  const dir = command.match(/^cd\s+["']?([\p{L}\p{N}._/-]+)["']?\s*&&/u)?.[1];
   const file = command.match(
-    /(?:^|\s)([\p{L}\d._/-]+\.[\p{L}\d]+)(?=\s*(?:\||$))/u,
-  );
-  return file?.[1] ?? command;
+    /(?:^|\s)["']?(?:HEAD:)?([\p{L}\p{N}._/-]+\.[\p{L}\p{N}]+)["']?(?=\s*(?:2>|&&|\||$))/u,
+  )?.[1];
+  if (!file) return command;
+  return [dir, file]
+    .filter(Boolean)
+    .join("/")
+    .replace(/(^|\/)\.\//g, "$1")
+    .replace(/\/+/g, "/");
+}
+
+// Distinguish cases reported by the runner from declarations in source.
+// Do not infer a baseline from a previous run or fabricate a delta.
+export function checkEvidence(
+  command: string,
+  output: string,
+  exitCode: number,
+) {
+  if (exitCode !== 0) return "";
+  if (/(?:^|\s)(?:vitest|npm (?:test|run test:ui))(?=\s|$)/.test(command)) {
+    const clean = output.replace(/\x1b\[[\d;]*m/g, "");
+    const counts = Array.from(
+      clean.matchAll(/^\s*Tests\s+(\d+) passed\s+\((\d+)\)\s*$/gm),
+    );
+    if (counts.length === 1 && counts[0]![1] === counts[0]![2])
+      return (
+        "\nRunner evidence: " +
+        counts[0]![1] +
+        " passing cases in this invocation (including parameterized cases), not the number added. Only report a change against a verified baseline."
+      );
+  }
+  if (/\bgit diff\b.*--(?:short)?stat\b/.test(command))
+    return "\nThis diff is a snapshot for the specified paths and revision only. It can include pre-existing edits. Do not reuse totals after any further edit.";
+  return "";
 }
 
 // Do not dispatch a validation command whose apparent exit status belongs

@@ -34,6 +34,47 @@ type RecordedActions = Map<
   string,
   { content: string; actions: RecordedAction[] }
 >;
+// Model view only. Keep the canonical messages intact for checkpoint hashes.
+// Bound stale command logs per turn, retaining every ID, error and recent result.
+export function workingActions(actions: RecordedAction[]) {
+  const repository = new Set([
+    "execute",
+    "read_file",
+    "workspace_search",
+    "workspace_list",
+    "write_file",
+    "edit_file",
+  ]);
+  if (
+    actions.reduce(
+      (n, a) =>
+        n + (repository.has(a.tool) ? a.input.length + a.output.length : 0),
+      0,
+    ) <= 48000
+  )
+    return actions;
+  let remaining = 12000;
+  return actions
+    .slice()
+    .reverse()
+    .map((a, i) => {
+      if (a.status !== "completed" || !repository.has(a.tool)) return a;
+      const cost = a.output.length + a.input.length;
+      if (i < 4 && remaining >= cost) {
+        remaining -= cost;
+        return a;
+      }
+      const input =
+        a.input.length > 160 ? a.input.slice(0, 156) + " …" : a.input;
+      const output =
+        a.output.length > 140
+          ? "Saved result. Use history_read with this id for details."
+          : a.output;
+      return { ...a, input, output };
+    })
+    .reverse();
+}
+
 function actionTranscript(actions: RecordedAction[]) {
   // Desktop references are single-use. Historical action IDs in assistant
   // prose can otherwise be mistaken for live window IDs on a follow-up.
@@ -202,6 +243,7 @@ export async function restoreContext(
   instructions: string,
   model: string,
   recorded?: RecordedActions,
+  slim = false,
 ) {
   const rows = (
     await sql<{
@@ -232,7 +274,9 @@ export async function restoreContext(
       );
       return {
         ...message,
-        content: original.content + actionTranscript(actions),
+        content:
+          original.content +
+          actionTranscript(slim ? workingActions(actions) : actions),
       };
     });
     return [
@@ -240,6 +284,21 @@ export async function restoreContext(
       ...conversationMessages(remaining, model, history),
     ];
   }
+  if (slim && recorded)
+    return conversationMessages(
+      history.map((message) => {
+        const original = recorded.get(message.id);
+        return original
+          ? {
+              ...message,
+              content:
+                original.content +
+                actionTranscript(workingActions(original.actions)),
+            }
+          : message;
+      }),
+      model,
+    );
   return conversationMessages(history, model);
 }
 export function contextManager(options: {

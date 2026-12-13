@@ -123,7 +123,7 @@ export function simpleInspection(source: string) {
   if (source.length > 65536 || /[\x00-\x1f\x7f$\x60]/.test(source))
     return false;
   const token =
-    / +|&&|\||(?:2>\/dev\/null|2>&1)(?= |$)|"[^"]*"|'[^']*'|[\p{L}\p{M}\p{N}_.,+/*-]+/uy;
+    / +|&&|\||(?:2>\/dev\/null|2>&1)(?= |$)|"[^"]*"|'[^']*'|(?:HEAD:)?[\p{L}\p{M}\p{N}_.,+/*-]+/uy;
   let words: string[] = [];
   let spaced = true;
   while (token.lastIndex < source.length) {
@@ -171,12 +171,45 @@ function inspectionWords(words: string[]) {
       );
     case "echo":
       return args.every((a) => a === "---" || /^[\p{L}\p{N}_. ]+$/u.test(a));
-    case "git":
+    case "git": {
+      // Only local, literal pathspecs and a fixed revision. No external diff
+      // switches, output files, arbitrary revisions or pathspec magic.
+      const file = (path: string) =>
+        !path.includes("*") &&
+        !path.includes(":") &&
+        !path.includes(" ") &&
+        local(path);
+      if (args[0] === "show")
+        return (
+          args.length === 2 &&
+          args[1]!.startsWith("HEAD:") &&
+          file(args[1]!.slice(5))
+        );
+      if (args[0] === "diff") {
+        let paths = false;
+        for (const arg of args.slice(1)) {
+          if (!paths && arg === "--") {
+            paths = true;
+            continue;
+          }
+          if (
+            !paths &&
+            /^(?:HEAD|--(?:stat|check|name-only|cached|staged|no-color|numstat|shortstat))$/.test(
+              arg,
+            )
+          )
+            continue;
+          if (!file(arg)) return false;
+          paths = true;
+        }
+        return true;
+      }
       return (
-        /^(?:status(?: --(?:short|porcelain))*|log --oneline -1|diff(?: --(?:stat|name-only|cached|staged|no-color))*)$/.test(
+        /^(?:status(?: --(?:short|porcelain))*|log --oneline -1)$/.test(
           args.join(" "),
         ) && args.every((a) => !a.includes(" "))
       );
+    }
     case "find":
       return (
         !!args[0] &&

@@ -304,3 +304,48 @@ test("reject masked verification status without affecting inspection pipelines",
   ])
     assert.equal(maskedVerification(command), false, command);
 });
+
+import { checkEvidence } from "../../packages/agent/src/loop-guard.ts";
+test("Git blob and worktree variants keep the same inspection history", () => {
+  const h = new InspectionHistory();
+  const commands = [
+    "git show HEAD:tests/a.tsx 2>/dev/null | wc -l",
+    'grep -c "test(" tests/a.tsx',
+    "git diff HEAD --stat tests/a.tsx",
+    "git diff HEAD tests/a.tsx 2>/dev/null | grep test",
+    "wc -l tests/a.tsx",
+  ];
+  for (const [i, c] of commands.entries()) {
+    const key = inspectionTarget("execute", {
+      command: "cd work/project && " + c,
+    });
+    assert.equal(
+      key,
+      inspectionTarget("read_file", { path: "work/project/tests/a.tsx" }),
+      c,
+    );
+    assert.equal(
+      h.observe(String(i), key!),
+      i === 3 ? "refocus" : i === 4 ? "conclude" : undefined,
+    );
+  }
+  assert.equal(h.observe("5", "elsewhere/tests/a.tsx"), undefined);
+});
+test("runner evidence distinguishes current totals, partial and failed checks", () => {
+  const c = "cd repo && npm run test:ui -- tests/x.test.tsx";
+  assert.match(
+    checkEvidence(c, " Tests  \x1b[32m8 passed\x1b[0m (8)\n", 0),
+    /8 passing cases/,
+  );
+  for (const msg of [
+    "Tests 1 failed | 7 passed (8)",
+    "Tests 3 passed (4)",
+    "Tests 2 passed (2)\nTests 3 passed (3)",
+  ])
+    assert.equal(checkEvidence(c, msg, 0), "");
+  assert.equal(checkEvidence(c, "Tests 8 passed (8)", 1), "");
+  assert.match(
+    checkEvidence("git diff HEAD --stat src", "", 0),
+    /specified paths/,
+  );
+});

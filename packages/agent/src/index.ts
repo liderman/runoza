@@ -28,6 +28,7 @@ import {
   type GenerationHooks,
 } from "@runoza/providers";
 import {
+  filteredCheckNotice,
   toolAllowedInIntent,
   allBrowserTools,
   computerTools,
@@ -45,6 +46,7 @@ import {
   type PlanContent,
   type PlanTarget,
 } from "@runoza/contracts";
+
 import { readRunPlan, writeRunPlan } from "@runoza/resources";
 import {
   BROWSER_ACCESS_PROMPT,
@@ -63,6 +65,7 @@ import {
   type SearchInput,
 } from "./workspace-tools.ts";
 import {
+  checkEvidence,
   InspectionHistory,
   inspectionTarget,
   maskedVerification,
@@ -74,7 +77,12 @@ import { changeJournal, observeWorkspace } from "./change-journal.ts";
 import { agentFiles, createFileTools } from "./agent-files.ts";
 import { limitToolResult, resultText, textPage } from "./result-budget.ts";
 import { historyTool } from "./history-tools.ts";
-import { currentClock, withClock, requiresWebSearch } from "./turn-context.ts";
+import {
+  codingClock,
+  currentClock,
+  withClock,
+  requiresWebSearch,
+} from "./turn-context.ts";
 import { searchTools, SEARCH_PROMPT } from "./search-tools.ts";
 const deviceTools = { ...computerTools, ...allBrowserTools };
 function isDeviceTool(name: string): name is keyof typeof deviceTools {
@@ -551,6 +559,7 @@ export class PiAgentRuntime implements AgentRuntime {
       "runoza.prompt_version": config?.promptVersion ?? "legacy-v1",
     });
     const inspections = new InspectionHistory();
+    let taskClock = codingClock(config?.timeZone, currentRequest);
     let loop: LoopState = initialScope.loop_guard?.tool ?? {};
     const journal = changeJournal(db, input.id, (path, bytes) =>
       save(path, bytes, false),
@@ -988,7 +997,7 @@ export class PiAgentRuntime implements AgentRuntime {
                 content: [
                   {
                     type: "text",
-                    text: "Not executed: filtering or ignoring verification failures can hide the real exit status. Run the check directly without an output filter (no grep, head, tail or tee). Inspect the exit code and actual test counts before reporting success.",
+                    text: filteredCheckNotice,
                   },
                 ],
                 details: {},
@@ -1663,7 +1672,10 @@ export class PiAgentRuntime implements AgentRuntime {
                       (r.environment ? r.environment + "\n" : "") +
                       output +
                       "\nExit code: " +
-                      r.exitCode,
+                      r.exitCode +
+                      (name === "execute"
+                        ? checkEvidence(value, output, r.exitCode)
+                        : ""),
                   },
                 ],
                 details: {
@@ -1970,7 +1982,9 @@ export class PiAgentRuntime implements AgentRuntime {
                               text:
                                 seen === "duplicate"
                                   ? "Same successful inspection output three or more times. Unchanged result omitted. Use the earlier evidence now. Make the requested change, run the focused check or give the answer. If still blocked, identify exactly what is missing."
-                                  : "Repeated inspection of the same source. Avoid searching it again without a new question. Use the evidence already collected and move on to the requested edit, focused check or answer.",
+                                  : seen === "conclude"
+                                    ? "You have inspected this same source at least five times since the last change. Stop counting and re-reading. Use the results already collected to answer now or proceed to the requested edit/test. If something essential is missing, name it precisely before another read."
+                                    : "Repeated inspection of the same source. Avoid searching it again without a new question. Use the evidence already collected and move on to the requested edit, focused check or answer.",
                             },
                           ],
                         };
@@ -2475,7 +2489,11 @@ export class PiAgentRuntime implements AgentRuntime {
                   body.messages = compactWindowMessages(body.messages);
                 if (Array.isArray(body.messages)) {
                   const instructions =
-                    currentClock(config?.timeZone) +
+                    (initialScope.mode === "code" &&
+                    !devices.windowTask &&
+                    !focusSearch
+                      ? taskClock()
+                      : currentClock(config?.timeZone)) +
                     (searchFirst
                       ? "\nPublic web lookup requested. Call web_search now with public keywords for the user's topic, including any requested date. Resolve follow-ups from the user's messages. Earlier assistant claims are not evidence. Do not send private data."
                       : focusSearch && !searchAvailable
@@ -2587,6 +2605,10 @@ export class PiAgentRuntime implements AgentRuntime {
           const additions = (await input.takeInputs?.()) ?? [];
           if (additions.length) {
             focusSearch = false;
+            taskClock = codingClock(
+              config?.timeZone,
+              JSON.stringify(additions),
+            );
             inspections.clear();
           }
           for (const addition of additions) agent.steer(addition);

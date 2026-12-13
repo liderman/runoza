@@ -1251,6 +1251,9 @@ async function executeRunInternal(
       run.project_instructions,
       run.model,
       recordedActions,
+      run.mode === "code" &&
+        !run.compaction_only &&
+        run.coding_config?.microcompaction === true,
     );
     const generation = generationBudget(db, id, {
       lease,

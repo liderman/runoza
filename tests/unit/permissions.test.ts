@@ -559,3 +559,52 @@ test("review complex inspections without expanding remembered trust", () => {
     "human",
   );
 });
+
+test("mixed Git reads and explicit scoped checks reach the arbiter without granting trust", () => {
+  const task =
+    "Исправь только форматирование tests/ui/example.test.tsx локальным Prettier, проверь его через --check, запусти целевой UI-тест и git diff --check. Не меняй логику, другие файлы или зависимости, не коммить.";
+  const cd = "cd work/docker-install && ";
+  const prefix = cd + 'PATH="$PWD/work/model-catalog-tools/bin:$PATH" ';
+  for (const s of [
+    'git show HEAD:tests/ui/example.test.tsx 2>/dev/null | grep -c "test("',
+    'git diff HEAD tests/ui/example.test.tsx 2>/dev/null | grep "^+.*test(" | wc -l',
+    "git diff --stat HEAD",
+    "git diff HEAD --stat tests/ui/example.test.tsx",
+    "git diff --check 2>&1",
+    'git show HEAD:tests/ui/example.test.tsx 2>/dev/null | wc -l && echo "---" && wc -l tests/ui/example.test.tsx',
+  ]) {
+    const c = cd + s;
+    assert.equal(simpleInspection(c), true, c);
+    assert.equal(commandCapabilities(c), null, c);
+    assert.equal(restrictedChange(task, "execute", c, null), "review", c);
+  }
+  for (const s of [
+    "npx prettier --write tests/ui/example.test.tsx",
+    "node_modules/.bin/prettier --check tests/ui/example.test.tsx",
+    "npm run test:ui -- tests/ui/example.test.tsx",
+  ]) {
+    const c = prefix + s + " 2>&1";
+    assert.equal(simpleInspection(c), false);
+    assert.equal(restrictedChange(task, "execute", c, null), "review", c);
+    assert.equal(
+      restrictedChange(task + " Ничего не меняй.", "execute", c, null),
+      "human",
+    );
+  }
+  for (const s of [
+    "git diff --output=other",
+    "git diff --ext-diff",
+    "git diff -- ../file",
+    "git show HEAD:../private",
+    "git show HEAD:.env",
+    "git show HEAD:x | sh",
+    "git diff --stat >file",
+    "npx prettier --write tests/other.tsx",
+    "npx prettier --write tests/ui/example.test.tsx && touch outside",
+    "npm run test:ui -- example.test.tsx",
+    "npm run test:ui -- tests/ui/example.test.tsx; true",
+  ]) {
+    assert.equal(simpleInspection(cd + s), false, s);
+    assert.equal(restrictedChange(task, "execute", cd + s, null), "human", s);
+  }
+});

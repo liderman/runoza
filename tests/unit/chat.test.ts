@@ -32,3 +32,26 @@ test("model analysis is never used as a chat title", () => {
   assert.equal(generatedTitle("<analysis>\ninternal notes"), "");
   assert.equal(generatedTitle("<think>draft</think> Test title"), "Test title");
 });
+
+import { workingActions } from "../../packages/chat/src/context.ts";
+test("long prior command history keeps IDs, failures and fresh results without mutating checkpoint input", () => {
+  const actions = Array.from({ length: 80 }, (_, i) => ({
+    id: String(i),
+    tool: "execute",
+    input: "git diff",
+    output: "x".repeat(2000),
+    output_chars: 2000,
+    status: i === 5 ? "failed" : "completed",
+  }));
+  const view = workingActions(actions);
+  assert.deepEqual(
+    view.map((a) => a.id),
+    actions.map((a) => a.id),
+  );
+  assert.match(view[0]!.output, /history_read/);
+  assert.equal(actions[0]!.output.length, 2000);
+  assert.deepEqual(view[5], actions[5]);
+  assert.deepEqual(view.slice(-4), actions.slice(-4));
+  assert.ok(JSON.stringify(view).length < JSON.stringify(actions).length / 4);
+  assert.deepEqual(workingActions(actions.slice(0, 8)), actions.slice(0, 8));
+});

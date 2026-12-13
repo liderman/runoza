@@ -1,3 +1,4 @@
+import { skippedCheck } from "@runoza/contracts";
 import { Disclosure, Icon, Text } from "@gravity-ui/uikit";
 import {
   RunActivity as Activity,
@@ -41,6 +42,7 @@ import {
 import {
   actionAnchor,
   actionInput,
+  actionOutput,
   revealRunEvent,
   runAnchor,
   runPresentation,
@@ -139,12 +141,12 @@ const ToolPartBody = memo(function ToolPartBody({
           toolName={codeActionTitle(data.snapshot, locale)}
           toolIcon={<Icon data={actionIcon(data.snapshot.tool)} size={14} />}
           secondaryText={
-            unconfirmedInput(data.snapshot)
+            unconfirmedInput(data.snapshot) || skippedCheck(data.snapshot)
               ? undefined
               : codeActionLabel(data.snapshot.status, locale)
           }
           status={
-            unconfirmedInput(data.snapshot)
+            unconfirmedInput(data.snapshot) || skippedCheck(data.snapshot)
               ? "cancelled"
               : data.snapshot.status === "completed"
                 ? "success"
@@ -164,7 +166,9 @@ const ToolPartBody = memo(function ToolPartBody({
                 />
               )}
               {data.snapshot.output && data.snapshot.tool !== "read_batch" && (
-                <pre className="code-output">{data.snapshot.output}</pre>
+                <pre className="code-output">
+                  {actionOutput(data.snapshot, locale)}
+                </pre>
               )}
             </div>
           }
@@ -491,8 +495,11 @@ function OperationGroup({
     (call) => call?.status === "running" || call?.status === "approved",
   );
   const uncertain = calls.filter(unconfirmedInput).length;
+  const skipped = calls.filter(skippedCheck).length;
   const failures = calls.filter(
-    (call) => call?.status === "failed" || call?.status === "unknown",
+    (call) =>
+      (call?.status === "failed" && !skippedCheck(call)) ||
+      call?.status === "unknown",
   ).length;
   const ru = locale === "ru";
   return (
@@ -512,6 +519,7 @@ function OperationGroup({
               ? " · без подтверждённого результата " + uncertain
               : " · unconfirmed " + uncertain
             : ""}
+          {skipped ? (ru ? " · не запущено: " : " · not run: ") + skipped : ""}
           {failures
             ? ru
               ? ` · ошибок: ${failures}`

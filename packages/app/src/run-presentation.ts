@@ -1,5 +1,13 @@
 import type { ChatRun, CodeAction, CodeActivity } from "@runoza/contracts";
 
+import { skippedCheck } from "@runoza/contracts";
+export function actionOutput(action: CodeAction, locale: "ru" | "en") {
+  return skippedCheck(action)
+    ? locale === "ru"
+      ? "Runóza не запускала команду. Фильтр вывода или игнорирование ошибки может скрыть результат проверки. Повторите команду без фильтров и проверьте код выхода."
+      : "Runóza skipped this command. Filtering the output or ignoring failures can hide the check result. Run it directly and check the exit code."
+    : action.output;
+}
 export type RunPresentationState =
   | "queued"
   | "running"
@@ -112,6 +120,14 @@ export function actionResource(action: CodeAction): string {
 /** MCP endpoints can embed credentials in their path. Show the destination
  * origin while retaining tool arguments for an informed approval decision. */
 export function actionInput(action: CodeAction): string {
+  if (skippedCheck(action)) {
+    try {
+      const { command } = JSON.parse(action.input);
+      if (typeof command === "string") return command;
+    } catch {
+      /* Older desktop passed raw command text. */
+    }
+  }
   if (!action.tool.startsWith("mcp_")) return action.input;
   try {
     const args = JSON.parse(action.input) as Record<string, unknown>;

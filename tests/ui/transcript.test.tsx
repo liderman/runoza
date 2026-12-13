@@ -299,3 +299,74 @@ test("streaming keeps the heading and an open batch stable through approval and 
     screen.getByText("The check is complete.").closest("[hidden]"),
   ).toBeNull();
 });
+
+import { filteredCheckNotice } from "../../packages/contracts/src/verification.ts";
+for (const locale of ["ru", "en"] as const)
+  test(
+    locale + " skipped check is distinct from a failed command",
+    async () => {
+      const ru = locale === "ru";
+      const cmd = "npm test | head";
+      const content = transcriptContent(
+        {
+          ...message,
+          parts: [
+            {
+              id: "check",
+              type: "tool",
+              actionId: "guard",
+              snapshot: {
+                id: "guard",
+                tool: "execute",
+                input: JSON.stringify({ command: cmd }),
+                output: filteredCheckNotice,
+                exit_code: null,
+                file_id: null,
+                status: "failed",
+              },
+            },
+            { id: "final", type: "text", text: "Done" },
+          ],
+        },
+        undefined,
+        locale,
+      );
+      const api = createIdentityClient("http://frozen.test", async () => {
+        throw Error("frozen");
+      });
+      render(
+        <ThemeProvider theme={ru ? "dark" : "light"}>
+          <TranscriptProvider api={api} runs={[]} locale={locale}>
+            <MessageList<ActionPart>
+              messages={[{ id: "check", role: "assistant", content }]}
+              messageRendererRegistry={transcriptRegistry}
+              thinkingMessageView="grouped"
+              status="ready"
+              scrollMode="external"
+            />
+          </TranscriptProvider>
+        </ThemeProvider>,
+      );
+      const user = userEvent.setup();
+      await user.click(
+        screen.getAllByRole("button", {
+          name: ru ? "Ход работы" : "Work done",
+        })[0]!,
+      );
+      await user.click(
+        screen.getByRole("button", {
+          name: ru ? /не запущено: 1/ : /not run: 1/,
+        }),
+      );
+      await user.click(
+        screen.getByRole("button", {
+          name: ru ? /Команда не запущена/ : /Command not run/,
+        }),
+      );
+      expect(
+        screen.getByText(ru ? /Runóza не запускала/ : /Runóza skipped/),
+      ).toBeTruthy();
+      expect(screen.queryByText(filteredCheckNotice)).toBeNull();
+      expect(screen.queryByText(JSON.stringify({ command: cmd }))).toBeNull();
+    },
+  );

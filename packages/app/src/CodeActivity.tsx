@@ -1,3 +1,4 @@
+import { skippedCheck } from "@runoza/contracts";
 import { approvalClient, renewSession } from "./approval-session.ts";
 import {
   FileText,
@@ -21,6 +22,7 @@ import {
   actionAnchor,
   actionResource,
   actionInput,
+  actionOutput,
 } from "./run-presentation.ts";
 import { ActionVerification } from "./ActionVerification.tsx";
 import {
@@ -445,7 +447,7 @@ export function CodeActivity({
       )}
       {a.output && a.tool !== "read_batch" && (
         <pre className="code-output" tabIndex={0} aria-label={t("title")}>
-          {a.tool === "publish_file" ? t(a.status) : a.output}
+          {a.tool === "publish_file" ? t(a.status) : actionOutput(a, locale)}
         </pre>
       )}
       {a.approval_source && (
@@ -955,7 +957,7 @@ export function CodeActivity({
                     toolIcon={<Icon data={actionIcon(a.tool)} size={14} />}
                     className="transcript-operation"
                     status={
-                      unconfirmedInput(a)
+                      unconfirmedInput(a) || skippedCheck(a)
                         ? "cancelled"
                         : a.status === "completed"
                           ? "success"
@@ -1287,7 +1289,15 @@ export function codeActionTitle(action: CodeAction, locale: "ru" | "en") {
       : label;
   }
   if (action.tool === "execute") {
-    const verb = completed ? (ru ? "Выполнена команда" : "Ran command") : label;
+    const verb = skippedCheck(action)
+      ? ru
+        ? "Команда не запущена"
+        : "Command not run"
+      : completed
+        ? ru
+          ? "Выполнена команда"
+          : "Ran command"
+        : label;
     return `${verb} · ${preview(actionResource(action))}`;
   }
   if (action.tool === "web_search" || action.tool === "web_read") {

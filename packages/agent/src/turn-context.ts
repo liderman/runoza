@@ -19,6 +19,33 @@ export function currentClock(timeZone = "UTC", now = new Date()) {
   return `Runóza clock: today is ${year}-${month}-${day}, current time ${hour}:${minute}:${second} (${timeZone}). This is the authoritative current date. Compare dates against it, even when earlier replies disagree. Your training cutoff is not today's date.`;
 }
 
+// A timestamp at the start of the system prompt otherwise invalidates the
+// provider's entire prefix cache on each tool call. Use a labelled snapshot
+// for coding work, refreshed after a wait, a date change or a new request.
+export function codingClock(timeZone: string | undefined, request: string) {
+  let snapshot: { at: number; text: string } | undefined;
+  const live =
+    /(?:врем[яе]|который час|часов|дат[ау]|сегодня|time\b|today|date\b|clock\b)/iu.test(
+      request,
+    );
+  return (now = new Date(), fresh = false) => {
+    const clock = currentClock(timeZone, now);
+    if (live || fresh) return clock;
+    const at = now.getTime();
+    if (
+      !snapshot ||
+      at < snapshot.at ||
+      at - snapshot.at >= 300000 ||
+      snapshot.text.split(",")[0] !== clock.split(",")[0]
+    )
+      snapshot = { at, text: clock };
+    return (
+      snapshot.text +
+      " Time shown is a snapshot for this coding task, not a stopwatch."
+    );
+  };
+}
+
 export function withClock(messages: unknown[], clock: string) {
   const first = messages[0] as { role?: string; content?: unknown } | undefined;
   if (

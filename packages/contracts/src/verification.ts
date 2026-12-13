@@ -1,4 +1,14 @@
 import type { CodeAction } from "./chat.ts";
+export const filteredCheckNotice =
+  "Not executed: filtering or ignoring verification failures can hide the real exit status. Run the check directly without an output filter (no grep, head, tail or tee). Inspect the exit code and actual test counts before reporting success.";
+export function skippedCheck(action?: CodeAction) {
+  return (
+    action?.tool === "execute" &&
+    action.status === "failed" &&
+    action.exit_code === null &&
+    action.output === filteredCheckNotice
+  );
+}
 export interface RunVerification {
   actionId: string;
   label: string;
@@ -17,7 +27,10 @@ export function actionVerification(action: CodeAction): RunVerification | null {
         ? action.exit_code === 0
           ? "passed"
           : "failed"
-        : ["pending", "approved", "denied", "cancelled"].includes(action.status)
+        : skippedCheck(action) ||
+            ["pending", "approved", "denied", "cancelled"].includes(
+              action.status,
+            )
           ? "not_run"
           : "unknown",
     exitCode: action.exit_code,

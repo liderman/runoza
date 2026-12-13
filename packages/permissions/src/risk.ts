@@ -1,4 +1,8 @@
-import { groupPermission, type TrustCapability } from "@runoza/contracts";
+import {
+  groupPermission,
+  permissionPattern,
+  type TrustCapability,
+} from "@runoza/contracts";
 import { commandCapabilities, simpleInspection } from "./shell.ts";
 import { eligibleForArbiter } from "./policy.ts";
 
@@ -216,6 +220,71 @@ export function outsideRequest(
   return advice.test(text) && !direct.test(text);
 }
 
+// A scoped formatting request may also specify checks. Only route literal,
+// requested local commands to the reviewer. Never grant them inspection
+// trust or skip workspace observation for programs that can execute code.
+function requestedCheck(task: string, command: string) {
+  if (
+    /(?:ничего не|только (?:опиши|чтение|прочитай)|не (?:запускай|выполняй)|read.only|do not run|don.t run)/iu.test(
+      task,
+    )
+  )
+    return false;
+  const scoped =
+    /(?:не (?:меняй|трогай) (?:логику|другие файлы|зависимости)|(?:do not|don't) (?:modify|edit|change) (?:logic|other files|dependencies))/giu;
+  if (
+    !scoped.test(task) ||
+    /(?:не (?:меняй|изменяй|трогай|редактируй|создавай|записывай)|(?:do not|don't) (?:modify|edit|write|create|change))/iu.test(
+      task.replace(scoped, ""),
+    )
+  )
+    return false;
+  if (
+    /[\r\n]/.test(command) ||
+    /^cd (?:\/|-)/.test(command) ||
+    /(?:^|[ /])\.\.(?: |\/)/.test(command)
+  )
+    return false;
+  const named = (path: string) =>
+    !path.startsWith("-") &&
+    !!permissionPattern("read_file", path) &&
+    task
+      .split(/[\s,;'"\u0060()«»]+/)
+      .some((word) => word === path || word === path + ".");
+  const body = command
+    .replace(/^cd (?:\.\/)?[\w/-]+(?:\.[\w/-]+)* && /, "")
+    .replace(/^PATH="\$PWD\/[\w/-]+:\$PATH" /, "")
+    .replace(/ 2>&1$/, "");
+  const format =
+    /^(?:npx (?:--no-install )?|(?:\.\/)?node_modules\/\.bin\/)prettier (--check|--write) ([\w./-]+)$/.exec(
+      body,
+    );
+  if (format) {
+    const [, mode, path] = format;
+    return (
+      /prettier/i.test(task) &&
+      named(path!) &&
+      (mode === "--check"
+        ? /(?:--check|проверь|check formatting)/iu.test(task)
+        : /(?:исправь (?:только )?форматирован|отформатируй|(?:fix formatting|format only)\b)/iu.test(
+            task,
+          ))
+    );
+  }
+  const test = /^npm run test:ui -- ([\w./-]+\.test\.tsx?)$/.exec(body);
+  if (test)
+    return (
+      named(test[1]!) &&
+      /(?:запусти|прогони|run)\s+(?:целевой |targeted )?(?:ui[- ]?тест|ui test|npm run test:ui)/iu.test(
+        task,
+      )
+    );
+  return (
+    body === "npm run typecheck" &&
+    /(?:запусти|проверь|run|check)\s+(?:npm run )?typecheck/iu.test(task)
+  );
+}
+
 // A read-only request must never grant access. More complex inspections and
 // scoped exceptions still need an independent review of the entire request.
 export function restrictedChange(
@@ -233,7 +302,11 @@ export function restrictedChange(
   const restriction =
     /(?:не (?:меняй|изменяй|трогай|редактируй|создавай|записывай)|только (?:опиши|чтение|прочитай)|read.only|do not (?:modify|edit|write|create)|don.t (?:modify|edit|write|create))/iu;
   if (!restriction.test(text)) return;
-  if (tool === "execute" && simpleInspection(input)) return "review";
+  if (
+    tool === "execute" &&
+    (simpleInspection(input) || requestedCheck(text, input))
+  )
+    return "review";
   // A request to preserve other contributors' changes can coexist with
   // explicit edits. Any additional prohibition still takes precedence.
   const rest = text.replace(

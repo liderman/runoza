@@ -81,3 +81,18 @@ test("focus web search on public lookups, not local tasks or old assistant claim
     ]),
   );
 });
+
+import { codingClock } from "../../packages/agent/src/turn-context.ts";
+test("coding requests reuse a short clock snapshot except for live lookups, long waits and midnight", () => {
+  const t = new Date("2026-12-13T20:59:00Z");
+  const clock = codingClock("Europe/Moscow", "Проверь тесты");
+  const later = new Date(+t + 19000);
+  assert.equal(clock(t), clock(later));
+  assert.match(
+    clock(new Date(+t + 61000)),
+    /2026-12-14, current time 00:00:01/,
+  );
+  assert.match(clock(new Date(+t + 500000)), /00:07:20/);
+  const live = codingClock("UTC", "Который час?");
+  assert.notEqual(live(t), live(later));
+});
