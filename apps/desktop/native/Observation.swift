@@ -15,8 +15,10 @@ struct PixelTarget {
 func meaningful(_ rows: [Object]) -> [Object] {
   rows.filter { row in
     guard row["hintOnly"] == nil, row["hidden"] as? Bool != true else { return false }
-    return row["click"] != nil || row["fill"] != nil || row["selected"] != nil
-      || row["expanded"] != nil || row["modal"] as? Bool == true
+    // Chromium also reports expanded=false on static clocks and streaming
+    // text. Those updates should not keep the controls from stabilising.
+    return row["click"] != nil || row["fill"] != nil || row["selected"] as? Bool == true
+      || row["expanded"] as? Bool == true || row["modal"] as? Bool == true
       || ["AXHeading", "AXMenu", "AXList", "AXDialog", "AXTabGroup", "AXMenuItem"].contains(
         row["role"] as? String ?? "")
   }.map { $0.filter { !["focused", "ref", "parent"].contains($0.key) } }
@@ -155,7 +157,10 @@ extension Session {
       receipt["targetName"] = row["title"] ?? row["label"] ?? row["placeholder"]
     }
     var stable: String?
-    let deadline = Date(timeIntervalSinceNow: 1.15)
+    // A cross-process AX scan alone can take over one second. A single
+    // sample never establishes stability, even if it took the entire budget.
+    let deadline = Date(timeIntervalSinceNow: 3.2)
+    let unchangedDeadline = Date(timeIntervalSinceNow: 1.15)
     repeat {
       RunLoop.main.run(until: Date(timeIntervalSinceNow: stable == nil ? 0.13 : 0.17))
       guard let state = try? snapshot() else {
@@ -194,7 +199,10 @@ extension Session {
         effect = "focused"
       }
       let sample = next + effect
-      if (sample == stable && effect != "unchanged") || Date() >= deadline {
+      if stable != nil
+        && ((sample == stable && (effect != "unchanged" || Date() >= unchangedDeadline))
+          || Date() >= deadline)
+      {
         if sample != stable || !lastFrontmost { effect = "unknown" }
         receipt["effect"] = effect
         receipt["retry"] = "reobserve"
@@ -228,6 +236,13 @@ extension Session {
             let data = try? JSONSerialization.data(withJSONObject: item, options: [.sortedKeys])
           else { return false }
           return !prior.contains(data)
+        }
+        if tool == "computer_focus" && effect == "focused" {
+          // A raise invalidates old refs even when the visible controls are
+          // unchanged. Send all fresh controls rather than a near-empty diff.
+          receipt["elements"] = lastRows
+          receipt["partial"] = state["truncated"]
+          return receipt
         }
         receipt["elements"] = Array(rows.prefix(32))
         receipt["partial"] = true

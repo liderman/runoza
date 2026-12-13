@@ -64,6 +64,10 @@ app
           conversation_id: id,
           payload: { tool, args, computerGrant: state.grant, lease: run },
         });
+      const raised = await call("computer_focus");
+      assert.equal(raised.effect, "focused");
+      assert.ok(raised.elements.some((r) => r.fill && r.value === "Before"));
+      assert.ok(raised.elements.some((r) => r.click));
       const found = await call("computer_find", { text: "beFOre" });
       assert.equal(found.elements.length, 1);
       const target = { snapshot: found.snapshot, ref: found.elements[0].ref };

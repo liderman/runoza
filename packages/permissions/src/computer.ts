@@ -127,6 +127,24 @@ export function assessComputer(
       if (
         args.key === "Escape" &&
         scoped &&
+        obs.effect === "menuOpened" &&
+        obs.targetRole === "AXPopUpButton" &&
+        row.role === "AXGroup" &&
+        row.subrole === "AXApplicationDialog" &&
+        rows.some((item: { role?: string }) => item.role === "AXList") &&
+        rows.some(
+          (item: { subrole?: string }) => item.subrole === "AXSearchField",
+        ) &&
+        !rows.some(
+          (item: { role?: string; label?: string; title?: string }) =>
+            item.role === "AXTextArea" ||
+            sensitive.test([item.title, item.label].join(" ")),
+        )
+      )
+        return nav;
+      if (
+        args.key === "Escape" &&
+        scoped &&
         obs.menuOpen === true &&
         [
           "AXMenu",

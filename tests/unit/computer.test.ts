@@ -971,6 +971,31 @@ test("window navigation needs one current, safe target and real menu context", (
   const nav = { routine: true, navigation: windowScope };
   assert.deepEqual(assess("computer_key", { key: "Tab" }), nav);
   assert.equal(assess("computer_key", { key: "Escape" }), undefined);
+  const popup = {
+    focus: {
+      role: "AXGroup",
+      subrole: "AXApplicationDialog",
+      label: "Select model",
+    },
+    targetRole: "AXPopUpButton",
+    effect: "menuOpened",
+    menuOpen: false,
+    elements: [
+      { role: "AXList" },
+      { role: "AXTextField", subrole: "AXSearchField" },
+    ],
+  };
+  assert.deepEqual(assess("computer_key", { key: "Escape" }, popup), nav);
+  for (const patch of [
+    { effect: "changed" },
+    { targetRole: "AXButton" },
+    { modal: true },
+    { elements: [...popup.elements, { role: "AXButton", label: "Save" }] },
+  ])
+    assert.equal(
+      assess("computer_key", { key: "Escape" }, { ...popup, ...patch }),
+      undefined,
+    );
   assert.deepEqual(
     assess("computer_key", { key: "Escape" }, { menuOpen: true }),
     nav,

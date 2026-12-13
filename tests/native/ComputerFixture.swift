@@ -224,6 +224,15 @@ precondition(inventory.first?["launch"] as? Bool == true)
 another.orderOut(nil)
 print("Two windows, view/launch denial, coordinate scaling, stale pixels and bounds OK")
 if CommandLine.arguments.last == "web-button" {
+  let timeRow: Object = ["role": "AXStaticText", "value": "1 min", "expanded": false]
+  precondition(signature([timeRow]) == signature([]))
+  precondition(signature([["role": "AXButton", "click": true]]) != signature([]))
+  precondition(canTypeIntoEmptyEditor("\n", "Вычисли 218 + 427"))
+  precondition(canTypeIntoEmptyEditor("", "Hello"))
+  precondition(!canTypeIntoEmptyEditor(nil, "Hello"))
+  precondition(!canTypeIntoEmptyEditor("draft", "Hello"))
+  precondition(!canTypeIntoEmptyEditor("", "Hello\n"))
+  precondition(!canTypeIntoEmptyEditor("", String(repeating: "x", count: 1001)))
   // Emulate Chromium's focusable AXButton with our own AppKit button.
   // Intercept the outgoing key pair. No events leave the fixture process.
   class TestButton: NSButton { override var acceptsFirstResponder: Bool { true } }

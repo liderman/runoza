@@ -1,6 +1,11 @@
 import AppKit
 import CryptoKit
 
+func canTypeIntoEmptyEditor(_ current: String?, _ replacement: String) -> Bool {
+  (current == "" || current == "\n") && !replacement.isEmpty && replacement.utf16.count <= 1000
+    && !replacement.unicodeScalars.contains(where: CharacterSet.controlCharacters.contains)
+}
+
 func isSortable(_ node: AXUIElement) -> Bool {
   let description = string(node, "AXRoleDescription").lowercased()
   return ["sortable", "draggable", "перетаскиваем", "сортируем"].contains {

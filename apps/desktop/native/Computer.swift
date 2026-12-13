@@ -153,6 +153,7 @@ final class Session {
   var observedTitle: String?
   var observedValue: SHA256.Digest?
   var webButtons = Set<Int>()
+  var webEditors = Set<Int>()
   var refs: [(AXUIElement, Object, SHA256.Digest?)] = []
   init(_ target: Target, _ control: Bool) {
     self.target = target
@@ -161,6 +162,7 @@ final class Session {
   func snapshot(_ query: String? = nil) throws -> Object {
     refs.removeAll()
     webButtons.removeAll()
+    webEditors.removeAll()
     rememberFocus()
     var rows: [Object] = []
     var visited = 0
@@ -216,6 +218,9 @@ final class Session {
             refs.append((node, row, fingerprint(node)))
             if web, row["role"] as? String == "AXButton", row["click"] != nil {
               webButtons.insert(refs.count)
+            }
+            if web, row["role"] as? String == "AXTextArea", row["fill"] != nil {
+              webEditors.insert(refs.count)
             }
             var item = row
             item["ref"] = refs.count
@@ -393,6 +398,14 @@ final class Session {
     case "computer_fill" where row["fill"] != nil:
       guard let text = args["text"] as? String, text.utf16.count <= 4000 else {
         throw Failure.unsupported
+      }
+      // Some Chromium editors accept AXValue but silently discard it. Pick
+      // the keyboard path before dispatch only for a proven empty editor.
+      if webEditors.contains(ref), let focus, CFEqual(focus, node),
+        canTypeIntoEmptyEditor(attribute(node, "AXValue") as? String, text)
+      {
+        try keyboard("computer_type", ["text": text])
+        return ["dispatched": true, "method": "focusedEditor"]
       }
       status = AXUIElementSetAttributeValue(node, "AXValue" as CFString, text as CFString)
     case "computer_scroll":
