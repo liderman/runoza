@@ -1,3 +1,4 @@
+import { ComputerResume } from "../../packages/app/src/ComputerResume.tsx";
 import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ThemeProvider } from "@gravity-ui/uikit";
@@ -129,6 +130,65 @@ for (const locale of ["ru", "en"] as const)
         await waitFor(() =>
           expect(screen.getAllByText(allowed)).toHaveLength(2),
         );
+      },
+    );
+  }
+for (const locale of ["ru", "en"] as const)
+  for (const theme of ["light", "dark"] as const) {
+    test(
+      "Screen Recording recovery is explicit, scoped and refreshes on focus " +
+        locale +
+        " " +
+        theme,
+      async () => {
+        let granted = false;
+        const user = userEvent.setup();
+        const resume = vi.fn(async () => undefined);
+        const clearScreenResume = vi.fn(async () => {});
+        const openSettings = vi.fn(async () => {});
+        const bridge = {
+          screenResume: async () => ({ run: "original", granted }),
+          clearScreenResume,
+          openSettings,
+        } as unknown as NonNullable<
+          import("@runoza/platform").DesktopBridge["computer"]
+        >;
+        const view = (run: string, disabled = false) => (
+          <ThemeProvider theme={theme}>
+            <ComputerResume
+              key={run}
+              id="chat"
+              bridge={bridge}
+              locale={locale}
+              run={run}
+              disabled={disabled}
+              resume={resume}
+            />
+          </ThemeProvider>
+        );
+        const panel = render(view("other"));
+        expect(screen.queryByRole("status")).toBeNull();
+        panel.rerender(view("original", true));
+        await user.click(
+          await screen.findByRole("button", {
+            name: locale === "ru" ? "Открыть настройки" : "Open Settings",
+          }),
+        );
+        expect(openSettings).toHaveBeenCalledWith("screen", locale);
+        granted = true;
+        await act(async () => {
+          window.dispatchEvent(new Event("focus"));
+        });
+        const proceed = await screen.findByRole("button", {
+          name: locale === "ru" ? "Продолжить" : "Continue",
+        });
+        await user.click(proceed);
+        expect(resume).not.toHaveBeenCalled();
+        panel.rerender(view("original"));
+        await user.click(proceed);
+        expect(resume).toHaveBeenCalledTimes(1);
+        expect(clearScreenResume).toHaveBeenCalledWith("chat");
+        expect(screen.queryByRole("status")).toBeNull();
       },
     );
   }

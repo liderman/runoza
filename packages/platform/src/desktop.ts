@@ -57,6 +57,10 @@ export interface ComputerAccess {
 }
 export interface DesktopBridge {
   readonly computer?: {
+    screenResume?(
+      id: string,
+    ): Promise<{ run: string; granted: boolean } | null>;
+    clearScreenResume?(id: string): Promise<void>;
     permissions?(): Promise<{ accessibility: boolean; screen: boolean }>;
     openSettings?(
       kind: "accessibility" | "screen",

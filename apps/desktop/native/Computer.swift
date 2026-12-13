@@ -187,12 +187,21 @@ final class Session {
     }
     visit(target.window, 0)
     try target.check()
-    return [
-      "window": target.label,
-      "frontmost": target.process.isActive
-        && equal(attribute(target.app, "AXFocusedWindow"), target.window), "elements": rows,
-      "truncated": truncated,
+    let frontmost = target.process.isActive
+      && equal(attribute(target.app, "AXFocusedWindow"), target.window)
+    var result: Object = [
+      "window": target.label, "frontmost": frontmost, "elements": rows, "truncated": truncated,
     ]
+    if control {
+      if !frontmost {
+        result["hint"] = "Use computer_focus and inspect again before input."
+      } else if truncated {
+        result["hint"] = "Partial controls. Use computer_find for a specific label. Only click refs with click:true. For window keys use computer_key without a ref."
+      } else if query != nil && !rows.contains(where: { $0["click"] != nil || $0["fill"] != nil }) {
+        result["hint"] = "No clickable or editable result. Search for AXButton or AXTextField. Use computer_key without a ref for Tab or PageDown. If controls are missing use computer_view when available."
+      }
+    }
+    return result
   }
   func perform(_ tool: String, _ args: Object) throws -> Object {
     try target.check()

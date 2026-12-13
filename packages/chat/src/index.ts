@@ -295,6 +295,7 @@ export async function createRun(
       control: boolean;
       visual?: boolean;
       canRequest?: boolean;
+      canRequestVisual?: boolean;
     };
     browserScope?: boolean;
     approvalClient?: string;
@@ -385,6 +386,7 @@ export async function createRun(
             input.computer.control,
             !!input.computer.visual,
             ...(input.computer.canRequest ? ["request"] : []),
+            ...(input.computer.canRequestVisual ? ["requestVisual"] : []),
           ]
         : []),
     ]),

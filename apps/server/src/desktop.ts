@@ -265,10 +265,11 @@ export async function registerDesktop(app: FastifyInstance, ctx: AuthContext) {
     },
     async (req) => {
       const d = await device(req);
-      await sql`UPDATE desktop_jobs SET status=${req.body.error ? "failed" : "completed"},result=${JSON.stringify(req.body.result ?? null)}::jsonb,error_code=${req.body.error ?? null},payload='{}' WHERE id=${req.params.id}::uuid AND device_id=${d.id}::uuid AND status='dispatched' AND expires_at>now()`.execute(
-        db,
-      );
-      return { ok: true };
+      const updated =
+        await sql`UPDATE desktop_jobs SET status=${req.body.error ? "failed" : "completed"},result=${JSON.stringify(req.body.result ?? null)}::jsonb,error_code=${req.body.error ?? null},payload='{}' WHERE id=${req.params.id}::uuid AND device_id=${d.id}::uuid AND status='dispatched' AND expires_at>now()`.execute(
+          db,
+        );
+      return { ok: updated.numAffectedRows === 1n };
     },
   );
 }

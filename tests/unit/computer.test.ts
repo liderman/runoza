@@ -1,3 +1,4 @@
+import { WindowTools } from "../../packages/agent/src/window-tools.ts";
 import { test } from "node:test";
 import { strict as assert } from "node:assert";
 import { EventEmitter } from "node:events";
@@ -49,7 +50,18 @@ test("computer intent, input and permission ceilings", () => {
     true,
   );
 });
-async function fixture(control = true, visual = false, onDemand = false) {
+async function fixture(
+  control = true,
+  visual = false,
+  onDemand = false,
+  screen?: {
+    permission: string;
+    accept?: boolean;
+    events: string[];
+    nativeFailure?: boolean;
+    accessibility?: boolean;
+  },
+) {
   const id = randomUUID();
   const powerMonitor = new EventEmitter();
   const webContents = Object.assign(new EventEmitter(), {
@@ -68,8 +80,14 @@ async function fixture(control = true, visual = false, onDemand = false) {
     {
       powerMonitor,
       systemPreferences: {
-        isTrustedAccessibilityClient: () => true,
-        getMediaAccessStatus: () => "granted",
+        isTrustedAccessibilityClient: () => screen?.accessibility ?? true,
+        getMediaAccessStatus: () => screen?.permission ?? "granted",
+      },
+      dialog: {
+        async showMessageBox() {
+          screen?.events.push("prompt");
+          return { response: screen?.accept ? 0 : 1 };
+        },
       },
       globalShortcut: {
         register: (_: string, cb: () => void) => {
@@ -92,6 +110,9 @@ async function fixture(control = true, visual = false, onDemand = false) {
             : { control: true, label: input.args?.app, count: calls.length };
         }
         calls.push(input.tool);
+        if (input.tool === "computer_request_visual")
+          return { visual: !!screen?.accept };
+        if (screen?.nativeFailure) throw Error("COMPUTER_SCREEN_PERMISSION");
         return input.tool === "computer_snapshot"
           ? { elements: [{ ref: 1 }] }
           : { dispatched: true };
@@ -100,6 +121,12 @@ async function fixture(control = true, visual = false, onDemand = false) {
         stopped = true;
       },
     }),
+    screen
+      ? {
+          beforeScreenRestart: async () => screen.events.push("save"),
+          open: async () => screen.events.push("settings"),
+        }
+      : undefined,
   );
   const session = onDemand
     ? broker.prepare(id, "ru")
@@ -690,4 +717,201 @@ test("Mac policy resolves a single current AX target and escalates dangerous or 
     undefined,
   );
   assert.equal(assessComputer("computer_click", input, "{}"), undefined);
+});
+
+test("Mac screen settings wait for result ACK, save before opening, revoke window and consume once", async () => {
+  for (const nativeFailure of [false, true]) {
+    const events: string[] = [];
+    const { broker, job, stopped } = await fixture(true, nativeFailure, false, {
+      permission: nativeFailure ? "granted" : "denied",
+      events,
+      accept: true,
+      nativeFailure,
+    });
+    try {
+      const view = job("computer_view");
+      await assert.rejects(broker.action(view), /SCREEN_RESTART/);
+      await broker.afterResult(randomUUID());
+      assert.deepEqual(events, ["prompt"]);
+      await broker.afterResult(view.id);
+      await broker.afterResult(view.id);
+      assert.deepEqual(events, ["prompt", "save", "settings"]);
+      assert.equal(stopped(), true);
+      await assert.rejects(broker.action(job("computer_snapshot")), /DENIED/);
+    } finally {
+      broker.close();
+    }
+  }
+});
+test("screen cancellation, refusal and missing local consent do not disclose pixels or repeat prompts", async () => {
+  for (const permission of ["granted", "denied"]) {
+    const events: string[] = [];
+    const { broker, job, calls } = await fixture(true, false, false, {
+      permission,
+      events,
+    });
+    try {
+      for (let i = 0; i < 2; i++)
+        await assert.rejects(
+          broker.action(job("computer_view")),
+          /SCREEN_DECLINED/,
+        );
+      assert.deepEqual(
+        calls,
+        permission === "granted" ? ["computer_request_visual"] : [],
+      );
+      assert.deepEqual(events, permission === "denied" ? ["prompt"] : []);
+      await broker.action(job("computer_snapshot"));
+    } finally {
+      broker.close();
+    }
+  }
+  const events: string[] = [];
+  const { broker, job } = await fixture(true, false, false, {
+    permission: "denied",
+    events,
+    accept: true,
+  });
+  const view = job("computer_screenshot");
+  await assert.rejects(broker.action(view), /SCREEN_RESTART/);
+  broker.cancel(view.id);
+  await broker.afterResult(view.id);
+  assert.deepEqual(events, ["prompt"]);
+});
+test("control does not grant visual access until local consent; internal tool is private", async () => {
+  const { broker, job, calls, id } = await fixture(true, false, false, {
+    permission: "granted",
+    events: [],
+    accept: true,
+  });
+  try {
+    await assert.rejects(
+      broker.action(job("computer_request_visual")),
+      /DENIED/,
+    );
+    assert.equal(broker.state(id).visual, false);
+    await broker.action(job("computer_view"));
+    await broker.action(job("computer_view"));
+    assert.equal(broker.state(id).visual, true);
+    assert.deepEqual(calls, [
+      "computer_request_visual",
+      "computer_view",
+      "computer_view",
+    ]);
+  } finally {
+    broker.close();
+  }
+});
+test("screen restart stores an expiring route for the same server and device only", () => {
+  const { screenTicket, pendingScreen } = createRequire(import.meta.url)(
+    "../../apps/desktop/src/screen-recovery.cjs",
+  );
+  const config = {
+    server: "https://example.test",
+    deviceId: randomUUID(),
+    token: "secret",
+  };
+  const id = randomUUID(),
+    run = randomUUID();
+  const screenResume = screenTicket(config, {
+    id,
+    run,
+    grant: "secret",
+    snapshot: randomUUID(),
+  });
+  assert.deepEqual(Object.keys(screenResume).sort(), [
+    "device",
+    "expires",
+    "id",
+    "run",
+    "server",
+  ]);
+  assert.equal(pendingScreen({ ...config, screenResume }).run, run);
+  for (const change of [
+    { deviceId: randomUUID() },
+    { server: "https://other.test" },
+    { token: null },
+    { screenResume: { ...screenResume, expires: 0 } },
+    { screenResume: { ...screenResume, id: "../" } },
+  ])
+    assert.equal(
+      pendingScreen({ ...config, screenResume, ...change }),
+      undefined,
+    );
+});
+test("native function schemas follow current actionable refs; UUID churn and mixed tools cannot defeat the stop", () => {
+  const w = new WindowTools();
+  const tools = [
+    "computer_click",
+    "computer_scroll",
+    "computer_press",
+    "computer_key",
+    "computer_wheel",
+    "computer_view",
+    "browser_click",
+  ].map((name) => ({ name, parameters: { properties: {} } }));
+  const names = () => w.restrict(tools).map((t) => t.name);
+  assert.deepEqual(names(), ["computer_view", "browser_click"]);
+  for (const name of ["computer_press", "computer_click", "computer_wheel"]) {
+    const snapshot = randomUUID();
+    w.record(
+      "computer_find",
+      false,
+      JSON.stringify({
+        snapshot,
+        elements: [
+          { ref: 1, role: "AXStaticText" },
+          { ref: 2, click: true },
+          { ref: 3, click: true, disabled: true },
+        ],
+      }),
+    );
+    assert.deepEqual(names(), [
+      "computer_click",
+      "computer_key",
+      "computer_view",
+      "browser_click",
+    ]);
+    assert.deepEqual(w.restrict(tools)[0]?.parameters?.properties, {
+      snapshot: { type: "string", enum: [snapshot] },
+      ref: { type: "integer", enum: [2] },
+    });
+    w.record(name, true, "COMPUTER_STALE_SNAPSHOT. Refresh");
+    assert.equal(names().includes("computer_click"), false);
+  }
+  assert.equal(w.stop, "stale");
+  assert.match(w.notice(true)!, /Остановился/);
+  const progress = new WindowTools();
+  for (let i = 0; i < 5; i++) {
+    progress.record("computer_press", true, "COMPUTER_FOCUS_REQUIRED");
+    progress.record("computer_click", false, "{}");
+  }
+  assert.equal(progress.stop, undefined);
+  progress.record("computer_view", true, "COMPUTER_SCREEN_RESTART. Stop.");
+  assert.match(progress.notice(false)!, /Screen Recording/);
+});
+test("missing Accessibility prompts once without starting the driver or asking for images", async () => {
+  const events: string[] = [];
+  const { broker, job, calls } = await fixture(true, false, true, {
+    permission: "denied",
+    events,
+    accept: true,
+    accessibility: false,
+  });
+  try {
+    for (let i = 0; i < 2; i++)
+      await assert.rejects(
+        broker.action(
+          job("computer_request_access", {
+            app: "Fixture",
+            purpose: "Read the heading",
+          }),
+        ),
+        /ACCESSIBILITY_REQUIRED/,
+      );
+    assert.deepEqual(events, ["prompt", "settings"]);
+    assert.deepEqual(calls, []);
+  } finally {
+    broker.close();
+  }
 });

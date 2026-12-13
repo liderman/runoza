@@ -45,6 +45,7 @@ export interface CodingConfig {
     control: boolean;
     visual?: boolean;
     canRequest?: boolean;
+    canRequestVisual?: boolean;
   };
   browserScope?: boolean;
   research?: boolean;

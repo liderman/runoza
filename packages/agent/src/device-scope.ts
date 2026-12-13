@@ -13,6 +13,7 @@ type Access = {
   control: boolean;
   visual?: boolean;
   canRequest?: boolean;
+  canRequestVisual?: boolean;
 };
 
 // A prepared desktop transport is not evidence that the user wants a web tab.
@@ -66,7 +67,9 @@ export async function deviceInstructions(
         : "VIEW ONLY. No clicks, typing, launches or changes. For changes tell the user to click the shared window indicator to stop, click the monitor again, choose the app, enable «Управление» (Control), click «Поделиться» (Share), then resend. Never attempt a workaround.";
   const visual = access.visual
     ? "Visual access enabled."
-    : "No automatic images. Prefer Accessibility. Saving a screenshot requires confirmation.";
+    : access.canRequestVisual
+      ? "When Accessibility cannot reach the needed content, use computer_view. The Mac will ask for visual consent on first use. Never repeat a refused request. Coordinates require a fresh image, not the accessibility tree."
+      : "No automatic images. Prefer Accessibility. Saving a screenshot requires confirmation.";
   return (
     "\n## Mac window access\n" +
     mode +
@@ -132,6 +135,22 @@ export function windowRefreshHint(tool: string, visual: boolean) {
         ? "Call computer_view for a new visual snapshot. Use only its exact snapshot ID and image pixels."
         : "Coordinates require a new approved image. Prefer an AX element with computer_find or computer_snapshot.")
     );
+  if (tool === "computer_press")
+    return (
+      code +
+      "Use computer_snapshot then computer_key with no ref for Tab, PageDown or other window keys. Only computer_press requires a focused:true ref."
+    );
+  if (tool === "computer_scroll")
+    return (
+      code +
+      "Find a scrollbar with scroll, or use computer_snapshot then computer_key PageDown. Do not scroll a label or group."
+    );
+  if (tool === "computer_click")
+    return (
+      code +
+      "Find the button with click:true in a fresh observation. Never click a static label. " +
+      (visual ? "If controls are missing, use computer_view." : "")
+    );
   return (
     code +
     "Read computer_snapshot or computer_find again. Use only the new snapshot and its listed refs. Do not retry a change without checking the outcome first."
@@ -160,13 +179,36 @@ export function windowObservationValid(
     if (args.ref === undefined)
       return tool === "computer_key" || tool === "computer_type";
     if (visual || !Array.isArray(result.elements)) return false;
-    return result.elements.some(
-      (e: { ref: number; focused?: boolean; scroll?: string }) =>
-        e.ref === args.ref &&
-        (tool !== "computer_press" || e.focused === true) &&
-        (tool !== "computer_scroll" || !!e.scroll),
+    const row = result.elements.find(
+      (e: { ref: number }) => e.ref === args.ref,
     );
+    return validWindowElement(tool, row);
   } catch {
     return false;
+  }
+}
+export function validWindowElement(
+  tool: string,
+  row?: Record<string, unknown>,
+) {
+  if (!row) return false;
+  if (tool === "computer_read")
+    return row.moreText === true || typeof row.value === "string";
+  if (row.disabled) return false;
+  switch (tool) {
+    case "computer_press":
+      return row.focused === true;
+    case "computer_scroll":
+      return !!row.scroll;
+    case "computer_click":
+      return row.click === true;
+    case "computer_fill":
+      return row.fill === true;
+    case "computer_focus_element":
+      return row.focusable === true;
+    case "computer_action":
+      return Array.isArray(row.actions) && row.actions.length > 0;
+    default:
+      return false;
   }
 }

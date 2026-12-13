@@ -1,3 +1,4 @@
+import { WindowTools } from "./window-tools.ts";
 import {
   stripWindowEchoes,
   isUndispatchedWindowArgs,
@@ -102,6 +103,9 @@ function deviceFailure(
         code +
         ". Stop. Ask the user to select the window again in Runóza and start a new request."
       );
+    case "COMPUTER_SCREEN_RESTART":
+    case "COMPUTER_SCREEN_DECLINED":
+      return code + ". Stop and wait for the user. Do not retry.";
     case "COMPUTER_SCREEN_PERMISSION":
       return (
         code +
@@ -471,6 +475,10 @@ export class PiAgentRuntime implements AgentRuntime {
     const needsApp = () =>
       !!computerAccess?.canRequest && !computerAccess.control;
     let requestDenied = false;
+    const windows = new WindowTools();
+    const canView = !!(
+      computerAccess?.visual || computerAccess?.canRequestVisual
+    );
     let windowInputAttempted = false;
     const prompt = buildAgentPrompt({
       code: initialScope.mode === "code",
@@ -559,7 +567,7 @@ export class PiAgentRuntime implements AgentRuntime {
           ? computerControlTools
           : {},
       ),
-      ...Object.keys(computerAccess?.visual ? computerVisualTools : {}),
+      ...Object.keys(canView ? computerVisualTools : {}),
       ...(browserEnabled
         ? [
             ...Object.keys(browserTools),
@@ -946,7 +954,7 @@ export class PiAgentRuntime implements AgentRuntime {
                   ).rows.length > 0;
               if (!known) {
                 const output = computer
-                  ? windowRefreshHint(computer, !!computerAccess?.visual)
+                  ? windowRefreshHint(computer, canView)
                   : "BROWSER_STALE_SNAPSHOT. Take a fresh browser_snapshot and use its exact ID and ref. References from earlier snapshots or runs cannot be reused.";
                 const failed = (
                   await sql<{
@@ -1555,12 +1563,7 @@ export class PiAgentRuntime implements AgentRuntime {
                   "EXECUTION_UNKNOWN",
                   "BROWSER_DEVICE_UNAVAILABLE",
                 ].includes(code);
-                const output = deviceFailure(
-                  code,
-                  unknown,
-                  name,
-                  !!computerAccess?.visual,
-                );
+                const output = deviceFailure(code, unknown, name, canView);
                 await sql`UPDATE code_actions SET status=${unknown ? "unknown" : "failed"},output=${output} WHERE id=${a.id}::uuid AND status='running'`.execute(
                   db,
                 );
@@ -1740,6 +1743,18 @@ export class PiAgentRuntime implements AgentRuntime {
           {
             ...tool,
             execute: async (...args) => {
+              if (windows.stop)
+                return {
+                  terminate: true,
+                  isError: true,
+                  details: {},
+                  content: [
+                    {
+                      type: "text",
+                      text: "Window session paused. Do not retry.",
+                    },
+                  ],
+                };
               if (fatal) throw new ExecutionError(fatal);
               await authorized();
               if (++calls > maxSteps * 4 && maxSteps > 0) {
@@ -2104,7 +2119,14 @@ export class PiAgentRuntime implements AgentRuntime {
           : undefined;
       let afterWindowAction = false;
       let observedWindow = false;
-      const observeComputer = (name: string, failed: boolean) => {
+      const observeComputer = (
+        name: string,
+        failed: boolean,
+        output: string,
+      ) => {
+        windows.record(name, failed, output);
+        if (computerAccess && name === "computer_view" && !failed)
+          computerAccess.visual = true;
         if (
           !computerAccess ||
           !isComputerTool(name) ||
@@ -2130,14 +2152,17 @@ export class PiAgentRuntime implements AgentRuntime {
             "computer_view",
           ].includes(name);
         afterWindowAction = true;
-        verifyComputer = nextComputerObservation(
-          name,
-          failed,
-          !!computerAccess.visual,
-        );
+        verifyComputer = windows.refreshing
+          ? "computer_snapshot"
+          : nextComputerObservation(name, failed, !!computerAccess.visual);
       };
       for (const m of recovered?.messages ?? [])
-        if (m.role === "toolResult") observeComputer(m.toolName, !!m.isError);
+        if (m.role === "toolResult")
+          observeComputer(
+            m.toolName,
+            !!m.isError,
+            m.content[0]?.type === "text" ? m.content[0].text : "",
+          );
       let retryWindowArgs = false,
         retriedWindowArgs = false;
       let browserCalled = [...currentResults].some(isBrowserTool);
@@ -2175,6 +2200,8 @@ export class PiAgentRuntime implements AgentRuntime {
                     return !needsApp() || !name?.startsWith("computer_");
                   });
                 }
+                if (computerAccess && Array.isArray(body.tools))
+                  body.tools = windows.restrict(body.tools);
                 if (input.reasoning?.max_tokens === undefined)
                   delete body.max_tokens;
                 delete body.max_completion_tokens;
@@ -2243,6 +2270,7 @@ export class PiAgentRuntime implements AgentRuntime {
           return stream;
         },
         finishTurn: async ({ message }) => {
+          if (windows.stop) return { action: "end" as const };
           if (
             fatal ||
             signal.aborted ||
@@ -2308,7 +2336,13 @@ export class PiAgentRuntime implements AgentRuntime {
       agent.subscribe(async (e) => {
         if (e.type === "message_end" && e.message.role === "toolResult") {
           currentResults.add(e.message.toolName);
-          observeComputer(e.message.toolName, !!e.message.isError);
+          observeComputer(
+            e.message.toolName,
+            !!e.message.isError,
+            e.message.content[0]?.type === "text"
+              ? e.message.content[0].text
+              : "",
+          );
           browserCalled ||= isBrowserTool(e.message.toolName);
         }
         // Each model turn is a separate paragraph; token deltas within a turn
@@ -2427,10 +2461,17 @@ export class PiAgentRuntime implements AgentRuntime {
         for (const addition of additions) agent.steer(addition);
         if (recovered) {
           agent.state.messages = recovered.messages;
-          await agent.continue();
+          if (!windows.stop) await agent.continue();
         } else await agent.prompt(messages);
         if (fatal) throw new ExecutionError(fatal);
         signal.throwIfAborted();
+        const notice = windows.notice(
+          /\p{Script=Cyrillic}/u.test(currentRequest),
+        );
+        if (notice)
+          await input.onText(
+            (text.trim() ? text.trimEnd() + "\n\n" : "") + notice,
+          );
         if (agent.state.errorMessage)
           throw new ExecutionError(
             maxSteps > 0 && turns > maxSteps

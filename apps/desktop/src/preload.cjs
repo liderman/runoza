@@ -11,6 +11,10 @@ contextBridge.exposeInMainWorld(
     ...(process.argv.includes("--runoza-computer")
       ? {
           computer: Object.freeze({
+            screenResume: (id) =>
+              ipcRenderer.invoke("desktop:computer:screen-resume", id),
+            clearScreenResume: (id) =>
+              ipcRenderer.invoke("desktop:computer:screen-clear", id),
             permissions: () =>
               ipcRenderer.invoke("desktop:computer:permissions"),
             openSettings: (kind, locale) =>

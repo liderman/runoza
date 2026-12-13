@@ -101,7 +101,7 @@ export const computerReadTools = {
 };
 export const computerVisualTools = {
   computer_view: tool(
-    "Observe the selected window image and OCR text centers in image pixels, origin top left. Use its snapshot exactly. No file attachment. Prefer AX when available.",
+    "Observe the selected window image and OCR text centers in image pixels, origin top left. Use its snapshot exactly. No file attachment. Prefer AX. If the tree cannot reach needed content, the Mac can request visual access on first use.",
   ),
 };
 export const computerControlTools = {
@@ -133,14 +133,17 @@ export const computerControlTools = {
     { snapshot, ref, text: text(4000) },
   ),
   computer_press: tool(
-    "Press a key in the selected window on its focused element. Verify with a new snapshot.",
+    "Only use ref with focused:true. For Tab or PageDown prefer computer_key without a ref. Verify with a new snapshot.",
     { snapshot, ref, key: { enum: keys } },
   ),
-  computer_scroll: tool("Scroll one step on a scrollbar marked scroll.", {
-    snapshot,
-    ref,
-    direction,
-  }),
+  computer_scroll: tool(
+    "Only scroll a scrollbar with an explicit scroll property. Otherwise use computer_key PageDown or a fresh computer_view and computer_wheel.",
+    {
+      snapshot,
+      ref,
+      direction,
+    },
+  ),
   computer_pointer: tool(
     "Move, click, double-click or right-click at visual snapshot pixels in the foreground window. Prefer AX refs.",
     {

@@ -99,7 +99,8 @@ async function actionFor(db: Database, id: string) {
         AND (CASE WHEN a.tool='computer_request_access' THEN r.coding_config->'computer'->>'canRequest'='true'
           WHEN r.coding_config->'computer'->>'canRequest'='true' AND r.coding_config->'computer'->>'control' IS DISTINCT FROM 'true' THEN false
           ELSE (a.tool IN ('computer_snapshot','computer_read','computer_screenshot','computer_windows','computer_select','computer_find','computer_wait') OR
-             CASE WHEN a.tool='computer_view' THEN r.coding_config->'computer'->>'visual'='true' ELSE r.coding_config->'computer'->>'control'='true' END) END)
+             CASE WHEN a.tool='computer_view' THEN (r.coding_config->'computer'->>'visual'='true' OR (
+               r.coding_config->'computer'->>'canRequestVisual'='true' AND r.coding_config->'computer'->>'control'='true')) ELSE r.coding_config->'computer'->>'control'='true' END) END)
         AND EXISTS(SELECT 1 FROM desktop_devices d WHERE d.id=r.browser_device_id AND d.owner_id=r.owner_id AND d.revoked_at IS NULL)
       )) AND (c.desktop_workspace_id IS NULL OR EXISTS(SELECT 1 FROM desktop_workspaces w JOIN desktop_devices d ON d.id=w.device_id WHERE w.id=c.desktop_workspace_id AND d.owner_id=u.id AND d.revoked_at IS NULL)) AND f.flags->>'chat'='true' AND (CASE WHEN a.tool IN ('mcp_list','mcp_call') THEN f.flags->>'mcp'='true' ELSE f.flags->>'code'='true' AND r.mode='code' END) AND ((c.project_id IS NULL AND c.owner_id=u.id) OR EXISTS(SELECT 1 FROM projects p LEFT JOIN project_members pm ON pm.project_id=p.id AND pm.user_id=u.id WHERE p.id=c.project_id AND (p.owner_id=u.id OR pm.role='editor')))`.execute(
       db,

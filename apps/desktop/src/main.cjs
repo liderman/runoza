@@ -54,15 +54,26 @@ function validateServer(raw) {
     throw Error("Remote servers must use HTTPS.");
   return u.origin;
 }
+const { screenTicket, pendingScreen } = require("./screen-recovery.cjs");
 const store = () => path.join(app.getPath("userData"), "device.enc");
+// Serialize atomic replacements so a system-requested restart cannot leave a
+// partially written device profile or let a slower old save overwrite it.
+let saving = Promise.resolve();
 async function save() {
   if (!safeStorage.isEncryptionAvailable())
     throw Error("The system credential store is unavailable.");
-  await fs.writeFile(
-    store(),
-    safeStorage.encryptString(JSON.stringify(config)),
-    { mode: 0o600 },
-  );
+  const bytes = safeStorage.encryptString(JSON.stringify(config));
+  const pending = saving.then(async () => {
+    const file = store() + ".tmp-" + crypto.randomUUID();
+    try {
+      await fs.writeFile(file, bytes, { mode: 0o600, flag: "wx", flush: true });
+      await fs.rename(file, store());
+    } finally {
+      await fs.unlink(file).catch(() => {});
+    }
+  });
+  saving = pending.catch(() => {});
+  return pending;
 }
 async function request(url, body, auth = true, credentials = config) {
   const response = await fetch(credentials.server + "/api/v1" + url, {
@@ -167,7 +178,12 @@ async function authenticatedWindow(cookie) {
     sameSite: "lax",
     path: "/",
   });
-  await win.loadURL(config.server);
+  const restore = pendingScreen(config);
+  if (restore && !restore.opened) {
+    await win.loadURL(config.server + "/#/chats/" + restore.id);
+    restore.opened = true;
+    await save();
+  } else await win.loadURL(config.server);
   void poll();
 }
 async function connect(raw) {
@@ -247,12 +263,18 @@ async function poll() {
                 : "LOCAL_EXECUTION_FAILED";
             }
             try {
-              await request(
+              const ack = await request(
                 "/desktop/jobs/" + job.id + "/result",
                 { result, error },
                 true,
                 credentials,
               );
+              if (
+                error === "COMPUTER_SCREEN_RESTART" &&
+                ack.ok &&
+                credentials.token === config.token
+              )
+                await computer?.afterResult(job.id);
             } catch {
             } finally {
               active.delete(job.id);
@@ -327,11 +349,39 @@ app.whenReady().then(async () => {
       if (!config.token) throw Error("COMPUTER_UNAVAILABLE");
       return settings.open(kind, locale);
     });
+    const resumeFor = (e, id) => {
+      trusted(e);
+      const ticket = pendingScreen(config);
+      if (
+        ticket &&
+        ticket.id === id &&
+        new URL(win.webContents.getURL()).hash.split("?")[0] === "#/chats/" + id
+      )
+        return ticket;
+    };
+    ipcMain.handle("desktop:computer:screen-resume", (e, id) => {
+      const ticket = resumeFor(e, id);
+      return ticket
+        ? { run: ticket.run, granted: settings.status().screen }
+        : null;
+    });
+    ipcMain.handle("desktop:computer:screen-clear", async (e, id) => {
+      if (resumeFor(e, id)) {
+        delete config.screenResume;
+        await save();
+      }
+    });
     computer = require("./computer.cjs").createComputer(
       win,
       require("electron"),
       undefined,
-      settings,
+      {
+        ...settings,
+        async beforeScreenRestart(payload) {
+          config.screenResume = screenTicket(config, payload);
+          await save();
+        },
+      },
     );
     for (const method of ["start", "prepare", "state", "close"])
       ipcMain.handle("desktop:computer:" + method, (e, ...args) => {

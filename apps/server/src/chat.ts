@@ -695,6 +695,7 @@ export async function registerChat(
         control: boolean;
         visual?: boolean;
         canRequest?: boolean;
+        canRequestVisual?: boolean;
       };
       browserScope?: boolean;
       approvalClient?: string;
@@ -734,6 +735,7 @@ export async function registerChat(
                 control: { type: "boolean" },
                 visual: { type: "boolean" },
                 canRequest: { type: "boolean" },
+                canRequestVisual: { type: "boolean" },
               },
               ["grant", "control"],
             ),

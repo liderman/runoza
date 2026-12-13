@@ -37,6 +37,7 @@ import { ComposerModeMenu } from "./ComposerModeMenu.tsx";
 import { ComposerModelPicker } from "./ComposerModelPicker.tsx";
 import { ConversationInfo } from "./ConversationInfo.tsx";
 import { CodeWorkspace } from "./CodeWorkspace.tsx";
+import { ComputerResume } from "./ComputerResume.tsx";
 import { ComputerButton } from "./ComputerButton.tsx";
 import { BrowserPanel } from "./BrowserPanel.tsx";
 import { ContextMeter } from "./ContextMeter.tsx";
@@ -809,7 +810,18 @@ export function ChatWorkspace({
             ? { executionTarget: "server" }
             : {}),
           ...(sharedBrowser ? { browserGrant: sharedBrowser } : {}),
-          ...(computer ? { computer } : {}),
+          ...(computer
+            ? {
+                computer: {
+                  ...computer,
+                  ...(computerBridge?.screenResume &&
+                  (computer.control ||
+                    ("canRequest" in computer && computer.canRequest))
+                    ? { canRequestVisual: true }
+                    : {}),
+                },
+              }
+            : {}),
           ...(sharedBrowser && browserBridge?.tabAction
             ? { browserTabs: true }
             : {}),
@@ -1521,6 +1533,38 @@ export function ChatWorkspace({
                       )}
                   </Flex>
                 )}
+                {computerBridge?.screenResume &&
+                  id &&
+                  lastRun &&
+                  lastRun.id === snapshot?.runs.at(-1)?.id &&
+                  codeEnabled &&
+                  !readOnly && (
+                    <ComputerResume
+                      key={id + lastRun.id}
+                      bridge={computerBridge}
+                      id={id}
+                      run={lastRun.id}
+                      locale={locale}
+                      disabled={
+                        !!(
+                          active ||
+                          busy ||
+                          queueWaiting ||
+                          editing ||
+                          planning ||
+                          prompt.trim() ||
+                          fileIds.length ||
+                          revisionReferences.length ||
+                          searchProject ||
+                          !modelAvailable ||
+                          approvalUnavailable
+                        )
+                      }
+                      resume={() =>
+                        send(locale === "ru" ? "Продолжи" : "Continue")
+                      }
+                    />
+                  )}
                 {fileIds.length > 0 && (
                   <Flex
                     gap="spacing-2"

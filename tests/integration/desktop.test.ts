@@ -318,6 +318,7 @@ test("desktop linking, ownership, queue fencing, offline and revocation", async 
       ],
     ] as const;
     let nativeOnly = false;
+    let pause: "stale" | "screen" | undefined;
     let round = 0;
     let followUp = false;
     let skippedFollowUpTools = false;
@@ -341,15 +342,29 @@ test("desktop linking, ownership, queue fencing, offline and revocation", async 
         );
         assert.equal(
           tools.some((t) => t.function.name === "computer_click"),
-          step > 0,
+          pause === "stale" ? step >= 2 && step % 2 === 0 : step === 2,
         );
         assert.equal(
           tools.some((t) => t.function.name === "computer_snapshot"),
           step > 0,
         );
         assert.ok(!JSON.stringify(req.body).includes(computerGrant));
-        const call = step < 3 ? nativeCalls[step] : undefined;
-        if (step === 4)
+        if (pause === "screen")
+          assert.equal(
+            tools.some((t) => t.function.name === "computer_view"),
+            step > 0,
+          );
+        const call =
+          pause === "screen" && step === 2
+            ? ["computer_view", {}]
+            : pause === "stale" && step >= 2 && step <= 6
+              ? step % 2 === 0
+                ? ["computer_click", { snapshot: randomUUID(), ref: 1 }]
+                : nativeCalls[1]
+              : step < 3
+                ? nativeCalls[step]
+                : undefined;
+        if (!pause && step === 4)
           assert.ok(JSON.stringify(req.body).includes(verifiedSnapshot));
         const delta = call
           ? {
@@ -392,7 +407,9 @@ test("desktop linking, ownership, queue fencing, offline and revocation", async 
       );
       assert.equal(
         tools.some((entry) => entry.function.name === "computer_click"),
-        followUp && !keepsSkippingTools,
+        followUp &&
+          !keepsSkippingTools &&
+          followUpCalls[round - 1]?.[0] === "computer_snapshot",
       );
       assert.ok(!JSON.stringify(req.body).includes(computerGrant));
       const pretend = followUp && (keepsSkippingTools || !skippedFollowUpTools);
@@ -551,7 +568,7 @@ test("desktop linking, ownership, queue fencing, offline and revocation", async 
     } as unknown as StorageService;
     async function checkBrowserRun(
       runId: string,
-      expectedCalls: typeof calls | typeof followUpCalls | typeof nativeCalls,
+      expectedCalls: readonly (readonly [string, unknown, unknown])[],
     ) {
       const completion = executeRun(
         db,
@@ -580,7 +597,14 @@ test("desktop linking, ownership, queue fencing, offline and revocation", async 
         );
         assert.equal(job.payload.tool, tool);
         assert.deepEqual(job.payload.args, args);
-        await call("/desktop/jobs/" + job.id + "/result", { result }, dh);
+        const ack = await call(
+          "/desktop/jobs/" + job.id + "/result",
+          tool === "computer_view" && pause === "screen"
+            ? { error: "COMPUTER_SCREEN_RESTART" }
+            : { result },
+          dh,
+        );
+        assert.equal(ack.ok, true);
       }
       await completion;
     }
@@ -714,6 +738,46 @@ test("desktop linking, ownership, queue fencing, offline and revocation", async 
       content: "Verified heading.",
     });
     assert.equal(round, 5);
+    for (const mode of ["screen", "stale"] as const) {
+      pause = mode;
+      round = 0;
+      const interrupted = await call(
+        browserPath,
+        {
+          ...browserRunPayload,
+          requestId: randomUUID(),
+          content: "Check the Fixture Mac window and inspect the heading.",
+          approvalMode: "ask",
+          computer: {
+            grant: computerGrant,
+            control: false,
+            canRequest: true,
+            canRequestVisual: true,
+          },
+        },
+        desktopHeaders,
+      );
+      await checkBrowserRun(
+        interrupted.id,
+        mode === "screen"
+          ? [nativeCalls[0], nativeCalls[1], ["computer_view", {}, null]]
+          : [nativeCalls[0], nativeCalls[1], nativeCalls[1], nativeCalls[1]],
+      );
+      const stopped = (
+        await sql<{
+          status: string;
+          content: string;
+        }>`SELECT r.status,m.content FROM chat_runs r JOIN messages m ON m.id=r.assistant_message_id WHERE r.id=${interrupted.id}::uuid`.execute(
+          db,
+        )
+      ).rows[0]!;
+      assert.equal(stopped.status, "completed");
+      assert.match(
+        stopped.content,
+        mode === "screen" ? /Screen Recording/ : /stopped after repeated/,
+      );
+      assert.equal(round, mode === "screen" ? 3 : 7);
+    }
     await sql`UPDATE desktop_devices SET last_seen=now()-interval '1 minute' WHERE id=${device.deviceId}::uuid`.execute(
       db,
     );

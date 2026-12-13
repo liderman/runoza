@@ -190,7 +190,7 @@ extension Session: Requests {}
 final class DesktopSession: Requests {
   var choices: [Choice]
   let control: Bool
-  let visual: Bool
+  private(set) var visual: Bool
   var selected: Choice?
   var session: Session?
   init(_ choices: [Choice], _ control: Bool, _ visual: Bool) {
@@ -280,6 +280,31 @@ final class DesktopSession: Requests {
 
   func perform(_ tool: String, _ args: Object) throws -> Object {
     if tool == "computer_request_access" { return try requestAccess(args) }
+    if tool == "computer_request_visual" {
+      guard control, !choices.isEmpty else { throw Failure.denied }
+      guard CGPreflightScreenCaptureAccess() else { throw Failure.screen }
+      if !visual {
+        let ru = CommandLine.arguments.last == "ru"
+        let ui = NSApplication.shared
+        ui.setActivationPolicy(.accessory)
+        let alert = NSAlert()
+        alert.messageText = ru ? "Разрешить снимки подключённых окон?" : "Allow images of shared windows?"
+        alert.informativeText = ru
+          ? "До конца сеанса Runóza сможет передавать снимки подключённых окон и распознанный текст модели и участникам чата. Проверьте, нет ли в окнах личных данных. Остановить доступ — ⌘⇧."
+          : "For the remainder of this session, Runóza can share window images and recognized text with the model and chat participants. Check for private data first. Press ⌘⇧. to stop."
+        alert.addButton(withTitle: ru ? "Разрешить" : "Allow")
+        alert.addButton(withTitle: ru ? "Отказать" : "Decline")
+        alert.buttons[0].keyEquivalent = ""
+        alert.buttons[1].keyEquivalent = "\r"
+        ui.activate(ignoringOtherApps: true)
+        let answer = alert.runModal()
+        alert.window.orderOut(nil)
+        ui.deactivate()
+        guard answer == .alertFirstButtonReturn else { return ["declined": true] }
+        visual = true
+      }
+      return state()
+    }
     if tool == "computer_windows" {
       let windows: [Object] = choices.map {
         [

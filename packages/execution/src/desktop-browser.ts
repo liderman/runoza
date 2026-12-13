@@ -56,7 +56,11 @@ export async function desktopBrowserAction(
     ...(computerGrant ? { computerGrant } : {}),
     lease,
   });
-  const accessRequest = tool === "computer_request_access";
+  const accessRequest = [
+    "computer_request_access",
+    "computer_view",
+    "computer_screenshot",
+  ].includes(tool);
   await sql`INSERT INTO desktop_jobs(id,device_id,browser_run_id,conversation_id,operation,payload,expires_at)
     VALUES (${id}::uuid,${scope.browser_device_id}::uuid,${runId}::uuid,${scope.conversation_id}::uuid,'browser.action',${payload}::jsonb, now()+make_interval(secs => ${accessRequest ? 190 : 70}))`.execute(
     db,

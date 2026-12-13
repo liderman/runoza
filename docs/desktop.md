@@ -124,6 +124,8 @@ For view-only access, visual access, or a specific window, select the monitor ic
 
 Optional visual access lets the agent inspect window images and local OCR results without a separate prompt for each frame. Saving a screenshot as a chat attachment always requires confirmation. Window data can reach the server, chat participants and the model. Choose windows without sensitive content. See the [usage, limitations and test notes](research/computer-use.md).
 
+If the controls are insufficient, the agent can ask for visual access during a control session. Screen Recording in macOS and consent to share window images are separate. If the system permission is missing, choose **Open Settings**. Runóza ends the current attempt before opening Settings and remembers the chat for 30 minutes. After a restart, select **Continue** in that chat. The agent needs fresh window access and must inspect the current state before acting. A restart never repeats a click or restores a previous grant.
+
 With control, routine navigation such as focusing a window, scrolling and opening settings can proceed without another prompt. In reviewer mode the reviewer can approve additional low-risk actions on identified controls. Unresolved actions, potentially destructive changes and coordinate clicks require confirmation unless full access is enabled. No click approval is remembered across snapshots.
 
 The indicator identifies the selected app. Click it or press **Command + Shift + Period** to revoke access. Switching conversations, locking the screen, sleep or a 15-minute timeout also ends sharing.

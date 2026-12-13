@@ -56,13 +56,15 @@ function nativeDriver(
             },
             !payload
               ? 600000
-              : payload.tool === "computer_request_access"
-                ? 170000
-                : ["computer_view", "computer_screenshot"].includes(
-                      payload.tool,
-                    )
-                  ? 22000
-                  : 12000,
+              : payload.tool === "computer_request_visual"
+                ? 140000
+                : payload.tool === "computer_request_access"
+                  ? 170000
+                  : ["computer_view", "computer_screenshot"].includes(
+                        payload.tool,
+                      )
+                    ? 22000
+                    : 12000,
           ),
         };
         if (payload) child.stdin.write(JSON.stringify(payload) + "\n");
@@ -203,8 +205,32 @@ function createComputer(
       throw Error("COMPUTER_ACCESS_DENIED");
     if (route.declined === job.browser_run_id)
       throw Error("COMPUTER_ACCESS_DECLINED");
-    if (!systemPreferences.isTrustedAccessibilityClient(false))
+    if (!systemPreferences.isTrustedAccessibilityClient(false)) {
+      if (settings && route.accessPrompt !== job.browser_run_id) {
+        route.accessPrompt = job.browser_run_id;
+        route.job = job.id;
+        try {
+          const { response } = await dialog.showMessageBox(win, {
+            message: route.ru
+              ? "Для управления окном разрешите универсальный доступ в macOS"
+              : "Allow Accessibility in macOS to control the window",
+            detail: route.ru
+              ? "После выдачи доступа вернитесь в чат и напишите «Продолжи»."
+              : "Once enabled, return to this chat and say “Continue”.",
+            buttons: route.ru
+              ? ["Открыть настройки", "Отмена"]
+              : ["Open Settings", "Cancel"],
+            defaultId: 1,
+            cancelId: 1,
+          });
+          if (!response && (active ?? prepared) === route && current(route.id))
+            await settings.open("accessibility", route.ru ? "ru" : "en");
+        } finally {
+          route.job = null;
+        }
+      }
       throw Error("COMPUTER_ACCESSIBILITY_REQUIRED");
+    }
     const initial = !active;
     const session = active ?? { ...route, count: 0 };
     active = session;
@@ -298,7 +324,11 @@ function createComputer(
       "computer_scroll",
       "computer_press",
     ].includes(tool);
-    if (tool === "computer_view" && !session.visual)
+    if (
+      tool === "computer_view" &&
+      !session.visual &&
+      (!session.control || !settings)
+    )
       throw Error("COMPUTER_ACCESS_DENIED");
     if (
       !observe &&
@@ -326,26 +356,30 @@ function createComputer(
     session.snapshot = null;
     session.job = job.id;
     try {
+      if (visual && session.blockedRun === job.browser_run_id)
+        throw Error("COMPUTER_SCREEN_DECLINED");
       if (
         visual &&
         systemPreferences.getMediaAccessStatus("screen") !== "granted"
-      ) {
-        const { response } = await dialog.showMessageBox(win, {
-          message: session.ru
-            ? "Для снимка окна разрешите запись экрана в настройках macOS"
-            : "Enable Screen Recording in macOS for window screenshots",
-          buttons: session.ru
-            ? ["Открыть настройки", "Отмена"]
-            : ["Open Settings", "Cancel"],
-          cancelId: 1,
-        });
-        if (!response && active === session)
-          if (settings) await settings.open("screen", session.ru ? "ru" : "en");
-          else
-            await shell.openExternal(
-              "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture",
-            );
+      )
         throw Error("COMPUTER_SCREEN_PERMISSION");
+      if (tool === "computer_view" && !session.visual) {
+        const consent = await session.driver.request({
+          tool: "computer_request_visual",
+          args: {},
+        });
+        if (
+          active !== session ||
+          !current(session.id) ||
+          Date.now() >= session.expires
+        )
+          throw Error("COMPUTER_ACCESS_DENIED");
+        if (consent.visual !== true || consent.declined) {
+          session.blockedRun = job.browser_run_id;
+          throw Error("COMPUTER_SCREEN_DECLINED");
+        }
+        session.visual = true;
+        win.webContents.send("desktop:computer:window", state(session.id));
       }
       const result = await session.driver.request({ tool, args });
       if (active !== session || !current(session.id))
@@ -374,6 +408,34 @@ function createComputer(
       return result;
     } catch (error) {
       if (
+        error.message === "COMPUTER_SCREEN_PERMISSION" &&
+        active === session &&
+        current(session.id)
+      ) {
+        session.blockedRun = job.browser_run_id;
+        const { response } = await dialog.showMessageBox(win, {
+          message: session.ru
+            ? "Разрешить Runóza запись экрана в macOS?"
+            : "Allow Screen Recording for Runóza in macOS?",
+          detail: session.ru
+            ? "Для снимка окна нужно системное разрешение. Задача остановится. Если macOS перезапустит Runóza, этот чат откроется снова. Для продолжения потребуется заново подключить окно."
+            : "Window images require system permission. The task will stop. If macOS restarts Runóza, this chat will reopen. Share the window again to continue.",
+          buttons: session.ru
+            ? ["Открыть настройки", "Отмена"]
+            : ["Open Settings", "Cancel"],
+          defaultId: 1,
+          cancelId: 1,
+        });
+        if (response !== 0 || active !== session || !current(session.id))
+          throw Error("COMPUTER_SCREEN_DECLINED");
+        session.restart = {
+          jobId: job.id,
+          id: session.id,
+          run: job.browser_run_id,
+        };
+        throw Error("COMPUTER_SCREEN_RESTART");
+      }
+      if (
         [
           "COMPUTER_ACTION_UNKNOWN",
           ...(session.count === 1 ? ["COMPUTER_WINDOW_UNAVAILABLE"] : []),
@@ -393,8 +455,33 @@ function createComputer(
     state,
     close,
     action,
+    async afterResult(jobId) {
+      const session = active;
+      if (
+        !session?.restart ||
+        session.restart.jobId !== jobId ||
+        !current(session.id)
+      )
+        return;
+      const { id, run } = session.restart;
+      session.restart = undefined;
+      await settings?.beforeScreenRestart?.({ id, run });
+      if (active !== session || !current(id)) return;
+      close();
+      if (settings) await settings.open("screen", session.ru ? "ru" : "en");
+      else
+        await shell.openExternal(
+          "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture",
+        );
+    },
     cancel(id) {
-      if (id && active?.job === id) close();
+      if (
+        id &&
+        (prepared?.job === id ||
+          active?.job === id ||
+          active?.restart?.jobId === id)
+      )
+        close();
     },
   };
 }
