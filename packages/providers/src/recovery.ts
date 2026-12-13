@@ -57,6 +57,7 @@ const stableCodes = new Set([
   "PLAN_TARGET_CHANGED",
   "REVISION_UNAVAILABLE",
   "BROWSER_TOOL_REQUIRED",
+  "SEARCH_TOOL_REQUIRED",
   "COMPUTER_TOOL_REQUIRED",
 ]);
 // Long-context prefill can take well over 30 seconds. Cancellation and the
@@ -202,9 +203,12 @@ export function managedStream(
           if (event.type !== "start" || !started) out.push(event);
           if (event.type === "start") started = true;
         };
-        const requiredToolCode = control.retryWithTool?.startsWith("computer_")
-          ? "COMPUTER_TOOL_REQUIRED"
-          : "BROWSER_TOOL_REQUIRED";
+        const requiredToolCode =
+          control.retryWithTool === "web_search"
+            ? "SEARCH_TOOL_REQUIRED"
+            : control.retryWithTool?.startsWith("computer_")
+              ? "COMPUTER_TOOL_REQUIRED"
+              : "BROWSER_TOOL_REQUIRED";
         const raw = streamSimple(model, ctx, {
           ...options,
           signal,

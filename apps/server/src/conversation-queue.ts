@@ -17,6 +17,7 @@ import {
 } from "@runoza/chat";
 const revision = { type: "integer", minimum: 1, maximum: 2147483647 };
 const inputProperties = {
+  timeZone: { type: "string", minLength: 1, maxLength: 100 },
   content: { type: "string", minLength: 1, maxLength: 32000 },
   providerId: uuid,
   model: { type: "string", minLength: 1, maxLength: 200 },

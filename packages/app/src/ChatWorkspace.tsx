@@ -468,7 +468,9 @@ export function ChatWorkspace({
       !active || queue.state?.paused || item.input.steerRunId !== active.id,
   );
   const followupLabel = locale === "ru" ? "Отправить уточнение" : "Send update";
+  const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const queueSelection: Partial<QueuedInputContent> = {
+    timeZone,
     ...(selected
       ? {
           providerId: JSON.parse(selected)[0] as string,
@@ -805,6 +807,7 @@ export function ChatWorkspace({
       await api
         .request<ChatRun>("/conversations/" + chatId + "/runs", "POST", {
           requestId: pending.current.requestId,
+          timeZone,
           approvalClient,
           ...((executionEnabled || sharedBrowser) && !command
             ? { executionTarget: "server" }

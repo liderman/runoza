@@ -60,6 +60,7 @@ import { changeJournal, observeWorkspace } from "./change-journal.ts";
 import { agentFiles, createFileTools } from "./agent-files.ts";
 import { limitToolResult, resultText, textPage } from "./result-budget.ts";
 import { historyTool } from "./history-tools.ts";
+import { currentClock, withClock, requiresWebSearch } from "./turn-context.ts";
 import { searchTools, SEARCH_PROMPT } from "./search-tools.ts";
 const deviceTools = { ...computerTools, ...allBrowserTools };
 function isDeviceTool(name: string): name is keyof typeof deviceTools {
@@ -2163,6 +2164,11 @@ export class PiAgentRuntime implements AgentRuntime {
       const verifyBrowser =
         browserEnabled && requestsLiveBrowser(currentRequest);
       const asksForBrowserSkill = currentRequest.includes(BROWSER_SKILL_ID);
+      const searchAvailable = boundedTools.some((t) => t.name === "web_search");
+      let focusSearch =
+        !verifyBrowser &&
+        !devices.windowTask &&
+        requiresWebSearch(currentRequest, input.history);
       // A restored transcript also contains earlier requests in this conversation.
       // Only calls recorded for this run can establish live device state.
       const currentResults = new Set<string>();
@@ -2264,6 +2270,11 @@ export class PiAgentRuntime implements AgentRuntime {
             "runoza.provider_kind": input.connection.kind,
             "runoza.model": input.model,
           });
+          const searchFirst =
+            focusSearch &&
+            searchAvailable &&
+            !verifyComputer &&
+            !currentResults.has("web_search");
           const stream = managedStream(
             m as Model<"openai-completions">,
             c,
@@ -2313,6 +2324,22 @@ export class PiAgentRuntime implements AgentRuntime {
                 }
                 if (computerAccess && Array.isArray(body.messages))
                   body.messages = compactWindowMessages(body.messages);
+                if (Array.isArray(body.messages)) {
+                  const instructions =
+                    currentClock(config?.timeZone) +
+                    (searchFirst
+                      ? "\nPublic web lookup requested. Call web_search now with public keywords for the user's topic, including any requested date. Resolve follow-ups from the user's messages. Earlier assistant claims are not evidence. Do not send private data."
+                      : focusSearch && !searchAvailable
+                        ? "\nNo web search provider is available for this request. Do not claim to have searched. Explain the limitation unless you have another permitted source of live evidence."
+                        : "");
+                  body.messages = withClock(body.messages, instructions);
+                }
+                if (searchFirst && Array.isArray(body.tools)) {
+                  body.tools = body.tools.filter(
+                    (tool) =>
+                      (tool.function?.name ?? tool.name) === "web_search",
+                  );
+                }
                 if (input.reasoning?.max_tokens === undefined)
                   delete body.max_tokens;
                 delete body.max_completion_tokens;
@@ -2355,13 +2382,15 @@ export class PiAgentRuntime implements AgentRuntime {
                 afterWindowAction &&
                 !!verifyComputer &&
                 boundedTools.some((t) => t.name === verifyComputer),
-              retryWithTool: !verifyBrowser
-                ? verifyComputer
-                : asksForBrowserSkill && !currentResults.has("skills_read")
-                  ? "skills_read"
-                  : browserCalled
-                    ? undefined
-                    : "browser_snapshot",
+              retryWithTool: searchFirst
+                ? "web_search"
+                : !verifyBrowser
+                  ? verifyComputer
+                  : asksForBrowserSkill && !currentResults.has("skills_read")
+                    ? "skills_read"
+                    : browserCalled
+                      ? undefined
+                      : "browser_snapshot",
             },
           );
           void stream.result().then(
@@ -2403,6 +2432,7 @@ export class PiAgentRuntime implements AgentRuntime {
             });
           }
           const additions = (await input.takeInputs?.()) ?? [];
+          if (additions.length) focusSearch = false;
           for (const addition of additions) agent.steer(addition);
           if (additions.length && text.trim() && !text.endsWith("\n\n"))
             text += "\n\n";

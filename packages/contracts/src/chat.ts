@@ -38,6 +38,7 @@ export interface ContextEstimate {
   method: "estimated";
 }
 export interface CodingConfig {
+  timeZone?: string;
   browserTabs?: boolean;
   browserInteractions?: boolean;
   computer?: {

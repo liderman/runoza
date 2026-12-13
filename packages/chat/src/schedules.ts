@@ -316,6 +316,7 @@ export async function scheduleTick(db: Database, now = new Date()) {
           ).rows[0]!.id;
         const run = await createRun(trx, user, conversationId, {
           requestId: r.id,
+          timeZone: r.config.timezone,
           providerId: r.config.providerId,
           model: r.config.model,
           content: r.config.prompt,

@@ -1,0 +1,83 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  currentClock,
+  withClock,
+  requiresWebSearch,
+} from "../../packages/agent/src/turn-context.ts";
+
+test("the runtime date uses the client zone, handles midnight and DST, and leaves persisted prompts intact", () => {
+  const instant = new Date("2026-12-12T21:01:02Z");
+  assert.match(
+    currentClock(undefined, instant),
+    /2026-12-12, current time 21:01:02 \(UTC\)/,
+  );
+  assert.match(
+    currentClock("Europe/Moscow", instant),
+    /2026-12-13, current time 00:01:02/,
+  );
+  assert.match(
+    currentClock("America/New_York", new Date("2026-03-08T07:01:02Z")),
+    /03:01:02/,
+  );
+  const original = [
+    { role: "developer", content: "Rules" },
+    { role: "user", content: "Hello" },
+  ];
+  assert.deepEqual(withClock(original, "now"), [
+    { role: "developer", content: "Rules\n\nnow" },
+    original[1],
+  ]);
+  assert.equal(original[0]?.content, "Rules");
+  assert.deepEqual(withClock(original.slice(1), "now"), [
+    { role: "system", content: "now" },
+    original[1],
+  ]);
+});
+
+test("focus web search on public lookups, not local tasks or old assistant claims", () => {
+  const topic = "Найди события в мире за 10 декабря 2026 года";
+  for (const text of [
+    topic,
+    "поищи в интернете",
+    "Найди последние новости технологий",
+    "Search the web for open source agents",
+    "Find world events on December 10, 2026",
+  ])
+    assert.ok(requiresWebSearch(text, []), text);
+  for (const text of [
+    "не ищи в интернете",
+    "Поищи в интернете, но не используй поиск",
+    "Найди события за 2026 в логах",
+    "проверь события в календаре на сегодня",
+    "Найди новости в файле за 2026",
+    "Найди дату в репозитории",
+    "Find recent events in local logs",
+    "Explain how to search the web",
+    "Какая сегодня дата?",
+    "Ищи уже!",
+  ])
+    assert.ok(!requiresWebSearch(text, []), text);
+  const user = (content: string) => ({ role: "user", content });
+  const followup = "ищи уже!";
+  assert.ok(
+    requiresWebSearch(followup, [
+      user(topic),
+      user("технологии"),
+      user(followup),
+    ]),
+  );
+  assert.ok(
+    !requiresWebSearch(followup, [
+      { role: "assistant", content: topic },
+      user(followup),
+    ]),
+  );
+  assert.ok(
+    !requiresWebSearch(followup, [
+      user(topic),
+      user("только в файле"),
+      user(followup),
+    ]),
+  );
+});

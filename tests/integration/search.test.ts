@@ -61,14 +61,28 @@ test("search settings, organization scope, actual agent calls and revocation", a
       },
     );
     let round = 0;
+    let skipSearch = false;
     model.post("/v1/chat/completions", async (req, reply) => {
       const body = req.body as {
+        tool_choice?: { function: { name: string } };
         tools: { function: { name: string } }[];
         messages: { role: string; content: string }[];
       };
       assert.ok(!JSON.stringify(body).includes(secret));
       assert.ok(body.tools.some((x) => x.function.name === "web_search"));
-      const turn = round++;
+      const turn = round++ - 1;
+      assert.match(
+        body.messages[0]!.content,
+        /Runóza clock: today is \d{4}-\d{2}-\d{2}, current time \d{2}:\d{2}:\d{2} \(Europe\/Moscow\)/,
+      );
+      if (turn <= 0 || skipSearch)
+        assert.deepEqual(
+          body.tools.map((t) => t.function.name),
+          ["web_search"],
+        );
+      else assert.ok(body.tools.some((t) => t.function.name === "web_read"));
+      if (turn === 0 || turn === 4)
+        assert.equal(body.tool_choice?.function.name, "web_search");
       const last = body.messages.at(-1)!.content;
       const args =
         turn === 0
@@ -91,7 +105,12 @@ test("search settings, organization scope, actual agent calls and revocation", a
               },
             ],
           }
-        : { content: "Found [Exa](https://exa.ai/docs)" };
+        : {
+            content:
+              turn < 0 || skipSearch
+                ? "This date is in the future."
+                : "Found [Exa](https://exa.ai/docs)",
+          };
       const chunk = (delta: object, finish_reason: string | null) =>
         "data: " +
         JSON.stringify({
@@ -212,34 +231,47 @@ test("search settings, organization scope, actual agent calls and revocation", a
       { title: "Search" },
       client,
     );
+    const params = {
+      timeZone: "Europe/Moscow",
+      mode: "code",
+      content: "Найди события в мире за 10 декабря 2026 года",
+      providerId: provider,
+      model: "fixture",
+    };
+    await call(
+      "/conversations/" + chat.id + "/runs",
+      "POST",
+      { ...params, timeZone: "Nowhere/Unknown", requestId: randomUUID() },
+      client,
+      400,
+    );
     const run = await call(
       "/conversations/" + chat.id + "/runs",
       "POST",
       {
         requestId: randomUUID(),
-        mode: "chat",
-        content: "Look up Exa documentation",
-        providerId: provider,
-        model: "fixture",
+        ...params,
       },
       client,
     );
-    await executeRun(
-      db,
-      key,
-      run.id,
-      new PiAgentRuntime(
+    const execute = (id: string) =>
+      executeRun(
         db,
-        {
-          async acquire() {
-            throw Error("workspace not expected");
-          },
-          async sweep() {},
-        },
-        {} as StorageService,
         key,
-      ),
-    );
+        id,
+        new PiAgentRuntime(
+          db,
+          {
+            async acquire() {
+              throw Error("workspace not expected");
+            },
+            async sweep() {},
+          },
+          {} as StorageService,
+          key,
+        ),
+      );
+    await execute(run.id);
     const actions = (
       await sql<{
         tool: string;
@@ -257,7 +289,38 @@ test("search settings, organization scope, actual agent calls and revocation", a
         ["web_read", "completed"],
       ],
     );
-    assert.equal(round, 3);
+    assert.equal(round, 4);
+    const result = async (id: string) =>
+      (
+        await sql<{
+          status: string;
+          error_code: string | null;
+          content: string;
+        }>`select r.status,r.error_code,m.content from chat_runs r join messages m on m.id=r.assistant_message_id where r.id=${id}`.execute(
+          db,
+        )
+      ).rows[0]!;
+    assert.equal(
+      (await result(run.id)).content,
+      "Found [Exa](https://exa.ai/docs)",
+    );
+    skipSearch = true;
+    const followup = await call(
+      "/conversations/" + chat.id + "/runs",
+      "POST",
+      {
+        ...params,
+        mode: "chat",
+        requestId: randomUUID(),
+        content: "поищи в интернете",
+      },
+      client,
+    );
+    await execute(followup.id);
+    assert.equal(round, 6);
+    const failed = await result(followup.id);
+    assert.equal(failed.error_code, "SEARCH_TOOL_REQUIRED");
+    assert.doesNotMatch(failed.content, /in the future/);
     const current = await tools();
     const unknown = await current[1]!.execute("read", {
       sourceId: JSON.parse(actions[0]!.output).results[0].sourceId,

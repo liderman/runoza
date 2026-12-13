@@ -1,6 +1,7 @@
 import type { RevisionReferenceInput } from "./revision-references.ts";
 
 export interface QueuedInputContent {
+  timeZone?: string;
   content: string;
   /** Prefer delivery to this run at its next model turn when compatible. */
   steerRunId?: string;

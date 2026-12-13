@@ -298,6 +298,7 @@ export async function createRun(
       canRequestVisual?: boolean;
     };
     browserScope?: boolean;
+    timeZone?: string;
     approvalClient?: string;
     approvalMode?: "ask" | "arbiter" | "full";
     mode?: "chat" | "code";
@@ -327,6 +328,15 @@ export async function createRun(
   } = {},
 ) {
   input = { ...input };
+  if (input.timeZone !== undefined) {
+    try {
+      input.timeZone = new Intl.DateTimeFormat("en", {
+        timeZone: input.timeZone,
+      }).resolvedOptions().timeZone;
+    } catch {
+      fail(400, "INVALID_REQUEST");
+    }
+  }
   if (
     (input.revisionReferences?.length ?? 0) > 4 ||
     (input.retryMessageId && input.revisionReferences?.length)
@@ -375,6 +385,7 @@ export async function createRun(
       ...(input.revisionReferences?.length ? [input.revisionReferences] : []),
       ...(input.intent ? ["intent", input.intent] : []),
       ...(input.planAcceptance ? ["planAcceptance", input.planAcceptance] : []),
+      ...(input.timeZone ? ["timeZone", input.timeZone] : []),
       ...(input.browserGrant ? ["browserGrant", input.browserGrant] : []),
       ...(input.browserTabs ? ["browserTabs"] : []),
       ...(input.browserScope ? ["browserScope"] : []),
@@ -913,6 +924,7 @@ export async function createRun(
     const config = {
       ...(input.approvalClient ? { approvalClient: input.approvalClient } : {}),
       ...codingConfig(),
+      ...(input.timeZone ? { timeZone: input.timeZone } : {}),
       ...(browserDevice && input.computer ? { computer: input.computer } : {}),
       ...(browserDevice && input.browserTabs ? { browserTabs: true } : {}),
       ...(browserDevice && input.browserScope ? { browserScope: true } : {}),

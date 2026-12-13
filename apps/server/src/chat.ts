@@ -701,6 +701,7 @@ export async function registerChat(
         canRequestVisual?: boolean;
       };
       browserScope?: boolean;
+      timeZone?: string;
       approvalClient?: string;
       executionTarget?: "server";
       mode?: "chat" | "code";
@@ -745,6 +746,7 @@ export async function registerChat(
             browserTabs: { type: "boolean" },
             browserInteractions: { type: "boolean" },
             browserScope: { type: "boolean" },
+            timeZone: str(100),
             approvalClient: uuid,
             mode: { enum: ["chat", "code"] },
             requestId: uuid,
