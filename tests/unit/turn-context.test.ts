@@ -103,9 +103,12 @@ test("fresh source audits require evidence without overriding scope", () => {
     "Проведи аудит текущих исходников, только чтение. Не открывай сайты.",
     "Перепроверь реализацию в репозитории",
     "Review the source files in this repo",
+    "Review the implementation in the repository",
   ])
     assert.equal(requiresSourceAudit(s), true, s);
   for (const s of [
+    "Inspect this repository.",
+    "Проверь статус Git в репозитории",
     "Explain the repository layout",
     "Проверь погоду",
     "Проверь исходники без инструментов",

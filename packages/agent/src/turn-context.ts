@@ -117,9 +117,13 @@ export function requiresSourceAudit(text: string) {
     /(?:аудит|перепроверь|проверь|сверь|проанализируй|ревью|\b(?:audit|review|verify|recheck|inspect)\b)/iu.test(
       text,
     ) &&
-    /(?:исходник|исходн\p{L}*\s+код|в репозитори|по коду проекта|\b(?:source files?|source code|codebase|repository|repo)\b)/iu.test(
+    (/(?:исходник|исходн\p{L}*\s+код|по коду проекта|\b(?:source files?|source code|codebase)\b)/iu.test(
       text,
-    ) &&
+    ) ||
+      (/(?:репозитори|\b(?:repository|repo)\b)/iu.test(text) &&
+        /(?:реализаци|аудит кода|ревью кода|\b(?:implementation|code review|code audit)\b)/iu.test(
+          text,
+        ))) &&
     !/(?:не (?:читай|открывай (?:файл|проект)|используй (?:файл|инструмент)|обращайся|просматривай|проверяй)|без (?:инструмент|чтения|доступа)|по (?:памяти|истории|переписке)|только (?:по |этот )?(?:diff|патч|текст|фрагмент|git|описани)|\b(?:no tools|without (?:tools|reading|access)|(?:do not|don't|never) (?:read|access|inspect|use tools)|(?:provided|pasted|attached) (?:patch|diff|code|files?)|from memory|git only)\b)/iu.test(
       text,
     )
