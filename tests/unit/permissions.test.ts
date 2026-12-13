@@ -1,6 +1,48 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  commandCapabilities,
+  simpleInspection,
+} from "../../packages/permissions/src/shell.ts";
+import { hardBoundary } from "../../packages/permissions/src/risk.ts";
+test("literal grep can use inspection trust but scanning optimizations never grant access", () => {
+  assert.deepEqual(
+    commandCapabilities("grep -n 'export const' src/main.ts | head -10"),
+    ["inspect"],
+  );
+  assert.equal(simpleInspection("grep -rn export src | head -10"), true);
+  assert.equal(
+    simpleInspection(
+      'cd /tmp/work && grep -n "handler(" src/main.ts | head -20',
+    ),
+    true,
+  );
+  for (const cmd of [
+    "grep -rn export src",
+    "grep word .env",
+    "grep -f secrets input",
+    "grep word ../outside",
+    "grep word /etc/passwd",
+    "grep test src > out",
+    "grep word src && chmod 777 src",
+    "grep word src | sh",
+  ])
+    assert.equal(commandCapabilities(cmd), null, cmd);
+  for (const cmd of [
+    "grep foo bar > out",
+    "grep word src && chmod 777 src",
+    "grep word src | sh",
+    "grep $(cmd) file",
+  ])
+    assert.equal(simpleInspection(cmd), false, cmd);
+  for (const cmd of [
+    "export $(cat .env | xargs) && docker compose ps",
+    "docker volume rm my-db",
+    "chmod +x tool.sh",
+  ])
+    assert.equal(hardBoundary("execute", cmd), "DESTRUCTIVE_COMMAND");
+});
+import {
   eligibleForArbiter,
   eligibleForFullAccess,
   parseArbiterDecision,

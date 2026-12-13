@@ -88,6 +88,7 @@ function createHost({ approve, pty, sources }) {
           : resolve({
               output: r.output,
               exitCode: r.exitCode,
+              durationMs: r.durationMs,
               environment: `Local host: ${process.platform} ${process.arch}; shell: ${process.platform === "win32" ? "PowerShell" : "/bin/sh"}. Do not assume Linux packages or Python dependencies are installed.`,
             });
       });
@@ -126,6 +127,52 @@ function createHost({ approve, pty, sources }) {
       }
     }
     if (operation === "execute") return execute(root, p.command, id);
+    if (operation === "files.hashes") {
+      if (!Array.isArray(p.paths) || p.paths.length > 20)
+        throw Error("FILE_LIST_LIMIT");
+      const hashes = [];
+      let remaining = 262144;
+      for (const relative of p.paths) {
+        checkActive();
+        let file;
+        try {
+          const target = await safePath(root, relative);
+          const stat = await fs.lstat(target);
+          if (!stat.isFile() || stat.size > remaining) continue;
+          file = await fs.open(
+            target,
+            fs.constants.O_RDONLY |
+              (fs.constants.O_NOFOLLOW || 0) |
+              (fs.constants.O_NONBLOCK || 0),
+          );
+          const opened = await file.stat();
+          if (
+            !opened.isFile() ||
+            stat.ino !== opened.ino ||
+            stat.dev !== opened.dev ||
+            stat.size !== opened.size
+          )
+            continue;
+          const bytes = Buffer.alloc(stat.size);
+          remaining -= bytes.length;
+          const { bytesRead } = await file.read(bytes, 0, bytes.length, 0);
+          if (
+            bytesRead === bytes.length &&
+            (await file.stat()).size === bytes.length
+          )
+            hashes.push([
+              relative,
+              crypto.createHash("sha256").update(bytes).digest("hex"),
+            ]);
+        } catch {
+          // A disappearing or inaccessible file is not evidence of deletion.
+        } finally {
+          await file?.close();
+        }
+      }
+      checkActive();
+      return hashes;
+    }
     if (operation.startsWith("files.")) {
       const target = await safePath(
         root,

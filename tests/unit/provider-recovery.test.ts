@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { generate, providerFailureCode } from "@runoza/providers";
 
-test("provider retries before streaming, but not rejected or partial responses", async (t) => {
+test("standalone calls retry transient errors and discard incomplete structured answers", async (t) => {
   for (const scenario of [
     "connection",
     "busy",
@@ -65,9 +65,13 @@ test("provider retries before streaming, but not rejected or partial responses",
         }
         assert.equal(
           calls,
-          scenario === "connection" || scenario === "busy" ? 2 : 1,
+          scenario === "partial"
+            ? 4
+            : scenario === "connection" || scenario === "busy"
+              ? 2
+              : 1,
         );
-        if (scenario === "partial") assert.equal(text, "OK");
+        if (scenario === "partial") assert.equal(text, "");
       } finally {
         server.closeAllConnections();
         await new Promise<void>((resolve) => server.close(() => resolve()));

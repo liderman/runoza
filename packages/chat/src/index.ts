@@ -7,6 +7,7 @@ import {
 export * from "./conversation-queue.ts";
 import {
   queueModelRecovery,
+  DeferredModelRetry,
   modelRecoveryInstructions,
   generationBudget,
   remainingRunTime,
@@ -1526,13 +1527,8 @@ async function executeRunInternal(
         : "PROVIDER_UNAVAILABLE";
     if (
       !lost &&
-      [
-        "PROVIDER_UNAVAILABLE",
-        "PROVIDER_CONNECTION_FAILED",
-        "PROVIDER_TRANSIENT",
-        "STREAM_INTERRUPTED",
-        "PROVIDER_TIMEOUT",
-      ].includes(code) &&
+      e instanceof DeferredModelRetry &&
+      !deadlineExpired &&
       (await queueModelRecovery(db, id, { lease, reason: code }))
     )
       return;

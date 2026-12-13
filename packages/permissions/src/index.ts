@@ -1,5 +1,6 @@
 export { inspectReviewer } from "./diagnostics.ts";
 export { searchQueryAllowed } from "./risk.ts";
+export { simpleInspection } from "./shell.ts";
 import {
   hardBoundary,
   copiesPrivateValue,

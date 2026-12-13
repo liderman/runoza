@@ -68,6 +68,17 @@ function classify(words: string[]): TrustCapability | null {
       return "inspect";
   }
   if (name === "pwd" && !args.length) return "inspect";
+  if (name === "grep") {
+    let i = 0;
+    while (i < args.length && /^-[FinvwxclhH]+$/.test(args[i]!)) i++;
+    // Require a pattern and explicit local paths. Never authorize recursion,
+    // option operands, stdin, pattern files or implicit path discovery here.
+    return i + 1 < args.length &&
+      !args[i]!.startsWith("-") &&
+      args.slice(i + 1).every((p) => p !== "." && p !== "./" && literalPath(p))
+      ? "inspect"
+      : null;
+  }
   if (name === "cd" && args.length === 1 && literalPath(args[0]!))
     return "inspect";
   if (
@@ -100,4 +111,38 @@ export function commandCapabilities(source: string): TrustCapability[] | null {
     }
   }
   return [...required];
+}
+
+// An optimization only. Never use this predicate to grant access. For
+// example, recursive grep can inspect files outside the trusted read set.
+export function simpleInspection(source: string) {
+  // Quoted patterns may contain regex syntax. Only mask literal arguments,
+  // never shell substitutions, redirects or unquoted operators.
+  if (/[\r\n`$\\]/.test(source)) return false;
+  const tree = parseInspectionChain(
+    source
+      .replace(/'[^']*'|"[^"]*"/g, "'literal'")
+      .replace(/ 2>\/dev\/null(?= |$)/g, ""),
+  );
+  return (
+    !!tree &&
+    tree.pipelines.every((p) =>
+      p.commands.every((words) => {
+        const [name, ...args] = words;
+        if (name === "cd" && args.length === 1 && !args[0]!.startsWith("-"))
+          return true;
+        if (name === "grep")
+          return (
+            args.length > 0 &&
+            args.every(
+              (a) => !a.startsWith("-") || /^-[rRFinvwxclhHE]+$/.test(a),
+            )
+          );
+        return (
+          ["ls", "pwd", "cd", "head", "tail", "cat", "wc"].includes(name!) &&
+          classify(words) === "inspect"
+        );
+      }),
+    )
+  );
 }

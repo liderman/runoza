@@ -4,9 +4,78 @@ import { createRequire } from "node:module";
 import { mkdtemp, rm, readFile, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { observeWorkspace } from "../../packages/agent/src/change-journal.ts";
+import { FakeExecutor } from "@runoza/execution";
 const require = createRequire(import.meta.url);
 const { createHost } = require("../../apps/desktop/src/host.cjs");
 const proxyPath = "../../deploy/compose/egress-proxy.mjs";
+test("desktop batches shell observation without transferring file contents", async () => {
+  const root = await mkdtemp(join(tmpdir(), "runoza-observe-"));
+  const host = createHost({ approve: async () => true, pty: {} });
+  let requests = 0;
+  try {
+    for (const path of [
+      ".env",
+      ...Array.from({ length: 22 }, (_, i) => "file" + i),
+    ])
+      await host.action(
+        root,
+        "files.write",
+        { path, content: "private test text", expectedHash: null },
+        path,
+      );
+    await symlink(join(root, "file1"), join(root, "link"));
+    class Local extends FakeExecutor {
+      override async listFiles(path: string) {
+        requests++;
+        return host.action(root, "files.list", { path }, "list");
+      }
+      override async readFile(): Promise<never> {
+        throw Error("unexpected file download");
+      }
+      async observeHashes(paths: string[]): Promise<Map<string, string>> {
+        requests++;
+        const data = await host.action(root, "files.hashes", { paths }, "hash");
+        assert.doesNotMatch(
+          JSON.stringify(data),
+          /private test text|\.env|link/,
+        );
+        return new Map(data);
+      }
+    }
+    const hashes = await observeWorkspace(
+      new Local(),
+      new AbortController().signal,
+    );
+    assert.equal(hashes.size, 20);
+    assert.equal(requests, 2);
+    assert.equal(
+      hashes.get("file1"),
+      (await host.action(root, "files.read", { path: "file1" }, "read")).sha256,
+    );
+    assert.deepEqual(
+      await host.action(
+        root,
+        "files.hashes",
+        { paths: ["link", "../file1"] },
+        "bad",
+      ),
+      [],
+    );
+    await assert.rejects(
+      host.action(
+        root,
+        "files.hashes",
+        { paths: Array(21).fill("file1") },
+        "bad",
+      ),
+      /FILE_LIST_LIMIT/,
+    );
+  } finally {
+    host.stop();
+    await rm(root, { recursive: true, force: true });
+  }
+});
 test("desktop files: large append, conflict and symlink rejection", async () => {
   const root = await mkdtemp(join(tmpdir(), "runoza-host-"));
   const host = createHost({ approve: async () => true, pty: {} });
@@ -85,6 +154,7 @@ test("desktop watchdog executes once and cancellation invalidates pending approv
     );
     assert.equal(r.output, "runoza-local");
     assert.equal(r.exitCode, 0);
+    assert.ok(Number.isSafeInteger(r.durationMs) && r.durationMs >= 0);
     normal.stop();
   } finally {
     host.stop();

@@ -85,6 +85,7 @@ export async function observeWorkspace(
   signal: AbortSignal,
 ) {
   const hashes = new Map<string, string>();
+  const paths: string[] = [];
   const dirs = [""];
   let bytes = 0,
     reads = 0,
@@ -112,6 +113,11 @@ export async function observeWorkspace(
         if (entry.kind !== "file" || entry.size > 262144 - bytes || reads >= 20)
           continue;
         reads++;
+        if (executor.observeHashes) {
+          paths.push(path);
+          bytes += entry.size;
+          continue;
+        }
         try {
           const f = await executor.readFile(path, signal);
           bytes += Buffer.from(f.base64, "base64").length;
@@ -121,6 +127,20 @@ export async function observeWorkspace(
           signal.throwIfAborted();
           if (!(error instanceof ExecutionError)) throw error;
         }
+      }
+    } catch (error) {
+      signal.throwIfAborted();
+      if (!(error instanceof ExecutionError)) throw error;
+    }
+  }
+  if (executor.observeHashes && paths.length) {
+    try {
+      const batch = await executor.observeHashes(paths, signal);
+      if (batch) return batch;
+      for (const path of paths) {
+        signal.throwIfAborted();
+        const file = await executor.readFile(path, signal);
+        hashes.set(path, file.sha256);
       }
     } catch (error) {
       signal.throwIfAborted();

@@ -935,6 +935,7 @@ test(
               {} as StorageService,
             );
             disconnectNext = failure === "PROVIDER_CONNECTION_FAILED";
+            const startRequests = httpCalls;
             await executeRun(db, key, f.id, runtime);
             const queued = (
               await sql<{
@@ -947,6 +948,9 @@ test(
               )
             ).rows[0]!;
             assert.equal(queued.status, "queued");
+            // First turn with tools, then three failed requests. The final
+            // transport retry is reserved for the restored worker.
+            assert.equal(httpCalls - startRequests, 4);
             assert.equal(queued.model_journal_reason, failure);
             assert.equal(queued.model_recovery_count, 1);
             const sent: { runId: string; jobId: string }[] = [];
@@ -978,6 +982,7 @@ test(
               )
             ).rows[0]!;
             assert.equal(finished.status, "completed");
+            assert.equal(httpCalls - startRequests, 5);
             assert.equal(finished.model_recovery_count, 1);
             const events = await eventsAfter(db, f.id, 0);
             assert.equal(events.at(-1)?.model_journal_state, "final");

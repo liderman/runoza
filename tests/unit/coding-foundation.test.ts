@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   buildAgentPrompt,
   codingConfig,
+  requestsLiveBrowser,
 } from "../../packages/agent/src/prompt.ts";
 import {
   editContent,
@@ -18,6 +19,88 @@ import {
 } from "../../packages/providers/src/compaction.ts";
 import type { CodeAction } from "@runoza/contracts";
 import type { Executor } from "@runoza/execution";
+import {
+  readProjectGuidance,
+  instructionFile,
+  repositoryTask,
+  redundantComposeExport,
+} from "../../packages/agent/src/project-instructions.ts";
+import type { AgentTool } from "@earendil-works/pi-agent-core";
+
+test("browser implementation requests do not force a live browser operation", () => {
+  assert.equal(
+    requestsLiveBrowser("Доработай встроенный браузер и проверь тесты"),
+    false,
+  );
+  assert.equal(
+    requestsLiveBrowser(
+      "Открой сайт во встроенном браузере и проверь страницу",
+    ),
+    true,
+  );
+  assert.equal(repositoryTask("Проверь код в репозитории"), true);
+  assert.equal(repositoryTask("Не читай исходники"), false);
+  assert.equal(
+    repositoryTask("В репозитории прочитай только README.md"),
+    false,
+  );
+  assert.equal(
+    redundantComposeExport(
+      "cd repo && export $(cat .env | xargs) && docker-compose ps",
+    ),
+    true,
+  );
+  assert.equal(redundantComposeExport("docker compose ps"), false);
+  assert.equal(
+    redundantComposeExport("export $(cat .env | xargs) && npm run lint"),
+    false,
+  );
+});
+test("workspace instructions prefer AGENTS, respect a missing file and refuse symlinks", async () => {
+  for (const [names, expected] of [
+    [["CLAUDE.md", "AGENTS.md"], "AGENTS.md"],
+    [["CLAUDE.md"], "CLAUDE.md"],
+    [["README.md"], undefined],
+    [["link", "CLAUDE.md"], undefined],
+  ] as const) {
+    const entries = names.map((name) => ({
+      name: name === "link" ? "AGENTS.md" : name,
+      kind: name === "link" ? ("link" as const) : ("file" as const),
+      size: 10,
+    }));
+    const reads: string[] = [];
+    const tools = [
+      {
+        name: "workspace_list",
+        execute: async () => ({
+          details: {
+            instructionEntry: instructionFile(entries),
+          },
+          content: [
+            {
+              type: "text",
+              text: JSON.stringify({ entries }) + "\nExit code: 0",
+            },
+          ],
+        }),
+      },
+      {
+        name: "read_file",
+        execute: async (_: string, args: { path: string }) => {
+          reads.push(args.path);
+          return { content: [] };
+        },
+      },
+    ] as unknown as AgentTool[];
+    await readProjectGuidance(
+      tools,
+      new AbortController().signal,
+      "fixture",
+      1024,
+    );
+    assert.deepEqual(reads, expected ? [expected] : []);
+  }
+});
 
 test("prompt is deterministic, capability scoped and preserves permission/recovery rules", () => {
   const input = {

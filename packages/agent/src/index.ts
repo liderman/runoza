@@ -1,5 +1,12 @@
 import { compactWindowMessages, WindowTools } from "./window-tools.ts";
 import {
+  projectGuidance,
+  readProjectGuidance,
+  repositoryTask,
+  redundantComposeExport,
+  instructionFile,
+} from "./project-instructions.ts";
+import {
   stripWindowEchoes,
   isUndispatchedWindowArgs,
   windowEvidence,
@@ -163,7 +170,10 @@ import {
 export { deviceScope, deviceInstructions } from "./device-scope.ts";
 import { createSkillTools } from "./skill-tools.ts";
 export { BROWSER_SKILL_HINT } from "./prompt.ts";
-import { attemptAutomaticApproval } from "@runoza/permissions";
+import {
+  attemptAutomaticApproval,
+  simpleInspection,
+} from "@runoza/permissions";
 import { inSpan, startSpan, failure, recordMetrics } from "@runoza/telemetry";
 import {
   providerFailureCode,
@@ -240,6 +250,7 @@ export function artifactCommand(
   const code = `import os,stat,base64\nfd=os.open(${JSON.stringify(workspaceRoot)},os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW)\nparts=${JSON.stringify(path.split("/"))}\nfor part in parts[:-1]:\n n=os.open(part,os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW,dir_fd=fd);os.close(fd);fd=n\nf=os.open(parts[-1],os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK,dir_fd=fd)\ns=os.fstat(f)\nassert stat.S_ISREG(s.st_mode) and 0<s.st_size<=1048576\nb=os.read(f,1048577)\nassert len(b)<=1048576\nprint(base64.b64encode(b).decode())`;
   return "python3 -c " + quote(code);
 }
+export class DeferredModelRetry extends ExecutionError {}
 export class PiAgentRuntime implements AgentRuntime {
   constructor(
     private db: Database,
@@ -318,6 +329,7 @@ export class PiAgentRuntime implements AgentRuntime {
           project_id: string | null;
           assistant_message_id: string;
           mode: string;
+          approval_mode: string;
           intent: string;
           lease: string | null;
           plan_target: PlanTarget | null;
@@ -326,7 +338,7 @@ export class PiAgentRuntime implements AgentRuntime {
           desktop_workspace_id: string | null;
           browser_enabled: boolean;
           loop_guard: { tool?: LoopState };
-        }>`SELECT (${remainingRunTime("r")})::double precision AS remaining_ms,r.owner_id,c.organization_id,c.project_id,r.assistant_message_id,r.mode,r.intent,r.lease,r.plan_target,r.coding_config,r.loop_guard,c.desktop_workspace_id,r.browser_device_id IS NOT NULL AS browser_enabled,f.flags FROM chat_runs r JOIN conversations c ON c.id=r.conversation_id JOIN users u ON u.id=r.owner_id JOIN feature_flags f ON f.organization_id=c.organization_id JOIN provider_connections p ON p.id=r.provider_id WHERE r.id=${input.id}::uuid AND r.status='running' AND NOT u.disabled AND EXISTS(SELECT 1 FROM memberships m WHERE m.user_id=u.id AND m.organization_id=c.organization_id) AND f.flags->>'chat'='true' AND p.enabled AND p.models ? r.model`.execute(
+        }>`SELECT (${remainingRunTime("r")})::double precision AS remaining_ms,r.owner_id,c.organization_id,c.project_id,r.assistant_message_id,r.mode,r.approval_mode,r.intent,r.lease,r.plan_target,r.coding_config,r.loop_guard,c.desktop_workspace_id,r.browser_device_id IS NOT NULL AS browser_enabled,f.flags FROM chat_runs r JOIN conversations c ON c.id=r.conversation_id JOIN users u ON u.id=r.owner_id JOIN feature_flags f ON f.organization_id=c.organization_id JOIN provider_connections p ON p.id=r.provider_id WHERE r.id=${input.id}::uuid AND r.status='running' AND NOT u.disabled AND EXISTS(SELECT 1 FROM memberships m WHERE m.user_id=u.id AND m.organization_id=c.organization_id) AND f.flags->>'chat'='true' AND p.enabled AND p.models ? r.model`.execute(
           db,
         )
       ).rows[0];
@@ -517,6 +529,9 @@ export class PiAgentRuntime implements AgentRuntime {
           input.instructions +
           (initialScope.intent === "plan" ? "\n" + PLANNING_PROMPT : "")
         : prompt.text) +
+      (initialScope.mode === "code" && !devices.windowTask
+        ? projectGuidance
+        : "") +
       (await deviceInstructions(devices)) +
       (search.length ? SEARCH_PROMPT : "") +
       (config?.research && config.modelJournal && !devices.windowTask
@@ -561,6 +576,7 @@ export class PiAgentRuntime implements AgentRuntime {
       await authorized("code");
     };
     const files = agentFiles(db, input.id, () => authorized());
+    const warnedCompose = new Set<string>();
     const tools: AgentTool[] = [
       ...(initialScope.mode === "code" && initialScope.flags.code
         ? [
@@ -953,6 +969,26 @@ export class PiAgentRuntime implements AgentRuntime {
                           name === "execute" ? "command" : "path"
                         ]!;
 
+            if (
+              name === "execute" &&
+              initialScope.approval_mode === "arbiter" &&
+              redundantComposeExport(value) &&
+              !warnedCompose.has(value)
+            ) {
+              // No command was dispatched. Let the model resubmit a narrower
+              // action. An explicit repeat still goes through normal approval.
+              warnedCompose.add(value);
+              return {
+                content: [
+                  {
+                    type: "text",
+                    text: "Not executed. Exporting the entire .env file exposes secrets and requires manual approval. Run Docker Compose directly from the project directory so it loads its environment itself. Do not print or manually export credentials.",
+                  },
+                ],
+                details: {},
+                isError: true,
+              };
+            }
             // A fabricated or previous-run reference can never pass Electron's
             // snapshot check. Ask for a new observation before prompting the user.
             if (deviceTool && Object.hasOwn(args as object, "snapshot")) {
@@ -1093,6 +1129,9 @@ export class PiAgentRuntime implements AgentRuntime {
             if (!mc && !deviceTool) await acquire();
             await state("running");
             let observed: Map<string, string> | undefined;
+            let instructionEntry:
+              | { name: string; kind: string; size: number }
+              | undefined;
             try {
               if (deviceTool) {
                 const scope = await authorized("code");
@@ -1246,7 +1285,11 @@ export class PiAgentRuntime implements AgentRuntime {
                   details: { actionId: a.id, fileId },
                 };
               }
-              if (config?.structuredTools && name === "execute")
+              if (
+                config?.structuredTools &&
+                name === "execute" &&
+                !simpleInspection(value)
+              )
                 observed = await observeWorkspace(lease!.executor, signal);
               if (mc) {
                 const result = await runMcp(
@@ -1387,6 +1430,7 @@ export class PiAgentRuntime implements AgentRuntime {
                   (args as { path: string }).path,
                   signal,
                 );
+                instructionEntry = instructionFile(entries);
                 r = {
                   output: JSON.stringify({
                     entries: entries.slice(0, 200),
@@ -1596,7 +1640,11 @@ export class PiAgentRuntime implements AgentRuntime {
                       r.exitCode,
                   },
                 ],
-                details: { fileId, actionId: a.id },
+                details: {
+                  fileId,
+                  actionId: a.id,
+                  ...(instructionEntry ? { instructionEntry } : {}),
+                },
                 isError: r.exitCode !== 0,
               };
             } catch (e) {
@@ -1627,28 +1675,29 @@ export class PiAgentRuntime implements AgentRuntime {
                 e instanceof ExecutionError &&
                 (code === "EXECUTION_UNKNOWN" || code === "OUTPUT_LIMIT");
               const knownFileError =
-                e instanceof ExecutionError &&
-                (name === "read_file" ||
-                  name === "write_file" ||
-                  name === "edit_file" ||
-                  name === "workspace_search" ||
-                  name === "publish_file" ||
-                  name === "skills_copy" ||
-                  name === "files_export") &&
-                ([
-                  "FILE_PATH",
-                  "FILE_RANGE",
-                  "FILE_EDIT_INPUT",
-                  "FILE_EDIT_MATCH",
-                  "FILE_SEARCH_INPUT",
-                  "FILE_UNAVAILABLE",
-                  "FILE_CONFLICT",
-                  "FILE_CHUNK_SIZE",
-                  "FILE_SIZE",
-                  "ARTIFACT_INVALID",
-                  "ARTIFACT_PATH",
-                ].includes(code) ||
-                  (name === "read_file" && code === "FILE_UNAVAILABLE"));
+                (name === "workspace_list" && code === "FILE_LIST_LIMIT") ||
+                (e instanceof ExecutionError &&
+                  (name === "read_file" ||
+                    name === "write_file" ||
+                    name === "edit_file" ||
+                    name === "workspace_search" ||
+                    name === "publish_file" ||
+                    name === "skills_copy" ||
+                    name === "files_export") &&
+                  ([
+                    "FILE_PATH",
+                    "FILE_RANGE",
+                    "FILE_EDIT_INPUT",
+                    "FILE_EDIT_MATCH",
+                    "FILE_SEARCH_INPUT",
+                    "FILE_UNAVAILABLE",
+                    "FILE_CONFLICT",
+                    "FILE_CHUNK_SIZE",
+                    "FILE_SIZE",
+                    "ARTIFACT_INVALID",
+                    "ARTIFACT_PATH",
+                  ].includes(code) ||
+                    (name === "read_file" && code === "FILE_UNAVAILABLE")));
               await journal.finish(a.id, knownFileError ? "failed" : "unknown");
               if (observed) await journal.shell(a.id, observed, observed);
               if (commandIsUncertain || knownFileError) {
@@ -2074,7 +2123,7 @@ export class PiAgentRuntime implements AgentRuntime {
         cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
       };
       const messages: Message[] =
-        input.contextMessages ??
+        input.contextMessages?.slice() ??
         input.history.map((m) =>
           m.role === "user"
             ? { role: "user", content: m.content, timestamp: Date.now() }
@@ -2122,6 +2171,48 @@ export class PiAgentRuntime implements AgentRuntime {
           })
         : undefined;
       const recovered = await roundJournal?.restore();
+      if (
+        !recovered &&
+        initialScope.mode === "code" &&
+        !devices.windowTask &&
+        repositoryTask(currentRequest) &&
+        (initialScope.desktop_workspace_id || initialScope.project_id) &&
+        ["full", "arbiter"].includes(initialScope.approval_mode)
+      ) {
+        const guidance = await readProjectGuidance(
+          tools,
+          signal,
+          input.id,
+          Math.min(12000, Math.max(256, Math.floor(model.contextWindow / 16))),
+        );
+        if (guidance) {
+          const { id, args, result } = guidance;
+          const timestamp = Date.now();
+          messages.push(
+            {
+              role: "assistant",
+              api: model.api,
+              provider: model.provider,
+              model: model.id,
+              usage,
+              timestamp,
+              content: [
+                { type: "toolCall", id, name: "read_file", arguments: args },
+              ],
+              stopReason: "toolUse",
+            },
+            {
+              role: "toolResult",
+              toolCallId: id,
+              toolName: "read_file",
+              timestamp,
+              content: result.content,
+              details: result.details,
+              isError: !!result.isError,
+            },
+          );
+        }
+      }
       if (devices.nativeOnly && !recovered) {
         const read = tools.find((t) => t.name === "skills_read");
         await read?.execute(
@@ -2257,6 +2348,8 @@ export class PiAgentRuntime implements AgentRuntime {
       let retryWindowArgs = false,
         retriedWindowArgs = false;
       let browserCalled = [...currentResults].some(isBrowserTool);
+      let finalRetry = !!recovered?.finalRetry;
+      let deferredRetry = false;
       const agent = new Agent({
         initialState: {
           model,
@@ -2363,8 +2456,6 @@ export class PiAgentRuntime implements AgentRuntime {
                 typeof input.reasoning?.max_tokens === "number"
                   ? input.reasoning.max_tokens
                   : 0,
-              // Pi retries connection/HTTP failures only before receiving the stream.
-              maxRetries: 1,
               timeoutMs: MODEL_REQUEST_TIMEOUT_MS,
             },
             {
@@ -2377,6 +2468,11 @@ export class PiAgentRuntime implements AgentRuntime {
                 },
               },
               signal,
+              finalRetry,
+              deferFinalRetry: async () => {
+                deferredRetry = !!(await roundJournal?.canDeferRetry());
+                return deferredRetry;
+              },
               requireObservation:
                 !verifyBrowser &&
                 afterWindowAction &&
@@ -2393,6 +2489,7 @@ export class PiAgentRuntime implements AgentRuntime {
                       : "browser_snapshot",
             },
           );
+          finalRetry = false;
           void stream.result().then(
             (result) => {
               if (
@@ -2615,6 +2712,10 @@ export class PiAgentRuntime implements AgentRuntime {
         if (notice)
           await input.onText(
             (text.trim() ? text.trimEnd() + "\n\n" : "") + notice,
+          );
+        if (agent.state.errorMessage && deferredRetry)
+          throw new DeferredModelRetry(
+            providerFailureCode(agent.state.errorMessage),
           );
         if (agent.state.errorMessage)
           throw new ExecutionError(

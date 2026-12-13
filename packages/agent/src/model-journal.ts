@@ -3,6 +3,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { createHash } from "node:crypto";
 import { sql, type Database } from "@runoza/db";
 import { ExecutionError } from "@runoza/execution";
+import { transientFailure } from "@runoza/providers";
 import type { AgentMessage } from "@earendil-works/pi-agent-core";
 import type {
   AssistantMessage,
@@ -39,6 +40,7 @@ type Run = {
   status: string;
   model_round: number;
   model_recovery_count: number;
+  model_journal_reason: string | null;
   journal_tool_calls: number;
   max_agent_steps: number;
   coding_config: { modelJournal?: boolean } | null;
@@ -301,6 +303,16 @@ export function modelJournal(
     );
   };
   return {
+    async canDeferRetry() {
+      return transaction(async (trx, run) => {
+        if (run.model_recovery_count >= MODEL_RECOVERY_LIMIT) return false;
+        const round = await latest(trx, run.id);
+        return (
+          round?.state === "prepared" &&
+          !(await boundary(trx, run, round)).reason
+        );
+      });
+    },
     async retainWorkspace() {
       return transaction(
         async (trx, run) =>
@@ -335,6 +347,7 @@ export function modelJournal(
         ).rows;
         return {
           messages: checked.messages,
+          finalRetry: transientFailure(run.model_journal_reason ?? undefined),
           final: checked.final,
           text: run.content,
           reasoning: run.reasoning,

@@ -10,9 +10,9 @@ cancellation, ownership checks and idempotent submission. It never executes tool
 Automatic compaction runs before model requests, including inside a single long
 MCP task. It reserves the configured answer allowance and the protocol safety
 margin, then keeps additional headroom: 15% of the model window, at least 16,384
-tokens, capped at 30% of the usable input budget for small models. Large windows
-also use a 98,304-token working-set threshold so subsequent requests do not keep
-paying for very large prefills. The hard token check on the actual outgoing
+tokens, capped at 30% of the usable input budget for small models. With a
+1,000,000-token window and 981,808 usable input tokens, automatic compaction
+starts at 831,808 tokens. The hard token check on the actual outgoing
 payload remains in place; original history is retained.
 
 ## Checkpoint quality
@@ -46,6 +46,13 @@ because the tokenizers differ. A checkpoint is installed only after complete gen
 size validation and a second authorization/lease check. If proactive summarization
 fails while the original request still fits, work can continue with that unchanged
 context. If no safe context fits, the run stops with a specific error.
+
+The shared model transport retries transient failures up to three times per
+request, waiting 250, 500 and 1,000 ms. This includes summaries, reviews,
+titles and research. SDK retries are disabled. The run deadline, explicit budgets
+and cancellation still apply. Authentication and invalid input errors stop
+immediately. A partially received tool call is never replayed. A later model
+request can retry using the already recorded result of a previous tool.
 
 Model HTTP requests allow up to 180 seconds for long-context prefill, while Stop,
 lease checks still apply. Plain chat and manual compaction have no aggregate

@@ -50,7 +50,8 @@ import { mcpNetworkMigration } from "./mcp-network-migration.ts";
 import { agentFilesMigration } from "./agent-files-migration.ts";
 import { codingFoundationMigration } from "./coding-foundation-migration.ts";
 import { revisionReferencesMigration } from "./revision-references-migration.ts";
-export const SCHEMA_VERSION = "052_browser_settings";
+import { featureDefaultsMigration } from "./feature-defaults-migration.ts";
+export const SCHEMA_VERSION = "053_feature_defaults";
 export function createDatabase(connectionString: string) {
   const pool = new Pool({
     connectionString,
@@ -139,6 +140,7 @@ export const migrations: Record<string, Migration> = {
   "050_controls": approvalControls,
   "051_search": searchMigration,
   "052_browser_settings": browserSettingsMigration,
+  "053_feature_defaults": featureDefaultsMigration,
 };
 export function migrator(db: Database) {
   return new Migrator({

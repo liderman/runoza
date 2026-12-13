@@ -26,6 +26,8 @@ const scenarios = [
   "limit",
   "tool-limit",
   "after-tool",
+  "busy-after-tool",
+  "project-rules",
   "forged",
   "cancel",
   "summary",
@@ -52,13 +54,19 @@ test(
     const calls = new Map<string, number>(),
       prefix = "Saved first answer 😀. ";
     let afterFirst: (() => Promise<void>) | undefined;
+    let projectPayload = "";
     fixture.post("/v1/chat/completions", async (req, reply) => {
       const body = req.body as { model: string; tools?: unknown };
+      if (body.model === "project-rules") projectPayload = JSON.stringify(body);
       const n = (calls.get(body.model) ?? 0) + 1;
       calls.set(body.model, n);
-      if (body.model === "before" && n === 1)
+      if (
+        (body.model === "before" && n === 1) ||
+        (body.model === "busy-after-tool" && [1, 2, 3, 5, 6, 7].includes(n))
+      )
         return reply.code(503).send({ error: { message: "fixture" } });
       const tool =
+        (body.model === "busy-after-tool" && n === 4) ||
         (body.model === "long-task" && n <= 70) ||
         body.model === "tool-limit" ||
         (["after-tool", "approval-wait"].includes(body.model) && n === 1) ||
@@ -173,12 +181,24 @@ test(
         await sql`INSERT INTO conversations(id,organization_id,owner_id,title) VALUES (${conversation}::uuid,${org}::uuid,${owner}::uuid,'Recovery fixture')`.execute(
           db,
         );
+        if (model === "project-rules") {
+          const project = randomUUID();
+          await sql`INSERT INTO projects(id,organization_id,owner_id,name) VALUES (${project},${org},${owner},'Project fixture')`.execute(
+            db,
+          );
+          await sql`UPDATE conversations SET project_id=${project} WHERE id=${conversation}`.execute(
+            db,
+          );
+        }
         const run = await createRun(db, identity, conversation, {
           requestId: randomUUID(),
           providerId: provider,
           model,
           mode,
-          content: "Complete the fixture response.",
+          content:
+            model === "project-rules"
+              ? "Inspect this repository."
+              : "Complete the fixture response.",
           approvalMode: "full",
         });
         await sql`UPDATE chat_runs SET max_agent_steps=${limit},reasoning_config='{"max_tokens":128}'::jsonb WHERE id=${run.id}::uuid`.execute(
@@ -219,6 +239,41 @@ test(
         async sweep() {},
       };
       const runtime = new PiAgentRuntime(db, environments, storage);
+      await t.test(
+        "first request includes approved project guidance as a tool result",
+        async () => {
+          const run = await setup("project-rules", "code");
+          const executor = new Executor();
+          await executor.writeFile("AGENTS.md", "PRIMARY_PROJECT_MARKER", null);
+          await executor.writeFile("CLAUDE.md", "IGNORED_FALLBACK", null);
+          const agent = new PiAgentRuntime(
+            db,
+            {
+              ...environments,
+              async acquire() {
+                return {
+                  cwd: ".",
+                  executor,
+                  async check() {},
+                  async release() {},
+                };
+              },
+            },
+            storage,
+          );
+          await executeRun(db, key, run.id, agent);
+          const final = await state(run.id);
+          assert.equal(final.status, "completed", final.error_code ?? "");
+          assert.match(projectPayload, /PRIMARY_PROJECT_MARKER/);
+          assert.doesNotMatch(projectPayload, /IGNORED_FALLBACK/);
+          assert.equal(
+            JSON.parse(projectPayload)
+              .messages.find((m: { role: string }) => m.role === "tool")
+              .content.includes("PRIMARY_PROJECT_MARKER"),
+            true,
+          );
+        },
+      );
       for (const mode of ["chat", "code"] as const)
         for (const scenario of ["partial", "length", "before"]) {
           await t.test(
@@ -292,6 +347,19 @@ test(
             if (scenario === "forged")
               assert.equal(final.error_code, "RECOVERY_TOOL_CALL");
           }
+        },
+      );
+      await t.test(
+        "each HTTP call gets three retries without replaying an earlier command",
+        async () => {
+          commands = 0;
+          const run = await setup("busy-after-tool", "code", 64);
+          await executeRun(db, key, run.id, runtime);
+          const final = await state(run.id);
+          assert.equal(final.status, "completed", final.error_code ?? "");
+          assert.equal(final.recovery_count, 6);
+          assert.equal(calls.get("busy-after-tool"), 8);
+          assert.equal(commands, 1);
         },
       );
       await t.test(

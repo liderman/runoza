@@ -44,7 +44,41 @@ test("upgrade, concurrent migrations, idempotence, schema mismatch and durable q
     await sql`INSERT INTO assistant_settings(organization_id,max_agent_steps) VALUES (${legacy}::uuid,64),(${custom}::uuid,96)`.execute(
       db,
     );
+    await sql`INSERT INTO feature_flags(organization_id,flags) VALUES (${legacy},'{"code":false,"mcp":false,"skills":true}')`.execute(
+      db,
+    );
     await Promise.all([migrate(db), migrate(db)]);
+    const saved = async () =>
+      (
+        await sql<{
+          flags: Record<string, boolean>;
+        }>`SELECT flags FROM feature_flags WHERE organization_id=${legacy}`.execute(
+          db,
+        )
+      ).rows[0]!.flags;
+    const defaults = async () =>
+      (
+        await sql<{
+          flags: Record<string, boolean>;
+        }>`INSERT INTO feature_flags(organization_id) VALUES (${custom}) RETURNING flags`.execute(
+          db,
+        )
+      ).rows[0]!.flags;
+    assert.deepEqual(await saved(), { code: false, mcp: false, skills: true });
+    assert.deepEqual(await defaults(), {
+      chat: true,
+      code: true,
+      mcp: true,
+      skills: true,
+      schedules: true,
+    });
+    assert.ifError((await migrator(db).migrateDown()).error);
+    await sql`DELETE FROM feature_flags WHERE organization_id=${custom}`.execute(
+      db,
+    );
+    assert.equal((await defaults()).code, false);
+    await migrate(db);
+    assert.deepEqual(await saved(), { code: false, mcp: false, skills: true });
     const limits = (
       await sql<{
         organization_id: string;

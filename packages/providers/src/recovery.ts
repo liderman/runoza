@@ -36,6 +36,9 @@ export interface GenerationControl {
   signal: AbortSignal;
   kind?: "model" | "summary";
   recover?: boolean;
+  /** A safe, journalled round can dispatch the last retry on a new worker. */
+  deferFinalRetry?: () => Promise<boolean>;
+  finalRetry?: boolean;
   /** Retry an unverified text-only turn once with a read-only tool. */
   retryWithTool?: string;
   /** Post-action verification belongs to the next normal model step.
@@ -63,6 +66,27 @@ const stableCodes = new Set([
 // Long-context prefill can take well over 30 seconds. Cancellation and the
 // run deadline remain authoritative; this bounds an individual HTTP request.
 export const MODEL_REQUEST_TIMEOUT_MS = 180_000;
+export const MODEL_RETRY_DELAYS_MS = [250, 500, 1000] as const;
+export function transientFailure(code?: string) {
+  return (
+    code === "PROVIDER_CONNECTION_FAILED" ||
+    code === "PROVIDER_TRANSIENT" ||
+    code === "STREAM_INTERRUPTED"
+  );
+}
+// Titles, reviews and diagnostics have no run journal. Use the same transport
+// policy, without creating a continuation on a truncated structured response.
+const standaloneHooks: GenerationHooks = {
+  async beforeRequest() {},
+  async begin() {
+    return randomUUID();
+  },
+  async finish() {},
+  async toolSeen() {},
+  async canRecover() {
+    return true;
+  },
+};
 export function generationError(message = "") {
   for (const code of stableCodes) if (message.includes(code)) return code;
   if (/\b(400|401|403|404|422)\b|authentication|invalid api.key/i.test(message))
@@ -74,12 +98,12 @@ export function generationError(message = "") {
   )
     return "STREAM_INTERRUPTED";
   if (
-    /connection error|timed out|ECONNRESET|ECONNREFUSED|ENOTFOUND|EAI_AGAIN|UND_ERR_CONNECT_TIMEOUT/i.test(
+    /connection error|timed out|fetch failed|socket hang up|ETIMEDOUT|ECONNRESET|ECONNREFUSED|ENOTFOUND|EAI_AGAIN|UND_ERR_\w+_TIMEOUT/i.test(
       message,
     )
   )
     return "PROVIDER_CONNECTION_FAILED";
-  if (/\b(429|500|502|503|504)\b/.test(message)) return "PROVIDER_TRANSIENT";
+  if (/\b(408|429|5\d\d)\b/.test(message)) return "PROVIDER_TRANSIENT";
   return "PROVIDER_UNAVAILABLE";
 }
 /** Only exact boundary repetition is removed; existing visible text is immutable. */
@@ -115,10 +139,13 @@ export function managedStream(
   model: Model<"openai-completions">,
   context: TranscriptContext,
   options: Parameters<typeof streamSimple>[2],
-  control?: GenerationControl,
+  control: GenerationControl = {
+    hooks: standaloneHooks,
+    signal: new AbortController().signal,
+    recover: false,
+  },
 ) {
   options = { timeoutMs: MODEL_REQUEST_TIMEOUT_MS, ...options };
-  if (!control) return streamSimple(model, context, options);
   const out = createAssistantMessageEventStream();
   void (async () => {
     const { hooks } = control;
@@ -150,6 +177,9 @@ export function managedStream(
       parentId: string | undefined,
       reason: string | undefined,
       round = 0,
+      retries = control.finalRetry ? MODEL_RETRY_DELAYS_MS.length : 0,
+      corrections = 0,
+      forceTool = false,
       seenTool = false;
     try {
       for (;;) {
@@ -169,7 +199,11 @@ export function managedStream(
           contextLimit: model.contextWindow,
         });
         if (round)
-          await delay(Math.min(1000, 250 * round), undefined, { signal });
+          await delay(
+            transientFailure(reason) ? MODEL_RETRY_DELAYS_MS[retries - 1] : 250,
+            undefined,
+            { signal },
+          );
         const ctx: TranscriptContext = textOnly
           ? normalizeContext({
               messages: [
@@ -215,7 +249,7 @@ export function managedStream(
           maxRetries: 0,
           onPayload: async (payload, m) => {
             const changed = (await options?.onPayload?.(payload, m)) ?? payload;
-            if (reason === requiredToolCode && control.retryWithTool)
+            if (forceTool && control.retryWithTool)
               return {
                 ...(changed as Record<string, unknown>),
                 tool_choice: {
@@ -249,7 +283,11 @@ export function managedStream(
             continue;
           }
           if (forwarding) {
-            if (control.retryWithTool && !turnTool) deferred.push(event);
+            if (
+              (control.retryWithTool || control.recover === false) &&
+              !turnTool
+            )
+              deferred.push(event);
             else {
               for (const buffered of deferred.splice(0)) forward(buffered);
               forward(event);
@@ -271,7 +309,13 @@ export function managedStream(
         ] as const)
           total[key] += final.usage[key];
         const text = visibleText(final);
-        if (forwarding && (!control.retryWithTool || turnTool)) {
+        const failed =
+          final.stopReason === "error" || final.stopReason === "aborted";
+        if (
+          forwarding &&
+          (!control.retryWithTool || turnTool) &&
+          !(control.recover === false && failed && !turnTool)
+        ) {
           for (const buffered of deferred) forward(buffered);
           aggregate = { ...final };
         } else if (textOnly && !turnTool) {
@@ -349,7 +393,7 @@ export function managedStream(
           code === "COMPUTER_TOOL_REQUIRED" &&
           control.requireObservation &&
           !seenTool &&
-          !round &&
+          !corrections &&
           (control.retryWithTool === "computer_snapshot" ||
             control.retryWithTool === "computer_view")
         ) {
@@ -385,14 +429,16 @@ export function managedStream(
         }
         if (
           code === requiredToolCode &&
-          reason !== code &&
-          round < 2 &&
+          !forceTool &&
+          corrections < 2 &&
           !control.requireObservation &&
           (await hooks.canRecover())
         ) {
           // No tool was dispatched. Drop the unsupported prose and ask for an
           // actual tool call without replaying any earlier action.
           reason = code;
+          forceTool = true;
+          corrections++;
           round++;
           continue;
         }
@@ -410,7 +456,10 @@ export function managedStream(
           });
           return;
         }
-        if (control.kind === "summary" && final.stopReason === "length") {
+        if (
+          (control.kind === "summary" || hooks === standaloneHooks) &&
+          final.stopReason === "length"
+        ) {
           out.push({
             type: "done",
             reason: "length",
@@ -418,20 +467,36 @@ export function managedStream(
           });
           return;
         }
-        if (
-          control.recover === false ||
-          seenTool ||
-          ![
-            "OUTPUT_LIMIT",
-            "STREAM_INTERRUPTED",
-            "PROVIDER_CONNECTION_FAILED",
-            "PROVIDER_TRANSIENT",
-          ].includes(code) ||
-          !(await hooks.canRecover())
-        )
-          throw new Error(code);
-        if (round >= 2)
-          throw new Error(visibleText(aggregate) ? "RECOVERY_LIMIT" : code);
+        // A previous step's tool is already in the transcript. A new HTTP
+        // attempt with no exposed answer or tool can safely reuse that input.
+        if (seenTool) throw new Error(code);
+        if (transientFailure(code)) {
+          if (visibleText(aggregate) && !(await hooks.canRecover()))
+            throw new Error(code);
+          if (retries >= MODEL_RETRY_DELAYS_MS.length)
+            throw new Error(visibleText(aggregate) ? "RECOVERY_LIMIT" : code);
+          if (
+            retries === MODEL_RETRY_DELAYS_MS.length - 1 &&
+            !visibleText(aggregate) &&
+            !forceTool &&
+            !control.retryWithTool &&
+            (await control.deferFinalRetry?.())
+          ) {
+            await delay(MODEL_RETRY_DELAYS_MS[retries], undefined, { signal });
+            throw new Error(code);
+          }
+          retries++;
+        } else {
+          if (
+            control.recover === false ||
+            code !== "OUTPUT_LIMIT" ||
+            !(await hooks.canRecover())
+          )
+            throw new Error(code);
+          if (corrections >= 2)
+            throw new Error(visibleText(aggregate) ? "RECOVERY_LIMIT" : code);
+          corrections++;
+        }
         reason = code;
         round++;
       }

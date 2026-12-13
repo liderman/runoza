@@ -90,9 +90,7 @@ export function compactionLimits(
     Math.max(16384, Math.ceil(limits.contextTokens * 0.15)),
     Math.floor(limits.inputBudget * 0.3),
   );
-  // Compact before a nominally huge model window turns every next request into
-  // a slow prefill. This is a working-set target, not a truncation of history.
-  return { ...limits, trigger: Math.min(limits.inputBudget - buffer, 98_304) };
+  return { ...limits, trigger: limits.inputBudget - buffer };
 }
 function checkpoint(message: Message) {
   return (
@@ -341,26 +339,23 @@ export async function compactContext(options: {
     signal.throwIfAborted();
     // Token-sized chunks include every byte, even if a single result overshoots
     // the context window. No silent truncation of old evidence.
+    // Probe a bounded prefix. Re-encoding the entire remaining transcript
+    // for every chunk is quadratic for large model windows.
     let lo = 1,
-      hi = rest.length,
+      hi = Math.min(rest.length, summaryInput * 6),
       end = 0;
-    if (
-      countContextTokens(envelope(summary, rest), model) + instructionTokens <=
-      summaryInput * 0.9
-    ) {
-      end = rest.length;
-      lo = hi + 1;
-    }
+    const target = summaryInput * 0.9;
+    let mid = hi;
     while (lo <= hi) {
-      const mid = Math.floor((lo + hi) / 2);
-      if (
+      const size =
         countContextTokens(envelope(summary, rest.slice(0, mid)), model) +
-          instructionTokens <=
-        summaryInput * 0.9
-      ) {
+        instructionTokens;
+      if (size <= target) {
         end = mid;
+        if (mid === hi || size >= target * 0.97) break;
         lo = mid + 1;
       } else hi = mid - 1;
+      mid = Math.floor((lo + hi) / 2);
     }
     if (!end) throw new ProviderError("COMPACTION_TOO_LARGE");
     if (end < rest.length) {

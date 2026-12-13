@@ -208,6 +208,32 @@ The first server execution release introduced PiAgentRuntime, execute and publis
 
 In the UI single conversation and independent execution target, now only the server Runoza. `conversation_workspaces` connects the conversation to the permanent Docker volume. The pool issues a temporary container with the disk of the selected conversation; the usual response without tools does not occupy the pool. Work directory and published S3 attachments are different types of storage. API proxies both operations; the client does not receive infrastructure addresses and tokens. Details and operational limitations: [server workspace](server-code.md).
 
+## Agent runtime
+
+Migration `053_feature_defaults` enables chat, code, skills, MCP and schedules for
+new organizations. Project search and MCP forms already default to enabled in the
+features API. Neither migration direction changes stored administrator choices.
+The down migration restores the previous insertion default. Enabling a feature
+does not add credentials, trust a workspace or enable full access.
+
+For code tasks Runóza instructs the model to look for `AGENTS.md`, then
+`CLAUDE.md` if absent, and check relevant subdirectories before editing. For
+recognized repository work in a project or connected desktop folder, automatic
+approval and full access modes also request the root listing and the first page
+of the chosen file through the normal permission and tool pipeline. The result
+is a tool message. It cannot grant permissions. Ask mode leaves discovery to the
+model and the usual permission prompts. Never search above the selected root.
+
+Implementation references include [OpenCode's priority and deduplication rules](https://github.com/anomalyco/opencode/blob/7b14f749e797dcdbc8d74f21bf44d4360e059f01/packages/core/src/session/instructions.ts),
+[Kimi's scoped discovery](https://github.com/MoonshotAI/kimi-cli/blob/9ab1286b8fe4e6bcd116949a27ce5e0ac3389c82/src/kimi_cli/soul/agent.py),
+[Qwen Code's system prompt assembly](https://github.com/QwenLM/qwen-code/blob/7dab7f872fbe4286ba67872fbc93fc2b2cb78f86/packages/core/src/core/prompts.ts)
+and [ZCode's request context](https://github.com/zai-org/ZCode/blob/82a618d43999f50b22115cfba5d602ec2c6b9e8b/apps/zcode-cli/packages/core/src/context/sections/request-user-context.ts).
+
+For command latency, distinguish approval, bounded workspace observation, the
+`executor.execute` span and the following `model.generate` span. Simple read-only
+inspections skip the optional change sample. Other commands can use the desktop
+batch hash operation. The optimization does not authorize shell commands.
+
 ## Desktop: Implementation of Phase 6
 
 Electron uses a common web UI; the platform bridge is limited to the input and system folder selection. `desktop_workspace_id` captures the purpose of the conversation. `DesktopExecutor` implements the same contract as OpenTerminalAdapter via the PostgreSQL outbound queue. The actual paths and keys of the device are only in the encrypted main process storage. Shell starts locally after confirmation in a conversation; trust in the work folder is confirmed on the computer once. Open Terminal is not used in this way. Migration 009 adds devices, one-time login codes, work folders, tasks, and session binding to devices. The detailed trust model and limits are [desktop.md](desktop.md).

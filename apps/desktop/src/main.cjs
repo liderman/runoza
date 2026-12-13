@@ -215,8 +215,11 @@ async function poll() {
   const credentials = { ...config };
   try {
     while (!stopping && config.token === credentials.token) {
+      let nextPollMs = 500;
       try {
         const result = await request("/desktop/poll", {}, true, credentials);
+        // Check for a follow-up RPC promptly after a batch, then idle normally.
+        if (result.jobs.length) nextPollMs = 150;
         for (const c of result.cancelled) {
           host.cancel(c.id);
           browser?.cancel(c.id);
@@ -295,7 +298,7 @@ async function poll() {
           break;
         }
       }
-      await new Promise((r) => setTimeout(r, 500));
+      await new Promise((r) => setTimeout(r, nextPollMs));
     }
   } finally {
     polling = false;

@@ -216,8 +216,6 @@ async function* generateInternal(
       apiKey: c.key || "local-no-key",
       maxTokens:
         typeof reasoning.max_tokens === "number" ? reasoning.max_tokens : 0,
-      // Retry only the initial HTTP request; never replay a partially received stream.
-      maxRetries: 1,
       timeoutMs: MODEL_REQUEST_TIMEOUT_MS,
       signal,
     },

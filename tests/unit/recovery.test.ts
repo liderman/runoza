@@ -35,14 +35,17 @@ test(
   async (t) => {
     const app = Fastify(),
       calls = new Map<string, Record<string, unknown>[]>();
+    const times: number[] = [];
     const prefix = "Saved original answer with Unicode 😀. ";
     app.post("/v1/chat/completions", async (req, reply) => {
       const body = req.body as { model: string };
       const list = calls.get(body.model) ?? [];
       list.push(body);
       calls.set(body.model, list);
+      if (body.model === "standalone" && times.push(Date.now()) <= 3)
+        return reply.code(429).send({ error: { message: "busy" } });
       if (
-        body.model === "always-busy" ||
+        ["always-busy", "restored-busy"].includes(body.model) ||
         (["before", "auth"].includes(body.model) && list.length === 1)
       )
         return reply
@@ -181,13 +184,19 @@ test(
           ],
         }),
         { apiKey: "fixture" },
-        {
-          hooks,
-          signal: controller.signal,
-          ...(name.startsWith("observe")
-            ? { requireObservation: true, retryWithTool: "computer_snapshot" }
-            : {}),
-        },
+        name === "standalone"
+          ? undefined
+          : {
+              hooks,
+              signal: controller.signal,
+              finalRetry: name === "restored-busy",
+              ...(name.startsWith("observe")
+                ? {
+                    requireObservation: true,
+                    retryWithTool: "computer_snapshot",
+                  }
+                : {}),
+            },
       );
       let text = "",
         tools = 0,
@@ -235,6 +244,16 @@ test(
           else assert.ok(r.bodies[1].tools);
         });
       }
+      await t.test(
+        "standalone calls back off exponentially without SDK retries",
+        async () => {
+          const r = await run("standalone");
+          assert.equal(r.result.stopReason, "stop");
+          assert.equal(r.bodies.length, 4);
+          for (const [i, min] of [240, 490, 990].entries())
+            assert.ok(times[i + 1]! - times[i]! >= min);
+        },
+      );
       await t.test("exhaustion", async () => {
         const r = await run("exhaust");
         assert.equal(r.attempts.length, 3);
@@ -245,9 +264,18 @@ test(
         "empty failed retries preserve the provider cause",
         async () => {
           const r = await run("always-busy");
-          assert.equal(r.attempts.length, 3);
+          assert.equal(r.attempts.length, 4);
+          assert.equal(r.bodies.length, 4);
           assert.equal(r.result.errorMessage, "PROVIDER_TRANSIENT");
           assert.equal(r.text, "");
+        },
+      );
+      await t.test(
+        "restoring a reserved final attempt cannot start another retry cycle",
+        async () => {
+          const r = await run("restored-busy");
+          assert.equal(r.result.errorMessage, "PROVIDER_TRANSIENT");
+          assert.equal(r.bodies.length, 1);
         },
       );
       await t.test("shared budget", async () => {

@@ -185,7 +185,7 @@ test("oversized evidence is summarized in bounded chunks without silently droppi
   assert.ok(recovered.includes(JSON.stringify(evidence)));
 });
 
-test("large model windows still compact early and summarize bounded requests without losing evidence", async () => {
+test("large model windows summarize bounded requests without losing evidence near the trigger", async () => {
   const evidence = "START " + "device value=7\n".repeat(24000) + " END";
   const parts: string[] = [];
   const messages = [
@@ -195,7 +195,7 @@ test("large model windows still compact early and summarize bounded requests wit
   ];
   const r = await compactContext({
     ...options(messages),
-    contextLimit: 256000,
+    contextLimit: 128000,
     write: async (text) => {
       assert.ok(contextTokens("gpt-4o", [user(text)]) < 49152);
       parts.push(JSON.parse(text).transcriptPart);
@@ -206,7 +206,21 @@ test("large model windows still compact early and summarize bounded requests wit
   assert.ok(parts.length > 1);
   assert.ok(parts.join("").includes(JSON.stringify(evidence)));
   assert.ok(r.messages.includes(messages.at(-1)!));
-  assert.ok(r.afterTokens < 98304);
+  assert.ok(r.afterTokens < compactionLimits(128000, 8192).trigger);
+});
+test("large windows keep the configured headroom without a fixed working set", async () => {
+  const limits = compactionLimits(1_000_000, 8192);
+  assert.equal(limits.trigger, 831808);
+  const result = await compactContext({
+    ...options([
+      user("task"),
+      assistant("evidence ".repeat(110000)),
+      user("continue"),
+    ]),
+    contextLimit: 1_000_000,
+    write: async () => assert.fail("early compaction"),
+  });
+  assert.ok(!result);
 });
 test("unmatched tool calls/results and immovable fixed context fail explicitly", async () => {
   assert.throws(() => contextGroups([batch("pending")[0]!]), /INVALID_HISTORY/);

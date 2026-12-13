@@ -29,6 +29,7 @@ process.on("message", (message) => {
         ),
     ),
   );
+  const started = performance.now();
   child = spawn(
     process.platform === "win32" ? "powershell.exe" : "/bin/sh",
     process.platform === "win32"
@@ -61,8 +62,14 @@ process.on("message", (message) => {
     finished = true;
     clearTimeout(timer);
     if (process.connected)
-      process.send({ error, output, exitCode: code ?? 1 }, () =>
-        process.exit(0),
+      process.send(
+        {
+          error,
+          output,
+          exitCode: code ?? 1,
+          durationMs: Math.round(performance.now() - started),
+        },
+        () => process.exit(0),
       );
     else process.exit(1);
   };

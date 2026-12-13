@@ -27,6 +27,7 @@ const allowed = new Set([
   "runoza.tool",
   "runoza.target",
   "runoza.queue_wait_ms",
+  "runoza.command_ms",
   "runoza.error_code",
   "runoza.exit_code",
   "runoza.prompt_version",

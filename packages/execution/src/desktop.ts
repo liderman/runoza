@@ -1,4 +1,4 @@
-import { inSpan, failure } from "@runoza/telemetry";
+import { inSpan, failure, recordMetrics } from "@runoza/telemetry";
 import { workspaceOwner } from "./access.ts";
 import { randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
@@ -77,6 +77,33 @@ export async function desktopLease(
     }
   };
   const executor: Executor = {
+    async observeHashes(paths, signal) {
+      try {
+        const samples: unknown = await rpc("files.hashes", { paths }, signal);
+        const hashes = new Map<string, string>();
+        if (Array.isArray(samples))
+          for (const sample of samples) {
+            if (
+              Array.isArray(sample) &&
+              paths.includes(sample[0]) &&
+              typeof sample[1] === "string" &&
+              /^[a-f0-9]{64}$/.test(sample[1])
+            )
+              hashes.set(sample[0], sample[1]);
+          }
+        return hashes;
+      } catch (error) {
+        // Older desktops cannot batch. Keep the bounded legacy observation.
+        if (
+          error instanceof ExecutionError &&
+          ["UNKNOWN_OPERATION", "TERMINAL_CLOSED", "FILE_PATH"].includes(
+            error.code,
+          )
+        )
+          return null;
+        throw error;
+      }
+    },
     async installBytes(path, bytes, expectedHash, signal) {
       await rpc(
         "files.install",
@@ -97,6 +124,8 @@ export async function desktopLease(
         { "runoza.target": "desktop" },
         async () => {
           const r = await rpc("execute", { command }, signal);
+          if (Number.isSafeInteger(r.durationMs) && r.durationMs >= 0)
+            recordMetrics({ "runoza.command_ms": r.durationMs });
           await onOutput(r.output);
           if (r.exitCode !== 0) failure("COMMAND_FAILED");
           return r;

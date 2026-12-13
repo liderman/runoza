@@ -1,7 +1,11 @@
 import { remainingRunTime } from "./run-deadline.ts";
 import { RESEARCH_LIMITS } from "@runoza/contracts";
 import { sql, type Database } from "@runoza/db";
-import { ProviderError, type GenerationHooks } from "@runoza/providers";
+import {
+  ProviderError,
+  transientFailure,
+  type GenerationHooks,
+} from "@runoza/providers";
 
 // Computer Use is preloaded before the first model call. Its immutable
 // read is logged in chat but does not dispatch a model tool. A real model
@@ -73,10 +77,24 @@ export function generationBudget(
         }
         const recovery =
           input.kind === "retry" || input.kind === "continuation";
-        if (recovery && run.generation_tool_seen)
+        const transport = recovery && transientFailure(input.reason);
+        if (
+          recovery &&
+          run.generation_tool_seen &&
+          !(transport && input.kind === "retry" && input.parentId)
+        )
           throw new ProviderError("RECOVERY_TOOL_CALL");
-        if (recovery && run.recovery_count >= 2)
-          throw new ProviderError("RECOVERY_LIMIT");
+        // HTTP retries are bounded per logical request by managedStream.
+        // Keep the durable limit for semantic corrections independent of them.
+        if (recovery && !transport && run.recovery_count >= 2) {
+          const previous = await sql<{
+            n: number;
+          }>`SELECT count(*)::int AS n FROM generation_attempts WHERE run_id=${runId}::uuid AND kind IN ('retry','continuation') AND reason IN ('PROVIDER_TRANSIENT','PROVIDER_CONNECTION_FAILED','STREAM_INTERRUPTED')`.execute(
+            trx,
+          );
+          if (run.recovery_count - previous.rows[0]!.n >= 2)
+            throw new ProviderError("RECOVERY_LIMIT");
+        }
         const parent =
           input.parentId ??
           (
@@ -90,7 +108,7 @@ export function generationBudget(
         if (
           parent &&
           !(
-            await sql`SELECT id FROM generation_attempts WHERE id=${parent}::uuid AND run_id=${runId}::uuid`.execute(
+            await sql`SELECT id FROM generation_attempts WHERE id=${parent}::uuid AND run_id=${runId}::uuid AND (NOT ${transport} OR (status='failed' AND error_code=${input.reason ?? null} AND research_run_id IS NOT DISTINCT FROM ${options.researchId ?? null}::uuid))`.execute(
               trx,
             )
           ).rows.length

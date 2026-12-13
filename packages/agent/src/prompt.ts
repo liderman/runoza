@@ -6,6 +6,17 @@ export const BROWSER_SKILL_HINT =
   'Before the first browser action in a multi-step task, load the bundled Runóza Browser skill once with skills_read({"versionId":"builtin:runoza-browser"}). A simple page lookup can start with browser_snapshot.';
 
 export function requestsLiveBrowser(text: string) {
+  // Mentioning a browser feature and asking to check code is not a request
+  // to drive a live tab. Preserve explicit navigation in a combined task.
+  if (
+    /(?:реализуй|реализовать|доработай|исходник|исправь|добавь (?:опцию|кнопку|функци)|\b(?:implement|refactor|codebase|fix the bug)\b)/iu.test(
+      text,
+    ) &&
+    !/(?:открой|нажми|перейди|введи|проверь (?:сайт|страницу|во? (?:самом |встроенном )?браузере)|используй (?:встроенный )?браузер|\b(?:open|click|navigate|use the embedded browser|in the current tab)\b)/iu.test(
+      text,
+    )
+  )
+    return false;
   const browser =
     /\b(?:embedded browser|(?:visible|same|current|shared) tab)\b|(?:встроенн\p{L}*\s+браузер|(?:видим|открыт|текущ)\p{L}*\s+вкладк|той же (?:вкладк|страниц)|на этой страниц)|builtin:runoza-browser/iu;
   const action =
@@ -15,7 +26,7 @@ export function requestsLiveBrowser(text: string) {
 
 export const BROWSER_ACCESS_PROMPT =
   "When the latest user request asks to operate the embedded browser, make a real tool call in this run. A prior answer, snapshot, skill load or action is historical, even if the same tab is still open. To continue in that tab, start with a fresh browser_snapshot; for clicking or filling, use its exact snapshot ID and ref. Work in the active tab or create and switch tabs when the tools support it. Report actions and current findings only after the current tools have confirmed them. If you could not verify them, state what stopped you. Keep tool records out of the answer. If browser tools are unavailable, ask the user to start a new execution request from the connected Runóza desktop app. Browser tools passively allow transient loading screens to settle. If verification is pending, take one fresh browser_snapshot in that tab without repeating navigation. For manual verification ask the user to complete it in the visible tab, then resume with a fresh snapshot once confirmed. Do not solve or click verification prompts. If the site denies access, rate-limits the request or shows a browser verification page, stop interacting with that site and report the observed message or HTTP status. Offer to continue from information the user obtains manually. Do not retry the restricted request through shell commands, scripts, alternate endpoints, proxies or another browser. Do not infer the cause of the restriction.";
-export const PROMPT_VERSION = "coding-sections-v6";
+export const PROMPT_VERSION = "coding-sections-v7";
 import type { CodingConfig } from "@runoza/contracts";
 export type { CodingConfig } from "@runoza/contracts";
 export function codingConfig(env = process.env): CodingConfig {

@@ -208,6 +208,15 @@ test("identity: local accounts, policy, sessions and signed OIDC code flow", asy
       async () => {
         for (const path of ["/admin/users", "/admin/audit", "/admin/oidc"])
           assert.equal((await call(memberA, path)).statusCode, 403);
+        assert.deepEqual((await call(memberA, "/features")).json().flags, {
+          chat: true,
+          code: true,
+          skills: true,
+          mcp: true,
+          schedules: true,
+          projectSearch: true,
+          mcpForms: true,
+        });
         const flags = {
           chat: true,
           code: false,
