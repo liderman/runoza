@@ -2183,6 +2183,7 @@ export function ChatWorkspace({
               closeBrowser();
               browserTrigger.current?.focus();
             }}
+            api={api}
           />
         )}
       </div>

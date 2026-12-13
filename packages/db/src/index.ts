@@ -36,6 +36,7 @@ import { searchMigration } from "./search-migration.ts";
 import { trustMigration } from "./trust-migration.ts";
 import { browserMigration } from "./browser-migration.ts";
 import { conversationWorkspaceMigration } from "./conversation-workspace-migration.ts";
+import { browserSettingsMigration } from "./browser-settings-migration.ts";
 import { Kysely, PostgresDialect, sql } from "kysely";
 import { Migrator, type Migration } from "kysely/migration";
 import { Pool } from "pg";
@@ -49,7 +50,7 @@ import { mcpNetworkMigration } from "./mcp-network-migration.ts";
 import { agentFilesMigration } from "./agent-files-migration.ts";
 import { codingFoundationMigration } from "./coding-foundation-migration.ts";
 import { revisionReferencesMigration } from "./revision-references-migration.ts";
-export const SCHEMA_VERSION = "051_search";
+export const SCHEMA_VERSION = "052_browser_settings";
 export function createDatabase(connectionString: string) {
   const pool = new Pool({
     connectionString,
@@ -137,6 +138,7 @@ export const migrations: Record<string, Migration> = {
   "049_trust": trustMigration,
   "050_controls": approvalControls,
   "051_search": searchMigration,
+  "052_browser_settings": browserSettingsMigration,
 };
 export function migrator(db: Database) {
   return new Migrator({

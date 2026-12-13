@@ -16,7 +16,9 @@ import {
   TabList,
   Text,
   TextInput,
+  Switch,
 } from "@gravity-ui/uikit";
+import type { IdentityClient } from "@runoza/api-client";
 import type { DesktopBrowser, DesktopBrowserState } from "@runoza/platform";
 
 const copy = {
@@ -75,6 +77,7 @@ export function BrowserPanel({
   onClose,
   onGrant,
   enableAgent,
+  api,
 }: {
   bridge: DesktopBrowser;
   conversationId: string;
@@ -82,8 +85,29 @@ export function BrowserPanel({
   onClose: () => void;
   onGrant: (grant: string | null) => void;
   enableAgent: boolean;
+  api?: IdentityClient;
 }) {
   const t = copy[locale];
+  const [preview, setPreview] = useState<boolean>();
+  useEffect(() => {
+    if (!api) return;
+    const controller = new AbortController();
+    void api
+      .request<{ captchaBypassEnabled: boolean }>(
+        "/browser-settings",
+        "GET",
+        undefined,
+        { signal: controller.signal },
+      )
+      .then((settings) => {
+        if (!controller.signal.aborted)
+          setPreview(settings.captchaBypassEnabled);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setPreview(undefined);
+      });
+    return () => controller.abort();
+  }, [api]);
   const [panel, setPanel] = useState<DesktopBrowserState>();
   const [address, setAddress] = useState("");
   const [error, setError] = useState<keyof typeof t>();
@@ -406,6 +430,22 @@ export function BrowserPanel({
           <Text role="status" color="danger">
             {statusText}
           </Text>
+        )}
+        {preview !== undefined && (
+          <Switch
+            checked={preview}
+            onUpdate={setPreview}
+            size="s"
+            title={
+              locale === "ru"
+                ? "Только для проверки интерфейса. Не управляет браузером."
+                : "UI preview only. Does not control the browser."
+            }
+          >
+            {locale === "ru"
+              ? "Обход CAPTCHA (макет)"
+              : "CAPTCHA bypass (preview)"}
+          </Switch>
         )}
       </Flex>
       <div ref={viewport} className="conversation-browser-viewport">

@@ -3,6 +3,7 @@ import { registerMcpInstall } from "./mcp-install.ts";
 import { registerCapabilityEvents } from "./capability-events.ts";
 import { registerExtensionCatalog } from "./extension-catalog.ts";
 import { createIdentityService } from "@runoza/auth/identity-service";
+import { registerBrowserRoutes } from "./browser-settings.ts";
 import { registerSchedules } from "./schedules.ts";
 import { registerExtensions } from "./extensions.ts";
 import { registerDesktop } from "./desktop.ts";
@@ -434,6 +435,7 @@ export async function registerAuth(
   await registerChat(app, context, storage);
   await registerExtensions(app, context);
   await registerExtensionCatalog(app, context, storage);
+  registerBrowserRoutes(app, context);
   await registerSchedules(app, context);
   await registerWorkspace(app, context);
   await registerResources(app, context, storage);

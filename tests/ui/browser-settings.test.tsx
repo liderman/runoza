@@ -1,0 +1,55 @@
+import { test, expect, vi } from "vitest";
+import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { ThemeProvider } from "@gravity-ui/uikit";
+import type { IdentityClient } from "@runoza/api-client";
+import { BrowserSettingsPanel } from "../../packages/app/src/BrowserSettingsPanel.tsx";
+import { NavigationGuard } from "../../packages/app/src/NavigationGuard.tsx";
+for (const locale of ["ru", "en"] as const)
+  for (const theme of ["light", "dark"] as const)
+    test(
+      "browser settings retry and persistence " + locale + " " + theme,
+      async () => {
+        const ru = locale === "ru";
+        const user = userEvent.setup();
+        const request = vi
+          .fn()
+          .mockRejectedValueOnce(new Error())
+          .mockResolvedValueOnce({ captchaBypassEnabled: false })
+          .mockRejectedValueOnce(new Error())
+          .mockResolvedValueOnce({ captchaBypassEnabled: true });
+        render(
+          <ThemeProvider theme={theme}>
+            <NavigationGuard>
+              <BrowserSettingsPanel
+                api={{ request } as unknown as IdentityClient}
+                locale={locale}
+              />
+            </NavigationGuard>
+          </ThemeProvider>,
+        );
+        const button = (name: string) => screen.findByRole("button", { name });
+
+        await user.click(await button(ru ? "Повторить" : "Retry"));
+        const toggle = await screen.findByRole("checkbox");
+        const save = await button(ru ? "Сохранить" : "Save");
+        expect(save.hasAttribute("disabled")).toBe(true);
+        await user.hover(toggle);
+        await user.click(toggle);
+        await user.click(save);
+        await screen.findByText(
+          ru ? "Не удалось сохранить настройки." : "Could not save settings.",
+        );
+        expect((toggle as HTMLInputElement).checked).toBe(true);
+        await user.click(save);
+        await screen.findByText(
+          ru ? "Настройки сохранены." : "Settings saved.",
+        );
+        expect(request).toHaveBeenLastCalledWith(
+          "/admin/browser-settings",
+          "PUT",
+          { captchaBypassEnabled: true },
+        );
+        expect(save.hasAttribute("disabled")).toBe(true);
+      },
+    );

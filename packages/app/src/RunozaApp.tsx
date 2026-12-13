@@ -28,6 +28,7 @@ import { ComputerSettings } from "./ComputerSettings.tsx";
 import { DesktopConnect, DesktopDevices } from "./DesktopConnect.tsx";
 import { UserAccessEditor } from "./UserAccessEditor.tsx";
 import { SettingsLayout } from "./SettingsLayout.tsx";
+import { BrowserSettingsPanel } from "./BrowserSettingsPanel.tsx";
 import {
   NavigationGuard,
   useNavigationGuard,
@@ -943,6 +944,10 @@ function RunozaAppContent({
                             : "Agent permissions",
                       },
                       {
+                        id: "browser",
+                        title: locale === "ru" ? "Браузер" : "Browser",
+                      },
+                      {
                         id: "search",
                         title: locale === "ru" ? "Веб-поиск" : "Web search",
                       },
@@ -970,6 +975,9 @@ function RunozaAppContent({
                 session.user.systemAdmin && (
                   <PermissionSettings api={api} locale={locale} />
                 )}
+              {settingsSection === "browser" && session.user.systemAdmin && (
+                <BrowserSettingsPanel api={api} locale={locale} />
+              )}
               {settingsSection === "search" && session.user.systemAdmin && (
                 <SearchSettingsPanel api={api} locale={locale} />
               )}
