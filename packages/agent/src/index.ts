@@ -2104,11 +2104,9 @@ export class PiAgentRuntime implements AgentRuntime {
       const verifyBrowser =
         browserEnabled && requestsLiveBrowser(currentRequest);
       const asksForBrowserSkill = currentRequest.includes(BROWSER_SKILL_ID);
-      const currentResults = new Set(
-        recovered?.messages.flatMap((m) =>
-          m.role === "toolResult" ? [m.toolName] : [],
-        ),
-      );
+      // A restored transcript also contains earlier requests in this conversation.
+      // Only calls recorded for this run can establish live device state.
+      const currentResults = new Set<string>();
       let verifyComputer: string | undefined =
         (computerAccess?.control || needsApp()) &&
         !verifyBrowser &&
@@ -2156,13 +2154,22 @@ export class PiAgentRuntime implements AgentRuntime {
           ? "computer_snapshot"
           : nextComputerObservation(name, failed, !!computerAccess.visual);
       };
-      for (const m of recovered?.messages ?? [])
-        if (m.role === "toolResult")
-          observeComputer(
-            m.toolName,
-            !!m.isError,
-            m.content[0]?.type === "text" ? m.content[0].text : "",
-          );
+      if (recovered) {
+        const results = await sql<{
+          tool: string;
+          failed: boolean;
+          output: string | null;
+        }>`
+          SELECT c.tool,(c.result->>'isError')='true' AS failed,
+            CASE WHEN left(c.tool,9)='computer_' THEN c.result->'content'->0->>'text' END AS output
+          FROM model_tool_calls c JOIN model_rounds r ON r.id=c.round_id
+          WHERE r.run_id=${input.id}::uuid AND c.state='completed'
+          ORDER BY r.ordinal,c.ordinal`.execute(db);
+        for (const row of results.rows) {
+          currentResults.add(row.tool);
+          observeComputer(row.tool, row.failed, row.output ?? "");
+        }
+      }
       let retryWindowArgs = false,
         retriedWindowArgs = false;
       let browserCalled = [...currentResults].some(isBrowserTool);
@@ -2334,6 +2341,9 @@ export class PiAgentRuntime implements AgentRuntime {
       let possibleEcho = "",
         startOfTurn = true;
       agent.subscribe(async (e) => {
+        // Pi emits message_end for every input message before prepareRequest.
+        // History is context, never a new result, usage event or journal entry.
+        if (turns === 0) return;
         if (e.type === "message_end" && e.message.role === "toolResult") {
           currentResults.add(e.message.toolName);
           observeComputer(

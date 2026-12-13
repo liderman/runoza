@@ -170,6 +170,30 @@ function conversationMessages(
     model,
   );
 }
+// A checkpoint can contain raw tool batches from the previous Mac session.
+// Omit expired calls and their results together, preserving mixed batches,
+// assistant prose and the immutable journal for the original run.
+function previousSession(messages: ContextMessage[]) {
+  return messages.flatMap<ContextMessage>((message) => {
+    if (message.role === "toolResult" && isComputerTool(message.toolName))
+      return [];
+    if (message.role !== "assistant") return [message];
+    const content = message.content.filter(
+      (p) => p.type !== "toolCall" || !isComputerTool(p.name),
+    );
+    if (content.length === message.content.length) return [message];
+    if (!content.length) return [];
+    return [
+      {
+        ...message,
+        content,
+        stopReason: content.some((p) => p.type === "toolCall")
+          ? message.stopReason
+          : "stop",
+      },
+    ];
+  });
+}
 export async function restoreContext(
   db: Database,
   conversation: string,
@@ -212,7 +236,7 @@ export async function restoreContext(
       };
     });
     return [
-      ...row.model_messages,
+      ...previousSession(row.model_messages),
       ...conversationMessages(remaining, model, history),
     ];
   }

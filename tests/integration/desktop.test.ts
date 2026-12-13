@@ -7,6 +7,7 @@ import { newSession, secretBox } from "@runoza/auth";
 import { desktopLease, type EnvironmentProvider } from "@runoza/execution";
 import { executeRun } from "@runoza/chat";
 import { recordedActionHeader } from "@runoza/contracts";
+import { historyMessages, type ContextMessage } from "@runoza/providers";
 import { PiAgentRuntime } from "@runoza/agent";
 import type { StorageService } from "@runoza/storage";
 import Fastify from "fastify";
@@ -570,12 +571,53 @@ test("desktop linking, ownership, queue fencing, offline and revocation", async 
       runId: string,
       expectedCalls: readonly (readonly [string, unknown, unknown])[],
     ) {
-      const completion = executeRun(
-        db,
-        key,
-        runId,
-        new PiAgentRuntime(db, environments, storage),
-      );
+      const runtime = new PiAgentRuntime(db, environments, storage);
+      const completion = executeRun(db, key, runId, {
+        async run(input) {
+          if (nativeOnly && !pause) {
+            // Pi also emits events for the initial conversation. A previous
+            // run's repeated failures must not block a fresh app request.
+            const previous: ContextMessage[] = [];
+            for (let i = 0; i < 4; i++) {
+              const assistant = historyMessages(
+                [{ role: "assistant", content: "" }],
+                "fixture",
+              )[0]!;
+              if (assistant.role !== "assistant") throw Error("fixture");
+              const id = "old_" + i;
+              previous.push(
+                {
+                  ...assistant,
+                  stopReason: "toolUse",
+                  content: [
+                    {
+                      type: "toolCall",
+                      name: "computer_click",
+                      id,
+                      arguments: { snapshot: randomUUID(), ref: 1 },
+                    },
+                  ],
+                },
+                {
+                  role: "toolResult",
+                  toolCallId: id,
+                  toolName: "computer_click",
+                  content: [
+                    { type: "text", text: "COMPUTER_STALE_SNAPSHOT. Refresh" },
+                  ],
+                  isError: true,
+                  timestamp: 1,
+                },
+              );
+            }
+            return runtime.run({
+              ...input,
+              contextMessages: [...previous, ...input.contextMessages!],
+            });
+          }
+          return runtime.run(input);
+        },
+      });
       for (const [tool, args, result] of expectedCalls) {
         if (tool.startsWith("skills_")) continue;
         let browserJobs = [];

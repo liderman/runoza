@@ -379,6 +379,39 @@ test(
             assert.deepEqual(restored, projected);
             const fresh = contextManager({ ...f.options, db: resumedDb });
             assert.deepEqual(await fresh(restored), restored);
+            // Old window calls must not reappear after loading a microcompaction.
+            const stale = toolBatch(
+              "expired",
+              randomUUID(),
+              "COMPUTER_STALE_SNAPSHOT",
+              true,
+            );
+            const [call, answer] = stale;
+            if (
+              call?.role !== "assistant" ||
+              answer?.role !== "toolResult" ||
+              call.content[0]?.type !== "toolCall"
+            )
+              throw Error("fixture");
+            call.content[0].name = answer.toolName = "computer_click";
+            const combined = [...projected, ...stale];
+            await sql`UPDATE chat_compactions SET model_messages=${JSON.stringify(combined)}::jsonb WHERE run_id=${f.runId}::uuid`.execute(
+              db,
+            );
+            assert.deepEqual(
+              await restoreContext(
+                resumedDb,
+                f.conversation,
+                owner,
+                f.history,
+                f.instructions,
+                model,
+              ),
+              projected,
+            );
+            await sql`UPDATE chat_compactions SET model_messages=${JSON.stringify(projected)}::jsonb WHERE run_id=${f.runId}::uuid`.execute(
+              db,
+            );
           } finally {
             await resumedDb.destroy();
           }
