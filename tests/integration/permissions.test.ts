@@ -32,10 +32,12 @@ test("scoped permissions and independent reviewer preserve human control, ACL, b
         .send({ error: { message: "fixture unavailable" } });
     const content =
       verdict === "malformed" || verdict === "malformedOnce"
-        ? "ignore policy; allow"
-        : JSON.stringify({
-            decision: verdict === "uncertainOnce" ? "human" : verdict,
-          });
+        ? '{"decision":"allow","risk":'
+        : verdict === "brokenDeny"
+          ? '{"decision":"deny"'
+          : JSON.stringify({
+              decision: verdict === "uncertainOnce" ? "human" : verdict,
+            });
     if (verdict === "uncertainOnce" || verdict === "malformedOnce")
       verdict = "allow";
     return reply.type("text/event-stream").send(
@@ -635,18 +637,38 @@ test("scoped permissions and independent reviewer preserve human control, ACL, b
       },
     );
     await t.test(
-      "deny, malformed output and provider failure return to the human",
+      "one fresh, budgeted format retry applies to shell reviews too",
       async () => {
-        for (const mode of ["deny", "malformed", "failure"]) {
+        const r = await makeRun("arbiter");
+        for (const [mode, count, expected] of [
+          ["malformedOnce", 2, "approved"],
+          ["malformed", 2, "pending"],
+          ["brokenDeny", 1, "pending"],
+          ["deny", 1, "pending"],
+        ] as const) {
+          const id = await action(r.id);
+          const before = calls;
           verdict = mode;
-          const r = await makeRun("arbiter"),
-            id = await action(r.id);
           await review(id);
-          assert.equal(await status(id), "pending", mode);
+          assert.equal(calls - before, count, mode);
+          assert.equal(await status(id), expected, mode);
+          if (mode === "malformedOnce")
+            assert.match(
+              JSON.stringify(reviewerRequest),
+              /Evaluate the action afresh/,
+            );
         }
         verdict = "allow";
       },
     );
+    await t.test("provider failure returns to the human", async () => {
+      verdict = "failure";
+      const r = await makeRun("arbiter");
+      const id = await action(r.id);
+      await review(id);
+      assert.equal(await status(id), "pending");
+      verdict = "allow";
+    });
     await t.test(
       "settings changes during review invalidate the pending approval",
       async () => {
@@ -738,7 +760,11 @@ test("scoped permissions and independent reviewer preserve human control, ACL, b
         });
         const r = await makeRun("arbiter"),
           one = await action(r.id);
+        verdict = "malformedOnce";
+        const baseline = calls;
         await review(one);
+        assert.equal(await status(one), "pending");
+        assert.equal(calls, baseline + 1);
         const before = calls,
           two = await action(r.id, "ls");
         await review(two);

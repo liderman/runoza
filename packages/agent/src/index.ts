@@ -75,6 +75,7 @@ import {
 } from "./loop-guard.ts";
 import { changeJournal, observeWorkspace } from "./change-journal.ts";
 import { agentFiles, createFileTools } from "./agent-files.ts";
+import { CompletionEvidence, implementationGuidance } from "./completion.ts";
 import { limitToolResult, resultText, textPage } from "./result-budget.ts";
 import { historyTool } from "./history-tools.ts";
 import {
@@ -537,6 +538,12 @@ export class PiAgentRuntime implements AgentRuntime {
       nativeOnly: devices.nativeOnly,
       windowTask: devices.windowTask,
     });
+    const completion =
+      initialScope.mode === "code" &&
+      initialScope.intent === "execute" &&
+      !devices.windowTask
+        ? new CompletionEvidence()
+        : undefined;
     const systemPrompt =
       ((!config || config.promptVersion === "legacy-v1") && !devices.nativeOnly
         ? AGENT_SYSTEM_PROMPT +
@@ -545,7 +552,7 @@ export class PiAgentRuntime implements AgentRuntime {
           (initialScope.intent === "plan" ? "\n" + PLANNING_PROMPT : "")
         : prompt.text) +
       (initialScope.mode === "code" && !devices.windowTask
-        ? projectGuidance
+        ? projectGuidance + (completion ? "\n" + implementationGuidance : "")
         : "") +
       (await deviceInstructions(devices)) +
       (search.length ? SEARCH_PROMPT : "") +
@@ -1951,6 +1958,18 @@ export class PiAgentRuntime implements AgentRuntime {
                     details: { ...details, actionId: a.id },
                   };
                 }
+                if (
+                  completion &&
+                  ["read_file", "write_file", "edit_file", "execute"].includes(
+                    tool.name,
+                  )
+                )
+                  completion.observe(
+                    tool.name,
+                    args[1],
+                    !!result.isError,
+                    resultText(result),
+                  );
                 // Child reads already participate in the ordinary loop guard.
                 // A timestamped aggregate must not reset their consecutive-failure state.
                 if (
@@ -2404,14 +2423,23 @@ export class PiAgentRuntime implements AgentRuntime {
           tool: string;
           failed: boolean;
           output: string | null;
+          evidenceArgs: unknown;
         }>`
           SELECT c.tool,(c.result->>'isError')='true' AS failed,
-            CASE WHEN left(c.tool,9)='computer_' THEN c.result->'content'->0->>'text' END AS output
+            CASE WHEN c.tool IN ('read_file','write_file','edit_file','execute') THEN c.arguments END AS "evidenceArgs",
+            CASE WHEN left(c.tool,9)='computer_' OR c.tool IN ('read_file','execute') THEN c.result->'content'->0->>'text' END AS output
           FROM model_tool_calls c JOIN model_rounds r ON r.id=c.round_id
           WHERE r.run_id=${input.id}::uuid AND c.state='completed'
           ORDER BY r.ordinal,c.ordinal`.execute(db);
         for (const row of results.rows) {
           currentResults.add(row.tool);
+          if (row.evidenceArgs)
+            completion?.observe(
+              row.tool,
+              row.evidenceArgs,
+              !!row.failed,
+              row.output ?? "",
+            );
           observeComputer(row.tool, row.failed, row.output ?? "");
         }
       }
@@ -2499,7 +2527,10 @@ export class PiAgentRuntime implements AgentRuntime {
                       : focusSearch && !searchAvailable
                         ? "\nNo web search provider is available for this request. Do not claim to have searched. Explain the limitation unless you have another permitted source of live evidence."
                         : "");
-                  body.messages = withClock(body.messages, instructions);
+                  body.messages = withClock(
+                    body.messages,
+                    instructions + (completion?.guidance() ?? ""),
+                  );
                 }
                 if (searchFirst && Array.isArray(body.tools)) {
                   body.tools = body.tools.filter(
@@ -2650,12 +2681,16 @@ export class PiAgentRuntime implements AgentRuntime {
       });
       const stop = () => agent.abort();
       signal.addEventListener("abort", stop, { once: true });
+      let pendingReport = "";
+      let checkReport = false;
       let possibleEcho = "",
         startOfTurn = true;
       agent.subscribe(async (e) => {
         // Pi emits message_end for every input message before prepareRequest.
         // History is context, never a new result, usage event or journal entry.
         if (turns === 0) return;
+        if (e.type === "message_start" && e.message.role === "assistant")
+          checkReport = !!completion?.pending();
         if (e.type === "message_end" && e.message.role === "toolResult") {
           currentResults.add(e.message.toolName);
           observeComputer(
@@ -2685,6 +2720,23 @@ export class PiAgentRuntime implements AgentRuntime {
         }
 
         if (e.type === "message_end" && e.message.role === "assistant") {
+          if (pendingReport) {
+            const checked =
+              e.message.stopReason === "stop"
+                ? completion!.report(
+                    pendingReport,
+                    /\p{Script=Cyrillic}/u.test(currentRequest),
+                  )
+                : pendingReport;
+            pendingReport = "";
+            if (text.length + checked.length > 2_000_000) {
+              fatal = "OUTPUT_LIMIT";
+              agent.abort();
+              return;
+            }
+            text += checked;
+            await input.onText(text);
+          }
           const remaining =
             possibleEcho && stripWindowEchoes(possibleEcho, e.message.content);
           if (
@@ -2731,6 +2783,14 @@ export class PiAgentRuntime implements AgentRuntime {
           e.type === "message_update" &&
           e.assistantMessageEvent.type === "text_delta"
         ) {
+          if (checkReport) {
+            pendingReport += e.assistantMessageEvent.delta;
+            if (text.length + pendingReport.length > 2_000_000) {
+              fatal = "OUTPUT_LIMIT";
+              agent.abort();
+            }
+            return;
+          }
           const delta = possibleEcho + e.assistantMessageEvent.delta;
           if (
             computerAccess &&

@@ -129,7 +129,10 @@ test(
           enabled: true,
         })
       ).id;
-      async function run(approvalMode: "ask" | "full" = "ask") {
+      async function run(
+        approvalMode: "ask" | "full" = "ask",
+        content = "Fix add.py, test and return file",
+      ) {
         const c = await call("/conversations", "POST", { title: "Code test" });
         if (approvalMode === "full")
           await call("/conversations/" + c.id + "/preferences", "PATCH", {
@@ -141,7 +144,7 @@ test(
           requestId: randomUUID(),
           providerId: provider,
           model: "code",
-          content: "Fix add.py, test and return file",
+          content,
         });
       }
       const fake = new FakeExecutor((command) => ({
@@ -550,6 +553,25 @@ test(
             "WORKER_INTERRUPTED",
           );
           await runEvent(db, r2.id, "run.cancelled", undefined, "cancelled");
+        },
+      );
+      await t.test(
+        "missing adapter evidence reaches the model and prevents unqualified completion in the transcript",
+        async () => {
+          await replenish();
+          const r = await run("full", "INCOMPLETE_ADAPTER: add file saving");
+          await executeRun(db, key, r.id, runtime);
+          const snapshot = await call("/conversations/" + r.conversation_id);
+          assert.equal(snapshot.runs[0].status, "completed");
+          assert.match(
+            JSON.stringify(modelPayloads.at(-1)?.messages),
+            /No concrete implementation/,
+          );
+          const answer = snapshot.messages.find(
+            (m: { role: string }) => m.role === "assistant",
+          ).content;
+          assert.match(answer, /Functionality unverified.*saveNote/);
+          assert.doesNotMatch(answer, /fully implemented/);
         },
       );
       await t.test(

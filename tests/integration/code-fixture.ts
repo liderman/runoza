@@ -16,6 +16,10 @@ export function codeFixture(app: FastifyInstance) {
         message.role === "tool" &&
         String(message.content).includes("Command outcome unconfirmed"),
     );
+    const incomplete = body.messages.some(
+      (m) =>
+        m.role === "user" && String(m.content).includes("INCOMPLETE_ADAPTER"),
+    );
     const tool =
       !refused &&
       !body.messages.some(
@@ -26,16 +30,34 @@ export function codeFixture(app: FastifyInstance) {
             id: "call_" + step,
             type: "function",
             function: {
-              name: step === 0 || uncertain ? "execute" : "publish_file",
+              name: incomplete
+                ? "write_file"
+                : step === 0 || uncertain
+                  ? "execute"
+                  : "publish_file",
               arguments: JSON.stringify(
-                step === 0
+                incomplete
                   ? {
-                      command:
-                        "printf 'def add(a, b):\n    return a + b\n' > add.py\npython3 -c 'from add import add; assert add(2, 3) == 5; print(\"PASS: 2 + 3 = 5\")'",
+                      expectedHash: null,
+                      ...(step === 0
+                        ? {
+                            path: "adapter.ts",
+                            content:
+                              "export interface Api {saveNote?(value:string):void}",
+                          }
+                        : {
+                            path: "editor.ts",
+                            content: "api.saveNote?.(text)",
+                          }),
                     }
-                  : uncertain
-                    ? { command: "ls -l add.py" }
-                    : { path: "add.py" },
+                  : step === 0
+                    ? {
+                        command:
+                          "printf 'def add(a, b):\n    return a + b\n' > add.py\npython3 -c 'from add import add; assert add(2, 3) == 5; print(\"PASS: 2 + 3 = 5\")'",
+                      }
+                    : uncertain
+                      ? { command: "ls -l add.py" }
+                      : { path: "add.py" },
               ),
             },
           }
@@ -63,11 +85,13 @@ export function codeFixture(app: FastifyInstance) {
         tool
           ? { tool_calls: [{ index: 0, ...tool }] }
           : {
-              content: refused
-                ? "The action was declined."
-                : uncertain
-                  ? "The original command outcome is unconfirmed. A separate check was performed."
-                  : "The function was fixed and passed its test. The file is available to download.",
+              content: incomplete
+                ? "Done. The feature is fully implemented."
+                : refused
+                  ? "The action was declined."
+                  : uncertain
+                    ? "The original command outcome is unconfirmed. A separate check was performed."
+                    : "The function was fixed and passed its test. The file is available to download.",
             },
         null,
       ),
