@@ -32,6 +32,7 @@ import { chatExperienceMigration } from "./chat-experience-migration.ts";
 import { modelsMigration } from "./models-migration.ts";
 import { desktopMigration } from "./desktop-migration.ts";
 import { approvalControls } from "./approval-controls.ts";
+import { searchMigration } from "./search-migration.ts";
 import { trustMigration } from "./trust-migration.ts";
 import { browserMigration } from "./browser-migration.ts";
 import { conversationWorkspaceMigration } from "./conversation-workspace-migration.ts";
@@ -48,7 +49,7 @@ import { mcpNetworkMigration } from "./mcp-network-migration.ts";
 import { agentFilesMigration } from "./agent-files-migration.ts";
 import { codingFoundationMigration } from "./coding-foundation-migration.ts";
 import { revisionReferencesMigration } from "./revision-references-migration.ts";
-export const SCHEMA_VERSION = "050_controls";
+export const SCHEMA_VERSION = "051_search";
 export function createDatabase(connectionString: string) {
   const pool = new Pool({
     connectionString,
@@ -135,6 +136,7 @@ export const migrations: Record<string, Migration> = {
   "048_browser": browserMigration,
   "049_trust": trustMigration,
   "050_controls": approvalControls,
+  "051_search": searchMigration,
 };
 export function migrator(db: Database) {
   return new Migrator({

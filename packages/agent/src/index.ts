@@ -60,6 +60,7 @@ import { changeJournal, observeWorkspace } from "./change-journal.ts";
 import { agentFiles, createFileTools } from "./agent-files.ts";
 import { limitToolResult, resultText, textPage } from "./result-budget.ts";
 import { historyTool } from "./history-tools.ts";
+import { searchTools, SEARCH_PROMPT } from "./search-tools.ts";
 const deviceTools = { ...computerTools, ...allBrowserTools };
 function isDeviceTool(name: string): name is keyof typeof deviceTools {
   return Object.hasOwn(deviceTools, name);
@@ -486,6 +487,18 @@ export class PiAgentRuntime implements AgentRuntime {
       computerAccess?.visual || computerAccess?.canRequestVisual
     );
     let windowInputAttempted = false;
+    const search = devices.windowTask
+      ? []
+      : await searchTools(
+          db,
+          initialScope.organization_id,
+          input.id,
+          initialScope.owner_id,
+          this.providerKey,
+          currentRequest,
+          signal,
+          () => authorized(),
+        );
     const prompt = buildAgentPrompt({
       code: initialScope.mode === "code",
       planning: initialScope.intent === "plan",
@@ -504,6 +517,7 @@ export class PiAgentRuntime implements AgentRuntime {
           (initialScope.intent === "plan" ? "\n" + PLANNING_PROMPT : "")
         : prompt.text) +
       (await deviceInstructions(devices)) +
+      (search.length ? SEARCH_PROMPT : "") +
       (config?.research && config.modelJournal && !devices.windowTask
         ? RESEARCH_PARENT_PROMPT
         : "");
@@ -567,7 +581,9 @@ export class PiAgentRuntime implements AgentRuntime {
         : []),
       ...(connections.length ? ["mcp_list", "mcp_call"] : []),
       ...(computerAccess?.canRequest ? ["computer_request_access"] : []),
-      ...Object.keys(computerAccess ? computerReadTools : {}),
+      ...Object.keys(computerAccess ? computerReadTools : {}).filter(
+        (name) => name !== "computer_screenshot" || devices.screenshotRequested,
+      ),
       ...Object.keys(
         computerAccess?.control || computerAccess?.canRequest
           ? computerControlTools
@@ -940,18 +956,21 @@ export class PiAgentRuntime implements AgentRuntime {
             // snapshot check. Ask for a new observation before prompting the user.
             if (deviceTool && Object.hasOwn(args as object, "snapshot")) {
               const { snapshot } = args as { snapshot: string };
+              const previousWindow = computer
+                ? (
+                    await sql<{
+                      tool: string;
+                      output: string;
+                    }>`SELECT tool,output FROM code_actions WHERE run_id=${input.id}::uuid AND left(tool,9)='computer_' AND status IN ('completed','unknown','failed') ORDER BY created_at DESC,id DESC LIMIT 1`.execute(
+                      db,
+                    )
+                  ).rows[0]
+                : undefined;
               const known = computer
                 ? windowObservationValid(
                     computer,
                     args as { snapshot: string; ref?: number },
-                    (
-                      await sql<{
-                        tool: string;
-                        output: string;
-                      }>`SELECT tool,output FROM code_actions WHERE run_id=${input.id}::uuid AND left(tool,9)='computer_' AND status IN ('completed','unknown','failed') ORDER BY created_at DESC,id DESC LIMIT 1`.execute(
-                        db,
-                      )
-                    ).rows[0],
+                    previousWindow,
                   )
                 : (
                     await sql`SELECT 1 FROM code_actions WHERE run_id=${input.id}::uuid AND tool IN ('browser_snapshot','browser_wait') AND status='completed' AND CASE WHEN output IS JSON OBJECT THEN output::jsonb->>'snapshot' END=${snapshot} LIMIT 1`.execute(
@@ -960,7 +979,10 @@ export class PiAgentRuntime implements AgentRuntime {
                   ).rows.length > 0;
               if (!known) {
                 const output = computer
-                  ? windowRefreshHint(computer, canView)
+                  ? previousWindow?.output &&
+                    /"frontmost"\s*:\s*false/.test(previousWindow.output)
+                    ? "COMPUTER_FOCUS_REQUIRED. Use computer_focus on the selected window first. Check the returned controls and use the fresh snapshot."
+                    : windowRefreshHint(computer, canView)
                   : "BROWSER_STALE_SNAPSHOT. Take a fresh browser_snapshot and use its exact ID and ref. References from earlier snapshots or runs cannot be reused.";
                 const failed = (
                   await sql<{
@@ -1677,6 +1699,7 @@ export class PiAgentRuntime implements AgentRuntime {
     try {
       tools.push(
         historyTool(db, input.id, () => authorized()),
+        ...search,
         ...createFileTools(files),
       );
       if (initialScope.flags.mcp && connections.length)
@@ -1701,12 +1724,18 @@ export class PiAgentRuntime implements AgentRuntime {
             devices,
           ),
         );
+      // Versions belong to a run, even when the previous conversation turn
+      // contains a completed plan. Keep the tool journal's schema immutable.
+      let planVersion =
+        initialScope.mode === "code"
+          ? ((await readRunPlan(db, input.id))?.version ?? 0)
+          : 0;
       if (initialScope.mode === "code")
         tools.push({
           name: "plan_update",
           label: "plan_update",
           description:
-            "Persist the task plan. Read expectedVersion from the current durable plan (0 if absent). Use stable step IDs and retain order. Mark blocked steps with a reason. Status is intent, not evidence of passed tests. Updates never authorize execution.",
+            "Persist this run's plan. Use the expectedVersion in this tool schema, never a version from a previous turn. Use stable step IDs and retain order. Mark blocked steps with a reason. Status is intent, not evidence of passed tests. Updates never authorize execution.",
           parameters: {
             type: "object",
             additionalProperties: false,
@@ -1724,10 +1753,13 @@ export class PiAgentRuntime implements AgentRuntime {
               const plan = await writeRunPlan(
                 db,
                 input.id,
-                a.expectedVersion,
+                // Only an empty run can start at zero. The locked write still
+                // rejects a concurrent creation and every stale update.
+                planVersion === 0 ? 0 : a.expectedVersion,
                 a.plan,
                 { lease: scope.lease, operationId: callId },
               );
+              planVersion = plan.version;
               await authorized("code");
               return {
                 content: [{ type: "text", text: JSON.stringify(plan) }],
@@ -1735,6 +1767,7 @@ export class PiAgentRuntime implements AgentRuntime {
               };
             } catch (error) {
               const current = await readRunPlan(db, input.id);
+              planVersion = current?.version ?? 0;
               return {
                 content: [
                   {
@@ -2254,6 +2287,30 @@ export class PiAgentRuntime implements AgentRuntime {
                 }
                 if (computerAccess && Array.isArray(body.tools))
                   body.tools = windows.restrict(body.tools);
+                if (Array.isArray(body.tools)) {
+                  body.tools = body.tools.map((tool) => {
+                    const fn = tool.function ?? tool;
+                    if (
+                      fn.name !== "plan_update" ||
+                      !fn.parameters?.properties?.expectedVersion
+                    )
+                      return tool;
+                    const bound = {
+                      ...fn,
+                      parameters: {
+                        ...fn.parameters,
+                        properties: {
+                          ...fn.parameters.properties,
+                          expectedVersion: {
+                            type: "integer",
+                            enum: [planVersion],
+                          },
+                        },
+                      },
+                    };
+                    return tool.function ? { ...tool, function: bound } : bound;
+                  });
+                }
                 if (computerAccess && Array.isArray(body.messages))
                   body.messages = compactWindowMessages(body.messages);
                 if (input.reasoning?.max_tokens === undefined)

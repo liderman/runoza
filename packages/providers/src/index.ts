@@ -271,3 +271,4 @@ export async function* generate(...args: Parameters<typeof generateInternal>) {
 }
 
 export { microcompact, type SavedResult } from "./microcompaction.ts";
+export * from "./search.ts";

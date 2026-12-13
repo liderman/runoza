@@ -22,6 +22,8 @@ const planningTools = new Set([
   "read_file",
   "workspace_list",
   "workspace_search",
+  "web_search",
+  "web_read",
   "files_list",
   "files_read",
   "files_search",

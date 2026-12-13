@@ -77,6 +77,8 @@ const labels = {
     mcp_search: "Поиск инструментов MCP",
     mcp_schema: "Схема инструмента MCP",
     mcp_list: "MCP · список инструментов",
+    web_search: "Поиск в интернете",
+    web_read: "Чтение источника",
     mcp_call: "MCP · вызов инструмента",
     computer_request_access: "Компьютер · запросить доступ к приложению",
     computer_windows: "Компьютер · доступные окна",
@@ -157,6 +159,8 @@ const labels = {
     mcp_search: "Search MCP tools",
     mcp_schema: "MCP tool schema",
     mcp_list: "MCP · list tools",
+    web_search: "Search the web",
+    web_read: "Read web source",
     mcp_call: "MCP · call tool",
     computer_request_access: "Computer · request app access",
     computer_windows: "Computer · shared windows",
@@ -1101,6 +1105,7 @@ export function approvalReason(reason: string, locale: "ru" | "en") {
 }
 
 export function actionKind(tool?: string) {
+  if (tool === "web_search" || tool === "web_read") return "search";
   if (tool === "execute") return "command";
   if (tool?.startsWith("mcp_")) return "mcp";
   if (tool?.startsWith("computer_")) return "computer";
@@ -1117,6 +1122,7 @@ export function actionKind(tool?: string) {
   return "other";
 }
 const actionIcons = {
+  search: Globe,
   command: Terminal,
   mcp: PlugConnection,
   browser: Globe,
@@ -1283,6 +1289,15 @@ export function codeActionTitle(action: CodeAction, locale: "ru" | "en") {
   if (action.tool === "execute") {
     const verb = completed ? (ru ? "Выполнена команда" : "Ran command") : label;
     return `${verb} · ${preview(actionResource(action))}`;
+  }
+  if (action.tool === "web_search" || action.tool === "web_read") {
+    try {
+      const target =
+        action.tool === "web_search"
+          ? JSON.parse(action.input).query
+          : JSON.parse(action.output ?? "").url;
+      if (typeof target === "string") return label + " · " + preview(target);
+    } catch {}
   }
   if (
     action.tool === "browser_navigate" ||

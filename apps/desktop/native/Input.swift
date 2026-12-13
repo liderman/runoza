@@ -154,8 +154,19 @@ extension Session {
     guard before["role"] as? String == "AXButton", before["focusable"] != nil,
       before["click"] != nil, before["disabled"] == nil
     else { throw Failure.unsupported }
+    // A submit button can remain identical while the user changes its draft
+    // during review. Check the original editor even after focus moves to the button.
+    let editor = focus.flatMap { element in
+      webEditors.contains(where: { CFEqual(refs[$0 - 1].0, element) }) ? element : nil
+    }
     func verify(_ focused: Bool) throws {
       try target.requireFocus()
+      if let editor {
+        guard equal(attribute(editor, "AXWindow"), target.window),
+          fingerprint(editor) == observedValue,
+          focused || equal(attribute(target.app, "AXFocusedUIElement"), editor)
+        else { throw Failure.stale }
+      }
       guard observedTitle == string(target.window, "AXTitle"),
         equal(attribute(node, "AXWindow"), target.window),
         var fresh = describe(node), value == fingerprint(node)

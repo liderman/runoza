@@ -14,6 +14,7 @@ import {
   type GrantScope,
 } from "@runoza/permissions";
 import { registerPermissions } from "./permissions.ts";
+import { registerSearch } from "./search.ts";
 import {
   validToolAnswer,
   revisionReferenceSchema,
@@ -76,6 +77,7 @@ export async function registerChat(
   await registerModels(app, ctx);
   await registerRollbackPreview(app, ctx);
   await registerPermissions(app, ctx);
+  registerSearch(app, ctx);
   await registerConversationQueue(app, ctx, storage);
   app.get("/api/v1/admin/assistant-settings", async (req) => {
     const u = await ctx.identity(req);

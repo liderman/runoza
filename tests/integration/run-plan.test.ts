@@ -51,10 +51,23 @@ test(
     });
     let sequence = 0,
       toolNames: string[] = [];
+    const planVersions: number[][] = [];
     let beforeModelRequest: (() => Promise<void>) | undefined;
     fixture.post("/v1/chat/completions", async (req, reply) => {
       await beforeModelRequest?.();
-      const body = req.body as { tools?: { function: { name: string } }[] };
+      const body = req.body as {
+        tools?: {
+          function: {
+            name: string;
+            parameters: { properties: { expectedVersion: { enum: number[] } } };
+          };
+        }[];
+      };
+      const update = body.tools?.find((t) => t.function.name === "plan_update");
+      if (update)
+        planVersions.push(
+          update.function.parameters.properties.expectedVersion.enum,
+        );
       toolNames = (body.tools ?? []).map((t) => t.function.name);
       const batches = [
         [
@@ -81,7 +94,8 @@ test(
           { name: "workspace_list", args: { path: "" } },
           { name: "read_file", args: { path: "math.ts" } },
         ],
-        [{ name: "plan_update", args: { expectedVersion: 0, plan } }],
+        // A provider can ignore the schema and echo the preceding run's version.
+        [{ name: "plan_update", args: { expectedVersion: 7, plan } }],
       ];
       const batch = batches[sequence++] ?? [];
       reply.hijack();
@@ -247,6 +261,7 @@ test(
           assert.ok(!toolNames.includes("execute"));
           assert.ok(!toolNames.includes("mcp_call"));
           assert.ok(toolNames.includes("plan_update"));
+          assert.deepEqual(planVersions, [[0], [0], [0], [1]]);
           assert.equal((await readRunPlan(db, f.run.id))?.version, 1);
           const response = await app.inject({
             method: "GET",

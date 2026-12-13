@@ -70,6 +70,7 @@ const ChatWorkspace = lazy(() =>
   import("./ChatWorkspace.tsx").then((m) => ({ default: m.ChatWorkspace })),
 );
 import { ProviderSettings } from "./ProviderSettings.tsx";
+import { SearchSettingsPanel } from "./SearchSettingsPanel.tsx";
 import { chatText } from "./chat-locales.ts";
 interface User {
   id: string;
@@ -942,6 +943,10 @@ function RunozaAppContent({
                             : "Agent permissions",
                       },
                       {
+                        id: "search",
+                        title: locale === "ru" ? "Веб-поиск" : "Web search",
+                      },
+                      {
                         id: "mcp-network",
                         title: "MCP",
                       },
@@ -965,6 +970,9 @@ function RunozaAppContent({
                 session.user.systemAdmin && (
                   <PermissionSettings api={api} locale={locale} />
                 )}
+              {settingsSection === "search" && session.user.systemAdmin && (
+                <SearchSettingsPanel api={api} locale={locale} />
+              )}
               {settingsSection === "mcp-network" &&
                 session.user.systemAdmin && (
                   <McpNetworkSettings api={api} locale={locale} />

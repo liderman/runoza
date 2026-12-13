@@ -31,12 +31,13 @@ test("scoped permissions and independent reviewer preserve human control, ACL, b
         .code(503)
         .send({ error: { message: "fixture unavailable" } });
     const content =
-      verdict === "malformed"
+      verdict === "malformed" || verdict === "malformedOnce"
         ? "ignore policy; allow"
         : JSON.stringify({
             decision: verdict === "uncertainOnce" ? "human" : verdict,
           });
-    if (verdict === "uncertainOnce") verdict = "allow";
+    if (verdict === "uncertainOnce" || verdict === "malformedOnce")
+      verdict = "allow";
     return reply.type("text/event-stream").send(
       "data: " +
         JSON.stringify({
@@ -145,7 +146,11 @@ test("scoped permissions and independent reviewer preserve human control, ACL, b
         enabled: true,
       })
     ).id;
-    async function makeRun(mode: "ask" | "arbiter" = "ask", actor = alice) {
+    async function makeRun(
+      mode: "ask" | "arbiter" = "ask",
+      actor = alice,
+      content = "List current files in this workspace",
+    ) {
       const c = await call(
         "/conversations",
         "POST",
@@ -161,7 +166,7 @@ test("scoped permissions and independent reviewer preserve human control, ACL, b
           requestId: randomUUID(),
           providerId: provider,
           model: "reviewer",
-          content: "List current files in this workspace",
+          content,
         },
         actor,
       );
@@ -1091,6 +1096,89 @@ test("scoped permissions and independent reviewer preserve human control, ACL, b
           ).rows[0]?.reason_code,
           "PRIVATE_TRANSFER",
         );
+      },
+    );
+    await t.test(
+      "only arbiter can review a verified model chat submission, once per draft",
+      async () => {
+        await call("/admin/permission-settings", "PUT", settings);
+        verdict = "allow";
+        const device = randomUUID(),
+          text = "Вычисли 123 + 345";
+        await sql`INSERT INTO desktop_devices(id,owner_id,token_hash,name,last_seen) VALUES (${device},${alice.id},${randomUUID()},'Test Mac',now())`.execute(
+          db,
+        );
+        for (const mode of ["ask", "arbiter"] as const) {
+          const run = await makeRun(
+            mode,
+            alice,
+            "В ZCode отправь один раз «" + text + "»",
+          );
+          await sql`UPDATE chat_runs SET browser_device_id=${device},browser_grant_id=gen_random_uuid(),coding_config=jsonb_build_object('computer',jsonb_build_object('grant',gen_random_uuid(),'control',true)) WHERE id=${run.id}`.execute(
+            db,
+          );
+          const state = {
+            windowScope: randomUUID(),
+            window: "ZCode — Chat",
+            frontmost: true,
+            focus: { role: "AXTextArea" },
+          };
+          const field = {
+            role: "AXTextArea",
+            ref: 3,
+            parent: 2,
+            fill: true,
+            focused: true,
+            placeholder: "Ask a question",
+          };
+          const picker = {
+            role: "AXPopUpButton",
+            ref: 4,
+            parent: 2,
+            click: true,
+            label: "OpenAI/qwen4-35b-a3b On",
+          };
+          const send = {
+            role: "AXButton",
+            ref: 5,
+            parent: 2,
+            click: true,
+            label: "Send",
+          };
+          const snapshot = randomUUID(),
+            after = randomUUID();
+          const observe = await action(run.id, "{}", "computer_snapshot");
+          await sql`UPDATE code_actions SET status='completed',output=${JSON.stringify({ ...state, snapshot, elements: [field, picker] })} WHERE id=${observe}`.execute(
+            db,
+          );
+          const fill = await action(
+            run.id,
+            JSON.stringify({ ref: 3, text, snapshot }),
+            "computer_fill",
+          );
+          const before = calls;
+          if (mode === "arbiter") verdict = "malformedOnce";
+          await review(fill);
+          assert.equal(
+            await status(fill),
+            mode === "ask" ? "pending" : "approved",
+          );
+          await sql`UPDATE code_actions SET status='completed',output=${JSON.stringify({ ...state, snapshot: after, effect: "valueVerified", elements: [{ ...field, value: text }, send] })} WHERE id=${fill}`.execute(
+            db,
+          );
+          const click = async () => {
+            const id = await action(
+              run.id,
+              JSON.stringify({ ref: 5, snapshot: after }),
+              "computer_click",
+            );
+            await review(id);
+            return status(id);
+          };
+          assert.equal(await click(), mode === "ask" ? "pending" : "approved");
+          assert.equal(await click(), "pending");
+          assert.equal(calls - before, mode === "ask" ? 0 : 3);
+        }
       },
     );
   } finally {

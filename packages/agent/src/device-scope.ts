@@ -50,6 +50,12 @@ export function deviceScope(text: string, connected: boolean, shared?: Access) {
     computer,
     browser,
     nativeOnly,
+    // Screenshots are chat attachments and always require human confirmation.
+    // Semantic inspection and consented visual navigation have their own tools.
+    screenshotRequested:
+      /(?:\bscreen[\s-]?(?:shot|capture)s?\b|\bcapture (?:the |this )?(?:window|screen)\b|скрин|сним[оа-яё]* (?:экрана|окна)|сфотографируй (?:окно|экран)|computer_screenshot)/iu.test(
+        text,
+      ),
     windowTask: nativeOnly && nativeRequest && !workspace,
   };
 }
@@ -69,7 +75,7 @@ export async function deviceInstructions(
     ? "Visual access enabled."
     : access.canRequestVisual
       ? "When Accessibility cannot reach the needed content, use computer_view. The Mac will ask for visual consent on first use. Never repeat a refused request. Coordinates require a fresh image, not the accessibility tree."
-      : "No automatic images. Prefer Accessibility. Saving a screenshot requires confirmation.";
+      : "Use Accessibility. Inspect controls by label or role with computer_find when the list is long. Never save an image to navigate.";
   return (
     "\n## Mac window access\n" +
     mode +
@@ -148,7 +154,7 @@ export function windowRefreshHint(tool: string, visual: boolean) {
   if (tool === "computer_click")
     return (
       code +
-      "Find the button with click:true in a fresh observation. Never click a static label. " +
+      "Find the button with click:true in a fresh observation. Never click a static label. If an AXPopUpButton is still closed, use computer_focus_element, verify focused:true and press Space instead of repeating the click. " +
       (visual ? "If controls are missing, use computer_view." : "")
     );
   return (
@@ -186,6 +192,7 @@ export function windowObservationValid(
     )
       return false;
     if (result.snapshot !== args.snapshot) return false;
+    if (result.frontmost === false && tool !== "computer_read") return false;
     if (coordinates.has(tool)) return visual;
     if (args.ref === undefined)
       return tool === "computer_key" || tool === "computer_type";

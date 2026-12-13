@@ -343,6 +343,9 @@ test("desktop linking, ownership, queue fencing, offline and revocation", async 
         );
         const step = round++;
         assert.ok(
+          !tools.some((t) => t.function.name === "computer_screenshot"),
+        );
+        assert.ok(
           tools.some((t) => t.function.name === "computer_request_access"),
         );
         assert.equal(

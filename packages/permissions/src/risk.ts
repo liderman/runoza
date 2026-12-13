@@ -44,6 +44,36 @@ export function hardBoundary(tool: string, input: string) {
     return "PROTECTED_PATH";
   return null;
 }
+// A public search sends text outside the workspace. Do not copy private
+// observations, credentials or opaque identifiers into provider requests.
+export function searchQueryAllowed(
+  query: string,
+  request: string,
+  prior: { tool: string; output: string }[],
+) {
+  const text = query.normalize("NFKC");
+  if (
+    outsideRequest(request, "web_search", text, ["read"]) ||
+    /(?:без (?:выхода в )?(?:интернет|веб-поиска|поиска в сети)|не (?:ищи|используй поиск|выходи) в (?:интернет|сети)|\boffline only\b|\b(?:do not|don't|never) (?:browse|search|use (?:the )?(?:web|internet))\b)/iu.test(
+      request,
+    ) ||
+    /[\p{Cc}\p{Cf}@]|(?:https?:\/\/\S*[?#]|\/(?:home|Users|private|etc)\/|[a-z]:\\|(?:password|bearer|secret|api[_ -]?key|token|пароль)\s*[:=]\s*\S|[a-z0-9_=-]{32,}|\b[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\b)/iu.test(
+      text,
+    ) ||
+    injectionSignal(text) ||
+    prior.some((row) => injectionSignal(row.output))
+  )
+    return false;
+  const parts = [text, ...text.split(/\s+/)].filter(
+    (s) => s.length >= 12 && !request.includes(s),
+  );
+  return !prior.some(
+    (row) =>
+      !["web_search", "web_read", "plan_update", "skills_read"].includes(
+        row.tool,
+      ) && parts.some((s) => row.output.includes(s)),
+  );
+}
 export function trustedOperations(
   tool: string,
   input: string,

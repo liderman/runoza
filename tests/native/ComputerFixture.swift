@@ -276,7 +276,22 @@ if CommandLine.arguments.last == "web-button" {
     fatalError("Changed button activated")
   } catch Failure.stale {}
   precondition(sent.isEmpty)
-  print("Focused web button dispatched once and stale target rejected")
+  button.title = "Send"
+  field.stringValue = "Original draft"
+  window.makeFirstResponder(field)
+  let controls = try fixture.snapshot()["elements"] as! [Object]
+  guard let submit = controls.first(where: { $0["title"] as? String == "Send" })?["ref"] as? Int,
+    let editor = controls.first(where: { $0["fill"] != nil && $0["focused"] != nil })?["ref"] as? Int
+  else { fatalError("Missing submit or focused draft") }
+  fixture.webButtons.insert(submit)
+  fixture.webEditors.insert(editor)
+  field.stringValue = "Changed draft"
+  do {
+    _ = try fixture.perform("computer_click", ["ref": submit])
+    fatalError("Changed draft submitted")
+  } catch Failure.stale {}
+  precondition(sent.isEmpty)
+  print("Focused web button dispatched once and stale target or draft rejected")
   exit(0)
 }
 if CommandLine.arguments.last == "visual" {
