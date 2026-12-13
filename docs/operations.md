@@ -20,7 +20,7 @@ for the standard shared-terminal stack.
 
 ## Launch and verification
 
-Commands are executed from the root checkout, Node 24.22.1/npm 11.6.2. New installation: follow README, do not overwrite existing .env and .env.code. These files contain encryption keys and should not fall into Git or delivery.
+For the legacy pool, run commands from the checkout root with the [repository toolchain](../CONTRIBUTING.md#prepare-a-checkout). Follow the [quick start](../README.md#quick-start) for a standard installation. Keep existing `.env` and `.env.code` files private and preserve their keys.
 
 ```sh
 docker compose --env-file .env --env-file .env.code -p runoza -f deploy/compose/compose.yaml -f deploy/compose/code.yaml up -d
@@ -43,7 +43,10 @@ Logs: `work/pool-service/`. For Linux, there's a `deploy/systemd/runoza-pool.ser
 
 ## Backup copy
 
-Wait for the answers to be completed and stop the pool operator.
+Wait for active jobs and approvals to finish. Stop the optional pool operator if in use.
+The backup helper defaults to the `runoza` project and reads environment files from the
+working directory. Verify that these are the actual installation files before running it.
+For a different project set `BACKUP_PROJECT` explicitly.
 
 ```sh
 node scripts/local-backup.mjs work/backups/my-backup
@@ -67,13 +70,19 @@ For disaster recovery, first check the copy this way. Deploy a new Compose proje
 
 ## Update and rollback
 
-1. Check backup and no active responses. Save the ID of the current images.
-2. Collect candidate: `docker build -t runoza:stage9-local -f deploy/compose/Dockerfile .`. Third-party services do not reassemble: update their upstream version/digest to Compose and check compatibility. See [delivery](upstream-delivery.md).
-3. Check to update a copy of the previous database: `node scripts/verify-local-upgrade.mjs path/to/previous.dump`.
-4. Perform migrate in a targeted manner and update api/worker. Make sure healthy, check login, conversation, file and queue.
-5. Do not roll back the application on an incompatible scheme, if necessary, restore the agreed copy to a separate project; automatic down-migrations are not promised.
+For published installations use [Deploy or upgrade](releases.md#deploy-or-upgrade).
+Record the old image digests, verify backups, and wait for active responses to finish.
+For a local candidate, follow [the source build instructions](../CONTRIBUTING.md#run-the-local-server).
 
-Local images are saved under the tag runoza:before-stage9. Manifest deliveries capture accurate image ID; they operate on this Docker host and are not published registry digest. `docker save`/`docker load` or a future publication.
+Test upgrades on an isolated copy of the previous schema. The optional
+`node scripts/verify-local-upgrade.mjs path/to/previous.dump` helper expects a custom-format
+dump, the dedicated container `runoza-stage7-tests-postgres-1` on loopback port 55449
+and matching test credentials in the working directory's `.env`. Check these assumptions
+before using it. Never aim it at an installation or reuse production credentials.
+
+If schemas are incompatible, restore the previous database, objects, terminal volumes,
+keys and matching images together in a separate project. Verify login, chat, file retrieval
+and queue processing before switching traffic.
 
 ## Limits and diagnosis
 
@@ -83,7 +92,7 @@ Local images are saved under the tag runoza:before-stage9. Manifest deliveries c
 - Schedules: up to 100 assignments per owner, the last 100 launches; rules and confirmations - schedules.md.
 - A hung run after a worker falls ends in error, unknown external actions do not automatically repeat. Open the story and explicitly repeat if it is safe for your task.
 - Local Device Offline: Open the desktop, check the working folder and confirmations; there is no hidden transfer of commands to the server.
-- The story is limited to 1,000 posts and an existing input context budget; automatic story compression is not implemented. Create a new conversation when the limitation is reached.
+- Runóza compacts long conversations automatically. Use [context compaction](compaction.md) to request a checkpoint.
 
 ## Local delivery
 
@@ -91,8 +100,7 @@ Local images are saved under the tag runoza:before-stage9. Manifest deliveries c
 
 ## Supplement: Restoration of functions 29–36
 
-The update applies 020-028 migrations, saving users, conversations, secrets and old UUIDs. Do
-not regenerate `.env`/`.env.code`: they have encryption keys. Legacy pool with credentials to
+The migration service applies the pending migrations registered in the selected release. Preserve `.env` and `.env.code` with their encryption keys. Legacy pool with credentials to
 worker and a new pool with ciphertext in the database are supported. Capabilities show
 registered runtime separately from the availability of a free slot. Code in the desktop is
 executed in the selected folder, HTTP MCP does not require Open Terminal.

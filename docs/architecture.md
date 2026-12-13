@@ -10,7 +10,7 @@ Image generation and editing have been removed from the current implementation p
 
 ## Stack and Process Boundaries
 
-A single TypeScript stack was selected: React and Gravity UI on the client, Node.js 24.22.1 and Fastify on the server. Go is not used in the original architecture: a separate Go API and TS runtime would add a cross-language protocol and two sets of server infrastructure without proven need.
+A single TypeScript stack was selected: React and Gravity UI on the client, Node.js and Fastify on the server. Go is not used in the original architecture: a separate Go API and TS runtime would add a cross-language protocol and two sets of server infrastructure without proven need.
 
 API and worker are different processes in the same codebase. It's a modular monolith with independent process scaling, not a set of stand-alone microservices. Agent runtime is an internal worker module that integrates Pi. User code is only executed in an external executor.
 
@@ -171,7 +171,7 @@ Exact external sources and licensing terms are listed in [Component Registry](de
 
 ## Stage 0 results
 
-The exact versions and limitations are in the [dependency register](dependencies.md). Tools: npm 11.6.2 and package-lock.json instead of the original pnpm. The current Diplodoc chain requires Node 24/npm 11.5.1+. Markdown production acceptance requires separate CSP verification, sanitization and bundle size.
+Use the [repository toolchain](../CONTRIBUTING.md#prepare-a-checkout) and `package-lock.json` for current versions. The [dependency register](dependencies.md) records design decisions and limitations. Markdown production acceptance requires separate CSP verification, sanitization and bundle size.
 
 For the OpenRouter gpt-4.1-nano, the profile with parallel_tool_calls=false was checked; the final test through LiteLLM confirmed the free choice of the tool after correcting the metadata of the model context. The parameters must belong to the profile of the particular model, not all providers.
 

@@ -4,7 +4,7 @@ Runoza uses ready-made PostgreSQL, Open Terminal, Node and RustFS. Own backport 
 library reassemblies are excluded from the work path, npm overrides and node_modules editing are
 removed. [Supply and results](../upstream-delivery.md).
 
-Current npm audit: **0 Critical, 6 High, 6 Moderate** (November 15, 2026, full lockfile).
+Historical npm audit snapshot: **0 Critical, 6 High, 6 Moderate** (November 15, 2026, full lockfile).
 Production audit (`--omit=dev`): 0 Critical, 6 High, 3 Moderate. High remain in the upstream
 Markdown/CSS chain; they are not declared fixed or inapplicable. Details in
 [upstream-npm.json](upstream-npm.json). Update compatible releases; in the absence of a fix,

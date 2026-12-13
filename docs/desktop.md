@@ -1,11 +1,10 @@
-# Runoza Desktop – local delivery of stage 6
+# Runóza Desktop
 
-The client uses the shared React/Gravity UI server screens. The Runoza server and the local folder selection via the system dialog are available in "Work in." After the first run, the execution site is fixed: a new conversation is needed for another place. When the computer is turned off, the server does not transfer the execution to Open Terminal.
-
+The Electron client loads the web interface from your Runóza server. Choose a local folder through **Work in** before the first run. Start a new conversation to change the execution location. Local jobs stay on the selected device even when it goes offline.
 
 ## Install a published build
 
-Each [GitHub release](https://github.com/liderman/runoza/releases) includes portable bundles:
+Select the same tag as your server. Each [GitHub release](https://github.com/liderman/runoza/releases) includes portable bundles:
 
 | OS | Architectures | Format | Launch after extracting |
 | --- | --- | --- | --- |
@@ -23,23 +22,18 @@ client if your security policy requires signed software. To update, close the cu
 client before replacing the application files.
 
 
+## Connect a device
+
+Enter the server's exact `PUBLIC_ORIGIN`. The standard local Compose address is
+`http://127.0.0.1:3000`. Replace any different prefilled address. Remote servers require HTTPS.
+Sign in through the browser, compare the code with the desktop window, and approve that device.
+Closing the browser does not complete pairing. Change servers from the application menu or
+revoke a device in account settings.
+
 ## Launch and assembly
 
-Node 24.22.1, npm 11.6.2; Electron 45.3.0, node-pty 1.1.0, @electron/rebuild 4.2.1, @electron/packager 20.3.0 are secured in lockfile.
-
-```sh
-npm ci --ignore-scripts
-node node_modules/electron/install.js
-npx electron-rebuild -f -w node-pty -v 45.3.0
-npm run build:desktop
-npm run desktop
-# Local application for the current platform/architecture:
-npm run package:desktop
-```
-
-On a proven Mac, the native build used `DEVELOPER_DIR=/Library/Developer/CommandLineTools` before the electron-rebuild. Xcode's system selection didn't change. The application comes out in `work/desktop-release/Runoza-darwin-x64/Runoza.app`. The `work` directory is not published. The build is unsigned, for local development. Published packages go through a separate CI workflow that checks native PTY on each target platform.
-
-In the connection window, specify your installation address (`http://127.0.0.1:53009` by default). HTTPS is required for remote servers. Entry opens in the system browser: log in and confirm the matching device code. Closing the confirmation window does not connect the device. The application menu allows you to change the server. Connected devices and feedback are available in account settings.
+See [Run the desktop client](../CONTRIBUTING.md#run-the-desktop-client) for native prerequisites,
+an isolated profile, and packaging with the Electron version installed from the lockfile.
 
 ## The Boundary of Trust
 

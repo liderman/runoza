@@ -52,9 +52,11 @@ Basic instructions and supporting files are better separated.
 
 ## CLI and local sources
 
-In checkout after assembly: `npm run runoza -- --help`. Portable delivery: `npm run package:cli`
-creates `work/cli/runoza.mjs` and third-party licenses; Node.js 24 LTS is required to run.
-Publication/global installation is not performed.
+Use the [repository toolchain](../CONTRIBUTING.md#prepare-a-checkout).
+After building, run `npm run runoza -- --help` from the checkout.
+For a portable copy, run `npm run package:cli` and distribute the entire `work/cli/` directory,
+including third-party notices. Its `README.txt` lists the Node.js requirement from
+[`package.json`](../package.json). Run the following examples from the extracted CLI directory.
 
 ```sh
 node runoza.mjs auth login --server https://runoza.example.org

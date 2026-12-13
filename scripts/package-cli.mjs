@@ -1,7 +1,8 @@
 import { bundleNotices } from "./bundle-notices.mjs";
 import { rolldown } from "rolldown";
-import { mkdir, chmod, writeFile, copyFile } from "node:fs/promises";
+import { mkdir, chmod, readFile, writeFile, copyFile } from "node:fs/promises";
 import { builtinModules } from "node:module";
+const { engines } = JSON.parse(await readFile("package.json", "utf8"));
 await mkdir("work/cli", { recursive: true });
 const bundle = await rolldown({
   input: "scripts/runoza.mjs",
@@ -22,6 +23,6 @@ try {
 await chmod("work/cli/runoza.mjs", 0o700);
 await writeFile(
   "work/cli/README.txt",
-  "Runóza CLI. Requires Node.js 24 LTS. Run: node runoza.mjs --help\nNo project directory or npm install is required at runtime.\n",
+  `Runóza CLI requires Node.js ${engines.node}.\nRun node runoza.mjs --help from this directory.\nNo project checkout or npm install is required at runtime.\n`,
 );
 console.log("Created work/cli/runoza.mjs");

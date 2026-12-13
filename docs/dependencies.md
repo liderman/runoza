@@ -28,7 +28,7 @@ Each release requires exact versions/digest, SBOM, license texts, copyright noti
 | Electron | Desktop | [MIT](https://github.com/electron/electron/blob/main/LICENSE); Chromium and other embedded components retain notifications |
 | PostgreSQL | Main OBD | [PostgreSQL License](https://www.postgresql.org/about/licence/) |
 
-React, TypeScript, Vite, pnpm, and other tools are locked and validated together with lockfile at 0/1. The OIDC, Argon2id, schema validation, client status, terminal UI, and testing libraries are selected at the same stage: they are not assigned verified compatibility in advance.
+Use the [repository toolchain](../CONTRIBUTING.md#prepare-a-checkout) and `npm ci --ignore-scripts` to reproduce the dependency graph in [package-lock.json](../package-lock.json).
 
 River is excluded from the selected stack. This is a product solution that does not depend on paid extensions, not a statement of a non-free license for the entire River. LiteLLM is an external optional integration, a non-required redistributable component. MinIO and Daytona are not included in the base shipment.
 
@@ -51,9 +51,11 @@ Gravitation-ui and gravity-ui-v8-migration from gravity-ui/skills, commit 8df02e
 
 See [pre-release checks](release-checklist.md). MPL-2.0 is found in @bem-react/classname and lightningcss. These are not relicensed to Apache-2.0; a separate commitment and source accounting is required before distribution. @diplodoc/mdx-extension license is not in package.json, but the LICENSE installed contains MIT. Docker images and other OS packages require a separate audit.
 
-### Desktop (stage 6)
+### Desktop
 
-Electron 45.3.0 (MIT; bundled Chromium notices shipped in-app), node-pty 1.1.0 (MIT), @electron/packager 20.3.0 (BSD-2-Clause), @electron/rebuild 4.2.1 (MIT). Lockfile check: 633 packets, no new incompatible licenses found. No new MPL exceptions added. System build restrictions and test matrix are in desktop.md.
+Check installed versions with `npm ls electron node-pty @electron/packager @electron/rebuild --depth=0`.
+Review Electron's bundled Chromium notices and run `npm run licenses` for the current lockfile.
+See the [desktop guide](desktop.md) for platform limitations.
 
 ### Recovery and Expansion (29–36)
 

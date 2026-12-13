@@ -68,11 +68,11 @@ Context meter показывает **оценку подготовленного
 
 ## Воспроизводимые проверки
 
-Нужны Node 24.22.1, npm 11.6.x и отдельные PostgreSQL/S3 fixtures по существующему testing runbook. Runner создаёт случайную тестовую БД и отдельный bucket, затем удаляет fixture objects и БД. Не передавать production endpoints. Значения credentials в отчёт не записываются.
+Используйте [версии Node и npm из репозитория](../CONTRIBUTING.md#prepare-a-checkout) и [изолированные PostgreSQL и RustFS](development.md#integration-tests). Runner создаёт случайную тестовую БД и отдельный bucket, затем удаляет fixture objects и БД. Не передавать production endpoints. Значения credentials в отчёт не записываются.
+
+После `npm run check` добавьте следующую команду после `npm run test:integration` внутри блока интеграционных тестов, пока доступны временные сервисы и их переменные окружения.
 
 ```sh
-npm run check
-npm run test:integration
 npm run eval:coding -- --output=work/zcode/my-evaluation
 ```
 

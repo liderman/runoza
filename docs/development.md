@@ -1,74 +1,134 @@
-# Development and operations
+# Development and isolated tests
 
-## Repository layout
+Start with [CONTRIBUTING.md](../CONTRIBUTING.md) for toolchain setup, the server, Electron and packaging.
+The two recipes below reproduce separate jobs in [CI](../.github/workflows/ci.yml).
+Run them from the repository root in Bash after `npm run check` finishes. Do not rebuild or package
+in the checkout while tests are running. Use a local Docker daemon and a
+clean shell without production credentials, exported service URLs or Compose overrides.
 
-The Fastify API lives in `apps/server`, the pg-boss worker in `apps/worker`, and schema and bucket provisioning in `apps/migrate`. The web and desktop clients share `packages/contracts` and `packages/api-client`. Server packages include config, db, jobs, and storage.
+## Integration tests
 
-Workspace packages keep source in `src` and compiled output in `dist`. TypeScript checks the source contracts and Node loads compiled JavaScript through each package's exports. Build before running tests that import these packages. The web client uses Vite and shares the app, UI, and platform packages with the desktop client.
+The suite runs serially with `node:test` and tsx. It creates and drops databases, writes to object
+storage and executes test commands. **Never point it at a development or production installation.**
+PostgreSQL needs `CREATE DATABASE` privileges. RustFS credentials and endpoint are required.
+The real shared-terminal scenario skips if the terminal URL is absent.
 
-## Developer commands
+This example uses the project's images, generated credentials, and loopback ports
+55449 (PostgreSQL), 59019 (RustFS) and 58059 (Open Terminal). Free those ports or choose
+different matching ports before starting. The [test overlay](../deploy/compose/test.yaml)
+publishes the first two ports. Keep it out of normal deployments.
 
-Use Node 24.22.1 and npm 11.6.2; .nvmrc and packageManager are fixed in the repository.
-
-```sh
-npm ci --ignore-scripts
-npm run check
-npm run test:integration
+```bash
+(
+  set -eu
+  root=$PWD
+  mkdir -p work
+  tmp=$(mktemp -d "$root/work/integration.XXXXXXXX")
+  project="runoza-it-$(node -p 'crypto.randomUUID()')"
+  (cd "$tmp" && node "$root/scripts/init-env.mjs")
+  set -a
+  . "$tmp/.env"
+  set +a
+  unset DATABASE_URL TEST_RESTART_STORAGE TERMINAL_A_TOKEN TERMINAL_B_TOKEN
+  unset TEST_TERMINAL_URL TEST_TERMINAL_TOKEN
+  fixtures() {
+    docker compose -p "$project" --env-file "$tmp/.env" \
+      -f deploy/compose/compose.yaml -f deploy/compose/test.yaml "$@"
+  }
+  cleanup() {
+    if [ -n "${terminal_id:-}" ]; then docker stop "$terminal_id" >/dev/null; fi
+    fixtures down -v
+  }
+  terminal_id=
+  trap cleanup EXIT
+  fixtures up -d --wait postgres rustfs
+  image=$(fixtures config --format json | node --input-type=module -e \
+    'console.log((await new Response(process.stdin).json()).services.terminal.image)')
+  export TEST_DATABASE_URL="postgres://runoza:$POSTGRES_PASSWORD@127.0.0.1:55449/runoza"
+  export TEST_S3_ENDPOINT=http://127.0.0.1:59019
+  export TEST_SHARED_TERMINAL_URL=http://127.0.0.1:58059
+  export TEST_SHARED_TERMINAL_KEY="$(node -p "crypto.randomBytes(32).toString('hex')")"
+  export OPEN_TERMINAL_API_KEY="$TEST_SHARED_TERMINAL_KEY"
+  terminal_id=$(docker run --rm -d --user 0:0 -p 127.0.0.1:58059:8000 \
+    -e OPEN_TERMINAL_API_KEY -e OPEN_TERMINAL_MULTI_USER=true \
+    -e OPEN_TERMINAL_USER_PREFIX= "$image")
+  docker exec "$terminal_id" python -c '
+import socket, time
+for _ in range(60):
+    try:
+        socket.create_connection(("127.0.0.1", 8000), 2).close()
+        break
+    except OSError:
+        time.sleep(1)
+else:
+    raise SystemExit("Terminal did not start")'
+  npm run test:integration
+)
 ```
 
-For integration, TEST_DATABASE_URL must be set to a disposable PostgreSQL with CREATE DATABASE rights. Suite creates a separate random database and deletes it after the test. Without a URL, the verification ends with an error, not a hidden skip. This is not a command for production databases.
+To debug one test, replace `npm run test:integration` **inside the block** with, for example,
+`node_modules/.bin/tsx --test tests/integration/migrations.test.ts`. Rebuild after source changes.
+Record failures and skips separately. The standard CI configuration intentionally omits these additional scenarios.
 
-Local access to the database for tests can be enabled additional deploy/compose/test.yaml (port 127.0.0.1:55449). This override is never used in a normal run. After tests, recreate postgres conventional Compose without override to remove the publication of the port.
+- The real Pi workflow needs a dedicated test terminal (`TEST_TERMINAL_URL` and `TEST_TERMINAL_TOKEN`). The [legacy pool](legacy-server-pool.md) tests use isolated slots with `TERMINAL_A_TOKEN` and `TERMINAL_B_TOKEN`.
+- The RustFS restart test runs Docker Compose with the checkout's root `.env`. Use a separate disposable checkout with matching fixture settings. Set `TEST_RESTART_STORAGE=true` and `TEST_COMPOSE_PROJECT` to its exact test project only for that run.
 
-`npm run check` runs package boundary checks, formatting, type checking, the build, unit and API tests, and the license policy check. The boundary checker scans static imports and exports and dynamic imports with literal paths. Client packages may only import client-safe dependencies. TypeScript and the boundary checker provide the lint checks.
+Never enable these flags against live services.
 
-```sh
-node scripts/compose-smoke.mjs
+## Standalone Compose smoke test
+
+Run `node scripts/check-deployment.mjs` to validate release packaging, required settings,
+image pinning, profiles and volume compatibility. Build the candidate with
+`dev_stack build api` from [the local server guide](../CONTRIBUTING.md#run-the-local-server).
+The script below tests that image using the root release template and a newly generated
+environment. Set `CANDIDATE_IMAGE` to test a different locally available candidate.
+
+**Use a fresh project without an administrator.** This test stops the worker, recreates storage
+and terminal containers, repeats migrations and creates synthetic users. It needs loopback
+port 53019. The cleanup command removes the temporary project's volumes.
+
+```bash
+(
+  set -eu
+  root=$PWD
+  mkdir -p work
+  tmp=$(mktemp -d "$root/work/smoke.XXXXXXXX")
+  (cd "$tmp" && node "$root/scripts/init-env.mjs")
+  cp compose.yaml "$tmp/compose.yaml"
+  export COMPOSE_PROJECT_NAME="runoza-smoke-$(node -p 'crypto.randomUUID()')"
+  export COMPOSE_ENV_FILE="$tmp/.env" COMPOSE_FILE="$tmp/compose.yaml"
+  export PORT=53019 PUBLIC_ORIGIN=http://127.0.0.1:53019
+  export COMPOSE_SMOKE_BASE_URL="$PUBLIC_ORIGIN"
+  export RUNOZA_IMAGE="${CANDIDATE_IMAGE:-runoza:dev}"
+  printf '\nPORT=%s\nPUBLIC_ORIGIN=%s\n' "$PORT" "$PUBLIC_ORIGIN" >> "$tmp/.env"
+  smoke() { docker compose --env-file "$COMPOSE_ENV_FILE" -f "$COMPOSE_FILE" "$@"; }
+  trap 'smoke down -v' EXIT
+  smoke up -d --no-build --wait --wait-timeout 180
+  node scripts/compose-smoke.mjs
+)
 ```
 
-Only for disposable local Compose: checks for worker task processing, worker stop readiness degradation, recreates postgres/rustfs, checks database and S3 markers, repeats migrate. The test is not designed for live installation. Own marker data is cleared, the report is written in work/reports.
+Expect `Compose smoke: PASS` and a fresh `work/reports/compose-smoke.json`.
+Both examples use unique Docker project names and leave generated environment files in
+ignored `work/`. Keep diagnostics private. If interrupted, identify the exact temporary
+project before cleanup. Never run `down -v` against a shared installation.
 
-## Migrations and upgrades
+## Migrations and recovery
 
-001_foundation creates an installation identity; 002_worker_heartbeat adds worker readiness control; 003_identity adds users, organizations, sessions, limits, audits, and OIDC; 004_chat adds provider connections, conversations, messages, launches, and replay events; 005_resources adds projects, memberships, files, attachments, and a snapshot of project instructions for response. User tables are created with the respective modules, not in advance.
+Add a migration in `packages/db/src/`, append it to the registry and update `SCHEMA_VERSION`
+in [the database package](../packages/db/src/index.ts). Preserve published migrations.
+Add an upgrade test with existing records and verify a second migration applies zero changes.
+Exercise rollback on disposable data when the migration supports it.
 
-migrate receives PostgreSQL advisory lock on the dedicated connection, performs Kysely migrations (with its lock), then migrates pg-boss, then checks/creates bucket. DDL Kysely transactional. There is no general transaction between the application schema, queue and S3: restart after partial success should complete the remaining steps. bucket provisioning is repeated when storage is unavailable; 403 rights are not construed as no bucket.
+The migration service locks PostgreSQL, runs Kysely migrations, updates pg-boss and provisions
+the object bucket. These operations do not share one transaction. Resolve the cause of a failure
+and rerun the matching migration service. API and worker reject incompatible schemas.
+Never fill gaps by editing `kysely_migration` or running old binaries against a new schema.
+See [operations and recovery](operations.md) for backups and restore drills.
 
-API/worker does not execute DDL applications. API checks the full list of application migrations; worker also runs pg-boss with migrate=false/createSchema=false, which checks its own version. Unknown or incomplete schema prevents startup. Schema update is a separate deployment step. As long as it maintains strict compatibility of one version, without rolling upgrade of two incompatible releases.
+## Troubleshooting
 
-To update, first make a data backup and save .env, then:
-
-```sh
-docker compose --env-file .env -f deploy/compose/compose.yaml stop api worker
-docker compose --env-file .env -f deploy/compose/compose.yaml build
-docker compose --env-file .env -f deploy/compose/compose.yaml run --rm migrate
-docker compose --env-file .env -f deploy/compose/compose.yaml up -d --wait --wait-timeout 180
-```
-
-Do not run old code against the new scheme. There are no automatic down migrations; recovery from backup is a separate step 9. Current upgrade tests check the transitions 001 → latest and 002 → 003; no previous published release yet.
-
-## Configuration and secrets
-
-.env.example describes settings, scripts/init-env.mjs creates random local secrets. In production, secrets can be transmitted through the platform environment; .env, keys and Docker inspect are not published. POSTGRES_PASSWORD in Compose must be URL-safe (generator outputs hex). For direct DATABASE_URL, the password must be correct percent-encoded.
-
-Only the API is published, by default, on the loopback. PostgreSQL/RustFS remains on the private Compose network; Docker socket is not mounted. API/worker/migrate works as node, with read-only filesystem, temporary /tmp, without Linux capabilities. These settings are not a sandbox for executing user code.
-
-COMPOSE_PROFILES=local-storage includes RustFS. For an external S3, set an empty COMPOSE_PROFILES, S3_ENDPOINT, REGION, BUCKET, ACCESS_KEY, SECRET_KEY, PATH_STYLE (with the S3 prefix). Bucket can be created in advance; at 404 migrate it will try to create. This configuration option does not mean proven compatibility with each cloud S3. Client keys or direct S3 URLs are not available. The full ACL and files are implemented in the proxy step 4.
-
-## Readiness and observability
-
-/health/live — the process serves HTTP. /health/ready and /api/v1/status — the application scheme is compatible, bucket is available and there is a fresh heartbeat worker. Loss worker removes readiness: immediately after normal completion or after 30 seconds in an accident. Healthcheck worker himself checks his local heartbeat, updated only after successful recording in the database. Old records are cleared.
-
-The API generates a UUID request ID, returns an x-request-id, and doesn't trust an ID from a random client header. Errors return a stable code/requestId without SQL, database URLs, and internal exceptions. JSON logs contain requestId/runId/workerId, non-query bodies, and secrets. Don't add arbitrary payloads to logEvent.
-
-TLS and trusted reverse proxy are configured in real deployment. trustProxy is turned off. Local accounts, OIDC, roles, and CSRF are implemented in step 2. [Setting up and access model](identity.md).
-
-## CI and dependency
-
-.github/workflows/ci.yml anchors actions by commit, Node/npm by version, PostgreSQL by digest. Two tasks check source/migrating and full Compose. Workflow prepared locally; remote CI not running, push not running.
-
-npm run licenses verifies installed packages on allowlist of free licenses and exact MPL exceptions of stage 0; unknown license breaks the check. Optional packages that are not on the current platform are marked NOT_INSTALLED, so an inventory of one OS is not an audit of all platforms. The full npm SBOM is created by the npm sbom --sbom-format cyclonedx command. Container system licenses and source/notice bundle still require a release audit.
-
-When upgrading from stage 2 to 3, set a separate `PROVIDER_SECRETS_KEY` for both the API and worker. Only the API receives `SECRETS_KEY`. See [web chat](chat.md).
-
-Server code mode and separate Compose overlay: [server-code.md](server-code.md). Do not add test-code.yaml to the main installation.
+- `/health/live` tests HTTP liveness. `/health/ready` also checks schema compatibility, object storage and a recent worker heartbeat. Inspect the migration and worker logs if readiness fails.
+- Use `x-request-id` to correlate an API error with logs. Redact secrets, URLs containing credentials, and user content. Avoid printing resolved Compose configuration.
+- For custom PostgreSQL or S3, see [external services](upstream-delivery.md). Keep storage behind the authenticated API and preserve resource permissions.
+- CI runs `npm run licenses` as part of `npm run check`. It also exports a CycloneDX SBOM. Platform-specific dependencies need separate review on the release target.

@@ -1,43 +1,43 @@
 # Repository Guidelines
 
-## Project Structure & Module Organization
+## Project Structure
 
-Runóza is an Apache-2.0 TypeScript npm-workspaces monorepo: `apps/server` (Fastify API), `apps/worker` (jobs), `apps/migrate` (migrations), `apps/web` (Vite), and `apps/desktop` (Electron/native assets).
+`apps/` contains `server` (Fastify), `worker` (jobs), `migrate` (migrations), `web` (Vite), and `desktop` (Electron).
 
-Shared screens live in `packages/app`, Gravity helpers in `packages/ui`, and adapters in `packages/platform`. Architecture and decisions live in `docs/architecture.md`, `docs/adr/`, and `docs/extensions-guide.md`; Compose in `deploy/compose`; disposable artifacts in ignored `work/`.
+Keep shared screens in `packages/app`, Gravity UI helpers in `packages/ui`, and platform adapters in `packages/platform`. Keep server imports out of [client packages](docs/architecture.md).
 
-## Build, Test, and Development Commands
+## Build and Local Development
 
-Use Node **24.22.1** and npm **11.6.2**.
+Read [CONTRIBUTING.md](CONTRIBUTING.md) and check `git status --short` before editing. Preserve existing changes. Use Node from `.nvmrc` and npm from `package.json#packageManager`.
 
-- `npm ci --ignore-scripts`: install locked dependencies.
-- `npm run build`: build server packages, web, and desktop frontend.
-- `npm run check`: run boundary/format checks, typechecking, builds, unit/UI tests, and license validation.
-- `npm test` / `npm run test:ui`: run unit or component tests.
-- `npm run test:integration`: run backend integration tests after building.
-- `npm start` / `npm run worker`: run compiled API or worker with configured environment.
-- `npm run desktop`: launch Electron; `npm run package:desktop` creates a local bundle.
+- `npm ci --ignore-scripts` installs locked dependencies.
+- `npm run build` replaces `dist/`. Serialize builds, tests, packaging and evaluations.
+- `npm start` and `npm run worker` launch the configured API and worker separately.
+- `npm run desktop` launches Electron. Before `npm run package:desktop`, rebuild `node-pty` following [the release workflow](.github/workflows/release.yml).
 
-For installation, use the standalone root `compose.yaml` and `.env.example`; no host Node.js is required. For source builds, use `deploy/compose/compose.yaml` and the optional `node scripts/init-env.mjs` helper. Follow `docs/upstream-delivery.md`.
+Follow [local setup](CONTRIBUTING.md#run-the-local-server) for `work/dev/.env`, the `runoza-dev` Compose project and a separate Electron profile. Source builds use `deploy/compose/compose.yaml`. The root `compose.yaml` is a release template.
 
-## Coding Style & Naming Conventions
+## Coding Style and UI
 
-Use strict TypeScript, two-space indentation, semicolons, and double quotes. Format with Prettier: `npm run format`. Use PascalCase components and camelCase functions/variables. Respect package import boundaries enforced by `scripts/check-boundaries.mjs`; client packages must not import server modules. Add EN/RU translations together. Append migrations and update the migration registry/schema version rather than rewriting applied migrations.
+Use strict TypeScript, two spaces, double quotes, and semicolons. Use PascalCase components and camelCase functions and variables. Run `npm run format` for Prettier.
 
-## Testing Guidelines
+Follow the [Gravity UI guide](.agents/skills/gravity-ui/SKILL.md) and [design plan](docs/design/visual-refresh-plan.md). Verify installed versions. Prefer documented components and semantic tokens. Add English and Russian strings together. Display **Runóza**, retain `runoza` identifiers, and use `assets/branding/`. Default to dark and respect saved preferences.
 
-Use `node:test`/tsx for unit/integration and Vitest/Testing Library for UI (`*.test.ts`, `*.test.tsx`). Integration requires disposable `TEST_DATABASE_URL` with CREATE DATABASE privileges and scenario fixtures. Never target user data. Cover changed behavior; report skips. No coverage threshold is enforced. Verify UI changes in web/Electron, both themes and languages, including hover, focus, and narrow layouts.
+## Testing
 
-## Commit & Pull Request Guidelines
+- `npm test` runs `node:test` via tsx in `tests/unit/*.test.ts`.
+- `npm run test:ui` runs Vitest and Testing Library in `tests/ui/*.test.tsx`. Check web and Electron in both themes and languages, including focus, hover, and narrow layouts.
+- `npm run check` checks boundaries, formatting, types, builds, unit/UI tests, and licenses.
+- Follow the [isolated recipes](docs/development.md) for `npm run test:integration` with PostgreSQL, RustFS and Open Terminal, then test Compose on a fresh instance. Never target user data.
 
-Use concise imperative commit summaries. PRs should explain behavior, tests, migrations/rollback, link issues, and include UI screenshots with synthetic data. Do not push or publish without explicit authorization.
+Cover changed behavior and report skips. No coverage threshold applies.
 
-## Security & Configuration
+## Migrations and Security
 
-Exclude environment files, secrets, backups, and user content from Git/logs. Store local diagnostic evidence under `work/`; use relative paths and synthetic identities in tracked docs and fixtures. Preserve live ACL checks and proxied S3 access. The default shared terminal is for trusted organizations, with per-user accounts and conversation folders; do not describe it as a security isolation boundary. Preserve the optional pool backend for existing deployments. Use pinned upstream images and compatible licenses; avoid dependency patches, npm overrides, or edits to `node_modules`.
+Append migrations and update the registry and schema version in `packages/db/src/index.ts`. Preserve applied migrations, live access checks, proxied S3 access, and optional terminal pools. Shared terminals assume trusted organizations.
 
-## Gravity UI & Branding
+Keep secrets and user data out of Git and logs. Store diagnostics in ignored `work/`. Pin upstream images and check license compatibility. Avoid dependency patches, npm overrides, and manual `node_modules` edits.
 
-Start with [Gravity's ecosystem index](https://gravity-ui.com/llms.txt) and `.agents/skills/gravity-ui/SKILL.md`. Confirm installed versions; consult local `build/docs` and declarations, then versioned `/llms/<package>/<major>/llms.txt`. Prefer documented components and semantic tokens; avoid internal DOM overrides. Use the [theme generator](https://gravity-ui.com/ru/themes) for complete light/dark palettes; exclude external font imports.
+## Commits and Pull Requests
 
-Follow `docs/design/visual-refresh-plan.md`. Display **Runóza**; retain `runoza` identifiers. Use the manta assets in `assets/branding/`. Default to dark; preserve preferences.
+Use imperative summaries like “Add web search”. Explain behavior, tests, and migration rollback. Link related issues and include synthetic UI screenshots. Follow the [release checklist](docs/release-checklist.md). Obtain explicit authorization before pushing, tagging, publishing, or deploying.
