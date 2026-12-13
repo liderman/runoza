@@ -5,6 +5,7 @@ import {
   withClock,
   requiresWebSearch,
   requiresSourceAudit,
+  fileOnlyAudit,
 } from "../../packages/agent/src/turn-context.ts";
 
 test("the runtime date uses the client zone, handles midnight and DST, and leaves persisted prompts intact", () => {
@@ -118,4 +119,21 @@ test("fresh source audits require evidence without overriding scope", () => {
     "Review this repo without reading files",
   ])
     assert.equal(requiresSourceAudit(s), false, s);
+});
+
+test("file-only audits honor the selected tools without changing mixed requests", () => {
+  assert.ok(
+    fileOnlyAudit(
+      "Аудит исходников. Используй лишь read_file и прочитай каждый из трёх файлов полностью.",
+    ),
+  );
+  assert.ok(fileOnlyAudit("Audit source files with only read_file."));
+  assert.ok(
+    !fileOnlyAudit(
+      "Проверь исходники. Используй только read_file и workspace_search.",
+    ),
+  );
+  assert.ok(
+    !fileOnlyAudit("Review the codebase with read_file and git status"),
+  );
 });

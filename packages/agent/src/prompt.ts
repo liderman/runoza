@@ -5,7 +5,19 @@ export const BROWSER_SKILL_ID = "builtin:runoza-browser";
 export const BROWSER_SKILL_HINT =
   'Before the first browser action in a multi-step task, load the bundled Runóza Browser skill once with skills_read({"versionId":"builtin:runoza-browser"}). A simple page lookup can start with browser_snapshot.';
 
+// Match device intent in prose. File names and project path segments like
+// app, desktop, browser and window must not request control of the Mac.
+// Preserve separate instructions to interact with a real app in the same turn.
+export function deviceIntentText(text: string) {
+  return text.replace(/[^\s,;"'\x60()<>]+/gu, (word) =>
+    (/[/\\]/.test(word) && !word.includes("://")) ||
+    /\.[cm]?[jt]sx?(?::\d+)?[.:!?]?$/i.test(word)
+      ? " "
+      : word,
+  );
+}
 export function requestsLiveBrowser(text: string) {
+  text = deviceIntentText(text);
   // Mentioning a browser feature and asking to check code is not a request
   // to drive a live tab. Preserve explicit navigation in a combined task.
   if (
@@ -138,6 +150,7 @@ export function buildAgentPrompt(input: {
 // A shared Mac is also available for unrelated chat. Require fresh evidence
 // only for explicit interaction requests, including same-window follow-ups.
 export function requestsLiveComputer(text: string) {
+  text = deviceIntentText(text);
   const target =
     /\b(?:mac|macos|desktop|computer|window|app|zed|zcode|finder)\b|(?:компьютер|окн[оеау]|приложени|редактор|флажок|чекбокс|курсор|монитор|горяч\p{L}* клавиш|поле ввода|том же поле|на экране)/iu;
   const action =

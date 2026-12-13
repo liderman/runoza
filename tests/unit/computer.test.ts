@@ -1303,3 +1303,21 @@ test("AI chat review binds new chat, entry and submission to one observed window
     undefined,
   );
 });
+
+test("app and desktop path components do not require a live Mac observation", () => {
+  const access = { grant: randomUUID(), control: false, canRequest: true };
+  for (const text of [
+    "Контрольный аудит исходников. Проверь packages/app/src/Panel.tsx, apps/desktop/src/preload.cjs и tests/ui/browser-panel.test.tsx. Используй лишь read_file.",
+    "Inspect apps/desktop/src/main.cjs and packages/app/src/App.tsx",
+    "Read src\\desktop\\window.ts",
+    "Проверь desktop.ts и app.js",
+  ]) {
+    assert.equal(requestsLiveComputer(text), false, text);
+    assert.equal(deviceScope(text, true, access).windowTask, false, text);
+  }
+  assert.equal(
+    requestsLiveComputer("Прочитай apps/desktop/main.cjs и открой Zed"),
+    true,
+  );
+  assert.equal(requestsLiveComputer("Open the app and check the window"), true);
+});

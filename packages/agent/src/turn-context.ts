@@ -129,3 +129,12 @@ export function requiresSourceAudit(text: string) {
     )
   );
 }
+
+export function fileOnlyAudit(text: string) {
+  return (
+    requiresSourceAudit(text) &&
+    /(?:только|лишь|исключительно|\bonly)\s+[\x60"']?read_file\b(?![\x60"']?\s*(?:(?:и\s+|and\s+|,\s*)(?:\w+_|git\b|execute\b)))/iu.test(
+      text,
+    )
+  );
+}

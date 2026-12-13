@@ -852,7 +852,7 @@ test(
               providerId: provider,
               model: "code",
               content:
-                "Audit the source files in audit.ts. AUDIT_FIXTURE " +
+                "Audit the source files in audit.ts. Use only read_file. AUDIT_FIXTURE " +
                 (skip ? "SKIP_READ" : ""),
             });
             const start = modelPayloads.length;
@@ -884,6 +884,13 @@ test(
             else {
               assert.equal(run.status, "completed");
               assert.match(answer, /Observed source/);
+              const advertised = modelPayloads.at(-1)?.tools as {
+                function: { name: string };
+              }[];
+              assert.deepEqual(
+                advertised.map((t) => t.function.name),
+                ["read_file"],
+              );
               assert.match(
                 JSON.stringify(modelPayloads.at(-1)?.messages),
                 /note=42/,

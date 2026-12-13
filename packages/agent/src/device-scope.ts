@@ -1,5 +1,9 @@
 import { readFile } from "node:fs/promises";
-import { requestsLiveBrowser, requestsLiveComputer } from "./prompt.ts";
+import {
+  deviceIntentText,
+  requestsLiveBrowser,
+  requestsLiveComputer,
+} from "./prompt.ts";
 
 export const COMPUTER_SKILL_ID = "builtin:runoza-computer";
 export function computerSkillText() {
@@ -20,6 +24,7 @@ type Access = {
 // A URL alone (e.g. a provider endpoint in Settings) must not enable the browser.
 export function deviceScope(text: string, connected: boolean, shared?: Access) {
   const computer = connected ? shared : undefined;
+  text = deviceIntentText(text);
   const excludeWeb =
     /(?:не (?:открывай|используй|через|в) (?:встроенн\p{L}* )?браузер|без браузера|(?:do not use|without) (?:the )?browser)/iu.test(
       text,
