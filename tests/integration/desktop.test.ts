@@ -9,6 +9,10 @@ import { executeRun } from "@runoza/chat";
 import { recordedActionHeader } from "@runoza/contracts";
 import { historyMessages, type ContextMessage } from "@runoza/providers";
 import { PiAgentRuntime } from "@runoza/agent";
+import {
+  attemptAutomaticApproval,
+  offersNavigation,
+} from "@runoza/permissions";
 import type { StorageService } from "@runoza/storage";
 import Fastify from "fastify";
 import { createApp } from "../../apps/server/src/app.ts";
@@ -780,6 +784,76 @@ test("desktop linking, ownership, queue fencing, offline and revocation", async 
       content: "Verified heading.",
     });
     assert.equal(round, 5);
+    // Reuse the isolated desktop/owner to exercise an actual human decision
+    // and its lifetime independently from the provider's scripted turns.
+    await sql`UPDATE chat_runs SET status='running' WHERE id=${nativeRun.id}::uuid`.execute(
+      db,
+    );
+    const windowId = randomUUID();
+    async function navigate(windowScope: string, title = "Models") {
+      const snapshot = randomUUID();
+      const evidence = JSON.stringify({
+        window: "Fixture",
+        windowScope,
+        snapshot,
+        frontmost: true,
+        elements: [{ ref: 1, role: "AXTab", title, click: true }],
+      });
+      await sql`INSERT INTO code_actions(run_id,tool,input,status,output) VALUES (${nativeRun.id}::uuid,'computer_snapshot','{}','completed',${evidence})`.execute(
+        db,
+      );
+      const id = (
+        await sql<{
+          id: string;
+        }>`INSERT INTO code_actions(run_id,tool,input) VALUES (${nativeRun.id}::uuid,'computer_click',${JSON.stringify({ snapshot, ref: 1 })}) RETURNING id`.execute(
+          db,
+        )
+      ).rows[0]!.id;
+      await attemptAutomaticApproval(db, id, key, new AbortController().signal);
+      return id;
+    }
+    const approval = "/runs/" + nativeRun.id + "/approval";
+    const firstNav = await navigate(windowId);
+    assert.ok(await offersNavigation(db, firstNav));
+    await call(
+      approval,
+      { actionId: firstNav, allow: true, navigation: true },
+      desktopHeaders,
+    );
+    const again = await navigate(windowId);
+    assert.equal(
+      (
+        await sql<{
+          status: string;
+        }>`SELECT status FROM code_actions WHERE id=${again}::uuid`.execute(db)
+      ).rows[0]?.status,
+      "approved",
+    );
+    const other = await navigate(randomUUID());
+    await call(
+      approval,
+      { actionId: other, allow: false, feedback: "Keep this window open" },
+      desktopHeaders,
+    );
+    assert.equal(
+      (
+        await sql<{
+          output: string;
+        }>`SELECT output FROM code_actions WHERE id=${other}::uuid`.execute(db)
+      ).rows[0]?.output,
+      "Keep this window open",
+    );
+    const risky = await navigate(windowId, "Delete account");
+    await call(
+      approval,
+      { actionId: risky, allow: true, navigation: true },
+      desktopHeaders,
+      400,
+    );
+    await call(approval, { actionId: risky, allow: false }, desktopHeaders);
+    await sql`UPDATE chat_runs SET status='completed' WHERE id=${nativeRun.id}::uuid`.execute(
+      db,
+    );
     for (const mode of ["screen", "stale"] as const) {
       pause = mode;
       round = 0;

@@ -7,6 +7,7 @@ enum Failure: String, Error {
   case notLaunched = "COMPUTER_LAUNCH_REQUIRED"
   case unavailable = "COMPUTER_WINDOW_UNAVAILABLE"
   case focusRequired = "COMPUTER_FOCUS_REQUIRED"
+  case interrupted = "COMPUTER_USER_SWITCH"
   case stale = "COMPUTER_STALE_SNAPSHOT"
   case denied = "COMPUTER_ACCESS_DENIED"
   case unknown = "COMPUTER_ACTION_UNKNOWN"
@@ -66,6 +67,19 @@ func describe(_ node: AXUIElement) -> Object? {
     return nil
   }
   var row: Object = ["role": role]
+  for (key, name) in [
+    ("AXExpanded", "expanded"), ("AXSelected", "selected"), ("AXModal", "modal"),
+    ("AXHidden", "hidden"),
+  ] {
+    if let flag = attribute(node, key) as? Bool { row[name] = flag }
+  }
+  let sub = string(node, "AXSubrole")
+  if !sub.isEmpty { row["subrole"] = sub }
+  if role == "AXHelpTag" || sub == "AXToolTip"
+    || string(node, "AXRoleDescription").lowercased() == "tooltip"
+  {
+    row["hintOnly"] = true
+  }
   if isSortable(node) { row["sortable"] = true }
   for (attr, key) in [
     ("AXTitle", "title"), ("AXDescription", "label"), ("AXValue", "value"),
@@ -111,6 +125,12 @@ final class Session {
   let target: Target
   let control: Bool
   var visual: WindowImage?
+  var visualTargets: [PixelTarget] = []
+  var lastRows: [Object] = []
+  var stateRows: [Object] = []
+  var lastFrontmost = false
+  var paused = false
+  var activeRun: String?
   #if FIXTURE
     var fixtureDelivery: ((CGEvent) -> Void)?
   #endif
@@ -145,34 +165,66 @@ final class Session {
     var rows: [Object] = []
     var visited = 0
     var truncated = false
+    var exhausted = false
+    var seen = Set<AXUIElement>()
+    stateRows = []
     let deadline = Date(timeIntervalSinceNow: 6)
     var remaining = 36000
-    func visit(_ node: AXUIElement, _ depth: Int, _ web: Bool = false) {
-      if visited >= (query == nil ? 500 : 1500) || rows.count >= 120 || depth > 24
-        || Date() > deadline
-      {
+    func visit(
+      _ node: AXUIElement, _ depth: Int, _ web: Bool = false, _ parent: Int? = nil,
+      _ hint: Bool = false
+    ) {
+      // Skip just the deep branch. Chromium may embed an entire SVG tree
+      // before a sibling button. One deep node must not abort the window.
+      if depth > 40 {
         truncated = true
         return
       }
+      guard seen.insert(node).inserted else { return }
+      if visited >= (query == nil ? 500 : 1500)
+        || Date() > deadline
+      {
+        truncated = true
+        exhausted = true
+        return
+      }
       visited += 1
-      guard let row = describe(node) else { return }
+      guard let row = describe(node), row["hidden"] as? Bool != true else { return }
+      let advisory = hint || row["hintOnly"] != nil
+      if !advisory && stateRows.count < 500 { stateRows.append(row) }
+      var container = parent
       let matches =
         query.map { term in
           ["title", "role", "label", "value", "placeholder"].contains { key in
             (row[key] as? String)?.localizedCaseInsensitiveContains(term) == true
           }
         } ?? true
-      if row.count > 1 && matches {
-        remaining -= (try? JSONSerialization.data(withJSONObject: row).count) ?? 36000
-        if remaining < 0 {
+      let important =
+        row["focused"] != nil || row["modal"] as? Bool == true
+        || ["AXMenu", "AXMenuItem", "AXList", "AXDialog"].contains(row["role"] as? String ?? "")
+      let plainContainer =
+        row["role"] as? String == "AXGroup" && row["title"] == nil && row["label"] == nil
+        && row["value"] == nil && row["click"] == nil && !important
+      if row.count > 1 && matches && !plainContainer && !advisory {
+        if rows.count >= (important || query != nil ? 120 : 110) {
           truncated = true
-          return
+        } else {
+          remaining -= (try? JSONSerialization.data(withJSONObject: row).count) ?? 36000
+          if remaining < 0 {
+            truncated = true
+          } else {
+            refs.append((node, row, fingerprint(node)))
+            if web, row["role"] as? String == "AXButton", row["click"] != nil {
+              webButtons.insert(refs.count)
+            }
+            var item = row
+            item["ref"] = refs.count
+            if let parent { item["parent"] = parent }
+
+            rows.append(item)
+            container = refs.count
+          }
         }
-        refs.append((node, row, fingerprint(node)))
-        if web, row["role"] as? String == "AXButton", row["click"] != nil {
-          webButtons.insert(refs.count)
-        }
-        rows.append(row.merging(["ref": refs.count]) { a, _ in a })
       }
       var children: CFArray?
       if AXUIElementCopyAttributeValues(
@@ -180,25 +232,47 @@ final class Session {
         == .success
       {
         for child in children as? [AXUIElement] ?? [] {
-          if truncated { break }
-          visit(child, depth + 1, web || row["role"] as? String == "AXWebArea")
+          if exhausted { break }
+          visit(child, depth + 1, web || row["role"] as? String == "AXWebArea", container, advisory)
         }
       }
     }
     visit(target.window, 0)
     try target.check()
-    let frontmost = target.process.isActive
+    let frontmost =
+      target.process.isActive
       && equal(attribute(target.app, "AXFocusedWindow"), target.window)
     var result: Object = [
       "window": target.label, "frontmost": frontmost, "elements": rows, "truncated": truncated,
     ]
+    result["modal"] = stateRows.contains { $0["modal"] as? Bool == true }
+    result["menuOpen"] = stateRows.contains { row in
+      row["hintOnly"] == nil
+        && (row["role"] as? String == "AXMenu"
+          || (row["role"] as? String == "AXPopUpButton" && row["expanded"] as? Bool == true))
+    }
+    result["menuOpen"] =
+      (result["menuOpen"] as? Bool == true)
+      || (stateRows.contains { $0["role"] as? String == "AXList" }
+        && stateRows.contains {
+          $0["subrole"] as? String == "AXSearchField" && $0["focused"] != nil
+        })
+    lastRows = rows
+    lastFrontmost = frontmost
+    if let focus, let current = describe(focus) {
+      result["focus"] = current.filter {
+        ["role", "title", "label", "disabled", "sortable", "expanded", "subrole"].contains($0.key)
+      }
+    }
     if control {
       if !frontmost {
         result["hint"] = "Use computer_focus and inspect again before input."
       } else if truncated {
-        result["hint"] = "Partial controls. Use computer_find for a specific label. Only click refs with click:true. For window keys use computer_key without a ref."
+        result["hint"] =
+          "Partial controls. Use computer_find for a specific label. Only click refs with click:true. For window keys use computer_key without a ref."
       } else if query != nil && !rows.contains(where: { $0["click"] != nil || $0["fill"] != nil }) {
-        result["hint"] = "No clickable or editable result. Search for AXButton or AXTextField. Use computer_key without a ref for Tab or PageDown. If controls are missing use computer_view when available."
+        result["hint"] =
+          "No clickable or editable result. Search for AXButton or AXTextField. Use computer_key without a ref for Tab or PageDown. If controls are missing use computer_view when available."
       }
     }
     return result
@@ -223,7 +297,8 @@ final class Session {
           let result = try snapshot()
           if let rows = result["elements"] as? [Object],
             rows.contains(where: { row in
-              ["title", "label", "value"].contains(where: {
+              guard row["hintOnly"] == nil else { return false }
+              return ["title", "label", "value"].contains(where: {
                 (row[$0] as? String)?.localizedCaseInsensitiveContains(text) == true
               })
             })
@@ -242,10 +317,12 @@ final class Session {
       let frame = try capture(target)
       visual = frame
       #if FIXTURE
-        return try frame.result(ocrTimeout: 60)
+        var view = try frame.result(ocrTimeout: 60)
       #else
-        return try frame.result()
+        var view = try frame.result()
       #endif
+      try addPointerTargets(&view, frame)
+      return view
     }
     defer {
       refs.removeAll()
@@ -299,13 +376,10 @@ final class Session {
       else { throw Failure.unsupported }
       status = AXUIElementPerformAction(node, name as CFString)
     case "computer_click" where row["click"] != nil:
-      if row["sortable"] != nil {
+      if row["sortable"] != nil || row["role"] as? String == "AXPopUpButton" {
+        try target.resumeAfterApproval()
         try clickSortable(node, before, knownValue)
-        return [
-          "dispatched": true, "method": "windowClick",
-          "verify":
-            "Inspect the destination heading. Do not send Space, Enter or drag to a sortable item.",
-        ]
+        return ["dispatched": true, "method": "accessibilityPress"]
       }
       if webButtons.contains(ref), row["focusable"] != nil {
         try activateWebButton(node, before, knownValue)

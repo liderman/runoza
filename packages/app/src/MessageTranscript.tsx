@@ -34,6 +34,7 @@ import {
   CodeActivity,
   codeActionLabel,
   codeActionTitle,
+  unconfirmedInput,
   actionKind,
   actionIcon,
 } from "./CodeActivity.tsx";
@@ -137,13 +138,19 @@ const ToolPartBody = memo(function ToolPartBody({
           view="compact"
           toolName={codeActionTitle(data.snapshot, locale)}
           toolIcon={<Icon data={actionIcon(data.snapshot.tool)} size={14} />}
-          secondaryText={codeActionLabel(data.snapshot.status, locale)}
+          secondaryText={
+            unconfirmedInput(data.snapshot)
+              ? undefined
+              : codeActionLabel(data.snapshot.status, locale)
+          }
           status={
-            data.snapshot.status === "completed"
-              ? "success"
-              : ["failed", "unknown"].includes(data.snapshot.status)
-                ? "error"
-                : "cancelled"
+            unconfirmedInput(data.snapshot)
+              ? "cancelled"
+              : data.snapshot.status === "completed"
+                ? "success"
+                : ["failed", "unknown"].includes(data.snapshot.status)
+                  ? "error"
+                  : "cancelled"
           }
           bodyContent={
             <div className="stack">
@@ -481,6 +488,7 @@ function OperationGroup({
   const running = calls.some(
     (call) => call?.status === "running" || call?.status === "approved",
   );
+  const uncertain = calls.filter(unconfirmedInput).length;
   const failures = calls.filter(
     (call) => call?.status === "failed" || call?.status === "unknown",
   ).length;
@@ -491,12 +499,17 @@ function OperationGroup({
       keepMounted={false}
       onUpdate={setExpanded}
       summary={
-        <Text color={failures ? "warning" : "secondary"}>
+        <Text color={failures || uncertain ? "warning" : "secondary"}>
           <Icon data={actionIcon(calls[0]?.tool)} size={14} />{" "}
           {kinds.map((kind) => operationLabels[locale][kind]).join(" · ")}
           {" · "}
           {parts.length}
           {running ? (ru ? " · выполняются" : " · running") : ""}
+          {uncertain
+            ? ru
+              ? " · без подтверждённого результата " + uncertain
+              : " · unconfirmed " + uncertain
+            : ""}
           {failures
             ? ru
               ? ` · ошибок: ${failures}`

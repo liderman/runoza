@@ -10,6 +10,7 @@ import type { StorageService } from "@runoza/storage";
 import {
   suggestionFor,
   rememberDecision,
+  offersNavigation,
   type GrantScope,
 } from "@runoza/permissions";
 import { registerPermissions } from "./permissions.ts";
@@ -1092,7 +1093,13 @@ export async function registerChat(
           : undefined;
       return {
         suggestion: pendingId
-          ? { actionId: pendingId, ...(await suggestionFor(db, pendingId)) }
+          ? {
+              actionId: pendingId,
+              ...(await suggestionFor(db, pendingId)),
+              ...((await offersNavigation(db, pendingId))
+                ? { navigation: true }
+                : {}),
+            }
           : undefined,
         mode: r.mode,
         canManage: owner.owner_id === u.id,
@@ -1174,6 +1181,8 @@ export async function registerChat(
     Params: { id: string };
     Body: {
       actionId: string;
+      navigation?: boolean;
+      feedback?: string;
       allow: boolean;
       scope?: GrantScope;
       duration?: "run" | "session" | "month" | "always";
@@ -1190,6 +1199,8 @@ export async function registerChat(
         body: object(
           {
             actionId: uuid,
+            navigation: { type: "boolean" },
+            feedback: { type: "string", maxLength: 320 },
             allow: { type: "boolean" },
             scope: { enum: ["once", "conversation", "workspace"] },
             duration: { enum: ["run", "session", "month", "always"] },
@@ -1225,6 +1236,11 @@ export async function registerChat(
           )
         ).rows[0]?.ok;
         if (!enabled) fail(403, "CODE_DISABLED");
+        if (
+          req.body.feedback &&
+          (req.body.allow || /[\p{Cc}\p{Cf}]/u.test(req.body.feedback))
+        )
+          fail(400, "INVALID_FEEDBACK");
         await rememberDecision(
           trx,
           u,
@@ -1235,7 +1251,7 @@ export async function registerChat(
           req.body,
         );
         const a = (
-          await sql`UPDATE code_actions SET status=${req.body.allow ? "approved" : "denied"},decided_at=now() WHERE id=${req.body.actionId}::uuid AND run_id=${r.id}::uuid AND status='pending' RETURNING id`.execute(
+          await sql`UPDATE code_actions SET status=${req.body.allow ? "approved" : "denied"},output=CASE WHEN left(tool,9)='computer_' AND NOT ${req.body.allow} THEN ${req.body.feedback?.trim() ?? ""} ELSE output END,decided_at=now() WHERE id=${req.body.actionId}::uuid AND run_id=${r.id}::uuid AND status='pending' RETURNING id`.execute(
             trx,
           )
         ).rows[0];

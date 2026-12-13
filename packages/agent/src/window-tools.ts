@@ -20,7 +20,18 @@ const observations = new Set([
 export class WindowTools {
   private latest?: Observation;
   private misses = 0;
-  stop?: "stale" | "screen" | "declined" | "access" | "restart";
+  private stalled = new Map<string, number>();
+
+  private consecutive = 0;
+  stop?:
+    | "interrupted"
+    | "noProgress"
+    | "uncertain"
+    | "stale"
+    | "screen"
+    | "declined"
+    | "access"
+    | "restart";
   get refreshing() {
     return this.misses > 0 && !this.latest && !this.stop;
   }
@@ -29,7 +40,13 @@ export class WindowTools {
     this.latest = undefined;
     if (failed) {
       const code = output.split(/[.\s]/u, 1)[0];
-      if (code === "COMPUTER_SCREEN_RESTART") this.stop = "restart";
+      if (code === "COMPUTER_USER_SWITCH") this.stop = "interrupted";
+      else if (
+        ["COMPUTER_ACTION_UNKNOWN", "EXECUTION_UNKNOWN"].includes(code) &&
+        !observations.has(tool)
+      )
+        this.stop = "uncertain";
+      else if (code === "COMPUTER_SCREEN_RESTART") this.stop = "restart";
       else if (
         code === "COMPUTER_SCREEN_DECLINED" ||
         code === "COMPUTER_ACCESS_DECLINED"
@@ -61,6 +78,50 @@ export class WindowTools {
       tool !== "computer_focus_element"
     ) {
       this.misses = 0;
+    }
+    if (failed || observations.has(tool)) return;
+    try {
+      const data = JSON.parse(output);
+      if (!data.effect) return;
+      if (data.snapshot && Array.isArray(data.elements))
+        this.latest = { tool, output };
+      if (
+        tool === "computer_focus" ||
+        tool === "computer_focus_element" ||
+        tool === "computer_wheel" ||
+        tool === "computer_scroll"
+      )
+        return;
+      if (data.effect === "unknown" || data.effect === "unchanged") {
+        const target = JSON.stringify([
+          data.windowScope,
+          data.targetRole,
+          data.targetName,
+          data.beforeState,
+        ]);
+        const n = (this.stalled.get(target) ?? 0) + 1;
+        this.stalled.set(target, n);
+        if (
+          data.effect === "unknown" ||
+          ["Enter", "Shift+Enter", "Meta+Enter", "Space"].includes(data.key) ||
+          /^(?:computer_fill|computer_type|computer_drag)$/.test(tool) ||
+          /send|save|delete|pay|publish|отправ|сохран|удал|оплат/iu.test(
+            data.targetName ?? "",
+          )
+        ) {
+          this.stop = "uncertain";
+        } else if (n >= 2 || ++this.consecutive >= 3) this.stop = "noProgress";
+        this.latest = undefined;
+      } else if (
+        ["selected", "menuOpened", "valueVerified", "changed"].includes(
+          data.effect,
+        )
+      ) {
+        this.consecutive = 0;
+        this.stalled.clear();
+      }
+    } catch {
+      /* Legacy driver response. */
     }
   }
   restrict(tools: Entry[]) {
@@ -105,6 +166,18 @@ export class WindowTools {
         return [];
       const properties = def.parameters?.properties;
       if (!properties) return [entry];
+      const actions =
+        name === "computer_action" && schema.action && "enum" in schema.action
+          ? schema.action.enum.filter((value) =>
+              elements.some(
+                (e) =>
+                  matching?.includes(e.ref) &&
+                  Array.isArray(e.actions) &&
+                  e.actions.includes(value),
+              ),
+            )
+          : undefined;
+      if (actions && !actions.length) return [];
       const scoped = {
         ...def,
         parameters: {
@@ -112,6 +185,7 @@ export class WindowTools {
           properties: {
             ...properties,
             snapshot: { type: "string", enum: [snapshot] },
+            ...(actions ? { action: { type: "string", enum: actions } } : {}),
             ...(matching ? { ref: { type: "integer", enum: matching } } : {}),
           },
         },
@@ -121,6 +195,18 @@ export class WindowTools {
   }
   notice(ru: boolean) {
     switch (this.stop) {
+      case "interrupted":
+        return ru
+          ? "Ввод приостановлен. Активно другое окно. Вернитесь в нужное приложение и напишите «Продолжи»."
+          : "Input paused because another window is active. Return to the shared window and say “Continue”.";
+      case "uncertain":
+        return ru
+          ? "Действие могло выполниться, но результат не подтверждён. Повторять его не буду. Проверьте состояние окна."
+          : "The action may have taken effect. I stopped to avoid repeating it. Check the window before continuing.";
+      case "noProgress":
+        return ru
+          ? "После повторной проверки окно не изменилось. Остановился, чтобы не повторять действие."
+          : "The window did not change after a second check. I stopped instead of repeating the action.";
       case "stale":
         return ru
           ? "Остановился, чтобы не повторять неудачные действия. Не удалось подтвердить нужный элемент в текущем окне. Откройте нужный раздел и напишите «Продолжи». Я заново проверю окно."
@@ -143,4 +229,48 @@ export class WindowTools {
           : "Window access is unavailable. Check Accessibility for Runóza and say “Continue” to reconnect.";
     }
   }
+}
+
+// Compact only the provider copy. Keep the durable journal, tool pairing,
+// non-window tools, user corrections and the two latest observations intact.
+type WireMessage = {
+  role?: string;
+  tool_calls?: { id?: string; function?: { name?: string } }[];
+  tool_call_id?: string;
+  content?: unknown;
+};
+export function compactWindowMessages(messages: WireMessage[]) {
+  const calls = new Set<string>();
+  for (const m of messages) {
+    if (m.role !== "assistant" || !Array.isArray(m.tool_calls)) continue;
+    for (const c of m.tool_calls)
+      if (c.id && c.function?.name?.startsWith("computer_")) calls.add(c.id);
+  }
+  let remaining = 2;
+  const result = messages.slice();
+  for (let i = result.length - 1; i >= 0; i--) {
+    const m = result[i]!;
+    if (m.role !== "tool" || !m.tool_call_id || !calls.has(m.tool_call_id))
+      continue;
+    let summary = "";
+    if (typeof m.content === "string") {
+      try {
+        const data = JSON.parse(m.content);
+        if (!data?.snapshot) continue;
+        if (data.effect)
+          summary = " Last effect: " + String(data.effect).slice(0, 40);
+      } catch {
+        continue;
+      }
+    }
+    if (--remaining >= 0) continue;
+    if (typeof m.content === "string" && m.content.length < 700) continue;
+    result[i] = {
+      ...m,
+      content:
+        "[Older Mac observation expired. Use current controls or request a fresh observation.]" +
+        summary,
+    };
+  }
+  return result;
 }

@@ -915,3 +915,178 @@ test("missing Accessibility prompts once without starting the driver or asking f
     broker.close();
   }
 });
+
+import { compactWindowMessages } from "../../packages/agent/src/window-tools.ts";
+test("only actions exposed on the observed control are proposed or accepted", () => {
+  const snapshot = randomUUID(),
+    ref = 1;
+  const previous = {
+    tool: "computer_snapshot",
+    output: JSON.stringify({
+      snapshot,
+      elements: [{ ref, actions: ["AXShowMenu"] }],
+    }),
+  };
+  const w = new WindowTools();
+  w.record(previous.tool, false, previous.output);
+  const [action] = w.restrict([
+    { name: "computer_action", parameters: { properties: {} } },
+  ]);
+  assert.deepEqual(action?.parameters?.properties?.action, {
+    type: "string",
+    enum: ["AXShowMenu"],
+  });
+  assert.ok(
+    windowObservationValid(
+      "computer_action",
+      { snapshot, ref, action: "AXShowMenu" },
+      previous,
+    ),
+  );
+  assert.ok(
+    !windowObservationValid(
+      "computer_action",
+      { snapshot, ref, action: "AXPick" },
+      previous,
+    ),
+  );
+});
+test("window navigation needs one current, safe target and real menu context", () => {
+  const snapshot = randomUUID(),
+    windowScope = randomUUID();
+  const obs = {
+    snapshot,
+    windowScope,
+    frontmost: true,
+    window: "Fixture",
+    elements: [],
+    focus: { role: "AXTextField", label: "Search" },
+  };
+  const assess = (name: string, args: object, patch: object = {}) =>
+    assessComputer(
+      name,
+      JSON.stringify({ snapshot, ...args }),
+      JSON.stringify({ ...obs, ...patch }),
+    );
+  const nav = { routine: true, navigation: windowScope };
+  assert.deepEqual(assess("computer_key", { key: "Tab" }), nav);
+  assert.equal(assess("computer_key", { key: "Escape" }), undefined);
+  assert.deepEqual(
+    assess("computer_key", { key: "Escape" }, { menuOpen: true }),
+    nav,
+  );
+  for (const role of ["AXTextArea", "AXWebArea"])
+    assert.equal(
+      assess("computer_key", { key: "Tab" }, { focus: { role } }),
+      undefined,
+    );
+  const row = {
+    role: "AXPopUpButton",
+    click: true,
+    title: "Choose model",
+    ref: 1,
+  };
+  assert.deepEqual(
+    assess("computer_click", { ref: 1 }, { elements: [row] }),
+    nav,
+  );
+  for (const patch of [
+    { disabled: true },
+    { hintOnly: true },
+    { hidden: true },
+    { title: "Send" },
+    { title: "Delete account" },
+  ])
+    assert.equal(
+      assess(
+        "computer_click",
+        { ref: 1 },
+        { elements: [{ ...row, ...patch }] },
+      ),
+      undefined,
+    );
+  const target = { ...row, x0: 10, x1: 50, y0: 20, y1: 30 };
+  const point = { action: "click", x: 12, y: 22 };
+  assert.deepEqual(
+    assess("computer_pointer", point, { targets: [target] }),
+    nav,
+  );
+  for (const patch of [
+    { targets: [target, target] },
+    { targets: [] },
+    { targets: [target], frontmost: false },
+    { targets: [target], modal: true },
+    { targets: [target], snapshot: randomUUID() },
+  ])
+    assert.equal(assess("computer_pointer", point, patch), undefined);
+});
+test("confirmed receipts advance refs, identical no-ops stop even with fresh observation IDs", () => {
+  const tools = new WindowTools();
+  const snapshot = randomUUID();
+  const output = JSON.stringify({
+    effect: "selected",
+    snapshot,
+    elements: [{ ref: 5, role: "AXButton", click: true }],
+  });
+  const previous = { tool: "computer_click", output };
+  assert.ok(
+    windowObservationValid("computer_click", { snapshot, ref: 5 }, previous),
+  );
+  assert.ok(
+    !windowObservationValid("computer_click", { snapshot, ref: 4 }, previous),
+  );
+  for (let n = 0; n < 2; n++) {
+    tools.record(
+      "computer_snapshot",
+      false,
+      JSON.stringify({ snapshot: randomUUID() }),
+    );
+    tools.record(
+      "computer_click",
+      false,
+      JSON.stringify({
+        effect: "unchanged",
+        beforeState: "stable",
+        targetName: "Models",
+        snapshot: randomUUID(),
+      }),
+    );
+  }
+  assert.equal(tools.stop, "noProgress");
+  for (const [code, stop] of [
+    ["COMPUTER_ACTION_UNKNOWN", "uncertain"],
+    ["COMPUTER_USER_SWITCH", "interrupted"],
+  ]) {
+    const w = new WindowTools();
+    w.record("computer_click", true, code!);
+    assert.equal(w.stop, stop);
+  }
+  const submit = new WindowTools();
+  submit.record(
+    "computer_key",
+    false,
+    JSON.stringify({ effect: "unchanged", key: "Enter" }),
+  );
+  assert.equal(submit.stop, "uncertain");
+});
+test("old Mac frames expire only in the provider copy", () => {
+  const wire = [
+    { role: "user", content: "Use Qwen4" },
+    ...[1, 2, 3].flatMap((id) => [
+      {
+        role: "assistant",
+        tool_calls: [{ id: String(id), function: { name: "computer_view" } }],
+      },
+      {
+        role: "tool",
+        tool_call_id: String(id),
+        content: JSON.stringify({ snapshot: "id", value: "x".repeat(900) }),
+      },
+    ]),
+  ];
+  const out = compactWindowMessages(wire);
+  assert.match(String(out[2]?.content), /expired/);
+  assert.ok(wire[2]!.content!.length > 900);
+  assert.equal(out[0], wire[0]);
+  assert.deepEqual(out.slice(3), wire.slice(3));
+});

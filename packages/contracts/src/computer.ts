@@ -117,7 +117,7 @@ export const computerControlTools = {
     { snapshot, ref },
   ),
   computer_action: tool(
-    "Perform an exact action listed in the control's actions. Verify the effect in a new observation.",
+    "Only for a named operation in this ref's actions array. To activate a button or toggle a checkbox use computer_click instead. Check the returned state.",
     {
       snapshot,
       ref,

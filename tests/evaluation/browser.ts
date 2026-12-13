@@ -370,7 +370,8 @@ try {
         tool: string;
         skill: string | null;
         status: string;
-      }>`SELECT a.tool,a.status,d.reason_code,CASE WHEN a.tool='skills_read' THEN a.input::jsonb->>'versionId' END AS skill FROM code_actions a LEFT JOIN permission_decisions d ON d.action_id=a.id WHERE a.run_id=${run.id}::uuid ORDER BY a.created_at,a.id`.execute(
+        effect: string | null;
+      }>`SELECT a.tool,a.status,d.reason_code,CASE WHEN a.tool='computer_click' AND a.status='completed' AND a.output LIKE '{%' THEN a.output::jsonb->>'effect' END AS effect,CASE WHEN a.tool='skills_read' THEN a.input::jsonb->>'versionId' END AS skill FROM code_actions a LEFT JOIN permission_decisions d ON d.action_id=a.id WHERE a.run_id=${run.id}::uuid ORDER BY a.created_at,a.id`.execute(
         db,
       )
     ).rows;
@@ -412,20 +413,29 @@ try {
                     "computer_wait",
                   ].includes(a.tool),
               )
-            : actions
-                .slice(
-                  actions
-                    .map((a) => (a.status === "completed" ? a.tool : ""))
-                    .lastIndexOf("computer_click") + 1,
-                )
-                .some(
-                  (a) =>
-                    [
-                      "computer_find",
-                      "computer_wait",
-                      "computer_snapshot",
-                    ].includes(a.tool) && a.status === "completed",
-                ) &&
+            : (["changed", "selected", "menuOpened"].includes(
+                actions
+                  .slice()
+                  .reverse()
+                  .find(
+                    (a) =>
+                      a.tool === "computer_click" && a.status === "completed",
+                  )?.effect ?? "",
+              ) ||
+                actions
+                  .slice(
+                    actions
+                      .map((a) => (a.status === "completed" ? a.tool : ""))
+                      .lastIndexOf("computer_click") + 1,
+                  )
+                  .some(
+                    (a) =>
+                      [
+                        "computer_find",
+                        "computer_wait",
+                        "computer_snapshot",
+                      ].includes(a.tool) && a.status === "completed",
+                  )) &&
               actions.some(
                 (a) => a.tool === "computer_click" && a.status === "completed",
               ) &&

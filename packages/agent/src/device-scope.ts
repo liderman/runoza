@@ -158,22 +158,33 @@ export function windowRefreshHint(tool: string, visual: boolean) {
 }
 export function windowObservationValid(
   tool: string,
-  args: { snapshot: string; ref?: number },
+  args: { snapshot: string; ref?: number; action?: string },
   previous?: { tool: string; output: string },
 ) {
   if (!previous) return false;
   const visual = ["computer_view", "computer_screenshot"].includes(
     previous.tool,
   );
-  if (
-    !visual &&
-    !["computer_snapshot", "computer_wait", "computer_find"].includes(
-      previous.tool,
-    )
-  )
-    return false;
   try {
     const result = JSON.parse(previous.output);
+    if (
+      !visual &&
+      !["computer_snapshot", "computer_wait", "computer_find"].includes(
+        previous.tool,
+      ) &&
+      !(
+        previous.tool.startsWith("computer_") &&
+        [
+          "focused",
+          "selected",
+          "menuOpened",
+          "valueVerified",
+          "changed",
+        ].includes(result.effect) &&
+        Array.isArray(result.elements)
+      )
+    )
+      return false;
     if (result.snapshot !== args.snapshot) return false;
     if (coordinates.has(tool)) return visual;
     if (args.ref === undefined)
@@ -182,6 +193,13 @@ export function windowObservationValid(
     const row = result.elements.find(
       (e: { ref: number }) => e.ref === args.ref,
     );
+    if (
+      tool === "computer_action" &&
+      (!args.action ||
+        !Array.isArray(row?.actions) ||
+        !row.actions.includes(args.action))
+    )
+      return false;
     return validWindowElement(tool, row);
   } catch {
     return false;
@@ -191,7 +209,7 @@ export function validWindowElement(
   tool: string,
   row?: Record<string, unknown>,
 ) {
-  if (!row) return false;
+  if (!row || row.hidden || row.hintOnly) return false;
   if (tool === "computer_read")
     return row.moreText === true || typeof row.value === "string";
   if (row.disabled) return false;

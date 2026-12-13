@@ -7,13 +7,14 @@ if (process.platform === "darwin") {
     ["--test", "Fixture"],
     ["--capture", "Capture"],
     ["--live", "Live"],
+    ["--navigation", "Navigation"],
   ]);
   const test = fixtures.get(mode);
   if (!test && mode !== "build") throw Error("Unknown computer test");
   const dir = "work/computer/src-" + (test ?? "release");
   const main = dir + "/main.swift";
   const source = "apps/desktop/native/Computer.swift";
-  const support = ["Windows", "Visual", "Input"].map(
+  const support = ["Windows", "Visual", "Input", "Observation"].map(
     (name) => "apps/desktop/native/" + name + ".swift",
   );
   const dest = test
@@ -58,5 +59,6 @@ if (process.platform === "darwin") {
       env: standalone ? { ...process.env, DEVELOPER_DIR: clt } : process.env,
     },
   );
-  if (test) execFileSync(resolve(dest), { stdio: "inherit", timeout: 60000 });
+  if (test && !process.argv.includes("--compile-only"))
+    execFileSync(resolve(dest), { stdio: "inherit", timeout: 60000 });
 }

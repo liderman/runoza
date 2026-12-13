@@ -288,8 +288,10 @@ final class DesktopSession: Requests {
         let ui = NSApplication.shared
         ui.setActivationPolicy(.accessory)
         let alert = NSAlert()
-        alert.messageText = ru ? "Разрешить снимки подключённых окон?" : "Allow images of shared windows?"
-        alert.informativeText = ru
+        alert.messageText =
+          ru ? "Разрешить снимки подключённых окон?" : "Allow images of shared windows?"
+        alert.informativeText =
+          ru
           ? "До конца сеанса Runóza сможет передавать снимки подключённых окон и распознанный текст модели и участникам чата. Проверьте, нет ли в окнах личных данных. Остановить доступ — ⌘⇧."
           : "For the remainder of this session, Runóza can share window images and recognized text with the model and chat participants. Check for private data first. Press ⌘⇧. to stop."
         alert.addButton(withTitle: ru ? "Разрешить" : "Allow")
@@ -330,6 +332,8 @@ final class DesktopSession: Requests {
     }
     guard let current = session else { throw Failure.notLaunched }
     if tool == "computer_view" && !visual { throw Failure.denied }
-    return try current.perform(tool, args)
+    var result = try current.verified(tool, args)
+    if result["elements"] != nil || result["width"] != nil { result["windowScope"] = selected?.id }
+    return result
   }
 }

@@ -207,7 +207,12 @@ export interface CodeAction {
   file_id: string | null;
 }
 export interface CodeActivity {
-  suggestion?: { actionId: string; count?: number; muted?: boolean };
+  suggestion?: {
+    actionId: string;
+    navigation?: boolean;
+    count?: number;
+    muted?: boolean;
+  };
   browserScope?: boolean;
   questions?: import("./tool-input.ts").ToolQuestion[];
   localWorkspace?: boolean;

@@ -381,10 +381,13 @@ function createComputer(
         session.visual = true;
         win.webContents.send("desktop:computer:window", state(session.id));
       }
-      const result = await session.driver.request({ tool, args });
+      const result = await session.driver.request({
+        tool,
+        args: { ...args, _run: job.browser_run_id },
+      });
       if (active !== session || !current(session.id))
         throw Error("COMPUTER_ACTION_UNKNOWN");
-      if (observe) {
+      if (observe || (result.effect && Array.isArray(result.elements))) {
         session.snapshot = {
           id: randomUUID(),
           visual,

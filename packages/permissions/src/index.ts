@@ -161,6 +161,7 @@ export async function rememberDecision(
     clientId?: string;
     block?: boolean;
     mute?: boolean;
+    navigation?: boolean;
   } = {},
 ) {
   const a = await actionFor(db, actionId);
@@ -174,6 +175,28 @@ export async function rememberDecision(
     ).rows.length
   )
     fail(409, "ACTION_CONFLICT");
+  if (options.navigation) {
+    if (
+      !allow ||
+      scope !== "once" ||
+      match !== "exact" ||
+      options.block ||
+      options.duration ||
+      options.mute ||
+      a.approval_mode !== "ask"
+    )
+      fail(400, "PERMISSION_SCOPE_INVALID");
+    const assessment = await computerEvidence(db, a);
+    if (!assessment?.routine || !assessment.navigation)
+      fail(400, "PERMISSION_SCOPE_INVALID");
+    const bound = await navigationKey(db, a, assessment.navigation);
+    if (!bound) fail(409, "ACTION_CONFLICT");
+    await sql`INSERT INTO permission_decisions(action_id,action_hash,source,decision,reason_code,trust_key)
+    VALUES (${a.id},${hash(a)},'human','allow','WINDOW_NAVIGATION',${bound}) ON CONFLICT(action_id) DO UPDATE SET source='human',decision='allow',reason_code='WINDOW_NAVIGATION',trust_key=excluded.trust_key`.execute(
+      db,
+    );
+    return;
+  }
   const blocked = !!options.block;
   const duration = blocked ? "always" : (options.duration ?? "month");
   if (
@@ -245,8 +268,7 @@ async function computerEvidence(db: Database, a: Action) {
   const last = (
     await sql<{
       output: string | null;
-    }>`SELECT CASE WHEN status='completed' AND tool IN
-    ('computer_snapshot','computer_wait','computer_find','computer_view','computer_screenshot')
+    }>`SELECT CASE WHEN status='completed' AND left(tool,9)='computer_'
     AND created_at>now()-interval '120 seconds' THEN output END AS output
     FROM code_actions WHERE run_id=${a.run_id}::uuid AND id<>${a.id}::uuid
     AND left(tool,9)='computer_' ORDER BY created_at DESC,id DESC LIMIT 1`.execute(
@@ -254,6 +276,54 @@ async function computerEvidence(db: Database, a: Action) {
     )
   ).rows[0];
   return assessComputer(a.tool, a.input, last?.output);
+}
+// A window choice UUID lives only in the native helper. Bind it to the
+// existing grant as well, so switching clients, chats or sessions invalidates consent.
+async function navigationKey(db: Database, a: Action, window: string) {
+  const run = (
+    await sql<{
+      grant: string;
+      device: string;
+    }>`SELECT coding_config->'computer'->>'grant' AS grant,browser_device_id AS device FROM chat_runs WHERE id=${a.run_id}::uuid AND status='running'`.execute(
+      db,
+    )
+  ).rows[0];
+  return run?.grant && run.device
+    ? digest(
+        JSON.stringify([
+          "window",
+          run.device,
+          run.grant,
+          a.owner_id,
+          a.organization_id,
+          a.conversation_id,
+          window,
+        ]),
+      )
+    : null;
+}
+export async function offersNavigation(db: Database, id: string) {
+  const a = await actionFor(db, id);
+  if (!a || a.approval_mode !== "ask") return false;
+  const e = await computerEvidence(db, a);
+  return !!(e?.routine && e.navigation);
+}
+async function routineAllowed(
+  db: Database,
+  a: Action,
+  e: Awaited<ReturnType<typeof computerEvidence>>,
+) {
+  if (!e?.routine) return false;
+  if (!e.navigation || a.approval_mode !== "ask") return true;
+  const key = await navigationKey(db, a, e.navigation);
+  return (
+    !!key &&
+    !!(
+      await sql`SELECT 1 FROM permission_decisions d JOIN code_actions c ON d.action_id=c.id JOIN chat_runs r ON r.id=c.run_id WHERE d.source='human' AND d.decision='allow' AND d.reason_code='WINDOW_NAVIGATION' AND d.trust_key=${key} AND r.conversation_id=${a.conversation_id} AND r.owner_id=${a.owner_id} LIMIT 1`.execute(
+        db,
+      )
+    ).rows.length
+  );
 }
 async function reviewEvidence(db: Database, a: Action) {
   if (["browser_click", "browser_fill", "browser_press"].includes(a.tool)) {
@@ -331,7 +401,9 @@ export async function attemptAutomaticApproval(
   ].includes(a.tool);
   const computer =
     sharedRead || localConsent ? undefined : await computerEvidence(db, a);
-  const sharedRule = sharedRead || localConsent || computer?.routine === true;
+  const sharedRule =
+    sharedRead || localConsent || (await routineAllowed(db, a, computer));
+  if (computer?.routine && !sharedRule) return;
   if (a.approval_mode === "full" || sharedRule) {
     if (signal.aborted || !eligibleForFullAccess(a.tool, a.input)) return;
     await db.transaction().execute(async (trx) => {
@@ -343,7 +415,12 @@ export async function attemptAutomaticApproval(
         signal.aborted ||
         !live ||
         (!sharedRule && live.approval_mode !== "full") ||
-        (computer?.routine && !(await computerEvidence(trx, live))?.routine) ||
+        (computer?.routine &&
+          !(await routineAllowed(
+            trx,
+            live,
+            await computerEvidence(trx, live),
+          ))) ||
         live.input !== a.input ||
         live.tool !== a.tool ||
         scopeKey(live) !== scopeKey(a)

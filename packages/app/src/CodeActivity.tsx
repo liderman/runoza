@@ -30,6 +30,7 @@ import {
   Card,
   Disclosure,
   Checkbox,
+  TextInput,
   Flex,
   Loader,
   Icon,
@@ -261,7 +262,12 @@ export function CodeActivity({
     setFocusDecision(null);
   }, [focusDecision, query.data, run.id, active]);
   const error = decisionError || query.isError;
-  async function decide(a: CodeAction, allow: boolean, block = false) {
+  async function decide(
+    a: CodeAction,
+    allow: boolean,
+    block = false,
+    navigation = false,
+  ) {
     setBusy(true);
     setError(false);
     const trigger = document.activeElement;
@@ -269,6 +275,10 @@ export function CodeActivity({
       await api.request("/runs/" + run.id + "/approval", "POST", {
         actionId: a.id,
         allow,
+        ...(navigation ? { navigation: true } : {}),
+        ...(!allow && computer && current?.feedback?.trim()
+          ? { feedback: current.feedback.trim() }
+          : {}),
         ...(block ? { block: true } : {}),
         ...(allow && scope !== "once" && duration !== "month"
           ? {
@@ -358,6 +368,7 @@ export function CodeActivity({
     duration?: string;
     mute?: boolean;
     skip?: boolean;
+    feedback?: string;
     block?: boolean;
   }>({ id: "" });
   const current = options.id === pending?.id ? options : undefined;
@@ -786,27 +797,31 @@ export function CodeActivity({
                         </Disclosure>
                       )}
                       <Text variant="caption-2" color="secondary">
-                        {scope === "once"
-                          ? locale === "ru"
-                            ? "Только это действие с указанными параметрами. Разрешение не сохраняется."
-                            : "Only this action with these parameters. No permission is saved."
-                          : grouped && selection
-                            ? groupHelp(
-                                selection,
-                                locale,
-                                scope === "group-workspace",
-                              )
-                            : pattern?.kind === "file"
-                              ? locale === "ru"
-                                ? "Разрешение запомнит этот файл и тип операции, включая последующие изменения содержимого. Другие файлы не входят в правило. Отозвать можно в настройках аккаунта."
-                                : "Remembers this file and operation, including later content changes. Other files are excluded. Revoke in account settings."
-                              : pattern?.kind === "command"
+                        {computer && suggestion?.navigation
+                          ? ru
+                            ? "Можно разрешить только навигацию в этом окне до отключения доступа. Ввод, сохранение и отправка сюда не входят."
+                            : "Allow navigation only in this window until disconnected. Typing, saving and sending are excluded."
+                          : scope === "once"
+                            ? locale === "ru"
+                              ? "Только это действие с указанными параметрами. Разрешение не сохраняется."
+                              : "Only this action with these parameters. No permission is saved."
+                            : grouped && selection
+                              ? groupHelp(
+                                  selection,
+                                  locale,
+                                  scope === "group-workspace",
+                                )
+                              : pattern?.kind === "file"
                                 ? locale === "ru"
-                                  ? `Разрешает ${patternLabel} с другими аргументами в выбранной области. Shell-цепочки, подстановки и перенаправления не входят в правило. Отозвать можно в настройках аккаунта.`
-                                  : `Allows ${patternLabel} with different arguments in this scope. Shell chains, substitutions and redirections are excluded. Revoke in account settings.`
-                                : locale === "ru"
-                                  ? "Запоминаются точные параметры действия. Для оценки вариаций shell-команд используйте «Подтверждать за меня». Разрешение можно отозвать в настройках аккаунта."
-                                  : "Remembers exact parameters. Use Approve for me to review command variations. Revoke in account settings."}
+                                  ? "Разрешение запомнит этот файл и тип операции, включая последующие изменения содержимого. Другие файлы не входят в правило. Отозвать можно в настройках аккаунта."
+                                  : "Remembers this file and operation, including later content changes. Other files are excluded. Revoke in account settings."
+                                : pattern?.kind === "command"
+                                  ? locale === "ru"
+                                    ? `Разрешает ${patternLabel} с другими аргументами в выбранной области. Shell-цепочки, подстановки и перенаправления не входят в правило. Отозвать можно в настройках аккаунта.`
+                                    : `Allows ${patternLabel} with different arguments in this scope. Shell chains, substitutions and redirections are excluded. Revoke in account settings.`
+                                  : locale === "ru"
+                                    ? "Запоминаются точные параметры действия. Для оценки вариаций shell-команд используйте «Подтверждать за меня». Разрешение можно отозвать в настройках аккаунта."
+                                    : "Remembers exact parameters. Use Approve for me to review command variations. Revoke in account settings."}
                       </Text>
                       {scope !== "once" && (
                         <Text variant="caption-2">
@@ -827,6 +842,23 @@ export function CodeActivity({
                                   always: "until revoked",
                                 } as Record<string, string>))[duration]}
                         </Text>
+                      )}
+                      {computer && (
+                        <Disclosure
+                          summary={ru ? "Объяснить отказ" : "Explain a refusal"}
+                        >
+                          <TextInput
+                            value={current?.feedback ?? ""}
+                            onUpdate={(feedback) =>
+                              update({ feedback: feedback.slice(0, 320) })
+                            }
+                            placeholder={
+                              ru
+                                ? "Почему не выполнять это действие?"
+                                : "Why should the agent skip this?"
+                            }
+                          />
+                        </Disclosure>
                       )}
                       {current?.block ? (
                         <Flex direction="column" gap="spacing-2">
@@ -864,6 +896,18 @@ export function CodeActivity({
                                 ? "Разрешить и запомнить"
                                 : "Allow and remember"}
                           </Button>
+                          {computer && suggestion?.navigation && (
+                            <Button
+                              disabled={busy}
+                              onClick={() =>
+                                void decide(pending, true, false, true)
+                              }
+                            >
+                              {ru
+                                ? "Навигация до отключения"
+                                : "Navigation until disconnected"}
+                            </Button>
+                          )}
                           <Button
                             disabled={busy}
                             onClick={() => void decide(pending, false)}
@@ -898,6 +942,7 @@ export function CodeActivity({
                   <ToolMessage
                     view="compact"
                     secondaryText={
+                      unconfirmedInput(a) ||
                       ["failed", "cancelled"].includes(a.status)
                         ? undefined
                         : t(a.status)
@@ -906,13 +951,15 @@ export function CodeActivity({
                     toolIcon={<Icon data={actionIcon(a.tool)} size={14} />}
                     className="transcript-operation"
                     status={
-                      a.status === "completed"
-                        ? "success"
-                        : ["failed", "unknown"].includes(a.status)
-                          ? "error"
-                          : ["denied", "cancelled"].includes(a.status)
-                            ? "cancelled"
-                            : "loading"
+                      unconfirmedInput(a)
+                        ? "cancelled"
+                        : a.status === "completed"
+                          ? "success"
+                          : ["failed", "unknown"].includes(a.status)
+                            ? "error"
+                            : ["denied", "cancelled"].includes(a.status)
+                              ? "cancelled"
+                              : "loading"
                     }
                     bodyContent={
                       <>
@@ -1101,13 +1148,7 @@ function computerTarget(action: CodeAction, actions: CodeAction[]) {
     if (!snapshot) return null;
     const observation = actions.find(
       (a) =>
-        [
-          "computer_snapshot",
-          "computer_find",
-          "computer_wait",
-          "computer_view",
-          "computer_screenshot",
-        ].includes(a.tool) &&
+        a.tool.startsWith("computer_") &&
         a.status === "completed" &&
         a.output?.includes(snapshot),
     );
@@ -1124,9 +1165,63 @@ function computerTarget(action: CodeAction, actions: CodeAction[]) {
     return null;
   }
 }
+export function unconfirmedInput(action?: CodeAction) {
+  if (
+    action?.status !== "completed" ||
+    !action.tool.startsWith("computer_") ||
+    !action.output?.includes('"effect"')
+  )
+    return false;
+  try {
+    return ["unchanged", "unknown"].includes(JSON.parse(action.output).effect);
+  } catch {
+    return false;
+  }
+}
 export function codeActionTitle(action: CodeAction, locale: "ru" | "en") {
   const ru = locale === "ru";
-  const label = codeActionLabel(action.tool, locale);
+  let label = codeActionLabel(action.tool, locale);
+  if (action.tool.startsWith("computer_")) {
+    if (
+      action.status === "running" &&
+      [
+        "computer_click",
+        "computer_action",
+        "computer_pointer",
+        "computer_fill",
+        "computer_key",
+        "computer_type",
+      ].includes(action.tool)
+    )
+      label += " · " + (ru ? "Проверяю результат" : "Checking result");
+    if (
+      action.status === "failed" &&
+      /^COMPUTER_(?:STALE_SNAPSHOT|FOCUS_REQUIRED|USER_SWITCH)/.test(
+        action.output ?? "",
+      )
+    )
+      label += " · " + (ru ? "Не отправлено" : "Not sent");
+    if (action.status === "unknown")
+      label += " · " + (ru ? "Результат неизвестен" : "Outcome unknown");
+    if (action.status === "completed" && action.output?.includes('"effect"')) {
+      try {
+        const effect = JSON.parse(action.output).effect;
+        const names: Record<string, [string, string]> = {
+          menuOpened: ["Меню открыто", "Menu opened"],
+          selected: ["Выбрано", "Selected"],
+          valueVerified: ["Значение проверено", "Value verified"],
+          focused: ["Фокус установлен", "Focused"],
+          changed: ["Окно изменилось", "Window changed"],
+          unchanged: ["Изменение не подтверждено", "Change unconfirmed"],
+          unknown: ["Результат неизвестен", "Outcome unknown"],
+        };
+        if (Object.hasOwn(names, effect))
+          label += " · " + names[effect]![ru ? 0 : 1];
+      } catch {
+        /* Partial journal row */
+      }
+    }
+  }
   const completed = action.status === "completed";
   const preview = (value: string) => {
     const line = value.trim().replace(/\s+/g, " ");

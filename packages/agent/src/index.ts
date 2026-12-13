@@ -1,4 +1,4 @@
-import { WindowTools } from "./window-tools.ts";
+import { compactWindowMessages, WindowTools } from "./window-tools.ts";
 import {
   stripWindowEchoes,
   isUndispatchedWindowArgs,
@@ -70,6 +70,10 @@ function deviceFailure(
   tool: string,
   visual: boolean,
 ) {
+  if (unknown && tool.startsWith("computer_"))
+    return (
+      code + ". The action may have taken effect. Stop without replaying it."
+    );
   if (unknown)
     return `${code}. The action may have taken effect. Inspect a fresh snapshot before repeating it.`;
   switch (code) {
@@ -111,6 +115,8 @@ function deviceFailure(
         code +
         ". Ask the user to allow Screen Recording for Runóza in macOS settings."
       );
+    case "COMPUTER_USER_SWITCH":
+      return code + ". Stop. Another window is active. Wait for the user.";
     case "COMPUTER_FOCUS_REQUIRED":
       return (
         code +
@@ -995,16 +1001,20 @@ export class PiAgentRuntime implements AgentRuntime {
                 ? "skills"
                 : "code";
             let decision = "pending";
+            let feedback: string | null = null;
             while (decision === "pending") {
               await authorized(capability);
-              decision =
-                (
-                  await sql<{
-                    status: string;
-                  }>`SELECT status FROM code_actions WHERE id=${a.id}::uuid`.execute(
-                    db,
-                  )
-                ).rows[0]?.status ?? "cancelled";
+              const decided = (
+                await sql<{
+                  status: string;
+                  output: string | null;
+                }>`SELECT status,output FROM code_actions WHERE id=${a.id}::uuid`.execute(
+                  db,
+                )
+              ).rows[0];
+              decision = decided?.status ?? "cancelled";
+              if (computer && decision === "denied")
+                feedback = decided?.output ?? null;
               if (decision === "pending") {
                 if (!waiting) await state("waiting_approval");
                 waiting = true;
@@ -1016,7 +1026,11 @@ export class PiAgentRuntime implements AgentRuntime {
                 content: [
                   {
                     type: "text",
-                    text: "User declined this action. Do not repeat it.",
+                    text:
+                      "User declined this action. Do not repeat it." +
+                      (feedback
+                        ? " User feedback: " + JSON.stringify(feedback)
+                        : ""),
                   },
                 ],
                 details: { actionId: a.id },
@@ -1156,6 +1170,10 @@ export class PiAgentRuntime implements AgentRuntime {
                       };
                   }
                   const visual = result as {
+                    targets?: unknown;
+                    windowScope?: string;
+                    frontmost?: boolean;
+                    modal?: boolean;
                     snapshot?: string;
                     ocr?: unknown;
                     ocrIncomplete?: boolean;
@@ -1165,6 +1183,10 @@ export class PiAgentRuntime implements AgentRuntime {
                     ...(computer
                       ? {
                           snapshot: visual.snapshot,
+                          targets: visual.targets,
+                          windowScope: visual.windowScope,
+                          frontmost: visual.frontmost,
+                          modal: visual.modal,
                           ocr: visual.ocr,
                           ocrIncomplete: visual.ocrIncomplete,
                           window: visual.window,
@@ -1183,7 +1205,11 @@ export class PiAgentRuntime implements AgentRuntime {
                 } else
                   output = JSON.stringify(
                     computer
-                      ? windowEvidence(result, windowInputAttempted)
+                      ? windowEvidence(
+                          result,
+                          windowInputAttempted ||
+                            !!(result as { effect?: string })?.effect,
+                        )
                       : result,
                   );
                 await sql`UPDATE code_actions SET status='completed',output=${output},file_id=${fileId}::uuid WHERE id=${a.id}::uuid AND status='running'`.execute(
@@ -2141,18 +2167,37 @@ export class PiAgentRuntime implements AgentRuntime {
           verifyComputer = undefined;
           return;
         }
+        let receipt = false;
+        if (!failed && output.startsWith("{")) {
+          try {
+            const row = JSON.parse(output);
+            receipt =
+              !!row.snapshot &&
+              Array.isArray(row.elements) &&
+              [
+                "focused",
+                "valueVerified",
+                "menuOpened",
+                "selected",
+                "changed",
+              ].includes(row.effect);
+          } catch {}
+        }
         observedWindow =
-          !failed &&
-          [
-            "computer_snapshot",
-            "computer_wait",
-            "computer_find",
-            "computer_view",
-          ].includes(name);
+          receipt ||
+          (!failed &&
+            [
+              "computer_snapshot",
+              "computer_wait",
+              "computer_find",
+              "computer_view",
+            ].includes(name));
         afterWindowAction = true;
-        verifyComputer = windows.refreshing
-          ? "computer_snapshot"
-          : nextComputerObservation(name, failed, !!computerAccess.visual);
+        verifyComputer = receipt
+          ? undefined
+          : windows.refreshing
+            ? "computer_snapshot"
+            : nextComputerObservation(name, failed, !!computerAccess.visual);
       };
       if (recovered) {
         const results = await sql<{
@@ -2209,6 +2254,8 @@ export class PiAgentRuntime implements AgentRuntime {
                 }
                 if (computerAccess && Array.isArray(body.tools))
                   body.tools = windows.restrict(body.tools);
+                if (computerAccess && Array.isArray(body.messages))
+                  body.messages = compactWindowMessages(body.messages);
                 if (input.reasoning?.max_tokens === undefined)
                   delete body.max_tokens;
                 delete body.max_completion_tokens;

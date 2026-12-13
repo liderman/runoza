@@ -20,8 +20,9 @@ extension Target {
       equal(attribute(app, "AXFocusedWindow"), window)
     {
       try raise()
-      // Chromium restores focus asynchronously after the approval UI closes.
+      // Check the restored window again once Chromium has processed activation.
       RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.12))
+      try requireFocus()
     }
     if !process.isActive { throw Failure.focusRequired }
     try requireFocus()
@@ -81,8 +82,7 @@ private let shortcuts: Set<String> = [
 ]
 
 extension Session {
-  // Space and Return start a drag in sortable web lists. Send a single
-  // window-relative mouse pair to the target PID. No screen pixels or
+  // Space and Return start a drag in sortable web lists. Hit test before invoking the accessible action. No screen pixels or
   // global mouse events are needed to resolve a semantic control.
   func clickSortable(_ node: AXUIElement, _ before: Object, _ value: SHA256.Digest?) throws {
     try target.resumeAfterApproval()
@@ -130,28 +130,13 @@ extension Session {
       }
       throw Failure.stale
     }
-    let id = try hitWindow()
-    func event(_ type: NSEvent.EventType) throws -> CGEvent {
-      let local = CGPoint(x: point.x - frame.minX, y: frame.maxY - point.y)
-      guard
-        let mouse = NSEvent.mouseEvent(
-          with: type, location: local, modifierFlags: [],
-          timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: Int(id),
-          context: nil, eventNumber: 1, clickCount: 1, pressure: type == .leftMouseDown ? 1 : 0),
-        let cg = mouse.cgEvent
-      else { throw Failure.unsupported }
-      cg.location = point
-      cg.setIntegerValueField(.mouseEventWindowUnderMousePointer, value: Int64(id))
-      cg.setIntegerValueField(
-        .mouseEventWindowUnderMousePointerThatCanHandleThisEvent, value: Int64(id))
-      return cg
+    _ = try hitWindow()
+    // AXPress invokes Chromium's accessibility action without a synthetic drag.
+    // Once attempted it must never fall through to a second delivery method.
+    guard AXUIElementPerformAction(node, "AXPress" as CFString) == .success else {
+      throw Failure.unknown
     }
-    let down = try event(.leftMouseDown)
-    let up = try event(.leftMouseUp)
-    guard try hitWindow() == id else { throw Failure.stale }
-    post(down)
-    post(up)
-    RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.25))
+
   }
 
   // Some Chromium controls acknowledge AXPress without activating their
@@ -284,6 +269,7 @@ extension Session {
     }
     try target.requireFocus()
     try target.hit(start, in: current)
+    try validatePixelTarget(start, args)
     try target.hit(end, in: current)
     try requireEventAccess()
     func sendPoint(_ event: CGEvent) {
@@ -328,6 +314,7 @@ extension Session {
     for count: Int64 in 1...(kind == "double" ? 2 : 1) {
       try target.requireFocus()
       try target.hit(start, in: current)
+      try validatePixelTarget(start, args)
       try mouse(right ? .rightMouseDown : .leftMouseDown, start, count)
       var point = start
       defer { try? mouse(right ? .rightMouseUp : .leftMouseUp, point, count) }

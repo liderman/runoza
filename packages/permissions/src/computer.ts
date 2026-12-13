@@ -8,7 +8,9 @@ const navigation =
 const sensitive =
   /(?:delet|remov|trash|eras|clear|discard|reset|overwrite|replac|uninstall|instal|execut|\brun\b|terminal|shell|command|send|submit|post\b|publish|upload|share\b|deploy|push\b|merge|purchas|checkout|order|buy|pay|billing|transfer|sign.in|log.in|log.out|passw|token|secret|credential|api.?key|security|access|permission|trust|grant|allow|authoriz|confirm|accept|save|connect|enable|disable|удал|очист|сброс|замен|установ|запуск|запуст|выполн|команд|терминал|отправ|публик|загруз|подел|оплат|купить|заказ|перевод|парол|секрет|ключ|токен|войти|выход|доступ|разреш|довер|подтверд|принять|сохран|подключ|безопас|отключ|включ)/iu;
 type Target = { app: string; role: string; label: string; sortable: boolean };
-type Assessment = { routine: true } | { routine: false; target: Target };
+type Assessment =
+  | { routine: true; navigation?: string }
+  | { routine: false; target: Target };
 export function assessComputer(
   tool: string,
   input: string,
@@ -31,22 +33,49 @@ export function assessComputer(
       (tool === "computer_pointer" && args.action === "move")
     )
       return obs.width && obs.height ? { routine: true } : undefined;
-    if (!Array.isArray(obs.elements)) return;
-    const matches = obs.elements.filter(
-      (e: { ref: number; focused?: boolean }) =>
-        args.ref ? e.ref === args.ref : e.focused === true,
-    );
+    if (
+      obs.frontmost === false ||
+      obs.modal ||
+      obs.elements?.some?.((e: { modal?: boolean }) => e.modal)
+    )
+      return;
+    const scoped =
+      typeof obs.windowScope === "string" &&
+      /^[a-f0-9-]{36}$/.test(obs.windowScope)
+        ? obs.windowScope
+        : undefined;
+    const nav: Assessment = {
+      routine: true,
+      ...(scoped ? { navigation: scoped } : {}),
+    };
+    const pointer = tool === "computer_pointer";
+    const rows = Array.isArray(obs.elements) ? obs.elements : [];
+    const matches = pointer
+      ? scoped && args.action === "click" && Array.isArray(obs.targets)
+        ? obs.targets.filter(
+            (t: Record<string, number>) =>
+              args.x >= t.x0! &&
+              args.x < t.x1! &&
+              args.y >= t.y0! &&
+              args.y < t.y1!,
+          )
+        : []
+      : args.ref
+        ? rows.filter((e: { ref: number }) => e.ref === args.ref)
+        : obs.focus
+          ? [{ ...obs.focus, focused: true }]
+          : rows.filter((e: { focused?: boolean }) => e.focused === true);
     if (matches.length !== 1) return;
     const row = matches[0];
-    if (row.disabled || typeof row.role !== "string") return;
+    if (
+      row.disabled ||
+      row.hidden ||
+      row.hintOnly ||
+      typeof row.role !== "string"
+    )
+      return;
     if (tool === "computer_scroll" && row.scroll) return { routine: true };
     if (tool === "computer_focus_element" && row.focusable)
-      return { routine: true };
-    if (
-      tool === "computer_action" &&
-      args.action === "AXShowMenu" &&
-      row.actions?.includes(args.action)
-    )
       return { routine: true };
     const label = [row.title, row.label, row.placeholder]
       .filter(Boolean)
@@ -65,12 +94,51 @@ export function assessComputer(
     )
       return;
     if (
+      tool === "computer_action" &&
+      args.action === "AXShowMenu" &&
+      row.actions?.includes(args.action) &&
+      label
+    )
+      return nav;
+    if (
       ["computer_key", "computer_press"].includes(tool) &&
       row.focused &&
-      !row.sortable &&
-      ["Tab", "Shift+Tab", "PageUp", "PageDown", "Meta+f"].includes(args.key)
-    )
-      return { routine: true };
+      !row.sortable
+    ) {
+      if (
+        ["Tab", "Shift+Tab", "PageUp", "PageDown", "Meta+f"].includes(
+          args.key,
+        ) &&
+        [
+          "AXButton",
+          "AXTab",
+          "AXCheckBox",
+          "AXRadioButton",
+          "AXMenuItem",
+          "AXPopUpButton",
+          "AXList",
+          "AXComboBox",
+          "AXTextField",
+          "AXDisclosureTriangle",
+          "AXScrollArea",
+        ].includes(row.role)
+      )
+        return nav;
+      if (
+        args.key === "Escape" &&
+        scoped &&
+        obs.menuOpen === true &&
+        [
+          "AXMenu",
+          "AXMenuItem",
+          "AXList",
+          "AXPopUpButton",
+          "AXComboBox",
+          "AXTextField",
+        ].includes(row.role)
+      )
+        return nav;
+    }
     if (!label) return;
     const target = {
       app,
@@ -78,7 +146,20 @@ export function assessComputer(
       label,
       sortable: row.sortable === true,
     };
-    if (tool === "computer_click" && row.click) {
+    if ((tool === "computer_click" || pointer) && row.click) {
+      if (
+        scoped &&
+        (["AXTab", "AXDisclosureTriangle", "AXPopUpButton"].includes(
+          row.role,
+        ) ||
+          (row.role === "AXButton" &&
+            (navigation.test(label) ||
+              /^(back to workspace|к рабочей области|choose model|выбрать модель)$/iu.test(
+                label,
+              ))))
+      )
+        return nav;
+      if (pointer) return;
       if (
         ["AXButton", "AXTab", "AXRadioButton", "AXDisclosureTriangle"].includes(
           row.role,

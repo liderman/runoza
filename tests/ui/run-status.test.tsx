@@ -734,3 +734,54 @@ test("MCP action details retain arguments but hide credentials embedded in endpo
     expect(result).not.toContain(secret);
   expect(input).toContain("private-token");
 });
+
+test.each(["en", "ru"] as const)(
+  "navigation consent is explicit and scoped (%s)",
+  async (locale) => {
+    const requests: unknown[] = [];
+    const api = createIdentityClient(
+      "http://navigation-" + locale + ".test",
+      async (_url, options) => {
+        if (options?.method === "POST") {
+          requests.push(JSON.parse(String(options.body)));
+          return Response.json({ ok: true });
+        }
+        return Response.json({
+          ...activity,
+          actions: [
+            {
+              ...action,
+              tool: "computer_click",
+              input: JSON.stringify({ ref: 2, snapshot: "example" }),
+            },
+          ],
+          suggestion: { actionId: action.id, navigation: true },
+        });
+      },
+    );
+    render(
+      <ThemeProvider theme={locale === "ru" ? "dark" : "light"}>
+        <AppDataProvider>
+          <CodeActivity run={run} api={api} locale={locale} />
+        </AppDataProvider>
+      </ThemeProvider>,
+    );
+    const button = await screen.findByRole("button", {
+      name:
+        locale === "ru"
+          ? "Навигация до отключения"
+          : "Navigation until disconnected",
+    });
+    expect(requests).toEqual([]);
+    await userEvent.setup().click(button);
+    await waitFor(() =>
+      expect(requests).toEqual([
+        expect.objectContaining({
+          actionId: action.id,
+          allow: true,
+          navigation: true,
+        }),
+      ]),
+    );
+  },
+);

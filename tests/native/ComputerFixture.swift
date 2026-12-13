@@ -256,13 +256,8 @@ if CommandLine.arguments.last == "web-button" {
   let sortable = try observeButton()
   precondition(startsSort(fixture.refs[sortable - 1].0, "Enter"))
   let activated = try fixture.perform("computer_click", ["ref": sortable])
-  precondition(activated["method"] as? String == "windowClick")
-  precondition(sent.map(\.type) == [.leftMouseDown, .leftMouseUp])
-  for event in sent {
-    guard let mouse = NSEvent(cgEvent: event) else { fatalError("Invalid mouse event") }
-    precondition(mouse.windowNumber == window.windowNumber)
-    precondition(button.frame.contains(mouse.locationInWindow))
-  }
+  precondition(activated["method"] as? String == "accessibilityPress")
+  precondition(sent.isEmpty)
   sent.removeAll()
   button.setAccessibilityRoleDescription("button")
   let staleRef = try observeButton()
