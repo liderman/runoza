@@ -4,6 +4,7 @@ import {
   currentClock,
   withClock,
   requiresWebSearch,
+  requiresSourceAudit,
 } from "../../packages/agent/src/turn-context.ts";
 
 test("the runtime date uses the client zone, handles midnight and DST, and leaves persisted prompts intact", () => {
@@ -95,4 +96,23 @@ test("coding requests reuse a short clock snapshot except for live lookups, long
   assert.match(clock(new Date(+t + 500000)), /00:07:20/);
   const live = codingClock("UTC", "Который час?");
   assert.notEqual(live(t), live(later));
+});
+
+test("fresh source audits require evidence without overriding scope", () => {
+  for (const s of [
+    "Проведи аудит текущих исходников, только чтение. Не открывай сайты.",
+    "Перепроверь реализацию в репозитории",
+    "Review the source files in this repo",
+  ])
+    assert.equal(requiresSourceAudit(s), true, s);
+  for (const s of [
+    "Explain the repository layout",
+    "Проверь погоду",
+    "Проверь исходники без инструментов",
+    "Review the pasted diff for this repository",
+    "Audit the repo from memory",
+    "Не читай исходники. Проверь только по истории",
+    "Review this repo without reading files",
+  ])
+    assert.equal(requiresSourceAudit(s), false, s);
 });

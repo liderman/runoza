@@ -109,3 +109,19 @@ export function requiresWebSearch(
   }
   return false;
 }
+
+// A fresh source audit cannot be satisfied by an earlier assistant summary.
+// Do not force file access for an explanation, a pasted diff or a prohibition.
+export function requiresSourceAudit(text: string) {
+  return (
+    /(?:аудит|перепроверь|проверь|сверь|проанализируй|ревью|\b(?:audit|review|verify|recheck|inspect)\b)/iu.test(
+      text,
+    ) &&
+    /(?:исходник|исходн\p{L}*\s+код|в репозитори|по коду проекта|\b(?:source files?|source code|codebase|repository|repo)\b)/iu.test(
+      text,
+    ) &&
+    !/(?:не (?:читай|открывай (?:файл|проект)|используй (?:файл|инструмент)|обращайся|просматривай|проверяй)|без (?:инструмент|чтения|доступа)|по (?:памяти|истории|переписке)|только (?:по |этот )?(?:diff|патч|текст|фрагмент|git|описани)|\b(?:no tools|without (?:tools|reading|access)|(?:do not|don't|never) (?:read|access|inspect|use tools)|(?:provided|pasted|attached) (?:patch|diff|code|files?)|from memory|git only)\b)/iu.test(
+      text,
+    )
+  );
+}

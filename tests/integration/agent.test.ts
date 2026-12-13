@@ -825,6 +825,73 @@ test(
           );
         },
       );
+      await t.test(
+        "source audits discard truncated prose, request a real file and fail closed on a second omission",
+        async () => {
+          await fake.writeFile("audit.ts", "export const note=42;", null);
+          for (const skip of [false, true]) {
+            await replenish();
+            const project = (
+              await sql<{
+                id: string;
+              }>`INSERT INTO projects(organization_id,owner_id,name) VALUES (${org}::uuid,${alice.id}::uuid,${"Source audit " + skip}) RETURNING id`.execute(
+                db,
+              )
+            ).rows[0]!;
+            const c = await call("/conversations", "POST", {
+              title: "Source audit",
+              projectId: project.id,
+            });
+            await call("/conversations/" + c.id + "/preferences", "PATCH", {
+              approvalMode: "full",
+            });
+            const r = await call("/conversations/" + c.id + "/runs", "POST", {
+              mode: "code",
+              approvalMode: "full",
+              requestId: randomUUID(),
+              providerId: provider,
+              model: "code",
+              content:
+                "Audit the source files in audit.ts. AUDIT_FIXTURE " +
+                (skip ? "SKIP_READ" : ""),
+            });
+            const start = modelPayloads.length;
+            await executeRun(db, key, r.id, runtime);
+            const snapshot = await call("/conversations/" + c.id);
+            const run = (
+              await sql<{
+                status: string;
+                error_code: string | null;
+              }>`SELECT status,error_code FROM chat_runs WHERE id=${r.id}::uuid`.execute(
+                db,
+              )
+            ).rows[0]!;
+            const answer =
+              snapshot.messages.find(
+                (m: { role: string }) => m.role === "assistant",
+              )?.content ?? "";
+            assert.doesNotMatch(answer, /Fabricated/);
+            assert.deepEqual(modelPayloads[start + 1]?.tool_choice, {
+              type: "function",
+              function: { name: "read_file" },
+            });
+            assert.doesNotMatch(
+              JSON.stringify(modelPayloads[start + 1]?.tools),
+              /"(?:execute|edit_file|write_file)"/,
+            );
+            assert.equal(modelPayloads.length - start, skip ? 2 : 3);
+            if (skip) assert.equal(run.error_code, "SOURCE_TOOL_REQUIRED");
+            else {
+              assert.equal(run.status, "completed");
+              assert.match(answer, /Observed source/);
+              assert.match(
+                JSON.stringify(modelPayloads.at(-1)?.messages),
+                /note=42/,
+              );
+            }
+          }
+        },
+      );
       await t.test("code flag enforced on direct API", async () => {
         await sql`UPDATE feature_flags SET flags='{"chat":true,"code":false}' WHERE organization_id=${org}::uuid`.execute(
           db,

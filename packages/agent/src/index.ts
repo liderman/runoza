@@ -83,6 +83,7 @@ import {
   currentClock,
   withClock,
   requiresWebSearch,
+  requiresSourceAudit,
 } from "./turn-context.ts";
 import { searchTools, SEARCH_PROMPT } from "./search-tools.ts";
 const deviceTools = { ...computerTools, ...allBrowserTools };
@@ -2360,6 +2361,26 @@ export class PiAgentRuntime implements AgentRuntime {
             ? "computer_request_access"
             : "computer_snapshot"
           : undefined;
+      let sourceAudit =
+        !!completion &&
+        !focusSearch &&
+        !verifyBrowser &&
+        !verifyComputer &&
+        !!(initialScope.desktop_workspace_id || initialScope.project_id) &&
+        boundedTools.some((tool) => tool.name === "read_file") &&
+        requiresSourceAudit(currentRequest);
+      let auditRead = false;
+      let auditBlocked = false;
+      const observeAudit = (tool: string, failed: boolean) => {
+        if (
+          !sourceAudit ||
+          auditRead ||
+          !["read_file", "workspace_search", "workspace_list"].includes(tool)
+        )
+          return;
+        if (failed) auditBlocked = true;
+        else if (tool !== "workspace_list") auditRead = true;
+      };
       let afterWindowAction = false;
       let observedWindow = false;
       const observeComputer = (
@@ -2433,6 +2454,7 @@ export class PiAgentRuntime implements AgentRuntime {
           ORDER BY r.ordinal,c.ordinal`.execute(db);
         for (const row of results.rows) {
           currentResults.add(row.tool);
+          observeAudit(row.tool, !!row.failed);
           if (row.evidenceArgs)
             completion?.observe(
               row.tool,
@@ -2466,6 +2488,7 @@ export class PiAgentRuntime implements AgentRuntime {
             searchAvailable &&
             !verifyComputer &&
             !currentResults.has("web_search");
+          const sourceFirst = sourceAudit && !auditRead && !auditBlocked;
           const stream = managedStream(
             m as Model<"openai-completions">,
             c,
@@ -2529,8 +2552,31 @@ export class PiAgentRuntime implements AgentRuntime {
                         : "");
                   body.messages = withClock(
                     body.messages,
-                    instructions + (completion?.guidance() ?? ""),
+                    instructions +
+                      (completion?.guidance() ?? "") +
+                      (sourceFirst
+                        ? "\nFresh workspace audit. Call read_file or workspace_search now on relevant files within the requested scope. Use a directory listing only for orientation. Never narrate simulated tool steps. History is not current evidence."
+                        : sourceAudit
+                          ? "\nFor this audit cite only files and lines freshly verified with successful tools. Earlier messages cannot substantiate Git commands, test runs or line numbers. State gaps explicitly." +
+                            (auditBlocked && !auditRead
+                              ? " The inspection failed. Respect denials and report the limitation."
+                              : "") +
+                            (!currentResults.has("execute")
+                              ? " No shell command has run in this request."
+                              : "")
+                          : ""),
                   );
+                }
+                if (sourceFirst && Array.isArray(body.tools)) {
+                  body.tools = body.tools.filter((tool) => {
+                    const name = tool.function?.name ?? tool.name;
+                    return (
+                      name === "read_file" ||
+                      name === "workspace_search" ||
+                      (name === "workspace_list" &&
+                        !currentResults.has("workspace_list"))
+                    );
+                  });
                 }
                 if (searchFirst && Array.isArray(body.tools)) {
                   body.tools = body.tools.filter(
@@ -2583,15 +2629,17 @@ export class PiAgentRuntime implements AgentRuntime {
                 afterWindowAction &&
                 !!verifyComputer &&
                 boundedTools.some((t) => t.name === verifyComputer),
-              retryWithTool: searchFirst
-                ? "web_search"
-                : !verifyBrowser
-                  ? verifyComputer
-                  : asksForBrowserSkill && !currentResults.has("skills_read")
-                    ? "skills_read"
-                    : browserCalled
-                      ? undefined
-                      : "browser_snapshot",
+              retryWithTool: sourceFirst
+                ? "read_file"
+                : searchFirst
+                  ? "web_search"
+                  : !verifyBrowser
+                    ? verifyComputer
+                    : asksForBrowserSkill && !currentResults.has("skills_read")
+                      ? "skills_read"
+                      : browserCalled
+                        ? undefined
+                        : "browser_snapshot",
             },
           );
           finalRetry = false;
@@ -2636,6 +2684,7 @@ export class PiAgentRuntime implements AgentRuntime {
           const additions = (await input.takeInputs?.()) ?? [];
           if (additions.length) {
             focusSearch = false;
+            sourceAudit = false;
             taskClock = codingClock(
               config?.timeZone,
               JSON.stringify(additions),
@@ -2693,6 +2742,7 @@ export class PiAgentRuntime implements AgentRuntime {
           checkReport = !!completion?.pending();
         if (e.type === "message_end" && e.message.role === "toolResult") {
           currentResults.add(e.message.toolName);
+          observeAudit(e.message.toolName, !!e.message.isError);
           observeComputer(
             e.message.toolName,
             !!e.message.isError,

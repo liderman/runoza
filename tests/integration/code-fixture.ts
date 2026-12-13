@@ -5,6 +5,7 @@ export function codeFixture(app: FastifyInstance) {
       model: string;
       messages: { role: string; content: unknown }[];
       tools?: unknown[];
+      tool_choice?: { function?: { name: string } };
     };
     const step = body.messages.filter((m) => m.role === "tool").length;
     const refused = body.messages.some(
@@ -74,6 +75,45 @@ export function codeFixture(app: FastifyInstance) {
         choices: [{ index: 0, delta, finish_reason: reason }],
       }) +
       "\n\n";
+    const audit = body.messages.find(
+      (m) => m.role === "user" && String(m.content).includes("AUDIT_FIXTURE"),
+    );
+    if (audit) {
+      const insist = String(audit.content).includes("SKIP_READ");
+      const forced = body.tool_choice?.function?.name === "read_file";
+      const requestRead = !step && forced && !insist;
+      reply.raw.write(
+        chunk(
+          requestRead
+            ? {
+                tool_calls: [
+                  {
+                    index: 0,
+                    id: "readAudit",
+                    type: "function",
+                    function: {
+                      name: "read_file",
+                      arguments: JSON.stringify({ path: "audit.ts" }),
+                    },
+                  },
+                ],
+              }
+            : {
+                content: step
+                  ? "Observed source."
+                  : "Fabricated Git and test results.",
+              },
+          null,
+        ),
+      );
+      reply.raw.end(
+        chunk(
+          {},
+          requestRead ? "tool_calls" : step || forced ? "stop" : "length",
+        ) + "data: [DONE]\n\n",
+      );
+      return;
+    }
     reply.raw.write(
       chunk(
         { reasoning_content: "I will check the request and available tools." },
