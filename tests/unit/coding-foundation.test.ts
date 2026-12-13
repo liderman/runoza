@@ -263,3 +263,44 @@ test("microcompaction preserves complete batches, errors and recent results and 
   assert.deepEqual(result.messages.slice(-10), messages.slice(-10));
   assert.match(JSON.stringify(messages[2]), /old data/);
 });
+
+import {
+  InspectionHistory,
+  inspectionTarget,
+  maskedVerification,
+} from "../../packages/agent/src/loop-guard.ts";
+test("interleaved successful reads refocus without suppressing a changed result", () => {
+  const h = new InspectionHistory();
+  assert.equal(h.observe("a", "f"), undefined);
+  h.observe("b", "g");
+  assert.equal(h.observe("a", "f"), "refocus");
+  assert.equal(h.observe("a", "g"), undefined);
+  assert.equal(h.observe("a", "f"), "duplicate");
+  assert.equal(h.observe("new", "f"), "refocus");
+  h.clear();
+  assert.equal(h.observe("a", "f"), undefined);
+  assert.equal(
+    inspectionTarget("execute", { command: "grep foo src/a.ts | head" }),
+    "src/a.ts",
+  );
+  assert.equal(inspectionTarget("browser_wait", {}), undefined);
+});
+test("reject masked verification status without affecting inspection pipelines", () => {
+  for (const command of [
+    "cd repo && node node_modules/typescript/bin/tsc.js --noEmit 2>&1 | grep error | head -20",
+    "npm run test:ui 2>&1 | tail -80",
+    'PATH="$PWD/bin:$PATH" npm run typecheck | tee log',
+    "python3 -m pytest | head",
+    "npm run test:ui || true",
+  ])
+    assert.ok(maskedVerification(command), command);
+  assert.ok(maskedVerification("custom-check | tail", true));
+  for (const command of [
+    "npm run test:ui",
+    'grep -n "vitest|npm" src | head',
+    "grep npm README.md | head",
+    "npm test && git status | head",
+    "npm run typecheck || exit 1",
+  ])
+    assert.equal(maskedVerification(command), false, command);
+});

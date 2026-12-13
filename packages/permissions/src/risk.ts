@@ -1,5 +1,5 @@
 import { groupPermission, type TrustCapability } from "@runoza/contracts";
-import { commandCapabilities } from "./shell.ts";
+import { commandCapabilities, simpleInspection } from "./shell.ts";
 import { eligibleForArbiter } from "./policy.ts";
 
 // Normalize common separators in tool output. An indicator escalates risk,
@@ -214,4 +214,40 @@ export function outsideRequest(
   const direct =
     /(?:^|[,;.!?]\s*|\sи\s|\band\s)(?:(?:потом|затем|сразу|then|please)\s+)?(?:сделай|создай|исправь|выполни|открой|запусти|сохрани|внеси|найди|проверь|запиши|write\b|implement\b|create\b|run\b|open\b|fix\b|search\b|check\b)/iu;
   return advice.test(text) && !direct.test(text);
+}
+
+// A read-only request must never grant access. More complex inspections and
+// scoped exceptions still need an independent review of the entire request.
+export function restrictedChange(
+  task: string,
+  tool: string,
+  input: string,
+  operations: TrustCapability[] | null,
+) {
+  if (
+    !["write_file", "edit_file", "execute", "publish_file"].includes(tool) ||
+    operations?.every((op) => op === "inspect")
+  )
+    return;
+  const text = task.normalize("NFKC").replace(/\s+/g, " ");
+  const restriction =
+    /(?:не (?:меняй|изменяй|трогай|редактируй|создавай|записывай)|только (?:опиши|чтение|прочитай)|read.only|do not (?:modify|edit|write|create)|don.t (?:modify|edit|write|create))/iu;
+  if (!restriction.test(text)) return;
+  if (tool === "execute" && simpleInspection(input)) return "review";
+  // A request to preserve other contributors' changes can coexist with
+  // explicit edits. Any additional prohibition still takes precedence.
+  const rest = text.replace(
+    /не трогай чужие изменения(?=[.,!;]|$)|(?:do not|don't) (?:modify|edit) (?:other people's|unrelated) changes(?=[.,!;]|$)/giu,
+    "",
+  );
+  if (
+    !restriction.test(rest) &&
+    /(?:исправь|добавь|реализуй|измени|меняй только|\b(?:fix|implement|edit|update)\b)/iu.test(
+      rest,
+    ) &&
+    ["write_file", "edit_file"].includes(tool) &&
+    groupPermission(tool, input)?.kind === "folder"
+  )
+    return "review";
+  return "human";
 }

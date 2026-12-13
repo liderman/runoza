@@ -58,7 +58,7 @@ export async function pauseConversationQueue(
   id: string,
   reason: string,
 ) {
-  await sql`UPDATE conversation_queues SET paused=true,pause_reason=${reason},acknowledged_head_id=NULL,revision=revision+1,updated_at=now() WHERE conversation_id=${id}::uuid`.execute(
+  await sql`UPDATE conversation_queues SET paused=true,pause_reason=CASE WHEN paused AND pause_reason IN ('USER_PAUSED','UNKNOWN_ACTION','QUEUE_NEEDS_ATTENTION') THEN pause_reason ELSE ${reason} END,acknowledged_head_id=NULL,revision=revision+1,updated_at=now() WHERE conversation_id=${id}::uuid`.execute(
     db,
   );
 }

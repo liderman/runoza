@@ -467,7 +467,13 @@ export function ChatWorkspace({
     (item) =>
       !active || queue.state?.paused || item.input.steerRunId !== active.id,
   );
-  const followupLabel = locale === "ru" ? "Отправить уточнение" : "Send update";
+  const followupLabel = queue.state?.paused
+    ? locale === "ru"
+      ? "Добавить в приостановленную очередь"
+      : "Add to paused queue"
+    : locale === "ru"
+      ? "Отправить уточнение"
+      : "Send update";
   const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const queueSelection: Partial<QueuedInputContent> = {
     timeZone,

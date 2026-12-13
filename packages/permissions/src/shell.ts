@@ -1,4 +1,8 @@
-import { groupPermission, type TrustCapability } from "@runoza/contracts";
+import {
+  permissionPattern,
+  groupPermission,
+  type TrustCapability,
+} from "@runoza/contracts";
 
 type Pipeline = { commands: string[][] };
 type Chain = { pipelines: Pipeline[] };
@@ -113,36 +117,106 @@ export function commandCapabilities(source: string): TrustCapability[] | null {
   return [...required];
 }
 
-// An optimization only. Never use this predicate to grant access. For
-// example, recursive grep can inspect files outside the trusted read set.
+// Deliberately separate from remembered grants. Only recognize fixed read
+// forms, even inside a pipeline. Preserve quoted flags and reject expansions.
 export function simpleInspection(source: string) {
-  // Quoted patterns may contain regex syntax. Only mask literal arguments,
-  // never shell substitutions, redirects or unquoted operators.
-  if (/[\r\n`$\\]/.test(source)) return false;
-  const tree = parseInspectionChain(
-    source
-      .replace(/'[^']*'|"[^"]*"/g, "'literal'")
-      .replace(/ 2>\/dev\/null(?= |$)/g, ""),
-  );
-  return (
-    !!tree &&
-    tree.pipelines.every((p) =>
-      p.commands.every((words) => {
-        const [name, ...args] = words;
-        if (name === "cd" && args.length === 1 && !args[0]!.startsWith("-"))
-          return true;
-        if (name === "grep")
-          return (
-            args.length > 0 &&
-            args.every(
-              (a) => !a.startsWith("-") || /^-[rRFinvwxclhHE]+$/.test(a),
-            )
-          );
-        return (
-          ["ls", "pwd", "cd", "head", "tail", "cat", "wc"].includes(name!) &&
-          classify(words) === "inspect"
-        );
-      }),
-    )
-  );
+  if (source.length > 65536 || /[\x00-\x1f\x7f$\x60]/.test(source))
+    return false;
+  const token =
+    / +|&&|\||(?:2>\/dev\/null|2>&1)(?= |$)|"[^"]*"|'[^']*'|[\p{L}\p{M}\p{N}_.,+/*-]+/uy;
+  let words: string[] = [];
+  let spaced = true;
+  while (token.lastIndex < source.length) {
+    const t = token.exec(source)?.[0];
+    if (!t) return false;
+    if (t.startsWith(" ")) {
+      spaced = true;
+      continue;
+    }
+    if (t === "&&" || t === "|") {
+      if (!inspectionWords(words)) return false;
+      words = [];
+      spaced = true;
+      continue;
+    }
+    if (!spaced) return false;
+    spaced = false;
+    if (t === "2>&1" || t === "2>/dev/null") {
+      if (!words.length) return false;
+      continue;
+    }
+    if (/^["']/.test(t)) {
+      const word = t.slice(1, -1);
+      if (/\\(?!\|)/.test(word)) return false;
+      words.push(word);
+    } else words.push(t);
+  }
+  return inspectionWords(words);
+}
+
+function inspectionWords(words: string[]) {
+  const [name, ...args] = words;
+  const local = (path: string) =>
+    (path === "." ||
+      path === "./" ||
+      (!!permissionPattern("read_file", path) && !path.startsWith("-"))) &&
+    !path.startsWith("*") &&
+    !path.includes("**");
+  switch (name) {
+    case "cd":
+      return (
+        args.length === 1 &&
+        !args[0]!.startsWith("-") &&
+        !args[0]!.includes("*")
+      );
+    case "echo":
+      return args.every((a) => a === "---" || /^[\p{L}\p{N}_. ]+$/u.test(a));
+    case "git":
+      return (
+        /^(?:status(?: --(?:short|porcelain))*|log --oneline -1|diff(?: --(?:stat|name-only|cached|staged|no-color))*)$/.test(
+          args.join(" "),
+        ) && args.every((a) => !a.includes(" "))
+      );
+    case "find":
+      return (
+        !!args[0] &&
+        local(args[0]) &&
+        args.slice(1).length > 0 &&
+        args.length % 3 === 0 &&
+        args
+          .slice(1)
+          .every((a, i) =>
+            i % 3 === 0
+              ? a === "-name"
+              : i % 3 === 1
+                ? /^[\w.*-]+$/.test(a)
+                : a === "-o",
+          )
+      );
+    case "sed":
+      return (
+        args[0] === "-n" &&
+        /^\d+(?:,\d+)?p$/.test(args[1] ?? "") &&
+        args.length > 2 &&
+        args.slice(2).every(local)
+      );
+    case "grep": {
+      let i = 0;
+      while (i < args.length && /^-[rRFinvwxclhHE]+$/.test(args[i]!)) i++;
+      return (
+        !!args[i] && !args[i]!.startsWith("-") && args.slice(i + 1).every(local)
+      );
+    }
+    case "ls":
+    case "pwd":
+    case "head":
+    case "tail":
+    case "cat":
+    case "wc":
+      return args.every((a) =>
+        a.startsWith("-") ? /^-(?:[lahSncrw]+|[0-9]+)$/.test(a) : local(a),
+      );
+    default:
+      return false;
+  }
 }

@@ -1017,6 +1017,18 @@ export async function createRun(
     await sql`UPDATE conversations SET head_id=${assistant}::uuid,updated_at=now() WHERE id=${c.id}::uuid`.execute(
       trx,
     );
+    // A new explicit run supersedes a stale automatic pause only when
+    // there is no backlog. Never release a user pause or unknown effects.
+    if (!queued && !compactionCommand)
+      await sql`UPDATE conversation_queues q SET paused=false,pause_reason=NULL,
+        acknowledged_head_id=NULL,expected_head_id=${assistant}::uuid,
+        revision=revision+1,updated_at=now()
+        WHERE conversation_id=${c.id}::uuid AND paused
+        AND pause_reason IN ('RUN_CANCELLED','RUN_FAILED')
+        AND NOT EXISTS (SELECT 1 FROM conversation_queued_inputs i
+          WHERE i.conversation_id=q.conversation_id AND i.status IN ('queued','needs_attention'))`.execute(
+        trx,
+      );
     return {
       ...r,
       intent,

@@ -5,6 +5,7 @@ import {
   hardBoundary,
   copiesPrivateValue,
   outsideRequest,
+  restrictedChange,
   injectionSignal,
   trustedOperations,
   observationOrigin,
@@ -479,6 +480,7 @@ export async function attemptAutomaticApproval(
       ? "project:" + a.project_id
       : null;
   let boundary = hardBoundary(a.tool, a.input);
+  let requireReview = false;
   if (!boundary) {
     const task =
       (
@@ -490,14 +492,11 @@ export async function attemptAutomaticApproval(
       ).rows[0]?.content ?? "";
     if (outsideRequest(task, a.tool, a.input, operations))
       boundary = "OUTSIDE_REQUEST";
-    else if (
-      ["write_file", "edit_file", "execute", "publish_file"].includes(a.tool) &&
-      /(?:не (?:меняй|изменяй|трогай|редактируй|создавай|записывай)|только (?:опиши|чтение|прочитай)|read.only|do not (?:modify|edit|write|create)|don.t (?:modify|edit|write|create))/iu.test(
-        task,
-      ) &&
-      !operations?.every((op) => op === "inspect")
-    )
-      boundary = "READ_ONLY_REQUEST";
+    else {
+      const restriction = restrictedChange(task, a.tool, a.input, operations);
+      if (restriction === "human") boundary = "READ_ONLY_REQUEST";
+      requireReview = restriction === "review";
+    }
   }
   const recent = (
     await sql<{
@@ -632,7 +631,12 @@ export async function attemptAutomaticApproval(
     }
   }
   // A pinned MCP method + parameter fingerprint already fixes the payload apart from bounded pagination.
-  if (!escalated && !boundary && (!transfer || group?.kind === "mcp")) {
+  if (
+    !requireReview &&
+    !escalated &&
+    !boundary &&
+    (!transfer || group?.kind === "mcp")
+  ) {
     const matched = await db.transaction().execute(async (trx) => {
       await sql`SELECT id FROM chat_runs WHERE id=${a.run_id}::uuid FOR UPDATE`.execute(
         trx,

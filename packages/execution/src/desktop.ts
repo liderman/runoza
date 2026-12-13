@@ -77,6 +77,34 @@ export async function desktopLease(
     }
   };
   const executor: Executor = {
+    async observeWorkspace(signal) {
+      try {
+        const samples: unknown = await rpc("files.observe", {}, signal);
+        if (!Array.isArray(samples) || samples.length > 20) return null;
+        const hashes = new Map<string, string>();
+        for (const pair of samples) {
+          if (
+            !Array.isArray(pair) ||
+            typeof pair[0] !== "string" ||
+            pair[0].length > 512 ||
+            typeof pair[1] !== "string" ||
+            !/^[a-f0-9]{64}$/.test(pair[1])
+          )
+            return null;
+          hashes.set(pair[0], pair[1]);
+        }
+        return hashes;
+      } catch (error) {
+        if (
+          error instanceof ExecutionError &&
+          ["UNKNOWN_OPERATION", "TERMINAL_CLOSED", "FILE_PATH"].includes(
+            error.code,
+          )
+        )
+          return null;
+        throw error;
+      }
+    },
     async observeHashes(paths, signal) {
       try {
         const samples: unknown = await rpc("files.hashes", { paths }, signal);

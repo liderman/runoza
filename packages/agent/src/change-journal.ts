@@ -84,6 +84,21 @@ export async function observeWorkspace(
   executor: Executor,
   signal: AbortSignal,
 ) {
+  if (executor.observeWorkspace) {
+    try {
+      const observed = await executor.observeWorkspace(signal);
+      if (
+        observed &&
+        [...observed.keys()].every((path) =>
+          permissionPattern("read_file", path),
+        )
+      )
+        return observed;
+    } catch (error) {
+      signal.throwIfAborted();
+      if (!(error instanceof ExecutionError)) throw error;
+    }
+  }
   const hashes = new Map<string, string>();
   const paths: string[] = [];
   const dirs = [""];

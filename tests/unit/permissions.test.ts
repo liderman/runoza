@@ -494,3 +494,68 @@ test("explicit source limits and advice constrain trust without requiring scenar
     false,
   );
 });
+
+import { restrictedChange } from "../../packages/permissions/src/risk.ts";
+test("review complex inspections without expanding remembered trust", () => {
+  for (const cmd of [
+    'cd work/docker-install && ls -la AGENTS.md CLAUDE.md 2>&1 | head -20 && echo "---" && git status --short',
+    'cd work/docker-install && find . -name "AGENTS.md" -o -name "CLAUDE.md" 2>/dev/null | head -20',
+    'git log --oneline -1 && echo "---" && find packages/app/src -name "BrowserPanel*" -o -name "*browser*" 2>/dev/null | head -20',
+    "ls tests/ui/*.test.tsx | head -30",
+    'grep -rn "foo\\|bar" packages/app/src/*.tsx | head -20',
+    "sed -n '16,29p' packages/app/src/ChatWorkspace.tsx",
+  ]) {
+    assert.ok(simpleInspection(cmd), cmd);
+    assert.equal(commandCapabilities(cmd), null, cmd);
+    assert.equal(
+      restrictedChange(
+        "Исправь UI. Не трогай чужие изменения.",
+        "execute",
+        cmd,
+        null,
+      ),
+      "review",
+    );
+  }
+  for (const cmd of [
+    "sed -i 's/a/b/' src",
+    "sed -n '1w output' src",
+    "find . -exec sh",
+    "git diff --output=file",
+    "git status && npm test",
+    "git status > file",
+    'ls "*.js" && "rm" file',
+    'grep "x" file 2>log',
+    "ls *.js; touch x",
+    "find . -delete",
+  ]) {
+    assert.equal(simpleInspection(cmd), false, cmd);
+    assert.equal(
+      restrictedChange("Ничего не меняй", "execute", cmd, null),
+      "human",
+    );
+  }
+  const input = JSON.stringify({ path: "src/Panel.tsx" });
+  assert.equal(
+    restrictedChange(
+      "Исправь UI. Не трогай чужие изменения.",
+      "edit_file",
+      input,
+      null,
+    ),
+    "review",
+  );
+  assert.equal(
+    restrictedChange("Не трогай src/Panel.tsx", "edit_file", input, null),
+    "human",
+  );
+  assert.equal(
+    restrictedChange(
+      "Только прочитай, не меняй файлы",
+      "edit_file",
+      input,
+      null,
+    ),
+    "human",
+  );
+});

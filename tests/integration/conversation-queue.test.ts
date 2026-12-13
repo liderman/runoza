@@ -188,6 +188,39 @@ test(
         );
       });
       await t.test(
+        "new runs only clear stale automatic pauses on empty queues",
+        async () => {
+          for (const reason of [
+            "RUN_CANCELLED",
+            "RUN_FAILED",
+            "USER_PAUSED",
+            "UNKNOWN_ACTION",
+            "QUEUE_NEEDS_ATTENTION",
+            "BACKLOG",
+          ]) {
+            const { id } = await setup(false);
+            if (reason === "BACKLOG") await enqueue(id);
+            const pause = reason === "BACKLOG" ? "RUN_CANCELLED" : reason;
+            await sql`INSERT INTO conversation_queues(conversation_id,paused,pause_reason) VALUES (${id}::uuid,true,${pause}) ON CONFLICT(conversation_id) DO UPDATE SET paused=true,pause_reason=${pause}`.execute(
+              db,
+            );
+            const run = await createRun(db, identity, id, {
+              ...input("Initial fixture"),
+              requestId: randomUUID(),
+            });
+            const shouldResume = ["RUN_CANCELLED", "RUN_FAILED"].includes(
+              reason,
+            );
+            assert.equal((await queue(id)).paused, !shouldResume, reason);
+            if (shouldResume) {
+              await enqueue(id, { ...input("New update"), steerRunId: run.id });
+              assert.equal((await queue(id)).paused, false);
+            }
+            await finish(run);
+          }
+        },
+      );
+      await t.test(
         "an update reaches the next Pi turn in the same run and stays in the conversation",
         async () => {
           const { id, run } = await setup();

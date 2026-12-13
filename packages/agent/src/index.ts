@@ -62,7 +62,14 @@ import {
   workspaceSearch,
   type SearchInput,
 } from "./workspace-tools.ts";
-import { loopDecision, stableInput, type LoopState } from "./loop-guard.ts";
+import {
+  InspectionHistory,
+  inspectionTarget,
+  maskedVerification,
+  loopDecision,
+  stableInput,
+  type LoopState,
+} from "./loop-guard.ts";
 import { changeJournal, observeWorkspace } from "./change-journal.ts";
 import { agentFiles, createFileTools } from "./agent-files.ts";
 import { limitToolResult, resultText, textPage } from "./result-budget.ts";
@@ -543,6 +550,7 @@ export class PiAgentRuntime implements AgentRuntime {
     recordMetrics({
       "runoza.prompt_version": config?.promptVersion ?? "legacy-v1",
     });
+    const inspections = new InspectionHistory();
     let loop: LoopState = initialScope.loop_guard?.tool ?? {};
     const journal = changeJournal(db, input.id, (path, bytes) =>
       save(path, bytes, false),
@@ -969,6 +977,24 @@ export class PiAgentRuntime implements AgentRuntime {
                           name === "execute" ? "command" : "path"
                         ]!;
 
+            if (
+              name === "execute" &&
+              maskedVerification(
+                value,
+                Boolean((args as { checkLabel?: string }).checkLabel),
+              )
+            ) {
+              return {
+                content: [
+                  {
+                    type: "text",
+                    text: "Not executed: filtering or ignoring verification failures can hide the real exit status. Run the check directly without an output filter (no grep, head, tail or tee). Inspect the exit code and actual test counts before reporting success.",
+                  },
+                ],
+                details: {},
+                isError: true,
+              };
+            }
             if (
               name === "execute" &&
               initialScope.approval_mode === "arbiter" &&
@@ -1924,6 +1950,36 @@ export class PiAgentRuntime implements AgentRuntime {
                       tool.name + stableInput(args[1]) + resultText(result),
                     )
                     .digest("hex");
+                  const target = inspectionTarget(tool.name, args[1]);
+                  if (
+                    target !== undefined &&
+                    (tool.name !== "execute" ||
+                      simpleInspection(
+                        (args[1] as { command: string }).command,
+                      ))
+                  ) {
+                    if (!result.isError) {
+                      const seen = inspections.observe(signature, target);
+                      if (seen) {
+                        result = {
+                          ...result,
+                          content: [
+                            ...(seen === "duplicate" ? [] : result.content),
+                            {
+                              type: "text",
+                              text:
+                                seen === "duplicate"
+                                  ? "Same successful inspection output three or more times. Unchanged result omitted. Use the earlier evidence now. Make the requested change, run the focused check or give the answer. If still blocked, identify exactly what is missing."
+                                  : "Repeated inspection of the same source. Avoid searching it again without a new question. Use the evidence already collected and move on to the requested edit, focused check or answer.",
+                            },
+                          ],
+                        };
+                      }
+                    }
+                  } else if (
+                    !["plan_update", "skills_read"].includes(tool.name)
+                  )
+                    inspections.clear();
                   const next = loopDecision(
                     loop,
                     signature,
@@ -2529,7 +2585,10 @@ export class PiAgentRuntime implements AgentRuntime {
             });
           }
           const additions = (await input.takeInputs?.()) ?? [];
-          if (additions.length) focusSearch = false;
+          if (additions.length) {
+            focusSearch = false;
+            inspections.clear();
+          }
           for (const addition of additions) agent.steer(addition);
           if (additions.length && text.trim() && !text.endsWith("\n\n"))
             text += "\n\n";

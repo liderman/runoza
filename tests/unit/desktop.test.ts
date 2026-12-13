@@ -49,6 +49,19 @@ test("desktop batches shell observation without transferring file contents", asy
     );
     assert.equal(hashes.size, 20);
     assert.equal(requests, 2);
+    class Snapshot extends Local {
+      async observeWorkspace(): Promise<Map<string, string>> {
+        requests++;
+        return new Map(await host.action(root, "files.observe", {}, "observe"));
+      }
+    }
+    const observed = await observeWorkspace(
+      new Snapshot(),
+      new AbortController().signal,
+    );
+    assert.deepEqual(observed, hashes);
+    assert.equal(requests, 3);
+
     assert.equal(
       hashes.get("file1"),
       (await host.action(root, "files.read", { path: "file1" }, "read")).sha256,

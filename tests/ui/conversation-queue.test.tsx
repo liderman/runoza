@@ -403,122 +403,140 @@ test("claimed queue entries notify the host to reconnect to the new run; attenti
   await waitFor(() => expect(onClaim).toHaveBeenCalledWith("chat"));
   expect(onClaim).toHaveBeenCalledTimes(1);
 });
-test("real active composer separates Add next from Stop and Enter never cancels a run", async () => {
-  vi.stubGlobal(
-    "ResizeObserver",
-    class {
-      observe() {}
-      unobserve() {}
-      disconnect() {}
-    },
-  );
-  const user = userEvent.setup(),
-    posts: string[] = [];
-  let release!: (r: Response) => void;
-  const conversation = {
-    id: "chat",
-    title: "Fixture",
-    head_id: "a",
-    created_at: "2026-11-27T00:00:00Z",
-    updated_at: "2026-11-27T00:00:00Z",
-  };
-  const api = createIdentityClient("http://queue.test", async (url, o) => {
-    const path = new URL(String(url)).pathname.replace("/api/v1", "");
-    if (o?.method === "POST") {
-      posts.push(path);
-      if (path.endsWith("/queue"))
-        return new Promise<Response>((r) => (release = r));
-      return Response.json({ ok: true });
-    }
-    if (path.endsWith("/queue"))
-      return Response.json({ ...initial, items: [] });
-    const routes: Record<string, unknown> = {
-      "/features": {
-        flags: { chat: true, code: false, skills: false, mcp: false },
+test.each([false, true])(
+  "active composer labels paused delivery and Enter never cancels a run (paused %s)",
+  async (paused) => {
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
       },
-      "/models": {
-        models: [
-          {
-            providerId: "provider",
-            providerName: "Fixture",
-            id: "model",
-            name: "Fixture model",
-          },
-        ],
-      },
-      "/projects": { projects: [] },
-      "/permissions/options": { arbiterEnabled: false },
-      "/conversations": { conversations: [conversation] },
-      "/conversations/chat": {
-        conversation,
-        preferences: { providerId: "provider", model: "model" },
-        messages: [
-          {
-            id: "u",
-            role: "user",
-            parent_id: null,
-            content: "Initial",
-            created_at: conversation.created_at,
-          },
-          {
-            id: "a",
-            role: "assistant",
-            parent_id: "u",
-            content: "Partial",
-            created_at: conversation.created_at,
-          },
-        ],
-        runs: [
-          {
-            id: "run",
-            conversation_id: "chat",
-            user_message_id: "u",
-            assistant_message_id: "a",
-            status: "running",
-            mode: "chat",
-            model: "model",
-            provider_id: "provider",
-            seq: 1,
-            usage: null,
-            error_code: null,
-          },
-        ],
-      },
+    );
+    const user = userEvent.setup(),
+      posts: string[] = [];
+    let release!: (r: Response) => void;
+    const conversation = {
+      id: "chat",
+      title: "Fixture",
+      head_id: "a",
+      created_at: "2026-11-27T00:00:00Z",
+      updated_at: "2026-11-27T00:00:00Z",
     };
-    return Response.json(routes[path] ?? {});
-  });
-  api.events = async (_path, _after, _listener, signal) => {
-    await new Promise<void>((r) => {
-      if (signal?.aborted) r();
-      else signal?.addEventListener("abort", () => r(), { once: true });
+    const api = createIdentityClient("http://queue.test", async (url, o) => {
+      const path = new URL(String(url)).pathname.replace("/api/v1", "");
+      if (o?.method === "POST") {
+        posts.push(path);
+        if (path.endsWith("/queue"))
+          return new Promise<Response>((r) => (release = r));
+        return Response.json({ ok: true });
+      }
+      if (path.endsWith("/queue"))
+        return Response.json({
+          ...initial,
+          paused,
+          pause_reason: paused ? "USER_PAUSED" : null,
+          items: [],
+        });
+      const routes: Record<string, unknown> = {
+        "/features": {
+          flags: { chat: true, code: false, skills: false, mcp: false },
+        },
+        "/models": {
+          models: [
+            {
+              providerId: "provider",
+              providerName: "Fixture",
+              id: "model",
+              name: "Fixture model",
+            },
+          ],
+        },
+        "/projects": { projects: [] },
+        "/permissions/options": { arbiterEnabled: false },
+        "/conversations": { conversations: [conversation] },
+        "/conversations/chat": {
+          conversation,
+          preferences: { providerId: "provider", model: "model" },
+          messages: [
+            {
+              id: "u",
+              role: "user",
+              parent_id: null,
+              content: "Initial",
+              created_at: conversation.created_at,
+            },
+            {
+              id: "a",
+              role: "assistant",
+              parent_id: "u",
+              content: "Partial",
+              created_at: conversation.created_at,
+            },
+          ],
+          runs: [
+            {
+              id: "run",
+              conversation_id: "chat",
+              user_message_id: "u",
+              assistant_message_id: "a",
+              status: "running",
+              mode: "chat",
+              model: "model",
+              provider_id: "provider",
+              seq: 1,
+              usage: null,
+              error_code: null,
+            },
+          ],
+        },
+      };
+      return Response.json(routes[path] ?? {});
     });
-  };
-  const view = render(
-    <ThemeProvider theme="dark">
-      <AppDataProvider>
-        <NavigationGuard>
-          <ChatWorkspace
-            api={api}
-            locale="en"
-            initialChat="chat"
-            onExpired={() => {}}
-            onSelect={() => {}}
-            onConversationsChange={() => {}}
-          />
-        </NavigationGuard>
-      </AppDataProvider>
-    </ThemeProvider>,
-  );
-  const draft = await screen.findByRole("textbox", { name: "Message Runóza…" });
-  await waitFor(() =>
-    expect((draft as HTMLTextAreaElement).disabled).toBe(false),
-  );
-  await user.type(draft, "Next request{Enter}");
-  await waitFor(() => expect(posts).toEqual(["/conversations/chat/queue"]));
-  expect(screen.getByRole("button", { name: "Stop response" })).toBeTruthy();
-  await user.type(draft, "More while sending");
-  await act(async () => release(Response.json(entry)));
-  expect((draft as HTMLTextAreaElement).value).toContain("More while sending");
-  expect(posts).not.toContain("/runs/run/cancel");
-  view.unmount();
-});
+    api.events = async (_path, _after, _listener, signal) => {
+      await new Promise<void>((r) => {
+        if (signal?.aborted) r();
+        else signal?.addEventListener("abort", () => r(), { once: true });
+      });
+    };
+    const view = render(
+      <ThemeProvider theme="dark">
+        <AppDataProvider>
+          <NavigationGuard>
+            <ChatWorkspace
+              api={api}
+              locale="en"
+              initialChat="chat"
+              onExpired={() => {}}
+              onSelect={() => {}}
+              onConversationsChange={() => {}}
+            />
+          </NavigationGuard>
+        </AppDataProvider>
+      </ThemeProvider>,
+    );
+    const draft = await screen.findByRole("textbox", {
+      name: "Message Runóza…",
+    });
+    await waitFor(() =>
+      expect((draft as HTMLTextAreaElement).disabled).toBe(false),
+    );
+    await user.type(draft, "Next request");
+    expect(
+      await screen.findByRole("button", {
+        name: paused ? "Add to paused queue" : "Send update",
+      }),
+    ).toBeTruthy();
+    await user.keyboard("{Enter}");
+    await waitFor(() => expect(posts).toEqual(["/conversations/chat/queue"]));
+    expect(screen.getByRole("button", { name: "Stop response" })).toBeTruthy();
+    await user.type(draft, "More while sending");
+    await act(async () => release(Response.json(entry)));
+    expect((draft as HTMLTextAreaElement).value).toContain(
+      "More while sending",
+    );
+    expect(posts).not.toContain("/runs/run/cancel");
+    view.unmount();
+  },
+);

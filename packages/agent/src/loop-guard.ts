@@ -28,3 +28,65 @@ export function stableInput(value: unknown): string {
     );
   return JSON.stringify(value) ?? "null";
 }
+
+// Measure only repository inspection, never browser waits, test retries or
+// service polling. Keep digests, not file contents. A write or user turn
+// starts a new inspection phase.
+export class InspectionHistory {
+  private recent: { result: string; target: string }[] = [];
+  clear() {
+    this.recent = [];
+  }
+  observe(result: string, target: string) {
+    this.recent.push({ result, target });
+    if (this.recent.length > 12) this.recent.shift();
+    const identical = this.recent.filter(
+      (x) => x.target === target && x.result === result,
+    ).length;
+    const related = this.recent.filter((x) => x.target === target).length;
+    if (identical >= 3) return "duplicate";
+    if (
+      identical === 2 ||
+      related === 4 ||
+      related === 7 ||
+      (this.recent.length === 12 && related >= 5)
+    )
+      return "refocus";
+  }
+}
+
+export function inspectionTarget(name: string, args: unknown) {
+  const payload = args as { command?: string; path?: string };
+  if (["read_file", "workspace_list", "workspace_search"].includes(name))
+    return payload.path ?? ".";
+  if (name !== "execute" || !payload.command) return;
+  const command = payload.command;
+  const git = command.match(/(?:^|&&\s*)git status(?: |$)/);
+  if (git) return command.slice(0, git.index) + "git status";
+  const file = command.match(
+    /(?:^|\s)([\p{L}\d._/-]+\.[\p{L}\d]+)(?=\s*(?:\||$))/u,
+  );
+  return file?.[1] ?? command;
+}
+
+// Do not dispatch a validation command whose apparent exit status belongs
+// to an output filter. A blanket pipefail changes ordinary search | head
+// semantics and isn't available in every desktop shell.
+export function maskedVerification(command: string, labelled = false) {
+  const check =
+    /(?:^|[\s;&|/])(?:npm|pnpm|yarn|bun|npx|tsc(?:\.js)?|vitest|jest|pytest|mypy|eslint|prettier|cargo|go\s+test|make|gradlew?|mvn|dotnet\s+(?:build|test)|node\s+--(?:test|check)|python3?\s+-m\s+(?:pytest|unittest))(?=$|[\s;&|])/i;
+  const pipe = /(?:^|[^|])\|(?!\|)/;
+  for (const line of command.split(/\r?\n/)) {
+    const stripped = line.replace(/'[^']*'|"(?:[^"\\]|\\.)*"/g, " literal ");
+    const ignored = /\|\|\s*(?:true|:|exit\s+0)(?:\s|;|$)/;
+    if (labelled && (pipe.test(stripped) || ignored.test(stripped)))
+      return true;
+    if (check.test(stripped) && ignored.test(stripped)) return true;
+    for (const segment of stripped.split(/&&|\|\||;/)) {
+      if (/^\s*(?:grep|rg|cat|echo|ls|which|command)\s/.test(segment)) continue;
+      const match = check.exec(segment);
+      if (match && pipe.test(segment.slice(match.index))) return true;
+    }
+  }
+  return false;
+}

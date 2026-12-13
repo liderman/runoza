@@ -127,6 +127,55 @@ function createHost({ approve, pty, sources }) {
       }
     }
     if (operation === "execute") return execute(root, p.command, id);
+    if (operation === "files.observe") {
+      // Mirror the bounded breadth-first journal walk on the client. Never
+      // return contents, directory listings or hashes of private paths.
+      const dirs = [""],
+        paths = [];
+      let remaining = 262144;
+      for (
+        let visited = 0;
+        dirs.length && visited < 10 && paths.length < 20;
+        visited++
+      ) {
+        checkActive();
+        const dir = dirs.shift();
+        let entries;
+        try {
+          entries = await action(root, "files.list", { path: dir }, id);
+        } catch {
+          checkActive();
+          continue;
+        }
+        for (const entry of entries.sort((a, b) =>
+          a.name.localeCompare(b.name),
+        )) {
+          const { name, kind, size } = entry;
+          if (
+            /[\\:\x00-\x1f\x7f]/.test(name) ||
+            /^(?:\.env(?:\..*)?|\.ssh|\.aws|\.git|\.agents|\.codex|\.claude|\.runoza|secrets?|credentials?)$/i.test(
+              name,
+            ) ||
+            ["node_modules", "dist", "build"].includes(name) ||
+            name.startsWith(".runoza-")
+          )
+            continue;
+          const relative = dir ? dir + "/" + name : name;
+          if (
+            kind === "directory" &&
+            relative.split("/").length < 3 &&
+            dirs.length < 10
+          )
+            dirs.push(relative);
+          if (kind !== "file" || size > remaining) continue;
+          paths.push(relative);
+          remaining -= size;
+          if (paths.length === 20) break;
+        }
+      }
+      checkActive();
+      return action(root, "files.hashes", { paths }, id);
+    }
     if (operation === "files.hashes") {
       if (!Array.isArray(p.paths) || p.paths.length > 20)
         throw Error("FILE_LIST_LIMIT");

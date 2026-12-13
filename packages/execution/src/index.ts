@@ -52,6 +52,7 @@ export interface Executor {
     },
   ): Promise<any>;
   listFiles(path: string, signal: AbortSignal): Promise<WorkspaceEntry[]>;
+  observeWorkspace?(signal: AbortSignal): Promise<Map<string, string> | null>;
   observeHashes?(
     paths: string[],
     signal: AbortSignal,
