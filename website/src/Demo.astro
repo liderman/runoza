@@ -1,0 +1,41 @@
+---
+import Shot from "./Shot.astro";
+import { locales, type Lang } from "./locales";
+import { screens } from "./features";
+const { lang } = Astro.props as { lang: Lang };
+const t = locales[lang];
+const content = (Object.keys(screens) as (keyof typeof screens)[]).map(
+  (id) => ({ id, Icon: screens[id], ...t.screens[id] }),
+);
+---
+
+<section id="demo" aria-label={t.gallery}>
+  <div class="tabs" role="group" aria-label={t.gallery}>
+    {content.map(({ id, title, Icon }, i) => (
+      <button data-screen={id} aria-pressed={i === 0 ? "true" : "false"}>
+        <Icon size={17} />
+        {title}
+      </button>
+    ))}
+  </div>
+  {content.map(({ id, caption }, i) => (
+    <figure hidden={i !== 0}>
+      <Shot id={id} lang={lang} eager={i === 0} />
+      <figcaption>{caption}</figcaption>
+    </figure>
+  ))}
+</section>
+<script>
+  const displays =
+    document.querySelectorAll<HTMLButtonElement>("[data-screen]");
+  const figures = document.querySelectorAll<HTMLElement>("#demo figure");
+  displays.forEach(
+    (b, index) =>
+      (b.onclick = () => {
+        displays.forEach((t) =>
+          t.setAttribute("aria-pressed", String(t === b)),
+        );
+        figures.forEach((item, i) => (item.hidden = i !== index));
+      }),
+  );
+</script>

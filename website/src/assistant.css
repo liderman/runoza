@@ -1,0 +1,223 @@
+.habitat {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 540/430;
+}
+.ask-roo {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  touch-action: manipulation;
+  border-radius: 20px;
+}
+.orbit,
+.ray {
+  width: 100%;
+  position: absolute;
+  inset: 0;
+  display: block;
+  overflow: visible;
+  pointer-events: none;
+}
+.orbit {
+  z-index: -1;
+  transition: opacity 0.32s;
+}
+.ray {
+  transition: transform 0.47s cubic-bezier(0.16, 0.76, 0.25, 1);
+  transform-origin: 50% 20%;
+  filter: drop-shadow(0 21px 14px #0057491a);
+}
+.speech,
+.invite {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+}
+.speech {
+  position: absolute;
+  bottom: 1%;
+  width: 100%;
+  min-height: 40px;
+  font-size: 14px;
+  color: #245458;
+  letter-spacing: -0.012em;
+  font-weight: 540;
+}
+.invite {
+  padding: 10px 14px;
+  border: 1px solid #16595528;
+  background: #ffffffa8;
+  border-radius: 9px;
+  transition: background 0.2s;
+}
+.ask-roo:hover .invite,
+.ask-roo:focus-visible .invite {
+  background: white;
+  border-color: #09696370;
+}
+.invite svg:last-child {
+  transition: transform 0.2s;
+}
+.ask-roo:hover .invite svg:last-child {
+  transform: translateX(3px);
+}
+.speech:has([data-tip]:not([hidden])) .invite {
+  display: none;
+}
+.speech [data-tip] {
+  color: #026d64;
+}
+.habitat:not([data-state="idle"]) .ray {
+  transform: translateY(-8%) scale(0.36);
+}
+.habitat:not([data-state="idle"]) .orbit {
+  opacity: 0.42;
+}
+.habitat:not([data-state="idle"]) .speech {
+  visibility: hidden;
+}
+#roo-help {
+  position: absolute;
+  left: 50%;
+  top: 34%;
+  transform: translateX(-50%);
+  width: min(95%, 370px);
+  padding: 17px 19px 16px;
+  box-shadow:
+    0 12px 35px #0f505429,
+    0 2px 6px #0f50540a;
+  background: #fff;
+  border: 1px solid #15372f14;
+  border-radius: 16px;
+  text-align: left;
+  font-size: 15px;
+  letter-spacing: -0.015em;
+  animation: open-help 0.23s ease-out;
+  z-index: 2;
+}
+.guide-head,
+.questions button,
+.again,
+.go,
+.dismiss {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+}
+.guide-head {
+  justify-content: space-between;
+  font-size: 18px;
+  margin: 0 0 7px 8px;
+}
+.dismiss {
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+}
+.questions button,
+.again {
+  color: var(--teal);
+  font-weight: 580;
+  letter-spacing: inherit;
+  width: 100%;
+  padding: 12px 9px;
+  border-radius: 11px;
+  text-align: left;
+}
+.questions button svg,
+.again svg {
+  flex-shrink: 0;
+}
+.questions button svg:last-child {
+  margin-left: auto;
+}
+.questions button:hover,
+.again:hover,
+.dismiss:hover {
+  background: #e8f6ef;
+}
+#roo-help p {
+  line-height: 1.45;
+  margin: 4px 8px 14px;
+}
+.go {
+  padding: 10px 12px;
+  justify-content: center;
+  border-radius: 12px;
+  background: var(--teal);
+  color: white;
+  width: 100%;
+  font-weight: 600;
+  font-size: 14px;
+}
+.go:hover {
+  background: #064c48;
+}
+.habitat[data-state="answer"] .guide-head strong {
+  display: none;
+}
+.habitat[data-state="answer"] .guide-head {
+  position: absolute;
+  right: 15px;
+  top: 13px;
+}
+.again {
+  width: calc(100% - 27px);
+  padding: 4px 6px 8px;
+  font-size: 14px;
+}
+@keyframes open-help {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 8px);
+  }
+}
+@media (min-width: 761px) and (max-width: 1070px) {
+  #roo-help {
+    font-size: 14px;
+    padding: 12px;
+  }
+  .questions button {
+    padding: 10px 6px;
+  }
+  .habitat:not([data-state="idle"]) .ray {
+    transform: translateY(-18%) scale(0.36);
+  }
+  #roo-help {
+    top: 23%;
+    width: min(100%, 360px);
+  }
+}
+@media (max-width: 760px) {
+  .habitat {
+    max-width: 350px;
+    margin: 19px auto 0;
+    transition: margin-bottom 0.28s;
+  }
+
+  .habitat:not([data-state="idle"]) {
+    margin-bottom: max(32px, calc(252px - 44vw));
+  }
+  #roo-help {
+    width: 100%;
+    padding: 13px;
+    font-size: 14px;
+  }
+  .speech {
+    bottom: -5%;
+    font-size: 13px;
+  }
+  .invite {
+    padding: 8px 11px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #roo-help {
+    animation: none;
+  }
+}

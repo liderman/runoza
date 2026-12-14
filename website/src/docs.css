@@ -1,0 +1,30 @@
+@import "@fontsource-variable/inter";
+@import "@fontsource-variable/manrope";
+:root {
+  --sl-font: "Inter Variable", sans-serif;
+  --sl-color-accent-low: #153e39;
+  --sl-color-accent: #4ed4bc;
+  --sl-color-accent-high: #a2eedf;
+  --sl-color-text-accent: #79dac7;
+}
+:root[data-theme="light"] {
+  --sl-color-accent-low: #d9f5ed;
+  --sl-color-accent: #006763;
+  --sl-color-accent-high: #09413d;
+  --sl-color-text-accent: #006763;
+  --sl-color-bg-nav: #fdfaf2;
+  --sl-color-bg-sidebar: #fffdf7;
+}
+h1,
+h2,
+.site-title {
+  font-family: "Manrope Variable", sans-serif;
+  letter-spacing: -0.04em;
+}
+.site-title {
+  font-weight: 800;
+  gap: 0.45rem;
+}
+starlight-lang-select select {
+  width: 9em;
+}

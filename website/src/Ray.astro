@@ -1,0 +1,189 @@
+---
+/* A folded interpretation of the original Runóza mark. All coordinates are
+   in a shared viewBox so the two wing roots meet as the blades flex. */
+const contours = Array.from({ length: 27 }, (_, i) => i / 26);
+---
+
+<svg class="orbit" viewBox="0 0 540 430" aria-hidden="true" focusable="false">
+  <defs>
+    <pattern id="grid" width="36" height="36" patternUnits="userSpaceOnUse">
+      <path d="M36 0H0V36" stroke="#498780" fill="none" stroke-width=".8" />
+    </pattern>
+    <radialGradient id="tint">
+      <stop stop-color="#ace4dc" stop-opacity=".56" />
+      <stop offset="1" stop-color="#b5ece5" stop-opacity="0" />
+    </radialGradient>
+    <radialGradient id="fade">
+      <stop stop-color="white" />
+      <stop offset=".56" stop-color="white" stop-opacity=".67" />
+      <stop offset="1" stop-color="white" stop-opacity="0" />
+    </radialGradient>
+    <mask id="field">
+      <ellipse cx="288" cy="216" rx="415" ry="265" fill="url(#fade)" />
+    </mask>
+    <linearGradient id="stroke" x1="0" x2="1">
+      <stop stop-color="#029282" stop-opacity="0" />
+      <stop offset=".44" stop-color="#029282" />
+      <stop offset=".83" stop-color="#118781" />
+      <stop offset="1" stop-color="#118781" stop-opacity="0" />
+    </linearGradient>
+  </defs>
+  <ellipse cx="306" cy="218" rx="405" ry="254" fill="url(#tint)" />
+  <rect
+    x="-200"
+    y="-80"
+    width="1050"
+    height="585"
+    fill="url(#grid)"
+    mask="url(#field)"
+    opacity=".37"
+  />
+  <g stroke="url(#stroke)" stroke-width=".78" opacity=".24" fill="none">
+    {contours.map((t) => (
+      <path
+        d={`M-245 ${330 + 95 * t} C-51 ${440 - 40 * t} 34 ${188 + 250 * t} 258 ${210 + 87 * t} S519 ${60 - 90 * t} 820 ${140 - 178 * t}`}
+      />
+    ))}
+  </g>
+  <g fill="none" stroke="#237c76" opacity=".29" stroke-width=".85">
+    <ellipse
+      cx="269"
+      cy="195"
+      rx="259"
+      ry="119"
+      transform="rotate(-27 269 195)"
+      stroke-dasharray="3 5"
+    />
+    <path d="M54 72h12m-6 -6v12m402 210h12m-6 -6v12M414 36h12m-6 -6v12M90 324h12m-6 -6v12" />
+  </g>
+  <g fill="#138c7c">
+    <circle cx="74" cy="292" r="3" />
+    <circle cx="466" cy="84" r="3" />
+    <circle cx="180" cy="72" r="1.8" />
+  </g>
+</svg>
+<svg class="ray" viewBox="0 0 540 430" aria-hidden="true" focusable="false">
+  <defs>
+    <linearGradient
+      id="top"
+      gradientUnits="userSpaceOnUse"
+      x1="91"
+      y1="110"
+      x2="245"
+      y2="295"
+    >
+      <stop stop-color="#42d4b8" />
+      <stop offset=".25" stop-color="#099d90" />
+      <stop offset=".55" stop-color="#03616a" />
+      <stop offset=".87" stop-color="#082f3d" />
+      <stop offset="1" stop-color="#031f31" />
+    </linearGradient>
+    <linearGradient
+      id="under"
+      gradientUnits="userSpaceOnUse"
+      x1="54"
+      y1="227"
+      x2="276"
+      y2="269"
+    >
+      <stop stop-color="#1b958e" />
+      <stop offset=".22" stop-color="#a7f4df" />
+      <stop offset=".47" stop-color="#5cd8bb" />
+      <stop offset=".8" stop-color="#0ea695" />
+      <stop offset="1" stop-color="#015963" />
+    </linearGradient>
+    <linearGradient id="rib" x1="0" x2=".95" y1="0" y2=".46">
+      <stop stop-color="#c1ffed" stop-opacity=".85" />
+      <stop offset=".83" stop-color="#94ebdc" stop-opacity=".03" />
+    </linearGradient>
+    <linearGradient id="spine" x2="0" y2="1">
+      <stop stop-color="#0c8b87" />
+      <stop offset=".68" stop-color="#004555" />
+      <stop offset="1" stop-color="#002c3b" />
+    </linearGradient>
+    <linearGradient id="tip" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#012837" />
+      <stop offset=".61" stop-color="#005c66" />
+      <stop offset="1" stop-color="#35b69e" />
+    </linearGradient>
+    <g id="blade">
+      <path
+        d="M47 246C98 211 135 252 195 270C230 281 249 295 270 311V175L163 164C104 183 61 197 47 246Z"
+        fill="url(#under)"
+      />
+      <path
+        d="M271 309C242 248 180 171 78 219C165 176 227 256 271 309Z"
+        fill="#006275"
+        opacity=".35"
+      />
+      <path
+        d="M271 107C246 105 232 91 244 69C252 53 239 48 221 62C195 81 207 119 141 142C91 160 52 190 47 246C92 183 209 189 259 305L271 311Z"
+        fill="url(#top)"
+      />
+      <path
+        d="M47 246C65 202 103 181 160 152C214 124 199 76 243 55C208 60 214 115 141 142C91 160 52 190 47 246Z"
+        fill="url(#rib)"
+      />
+      <path
+        d="M53 238C81 209 144 182 212 198Q246 206 270 253L270 310C224 210 119 176 53 238Z"
+        fill="#002735"
+        opacity=".27"
+      />
+      <path
+        d="M48 245C89 181 210 183 260 305C202 186 91 189 48 245"
+        fill="#7cf9df"
+        opacity=".68"
+      />
+      <path d="M214 78Q235 41 246 59Q237 54 214 78" fill="#9cfce3" />
+      <path
+        d="M245 60C220 91 238 123 270 123V106Q235 102 245 60"
+        fill="#024251"
+      />
+      {contours.map((t) => (
+        <path
+          d={`M${51 + t * 97} ${224 - t * 84} C${106 + 100 * t} ${136 + 36 * t} ${187 + 34 * t} ${212 - 110 * t} ${245 - t * 8} ${112 - 50 * t}`}
+          fill="none"
+          stroke="url(#rib)"
+          stroke-width=".75"
+          opacity=".44"
+        />
+      ))}
+    </g>
+  </defs>
+  <g transform="translate(-1 -5) rotate(-12 270 204)">
+    <g class="float">
+      <path
+        class="tail"
+        d="M256 289C269 375 411 363 387 264C400 339 296 360 281 287Z"
+        fill="url(#tip)"
+      />
+      <g class="fin">
+        <use href="#blade" />
+      </g>
+      <g transform="translate(540 0) scale(-1 1)">
+        <g class="fin">
+          <use href="#blade" />
+        </g>
+      </g>
+      <path
+        d="M245 67C231 100 243 110 270 110C297 110 309 100 295 67C311 124 338 155 381 201C311 220 296 295 277 317Q268 326 258 312C230 253 206 214 159 201C223 149 238 112 245 67"
+        fill="url(#spine)"
+      />
+      <path
+        d="M270 110C296 110 308 97 296 70C309 116 331 156 381 201C312 219 296 295 277 317L270 322Z"
+        fill="#002e3c"
+        opacity=".22"
+      />
+      <path
+        d="M270 111C258 111 247 106 240 96C258 138 263 191 270 283C276 185 285 136 300 96Q291 111 270 111Z"
+        fill="url(#rib)"
+        opacity=".26"
+      />
+      <path
+        d="M250 129Q270 147 290 129Q271 152 250 129Z"
+        fill="#82e2ca"
+        opacity=".66"
+      />
+    </g>
+  </g>
+</svg>

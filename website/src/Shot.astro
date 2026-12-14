@@ -1,0 +1,33 @@
+---
+import { Maximize2 } from "@lucide/astro";
+import { locales, type Lang } from "./locales";
+import { screenshot, type screens } from "./features";
+const {
+  id,
+  lang,
+  detail = false,
+  eager = false,
+} = Astro.props as {
+  id: keyof typeof screens;
+  lang: Lang;
+  detail?: boolean;
+  eager?: boolean;
+};
+const t = locales[lang],
+  title = t.screens[id].title;
+---
+
+<button
+  class:list={["shot", { detail }]}
+  aria-label={t.zoom + " — " + title}
+  aria-haspopup="dialog"
+>
+  <img
+    src={screenshot(id, lang)}
+    alt={"Runóza · " + title}
+    width="1875"
+    height="1155"
+    loading={eager ? "eager" : "lazy"}
+  />
+  <Maximize2 size={33} />
+</button>

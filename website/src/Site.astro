@@ -1,0 +1,267 @@
+---
+import {
+  ArrowRight,
+  ArrowUpRight,
+  ChevronDown,
+  Earth,
+  Menu,
+  X,
+} from "@lucide/astro";
+import { locales, languages, repo, type Lang } from "./locales";
+import { features, screenshot } from "./features";
+import Install from "./Install.astro";
+import Assistant from "./Assistant.astro";
+import Demo from "./Demo.astro";
+import Shot from "./Shot.astro";
+import Zoom from "./Zoom.astro";
+import "@fontsource-variable/manrope";
+import "@fontsource-variable/inter";
+import "./site.css";
+interface Props {
+  lang: Lang;
+  catalog?: boolean;
+}
+const { lang, catalog = false } = Astro.props;
+const t = locales[lang],
+  base = t.prefix,
+  page = catalog ? "features/" : "";
+const title = "Runóza — " + (catalog ? t.features : t.title);
+const description = catalog ? t.lead : t.sub;
+const links = [
+  [base + "features/", t.features],
+  [base + "docs/", t.docs],
+  [repo + "/releases", t.releases],
+];
+const docs = base + "docs/";
+const artwork = screenshot("chat", lang);
+const visible = features
+  .filter((feature) => catalog || feature.home)
+  .map((feature) => ({ ...feature, copy: t.items[feature.id] }));
+---
+
+<!doctype html>
+<html lang={lang}>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <meta name="theme-color" content="#f9fbfa" />
+    <link rel="icon" href="/mark.png" />
+    <link rel="canonical" href={new URL(base + page, Astro.site)} />
+    {languages.map((code) => (
+      <link
+        rel="alternate"
+        hreflang={code}
+        href={new URL(locales[code].prefix + page, Astro.site)}
+      />
+    ))}
+    <link
+      rel="alternate"
+      hreflang="x-default"
+      href={new URL("/" + page, Astro.site)}
+    />
+    <meta property="og:url" content={new URL(base + page, Astro.site)} />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:image" content={new URL(artwork, Astro.site)} />
+    <meta name="twitter:card" content="summary_large_image" />
+  </head>
+  <body class:list={{ catalog }}>
+    <a class="skip" href="#main">
+      {t.skip}
+    </a>
+    <header class="wrap">
+      <a class="brand" href={base}>
+        <img width="42" height="42" src="/mark.png" alt="" />
+        Runóza
+      </a>
+      <nav id="nav">
+        {links.map(([href, label]) => (
+          <a
+            href={href}
+            aria-current={href === base + page ? "page" : undefined}
+          >
+            {label}
+            {href.startsWith("http") && <ArrowUpRight size={14} />}
+          </a>
+        ))}
+      </nav>
+      <div class="actions">
+        <details class="lang">
+          <summary aria-label={t.language}>
+            <Earth size={18} />
+            {lang.toUpperCase()}
+            <ChevronDown size={14} />
+          </summary>
+          <div>
+            {languages.map((code) => (
+              <a
+                lang={code}
+                hreflang={code}
+                href={locales[code].prefix + page}
+                aria-current={lang === code ? "true" : undefined}
+              >
+                {locales[code].name}
+              </a>
+            ))}
+          </div>
+        </details>
+        <a class="github" href={repo} aria-label="GitHub">
+          <svg
+            viewBox="0 0 16 16"
+            width="21"
+            fill="currentColor"
+            aria-hidden="true"
+          >
+            <path d="M8 0C3.58 0 0 3.58 0 8a8 8 0 0 0 5.47 7.59c.4.07.55-.17.55-.38l-.01-1.49c-2.23.48-2.7-.95-2.7-.95-.36-.93-.89-1.18-.89-1.18-.73-.5.05-.49.05-.49.81.06 1.23.82 1.23.82.72 1.23 1.88.88 2.34.67.07-.52.28-.88.51-1.08-1.78-.2-3.65-.89-3.65-3.96 0-.88.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82A7.6 7.6 0 0 1 8 3.83c.68 0 1.36.09 2 .27 1.53-1.03 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.08-1.88 3.75-3.66 3.95.29.25.54.73.54 1.48l-.01 2.23c0 .21.15.46.55.38A8 8 0 0 0 8 0Z" />
+          </svg>
+          GitHub
+        </a>
+        <a class="btn mini" href="#docker">
+          {t.start}
+          <ArrowRight size={16} />
+        </a>
+        <button
+          class="toggle"
+          aria-expanded="false"
+          aria-controls="nav"
+          aria-label={t.menu}
+        >
+          <Menu />
+          <X />
+        </button>
+      </div>
+    </header>
+    <main id="main">
+      <section class="wrap hero">
+        <div class="intro">
+          <a class="eyebrow" href={repo + "/blob/main/LICENSE"}>
+            <span></span>Open source <i>/</i> Apache 2.0
+          </a>
+          {catalog ? (
+            <h1>{t.headline}</h1>
+          ) : (
+            <h1>
+              {t.heading[0]}
+              <br />
+              <em>{t.heading[1]}</em>
+            </h1>
+          )}
+          <p>{description}</p>
+          <Install lang={lang} />
+        </div>
+        {!catalog && <Assistant lang={lang} />}
+      </section>
+      {!catalog && <Demo lang={lang} />}
+      <section class="wrap highlights">
+        {!catalog && <h2>{t.intro}</h2>}
+        {catalog && (
+          <div class="filters" role="group" aria-label={t.features} hidden>
+            {Object.entries(t.filters).map(([id, name]) => (
+              <button
+                data-topics={id}
+                aria-pressed={id === "all" ? "true" : "false"}
+              >
+                {name}
+              </button>
+            ))}
+          </div>
+        )}
+        <div class="grid">
+          {visible.map(({ icon: Icon, doc, topics, copy, screen }) => (
+            <article class="feature" data-topic={topics.join(" ")}>
+              <div class="explanation">
+                <Icon class="feature-icon" size={27} stroke-width={1.6} />
+                <h3>{copy.title}</h3>
+                <p>{copy.text}</p>
+                {catalog && "detail" in copy && <p>{copy.detail}</p>}
+                <a href={docs + doc} aria-label={t.guide + " — " + copy.title}>
+                  <span>
+                    {t.guide}
+                    <ArrowRight size={16} />
+                  </span>
+                </a>
+              </div>
+              {catalog && screen && <Shot lang={lang} id={screen} detail />}
+            </article>
+          ))}
+        </div>
+        {!catalog && (
+          <a class="btn outline" href={base + "features/"}>
+            {t.more}
+            <ArrowRight size={18} />
+          </a>
+        )}
+      </section>
+      <aside class="privacy">
+        <div class="wrap">
+          <h2>{t.privacy.title}</h2>
+          <div>
+            <p>{t.privacy.local}</p>
+            <p>{t.privacy.cloud}</p>
+            <a href={docs + "pilot/"}>{t.privacy.link} ↗</a>
+          </div>
+        </div>
+      </aside>
+      <Install lang={lang} server />
+    </main>
+    <Zoom lang={lang} />
+    <footer class="wrap">
+      <a class="brand" href={base}>
+        <img width="35" height="35" src="/mark.png" alt="" />
+        Runóza
+      </a>
+      <a href={repo + "/blob/main/LICENSE"}>Apache 2.0</a>
+      <a href={docs}>{t.docs}</a>
+      <a href={repo}>
+        {t.source}
+        <ArrowUpRight size={14} />
+      </a>
+    </footer>
+    <script>
+      const filters = document.querySelector<HTMLElement>(".filters");
+      if (filters) {
+        const choices = filters.querySelectorAll("button");
+        const cards = document.querySelectorAll<HTMLElement>(".feature");
+        choices.forEach(
+          (button) =>
+            (button.onclick = () => {
+              const topics = button.dataset.topics;
+              choices.forEach((item) =>
+                item.setAttribute("aria-pressed", String(item === button)),
+              );
+              cards.forEach(
+                (card) =>
+                  (card.hidden =
+                    topics !== "all" &&
+                    !card.dataset.topic!.split(" ").includes(topics!)),
+              );
+            }),
+        );
+        filters.hidden = false;
+      }
+      const toggle = document.querySelector<HTMLButtonElement>(".toggle")!;
+      const lang = document.querySelector("details")!;
+      function menu(show: boolean) {
+        document.querySelector("header")!.classList.toggle("expanded", show);
+        toggle.setAttribute("aria-expanded", String(show));
+      }
+      toggle.onclick = () =>
+        menu(toggle.getAttribute("aria-expanded") !== "true");
+      document.addEventListener("click", (event) => {
+        const target = event.target as Element;
+        if (!lang.contains(target)) lang.open = false;
+        if (!toggle.contains(target)) menu(false);
+      });
+      document.addEventListener("keydown", (event) => {
+        if (event.key === "Escape") {
+          if (lang.open) lang.querySelector("summary")?.focus();
+          if (toggle.getAttribute("aria-expanded") === "true") toggle.focus();
+          lang.open = false;
+          menu(false);
+        }
+      });
+    </script>
+  </body>
+</html>

@@ -1,0 +1,30 @@
+---
+import { X } from "@lucide/astro";
+import { locales, type Lang } from "./locales";
+const { lang } = Astro.props as { lang: Lang };
+const t = locales[lang];
+---
+
+<dialog id="zoom" aria-label={t.gallery}>
+  <button aria-label={t.install.close}>
+    <X />
+  </button>
+  <div>
+    <img alt="" />
+  </div>
+</dialog>
+<script>
+  const zoom = document.querySelector<HTMLDialogElement>("#zoom")!;
+  document.querySelectorAll<HTMLButtonElement>(".shot").forEach(
+    (button) =>
+      (button.onclick = () => {
+        const img = button.querySelector("img")!;
+        const full = zoom.querySelector("img")!;
+        full.src = img.src;
+        full.alt = img.alt;
+        zoom.showModal();
+        zoom.querySelector("div")!.scrollTo(0, 0);
+      }),
+  );
+  zoom.onclick = () => zoom.close();
+</script>

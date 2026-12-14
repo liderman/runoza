@@ -1,0 +1,7 @@
+---
+import Site from "../../Site.astro";
+import { translatedPaths } from "../../locales";
+export const getStaticPaths = translatedPaths;
+---
+
+<Site lang={Astro.params.lang} />

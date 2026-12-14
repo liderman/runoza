@@ -1,0 +1,105 @@
+---
+import {
+  ArrowRight,
+  ArrowLeft,
+  X,
+  Server,
+  Monitor,
+  Boxes,
+  ChevronRight,
+  Compass,
+} from "@lucide/astro";
+import { locales, type Lang } from "./locales";
+import { screens } from "./features";
+import Ray from "./Ray.astro";
+import "./assistant.css";
+const { lang } = Astro.props as { lang: Lang };
+const t = locales[lang];
+const paths = [
+  { id: "server", icon: Server, link: "#docker", ...t.paths.server },
+  { id: "desktop", icon: Monitor, link: "", ...t.paths.desktop },
+  {
+    id: "models",
+    icon: Boxes,
+    link: t.prefix + "docs/models/",
+    ...t.paths.models,
+  },
+];
+const tips = {
+  ...t.tips,
+  ...Object.fromEntries(
+    Object.keys(screens).map((k) => [
+      k,
+      t.screens[k as keyof typeof screens].hint,
+    ]),
+  ),
+};
+---
+
+<div class="habitat" data-state="idle">
+  <button
+    id="roo"
+    class="ask-roo"
+    aria-label={t.guideTitle}
+    aria-controls="roo-help"
+    aria-expanded="false"
+  >
+    <Ray />
+    <span class="speech" aria-hidden="true">
+      <span class="invite">
+        <Compass size={17} />
+        {t.guideTitle}
+        <ArrowRight size={15} />
+      </span>
+      {Object.entries(tips).map(([id, text]) => (
+        <span hidden data-tip={id}>
+          {text}
+        </span>
+      ))}
+    </span>
+  </button>
+  <section id="roo-help" aria-label={t.guideTitle} hidden>
+    <div class="guide-head">
+      <strong>{t.choose}</strong>
+      <button class="dismiss" aria-label={t.install.close}>
+        <X size={19} />
+      </button>
+    </div>
+    <div class="questions">
+      {paths.map(({ id, icon: Icon, title }) => (
+        <button data-question={id}>
+          <Icon size={19} />
+          {title}
+          <ChevronRight size={16} />
+        </button>
+      ))}
+    </div>
+    {paths.map(({ id, text, label, link, title }) => (
+      <div hidden data-answer={id}>
+        <button class="again">
+          <ArrowLeft size={16} />
+          {title}
+        </button>
+        <p id={"answer-" + id}>{text}</p>
+        {link ? (
+          <a class="go" aria-describedby={"answer-" + id} href={link}>
+            {label}
+            <ArrowRight size={16} />
+          </a>
+        ) : (
+          <button
+            class="go"
+            aria-describedby={"answer-" + id}
+            data-guide-download
+          >
+            {label}
+            <ArrowRight size={16} />
+          </button>
+        )}
+      </div>
+    ))}
+  </section>
+</div>
+<script>
+  import "./mascot";
+</script>

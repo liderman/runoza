@@ -1,0 +1,176 @@
+---
+import {
+  Download,
+  ChevronDown,
+  Copy,
+  X,
+  Container,
+  Check,
+  ArrowDownToLine,
+} from "@lucide/astro";
+import { repo, locales, type Lang } from "./locales";
+import release from "./release.json";
+import setup from "./install.sh?raw";
+const { lang, server = false } = Astro.props as {
+  lang: Lang;
+  server?: boolean;
+};
+const d = locales[lang].prefix + "docs/";
+const t = locales[lang].install;
+const root = repo + "/releases/download/" + release.tag;
+const builds = Object.entries(release.assets)
+  .filter(([name]) => name.startsWith("Runoza-"))
+  .map(([name, data]) => {
+    const [, os, arch] = name.match(/-(mac|win|linux)-(arm64|x64)\./)!;
+    const system = { mac: "macOS", win: "Windows", linux: "Linux" }[os]!;
+    const cpu =
+      os === "mac" ? (arch === "arm64" ? "Apple Silicon" : "Intel") : arch;
+    return {
+      name,
+      url: root + "/" + name,
+      system,
+      cpu,
+      id: os + "-" + arch,
+      os,
+      size: Math.ceil(data.bytes / 1048576),
+    };
+  });
+const local = new URL(release.origin);
+const start = setup
+  .replace("RELEASE_URL", root)
+  .replace("COMPOSE_SHA", release.assets["compose.yaml"].sha256)
+  .replace("ENV_SHA", release.assets["env.example"].sha256);
+---
+
+{!server ? (
+  <div>
+    <div class="installs">
+      <button class="primary" data-picker>
+        <Download size={20} />
+        <span data-download={t.downloadFor}>{t.desktop}</span>
+        <ChevronDown size={16} />
+      </button>
+      <a class="docker" href="#docker">
+        <Container size={21} />
+        Docker Compose
+      </a>
+    </div>
+    <div class="build">
+      <button data-picker>{t.platforms}</button>
+      <span>·</span>
+      <a href={repo + "/releases/tag/" + release.tag}>{release.tag}</a>
+    </div>
+    <dialog id="platform" aria-labelledby="desktop-title">
+      <button class="close" aria-label={t.close}>
+        <X />
+      </button>
+      <h2 id="desktop-title">Runóza Desktop</h2>
+      <p>
+        {t.connection} <a href={repo + "/releases"}>{t.releases} ↗</a>
+      </p>
+      <div class="downloads">
+        {builds.map((b) => (
+          <a
+            data-archive={b.id}
+            data-os={b.os}
+            data-system={b.system}
+            href={b.url}
+            title={b.name}
+          >
+            <ArrowDownToLine size={17} />
+            <b>{b.system}</b> {b.cpu}
+            <Check class="match" size={17} aria-label={t.recommended} />
+            <span>
+              {b.size} {t.size}
+            </span>
+          </a>
+        ))}
+      </div>
+      <small id="mac-note" hidden>
+        {t.macHelp}
+      </small>
+      <p class="fine">
+        {release.tag} · {t.preview}{" "}
+        <a href={root + "/SHA256SUMS.txt"}>SHA256SUMS</a>
+      </p>
+      <a href={d + "desktop/"}>{t.pair} ↗</a>
+    </dialog>
+  </div>
+) : (
+  <section id="docker" class="wrap setup">
+    <div>
+      <Container size={36} />
+      <h2>{t.docker}</h2>
+      <p>{t.instructions}</p>
+      <p>
+        {t.https} <a href={d}>{t.configure} ↗</a>
+      </p>
+      <a href={d + "upgrades/"}>{t.upgrade} ↗</a>
+    </div>
+    <div>
+      <div class="codebox">
+        <div>
+          <span>Shell · {release.tag}</span>
+          <button data-copy data-done={t.done} data-select={t.select}>
+            <Copy size={16} />
+            <Check size={16} />
+            <span>{t.copy}</span>
+          </button>
+        </div>
+        <pre tabindex="0"><code>{start}</code></pre>
+      </div>
+      <p>
+        {t.open} <a href={local.href}>{local.host}</a>
+        {t.create}
+        <a href={d + "models/"}>{t.models}</a>.
+      </p>
+    </div>
+  </section>
+)}
+<script>
+  import { detect } from "./platform";
+  const dialog = document.querySelector<HTMLDialogElement>("#platform")!;
+  const label = document.querySelector<HTMLElement>("[data-download]")!;
+  detect().then(({ os, arch }) => {
+    if (!os) return;
+    dialog.querySelector<HTMLElement>("#mac-note")!.hidden =
+      os !== "mac" || !!arch;
+    dialog.querySelectorAll<HTMLElement>("[data-archive]").forEach((b) => {
+      if (b.dataset.os !== os) return;
+      label.textContent = label.dataset.download + " " + b.dataset.system;
+      b.classList.add("native");
+      if (b.dataset.archive === os + "-" + arch) b.classList.add("recommended");
+    });
+  });
+  document
+    .querySelectorAll<HTMLButtonElement>("[data-picker]")
+    .forEach((b) => (b.onclick = () => dialog.showModal()));
+  dialog.querySelector<HTMLButtonElement>(".close")!.onclick = () =>
+    dialog.close();
+  dialog.addEventListener("click", (event) => {
+    if (event.target === dialog && !dialog.matches(":hover")) dialog.close();
+  });
+  const copy = document.querySelector<HTMLButtonElement>("[data-copy]")!;
+  const block = document.querySelector("pre code")!;
+  const initial = copy.querySelector("span")!.textContent;
+  let reset = 0;
+  copy.onclick = async () => {
+    clearTimeout(reset);
+    const text = copy.querySelector("span")!;
+    try {
+      await navigator.clipboard.writeText(block.textContent!);
+      copy.classList.add("done");
+      text.textContent = copy.dataset.done!;
+    } catch {
+      const range = new Range();
+      range.selectNodeContents(block);
+      window.getSelection()?.removeAllRanges();
+      window.getSelection()?.addRange(range);
+      text.textContent = copy.dataset.select!;
+    }
+    reset = window.setTimeout(() => {
+      copy.classList.remove("done");
+      text.textContent = initial;
+    }, 2200);
+  };
+</script>
