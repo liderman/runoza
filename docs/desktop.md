@@ -6,11 +6,11 @@ The Electron client loads the web interface from your Runóza server. Choose a l
 
 Select the same tag as your server. Each [GitHub release](https://github.com/liderman/runoza/releases) includes portable bundles:
 
-| OS | Architectures | Format | Launch after extracting |
-| --- | --- | --- | --- |
-| Windows 10/11 | x64, ARM64 | ZIP | Open `runoza.exe` |
-| macOS | Intel x64, Apple Silicon ARM64 | ZIP | Move `Runóza.app` to Applications and open it |
-| Linux | x64, ARM64 | tar.gz | Run `./runoza` on a desktop system with Electron's GTK and NSS dependencies |
+| OS            | Architectures                  | Format | Launch after extracting                                                     |
+| ------------- | ------------------------------ | ------ | --------------------------------------------------------------------------- |
+| Windows 10/11 | x64, ARM64                     | ZIP    | Open `runoza.exe`                                                           |
+| macOS         | Intel x64, Apple Silicon ARM64 | ZIP    | Move `Runóza.app` to Applications and open it                               |
+| Linux         | x64, ARM64                     | tar.gz | Run `./runoza` on a desktop system with Electron's GTK and NSS dependencies |
 
 Verify your download against `SHA256SUMS.txt`. Use `Get-FileHash <archive>` on Windows,
 `shasum -a 256 <archive>` on macOS, or `sha256sum <archive>` on Linux. Start the server
@@ -20,7 +20,6 @@ These builds are preview packages. They have no production certificate signature
 macOS notarization, or auto-update feed. Your operating system may block them. Use the web
 client if your security policy requires signed software. To update, close the current
 client before replacing the application files.
-
 
 ## Connect a device
 
@@ -71,18 +70,28 @@ and browser action approvals follows the existing settings. For dynamic pages,
 
 Under **Browser settings**, administrators can set the initial switch for all users
 and select an enabled model from their organization. Each tab can override the
-switch for its lifetime. A page that requires human verification stops browser
-interactions for the current run.
+switch for its lifetime.
 
 With the switch enabled, the agent calls `verification_process` when it detects
-a page that requires human verification. Each call supplies a `context` describing
-the goal and where the check appeared. The tool runs the bundled `captcha` skill
-in a fresh subagent using the model selected in **Browser settings** and returns
-the subagent's response to the main agent. The subagent can read the active tab's
-metadata and the list of already shared windows when those tools are available.
-It can use `analyze_image` on images attached to the current user message when
-an image analysis model is configured.
-Migration `054_captcha_model` stores the model selection.
+a page that requires human verification and stops browsing until it returns.
+Each call supplies a `context` describing the goal and where the check appeared.
+The tool runs the bundled `captcha` skill in a fresh subagent using the model
+selected in **Browser settings** and returns the subagent's response to the main
+agent. The skill scopes the subagent to the check itself: it must not perform the
+user's task even when the `context` describes it, and it finishes with either
+_Verification cleared - you can continue._ or a description of what still blocks
+the tab. The subagent can read the active tab's metadata and the list of already
+shared windows when those tools are available. It can use `analyze_image` on
+images attached to the current user message when an image analysis model is
+configured.
+
+After a successful handoff the main agent keeps browsing and continues the
+original task with its own model; browser tools stay blocked only while a check
+is present or the helper failed. A tab that keeps challenging is handed over
+again, and at most three successful handoffs are spent in one run. With the
+switch disabled, unconfigured or unavailable, the agent stops and asks the user
+to complete the check in the visible tab. Migration `054_captcha_model` stores
+the model selection.
 
 Run `node_modules/.bin/electron tests/electron/browser.cjs` for real Chromium
 checks on local pages. The desktop integration test verifies skill discovery,

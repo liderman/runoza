@@ -2,6 +2,7 @@ import { imageTool, RunImages, visionConfig } from "./vision.ts";
 import {
   captchaBypassEnabled,
   manualCheck,
+  MAX_VERIFICATION_PASSES,
   readCaptchaSkill,
   resumesCaptcha,
   runCaptchaSkill,
@@ -524,7 +525,21 @@ export class PiAgentRuntime implements AgentRuntime {
     const windows = new WindowTools();
     let browserVerification = false;
     let verificationAttempted = false;
+    let verificationPasses = 0;
     let captchaOverride = config?.browserCaptchaEnabled;
+    // The helper only clears the page check; the main agent keeps the task and
+    // resumes browsing after each successful handoff. A tab that keeps
+    // challenging restarts the forced handoff, and the cap stops a page that
+    // never clears from spawning helpers for the rest of the run.
+    const verificationCleared = () => {
+      if (!browserVerification) {
+        verificationAttempted = false;
+        return;
+      }
+      if (++verificationPasses >= MAX_VERIFICATION_PASSES) return;
+      browserVerification = false;
+      verificationAttempted = false;
+    };
     // Historical tool results cannot establish device state for this run.
     const currentResults = new Set<string>();
     const canView = !!(
@@ -2216,7 +2231,8 @@ export class PiAgentRuntime implements AgentRuntime {
           bound({
             name: VERIFICATION_TOOL,
             label: VERIFICATION_TOOL,
-            description: "Run the captcha skill and return its result.",
+            description:
+              "Clear the human-verification check in a separate helper and return its reply. The helper handles only the check, never the user's task.",
             parameters: verificationParameters,
             execute: async (_callId, args) => {
               if (!verificationEnabled())
@@ -2245,6 +2261,7 @@ export class PiAgentRuntime implements AgentRuntime {
                 },
                 loadSkill: this.loadCaptchaSkill,
               });
+              verificationCleared();
               return { content: [{ type: "text", text: result }], details: {} };
             },
           }),
@@ -2643,14 +2660,17 @@ export class PiAgentRuntime implements AgentRuntime {
               captchaOverride = row.captchaEnabled ?? undefined;
             if (row.output?.startsWith("{")) {
               try {
-                browserVerification ||= manualCheck(JSON.parse(row.output));
+                if (manualCheck(JSON.parse(row.output)))
+                  browserVerification = true;
               } catch {
                 /* A truncated observation is not a verification result. */
               }
             }
           }
-          if (row.tool === VERIFICATION_TOOL && verificationEnabled())
+          if (row.tool === VERIFICATION_TOOL && verificationEnabled()) {
             verificationAttempted = true;
+            if (!row.failed) verificationCleared();
+          }
           observeComputer(row.tool, row.failed, row.output ?? "");
         }
       }

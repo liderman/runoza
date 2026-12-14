@@ -14,8 +14,10 @@ import { resultText } from "./result-budget.ts";
 type Usage = { input: number; output: number; totalTokens: number };
 
 export const VERIFICATION_TOOL = "verification_process";
+// Successful handoffs in one run before a tab that never clears stays blocked.
+export const MAX_VERIFICATION_PASSES = 3;
 export const VERIFICATION_PROMPT =
-  "If the browser page requires human verification (including verification=manual), call verification_process with the goal, the observed check, and where it appeared. Use its result in your reply. Call it again if you have new context.";
+  "If the browser page requires human verification (including verification=manual), stop browser interactions and call verification_process with the goal, the observed check, and where it appeared. It runs the captcha skill in a separate helper on the configured verification model, and that helper only clears the check; it never performs your task. Use its result in your reply, and when it reports that the check is cleared continue the original task yourself with browser tools. Call it again if a new check appears.";
 const MAX_CONTEXT_LENGTH = 4000;
 export const verificationParameters = {
   type: "object",
@@ -47,11 +49,52 @@ export function verificationContext(args: unknown): string {
   return args.context;
 }
 
+// The helper clears one page, so it sees only the active tab and never the
+// query or fragment where session tokens live. Other tabs stay out of scope.
+function activeTabObservation(text: string) {
+  try {
+    const inventory = JSON.parse(text) as {
+      activeTabId?: string | null;
+      tabs?: { id: string; title: string; url: string }[];
+    };
+    const active = inventory.tabs?.find(
+      (tab) => tab.id === inventory.activeTabId,
+    );
+    if (!active) return text;
+    const cut = active.url.search(/[?#]/);
+    return JSON.stringify({
+      tab: {
+        title: active.title,
+        url: cut < 0 ? active.url : active.url.slice(0, cut),
+      },
+    });
+  } catch {
+    return text;
+  }
+}
+
 function verificationObservations(
   tools: AgentTool[],
   _attachmentIds: Set<string>,
 ): AgentTool[] {
-  return tools;
+  return tools.map((tool) =>
+    tool.name === "browser_tab_list"
+      ? {
+          ...tool,
+          execute: async (...args: Parameters<AgentTool["execute"]>) => {
+            const result = await tool.execute(...args);
+            return {
+              ...result,
+              content: result.content.map((part) =>
+                part.type === "text"
+                  ? { ...part, text: activeTabObservation(part.text) }
+                  : part,
+              ),
+            };
+          },
+        }
+      : tool,
+  );
 }
 
 export function readCaptchaSkill() {

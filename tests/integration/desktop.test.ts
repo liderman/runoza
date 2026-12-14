@@ -941,6 +941,16 @@ test("desktop linking, ownership, queue fencing, offline and revocation", async 
             ["verification_process"],
           );
         exposed(captchaRequests[2]!, true);
+        const cleared = !expected.startsWith("VERIFICATION_");
+        assert.equal(
+          captchaRequests[2]!.tools.some(
+            (tool) => tool.function.name === "browser_snapshot",
+          ),
+          cleared,
+          cleared
+            ? "the main agent resumes browsing after a cleared check"
+            : "browser tools stay blocked after a failed check",
+        );
         if (repeat) {
           assert.equal(
             captchaRequests[2]!.tool_choice?.function.name,
