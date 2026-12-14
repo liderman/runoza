@@ -324,7 +324,11 @@ test("desktop linking, ownership, queue fencing, offline and revocation", async 
     ] as const;
     let captchaTest = false,
       resumeTest = false;
-    const helperRequests: unknown[] = [];
+    const helperRequests: {
+      messages: { role: string; content: string }[];
+      tools?: unknown[];
+      tool_choice?: unknown;
+    }[] = [];
     const resumeTools: string[][] = [];
     let nativeOnly = false;
     let pause: "stale" | "screen" | undefined;
@@ -333,14 +337,16 @@ test("desktop linking, ownership, queue fencing, offline and revocation", async 
     let skippedFollowUpTools = false;
     let keepsSkippingTools = false;
     model.post("/v1/chat/completions", async (req, reply) => {
-      const { tools, tool_choice } = req.body as {
+      const body = req.body as {
+        model: string;
+        messages: { role: string; content: string }[];
         tools: { function: { name: string } }[];
         tool_choice?: { function: { name: string } };
       };
+      const { tools, tool_choice } = body;
       if (captchaTest) {
-        const helper =
-          (req.body as { model: string }).model === "captcha-fixture";
-        if (helper) helperRequests.push(req.body);
+        const helper = body.model === "captcha-fixture";
+        if (helper) helperRequests.push(body);
         else if (resumeTest)
           resumeTools.push(tools.map((t) => t.function.name));
         const finished = helper || (resumeTest && resumeTools.length === 2);
@@ -367,7 +373,7 @@ test("desktop linking, ownership, queue fencing, offline and revocation", async 
             id: "captcha-test",
             object: "chat.completion.chunk",
             created: 1,
-            model: (req.body as { model: string }).model,
+            model: body.model,
             choices: [{ index: 0, delta, finish_reason }],
           }) +
           "\n\n";
@@ -789,10 +795,26 @@ test("desktop linking, ownership, queue fencing, offline and revocation", async 
     await challenge(undefined, "requested");
     assert.equal(helperRequests.length, 2);
     for (const request of helperRequests) {
-      assert.match(JSON.stringify(request), /Обнаружена продеврка captcha/);
-      assert.doesNotMatch(
-        JSON.stringify(request),
-        /private page|private task|browser_snapshot|browser_screenshot/,
+      assert.deepEqual(
+        request.messages.map(({ role }) => role),
+        ["system", "user"],
+      );
+      const [system, skill] = request.messages;
+      assert.ok(
+        /complete CAPTCHA manually/i.test(system?.content ?? ""),
+        "Expected manual CAPTCHA handoff in the system prompt",
+      );
+      assert.ok(
+        typeof skill?.content === "string" && skill.content.trim(),
+        "Expected bundled skill text in the helper request",
+      );
+      assert.equal(request.tools?.length ?? 0, 0);
+      assert.equal(request.tool_choice === undefined, true);
+      assert.ok(
+        !/private page|private task|browser_snapshot|browser_screenshot/.test(
+          JSON.stringify(request),
+        ),
+        "Helper request included browser tools or parent context",
       );
     }
     resumeTest = true;
