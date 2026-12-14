@@ -987,14 +987,44 @@ test("desktop linking, ownership, queue fencing, offline and revocation", async 
     await challenge({ enabledAtStart: true, expected: skillResult });
     modelDetectsVerification = false;
     assert.equal(helperRequests.length, 4);
+    const verificationBaseTools = [
+      "execute",
+      "publish_file",
+      "read_file",
+      "workspace_list",
+      "write_file",
+      "files_export",
+      "workspace_search",
+      "edit_file",
+      "browser_navigate",
+      "browser_snapshot",
+      "browser_click",
+      "browser_fill",
+      "browser_screenshot",
+      "browser_tab_list",
+      "browser_tab_open",
+      "browser_tab_select",
+      "browser_tab_close",
+      "browser_history",
+      "history_read",
+      "files_list",
+      "files_read",
+      "files_search",
+      "files_create",
+      "files_write",
+      "files_delete",
+      "skills_search",
+      "skills_read",
+      "plan_update",
+    ];
     for (const request of helperRequests) {
       assert.deepEqual(request.messages, [
         { role: "system", content: skillFixture },
         { role: "user", content: invocation + initialContext },
       ]);
       assert.deepEqual(
-        request.tools.map(({ function: tool }) => tool.name),
-        ["browser_tab_list"],
+        request.tools.map(({ function: tool }) => tool.name).sort(),
+        verificationBaseTools.slice().sort(),
       );
       assert.equal(request.tool_choice, undefined);
     }
@@ -1006,10 +1036,32 @@ test("desktop linking, ownership, queue fencing, offline and revocation", async 
     });
     const repeatedRequests = helperRequests.slice(repeatedRequestsStart);
     assert.equal(repeatedRequests.length, 3);
+    const verificationComputerTools = [
+      "computer_windows",
+      "computer_select",
+      "computer_snapshot",
+      "computer_find",
+      "computer_wait",
+      "computer_read",
+      "computer_view",
+      "computer_launch",
+      "computer_focus",
+      "computer_focus_element",
+      "computer_action",
+      "computer_click",
+      "computer_fill",
+      "computer_press",
+      "computer_scroll",
+      "computer_pointer",
+      "computer_drag",
+      "computer_wheel",
+      "computer_type",
+      "computer_key",
+    ];
     for (const request of repeatedRequests)
       assert.deepEqual(
         request.tools.map(({ function: tool }) => tool.name).sort(),
-        ["browser_tab_list", "computer_windows"],
+        verificationBaseTools.concat(verificationComputerTools).sort(),
       );
     assert.deepEqual(repeatedRequests[2]!.messages, [
       { role: "system", content: skillFixture },
