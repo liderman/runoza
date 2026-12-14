@@ -6,32 +6,37 @@ description: Request manual verification in the visible browser tab.
 # Captcha (CAPTCHA)
 
 ## Description
+
 A script that helps an agent pass human‑verification challenges (captcha) by using a browser and computer tools. It determines what action is required on the page—clicking a button, dragging a puzzle piece, or typing a code—and decides how to bypass the specific protection.
 
 ## Prerequisites
-- Python installed with `pytesseract` and `Pillow` for OCR of images.  
-- A browser must be running in the current tab (`browser_navigate`, `browser_tab_open`, …).  
-- Access to computer tools: `computer_request_access(app, purpose)`, `computer_snapshot()`, `computer_view`.  
+
+- Python installed with `pytesseract` and `Pillow` for OCR of images.
+- A browser must be running in the current tab (`browser_navigate`, `browser_tab_open`, …).
+- Access to computer tools: `computer_request_access(app, purpose)`, `computer_snapshot()`, `computer_view`.
 - An image snapshot of the page or the captcha itself (obtainable via `browser_snapshot()` or by taking a screenshot).
 
 ## Tools
 
 ### Browser tools
-- `browser_navigate(url)` – open the page.  
-- `browser_snapshot()` – get the current page image (and optionally save it).  
-- `browser_click(ref)` – click an element.  
-- `browser_fill(snapshot, ref, text)` – fill a field.  
-- `browser_press(snapshot, ref, key)` – press a key (e.g., Enter).  
-- `browser_scroll(direction, pixels)` – scroll the page.  
-- `browser_wait(condition, value, timeoutMs)` – wait for load, text appearance, or control visibility.  
+
+- `browser_navigate(url)` – open the page.
+- `browser_snapshot()` – get the current page image (and optionally save it).
+- `browser_click(ref)` – click an element.
+- `browser_fill(snapshot, ref, text)` – fill a field.
+- `browser_press(snapshot, ref, key)` – press a key (e.g., Enter).
+- `browser_scroll(direction, pixels)` – scroll the page.
+- `browser_wait(condition, value, timeoutMs)` – wait for load, text appearance, or control visibility.
 - `browser_screenshot()` – capture a screenshot of the viewport.
 
 ### Computer tools
-- `computer_request_access(app, purpose)` – ask the Mac to launch the requested app (e.g., Chrome, Firefox).  
-- `computer_snapshot()` – take a snapshot after the computer is started.  
+
+- `computer_request_access(app, purpose)` – ask the Mac to launch the requested app (e.g., Chrome, Firefox).
+- `computer_snapshot()` – take a snapshot after the computer is started.
 - `computer_view` – open the page inside the computer’s browser.
 
 ### Image analysis (Python)
+
 ```python
 from PIL import Image
 import pytesseract
@@ -79,3 +84,4 @@ With this skill you can handle any standard human‑verification challenge by au
 
 
 Just replace the file at the path above with the content (the text is already in English and universal).
+```
