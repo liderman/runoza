@@ -25,6 +25,9 @@ export interface DesktopBrowser {
   readonly scoped?: true;
   open(conversationId: string): Promise<DesktopBrowserState>;
   prepare?(conversationId: string): Promise<string | null>;
+  prepareRun?(
+    conversationId: string,
+  ): Promise<{ grantId: string | null; captchaEnabled?: boolean }>;
   dismiss?(conversationId: string): Promise<void>;
   tabAction?(
     id: string,

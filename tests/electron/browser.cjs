@@ -145,6 +145,7 @@ async function main() {
     assert.deepEqual(await run("browser_tab_list"), {
       activeTabId: null,
       tabs: [],
+      captchaEnabled: null,
     });
     await assert.rejects(
       run("browser_navigate", { url: origin }, "unshared"),
@@ -342,9 +343,13 @@ async function main() {
     assert.equal(spa.verification, "manual");
     const original = panel.open(conversationId).activeTabId;
     panel.setCaptcha(tab.id, original, true);
+    assert.deepEqual(panel.prepare(conversationId, true), {
+      grantId: tab.grantId,
+      captchaEnabled: true,
+    });
     const other = await run("browser_tab_open", { url: origin + "/widget" });
     assert.equal(other.verification, "manual");
-    assert.equal(other.captchaEnabled, undefined);
+    assert.equal(other.captchaEnabled, null);
     panel.setCaptcha(tab.id, other.activeTabId, false);
     const widget = await run("browser_snapshot");
     assert.equal(widget.captchaEnabled, false);

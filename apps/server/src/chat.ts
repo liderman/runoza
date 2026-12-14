@@ -709,6 +709,7 @@ export async function registerChat(
       intent?: "plan" | "execute";
       planAcceptance?: { runId: string; version: number };
       browserGrant?: string;
+      browserCaptchaEnabled?: boolean;
       browserTabs?: boolean;
       browserInteractions?: boolean;
       computer?: {
@@ -751,6 +752,7 @@ export async function registerChat(
             ),
             executionTarget: { enum: ["server"] },
             browserGrant: uuid,
+            browserCaptchaEnabled: { type: "boolean" },
             computer: object(
               {
                 grant: uuid,

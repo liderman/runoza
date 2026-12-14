@@ -71,16 +71,18 @@ and browser action approvals follows the existing settings. For dynamic pages,
 
 Under **Browser settings**, administrators can set the initial switch for all users
 and select an enabled model from their organization. Each tab can override the
-switch for its lifetime. During agent activity, a persistent manual verification
-prompt stops the turn and skips the remaining actions. A temporary loading page
-or HTTP 403 alone does not trigger a handoff.
+switch for its lifetime. A page that requires human verification stops browser
+interactions for the current run.
 
-When enabled, the isolated [captcha skill](../packages/agent/src/skills/captcha/SKILL.md)
-asks the user to complete the check. It receives no browser tools, page data or
-chat history. If disabled, unconfigured or unavailable, Runóza asks directly.
-Finish the check in the visible tab and reply **Done** or **Готово** in the same
-conversation to start with a fresh observation. Migration `054_captcha_model`
-stores the selection. Rolling it back drops only that selection.
+With the switch enabled, the agent calls `verification_process` when it detects
+a page that requires human verification. Each call supplies a `context` describing
+the goal and where the check appeared. The tool runs the bundled `captcha` skill
+in a fresh subagent using the model selected in **Browser settings** and returns
+the subagent's response to the main agent. The subagent can read the active tab's
+metadata and the list of already shared windows when those tools are available.
+It can use `analyze_image` on images attached to the current user message when
+an image analysis model is configured.
+Migration `054_captcha_model` stores the model selection.
 
 Run `node_modules/.bin/electron tests/electron/browser.cjs` for real Chromium
 checks on local pages. The desktop integration test verifies skill discovery,

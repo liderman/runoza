@@ -1,20 +1,77 @@
 import { readFile } from "node:fs/promises";
+import { Agent, type AgentTool } from "@earendil-works/pi-agent-core";
+import type { Model } from "@earendil-works/pi-ai";
 import { secretBox } from "@runoza/auth";
 import { type Database, sql } from "@runoza/db";
-import { generate, type GenerationHooks } from "@runoza/providers";
+import { ExecutionError } from "@runoza/execution";
+import {
+  managedStream,
+  MODEL_REQUEST_TIMEOUT_MS,
+  type GenerationHooks,
+} from "@runoza/providers";
+import { resultText } from "./result-budget.ts";
 
-type Handoff = {
-  verification: "manual";
-  message: string;
-  skill?: "captcha";
-  model?: string;
-  status: "disabled" | "unavailable" | "requested" | "fallback";
-};
 type Usage = { input: number; output: number; totalTokens: number };
+
+export const VERIFICATION_TOOL = "verification_process";
+export const VERIFICATION_PROMPT =
+  "If the browser page requires human verification (including verification=manual), call verification_process with the goal, the observed check, and where it appeared. Use its result in your reply. Call it again if you have new context.";
+const MAX_CONTEXT_LENGTH = 4000;
+export const verificationParameters = {
+  type: "object",
+  additionalProperties: false,
+  required: ["context"],
+  properties: {
+    context: {
+      type: "string",
+      minLength: 1,
+      maxLength: MAX_CONTEXT_LENGTH,
+      description:
+        "Describe what you wanted to accomplish, which CAPTCHA or human verification blocked you, and where it appeared. Include the relevant URL, page or window title, and other useful details as needed. Omit credentials, session tokens, and verification answers.",
+    },
+  },
+} as const;
+
+export function verificationContext(args: unknown): string {
+  if (
+    !args ||
+    typeof args !== "object" ||
+    Object.keys(args).length !== 1 ||
+    !Object.hasOwn(args, "context") ||
+    !("context" in args) ||
+    typeof args.context !== "string" ||
+    !args.context.trim() ||
+    args.context.length > MAX_CONTEXT_LENGTH
+  )
+    throw new ExecutionError("VERIFICATION_CONTEXT_INVALID");
+  return args.context;
+}
+
+function verificationObservations(
+  tools: AgentTool[],
+  _attachmentIds: Set<string>,
+): AgentTool[] {
+  return tools;
+}
+
+export function readCaptchaSkill() {
+  return readFile(
+    new URL("./skills/captcha/SKILL.md", import.meta.url),
+    "utf8",
+  );
+}
+
+export async function captchaBypassEnabled(db: Database) {
+  const { rows } = await sql<{ enabled: boolean }>`
+    SELECT captcha_bypass_enabled AS enabled FROM browser_settings WHERE id=1`.execute(
+    db,
+  );
+  return rows[0]?.enabled === true;
+}
 
 export function manualCheck(
   value: unknown,
-): value is { verification: "manual"; captchaEnabled?: unknown } {
+): value is { verification: "manual" } {
   return (
     typeof value === "object" &&
     value !== null &&
@@ -38,38 +95,40 @@ export async function resumesCaptcha(
     JOIN messages u ON u.id=r.user_message_id
     JOIN chat_runs prev ON prev.assistant_message_id=u.parent_id AND prev.conversation_id=r.conversation_id
       AND prev.owner_id=r.owner_id AND prev.browser_device_id=r.browser_device_id AND prev.browser_grant_id=r.browser_grant_id
-    JOIN code_actions a ON a.run_id=prev.id AND left(a.tool,8)='browser_' AND a.status='completed'
+    JOIN code_actions a ON a.run_id=prev.id AND a.status='completed'
     WHERE r.id=${runId}::uuid AND prev.status='completed'
-      AND CASE WHEN a.output IS JSON OBJECT THEN a.output::jsonb->>'verification' END='manual' LIMIT 1`.execute(
+      AND (a.tool=${VERIFICATION_TOOL} OR (left(a.tool,8)='browser_'
+        AND CASE WHEN a.output IS JSON OBJECT THEN a.output::jsonb->>'verification' END='manual')) LIMIT 1`.execute(
     db,
   );
   return !!previous.rows.length;
 }
 
-// Deliberately isolated from the parent agent. No inherited model, history,
-// web content, tools, user-installed skill lookup or further delegation.
-export async function captchaHandoff(
-  db: Database,
-  org: string,
-  override: unknown,
-  ru: boolean,
-  key: string,
-  signal: AbortSignal,
-  generation: GenerationHooks,
-  account: (usage: Usage | null) => void,
-): Promise<Handoff> {
-  const fallback = ru
-    ? "Пройдите CAPTCHA вручную в открытой вкладке."
-    : "Please complete the CAPTCHA manually in the open tab.";
-  const resume = ru
-    ? "Когда закончите, напишите «Готово», и я заново проверю страницу."
-    : "Reply “Done” when finished and I’ll check the page again.";
-  const result: Handoff = {
-    verification: "manual",
-    message: fallback + " " + resume,
-    status: "disabled",
-  };
-  if (override === false) return result;
+export async function runCaptchaSkill({
+  db,
+  org,
+  override,
+  context,
+  tools,
+  imageIds,
+  key,
+  signal,
+  generation,
+  account,
+  loadSkill,
+}: {
+  db: Database;
+  org: string;
+  override: boolean | undefined;
+  context: string;
+  tools: AgentTool[];
+  imageIds?: string[];
+  key: string;
+  signal: AbortSignal;
+  generation: GenerationHooks;
+  account: (usage: Usage | null) => void;
+  loadSkill: () => Promise<string>;
+}) {
   const config = (
     await sql<{
       enabled: boolean;
@@ -86,67 +145,96 @@ export async function captchaHandoff(
     LEFT JOIN provider_models m ON m.provider_id=p.id AND m.id=b.model AND m.enabled
     WHERE s.id=1`.execute(db)
   ).rows[0];
-  if (override !== true && !config?.enabled) return result;
+  if (!(override ?? config?.enabled))
+    throw new ExecutionError("VERIFICATION_DISABLED");
   if (!config?.id || !config.model || !key)
-    return { ...result, status: "unavailable" };
-  result.skill = "captcha";
-  result.model = config.model;
-  result.status = "fallback";
-  const deadline = AbortSignal.any([signal, AbortSignal.timeout(15000)]);
+    throw new ExecutionError("VERIFICATION_MODEL_UNAVAILABLE");
   try {
-    const skill = await readFile(
-      new URL("./skills/captcha/SKILL.md", import.meta.url),
-      "utf8",
+    const skill = await loadSkill();
+    if (!skill.trim()) throw new ExecutionError("VERIFICATION_SKILL_FAILED");
+    const apiKey = secretBox(key).open(
+      config.secret_ciphertext,
+      "provider:" + config.id,
     );
-    const connection = {
-      kind: config.kind,
-      base_url: config.base_url,
-      key: secretBox(key).open(
-        config.secret_ciphertext,
-        "provider:" + config.id,
-      ),
+    const model: Model<"openai-completions"> = {
+      id: config.model,
+      name: config.model,
+      api: "openai-completions",
+      provider:
+        config.kind === "openrouter" ? "openrouter" : "runoza-compatible",
+      baseUrl: config.base_url,
+      reasoning: false,
+      input: ["text"],
+      cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+      contextWindow: 131072,
+      maxTokens: 0,
+      compat: { supportsStore: false, maxTokensField: "max_tokens" },
     };
-    let request = "";
-    for await (const event of generate(
-      connection,
-      config.model,
-      [{ role: "user", content: skill }],
-      deadline,
-      "You are the captcha handoff subagent. Apply the bundled skill. Write one plain sentence in " +
-        (ru ? "Russian" : "English") +
-        " asking the user to complete CAPTCHA manually in the open browser tab. Include the word CAPTCHA. Do not diagnose the cause, ask for credentials, offer instructions or claim success.",
-      { max_tokens: 512 },
-      undefined,
-      undefined,
-      {
-        signal: deadline,
-        recover: false,
-        hooks: {
-          ...generation,
-          finish: async (id, attempt) => {
-            await generation.finish(id, attempt);
-            account(attempt.usage);
-          },
-        },
+    const attachmentIds = new Set(imageIds);
+    const observations = verificationObservations(tools, attachmentIds);
+    const agent = new Agent({
+      initialState: {
+        model,
+        systemPrompt: skill,
+        tools: observations,
       },
-    )) {
-      if (event.type === "delta") request += event.text;
-    }
-    request = request.trim();
-    if (
-      /^[\p{L} ,.!?—-]{12,240}$/u.test(request) &&
-      /captcha/i.test(request) &&
-      (ru
-        ? /пройдите|выполните|завершите/i
-        : /please (?:complete|finish|solve)/i
-      ).test(request)
-    ) {
-      result.message = request + " " + resume;
-      result.status = "requested";
+      toolExecution: "sequential",
+      streamFn: (selected, messages, request) =>
+        managedStream(
+          selected as Model<"openai-completions">,
+          messages,
+          {
+            ...request,
+            apiKey: apiKey || "local-no-key",
+            timeoutMs: MODEL_REQUEST_TIMEOUT_MS,
+            onPayload: (payload) => {
+              const body = { ...(payload as Record<string, unknown>) };
+              delete body.max_tokens;
+              delete body.max_completion_tokens;
+              return body;
+            },
+          },
+          {
+            signal,
+            recover: false,
+            hooks: {
+              ...generation,
+              finish: async (id, attempt) => {
+                await generation.finish(id, attempt);
+                account(attempt.usage);
+              },
+            },
+          },
+        ),
+    });
+    const abort = () => agent.abort();
+    signal.addEventListener("abort", abort, { once: true });
+    try {
+      signal.throwIfAborted();
+      await agent.prompt({
+        role: "user",
+        content:
+          "Run the captcha skill with this context:\n\n" +
+          context +
+          (observations.some((tool) => tool.name === "analyze_image")
+            ? "\n\nUser attachment image IDs: " +
+              JSON.stringify([...attachmentIds])
+            : ""),
+        timestamp: Date.now(),
+      });
+      signal.throwIfAborted();
+      const last = agent.state.messages.at(-1);
+      if (last?.role === "assistant" && last.stopReason === "stop") {
+        const result = last.content
+          .flatMap((part) => (part.type === "text" ? [part.text] : []))
+          .join("");
+        if (result.trim()) return result;
+      }
+    } finally {
+      signal.removeEventListener("abort", abort);
     }
   } catch {
-    // No retry on a different model. The user can always take over directly.
     signal.throwIfAborted();
   }
-  return result;
+  throw new ExecutionError("VERIFICATION_SKILL_FAILED");
 }

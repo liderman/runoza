@@ -131,10 +131,7 @@ async function settleDocument(target, signal, check, budget = 4000) {
             manualSince = performance.now();
           }
           if (performance.now() - manualSince >= 400)
-            return {
-              verification: "manual",
-              captchaEnabled: target.captchaEnabled,
-            };
+            return { verification: "manual" };
         } else manualSince = undefined;
         pending = phase === "pending" || phase === "manual";
         if (!pending) {
@@ -524,6 +521,16 @@ function createBrowserPanel(window) {
       checkVisible();
     };
     try {
+      const result = await perform();
+      return {
+        ...result,
+        captchaEnabled: scope.active?.captchaEnabled ?? null,
+      };
+    } finally {
+      tasks.delete(job.id);
+    }
+
+    async function perform() {
       checkScope();
       if (tool === "browser_tab_list") {
         if (scope.tabs.size) await ensureVisible();
@@ -801,13 +808,19 @@ function createBrowserPanel(window) {
           return { clicked: true };
         },
       );
-    } finally {
-      tasks.delete(job.id);
     }
   }
   return {
     open,
-    prepare: (conversationId) => prepare(conversationId).grantId,
+    prepare(conversationId, includeSettings) {
+      const scope = prepare(conversationId);
+      return includeSettings === true
+        ? {
+            grantId: scope.grantId,
+            captchaEnabled: scope.active?.captchaEnabled,
+          }
+        : scope.grantId;
+    },
     dismiss,
     bounds,
     close,

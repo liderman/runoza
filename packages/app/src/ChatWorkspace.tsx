@@ -763,13 +763,20 @@ export function ChatWorkspace({
         !retryMessageId &&
         codeEnabled &&
         (!planning || options.planAcceptance);
+      const preparedBrowser =
+        browserRequested && browserBridge?.prepareRun
+          ? await browserBridge.prepareRun(chatId).catch(() => undefined)
+          : undefined;
+      const browserCaptchaEnabled = preparedBrowser?.captchaEnabled;
       const sharedBrowser = !browserRequested
         ? null
-        : browserBridge?.prepare
-          ? await browserBridge.prepare(chatId).catch(() => null)
-          : browserOpen
-            ? browserGrant
-            : null;
+        : preparedBrowser
+          ? preparedBrowser.grantId
+          : browserBridge?.prepare
+            ? await browserBridge.prepare(chatId).catch(() => null)
+            : browserOpen
+              ? browserGrant
+              : null;
       const access =
         sharedBrowser && computerBridge
           ? await computerBridge.state(chatId)
@@ -807,6 +814,7 @@ export function ChatWorkspace({
         searchProject,
         collectionId,
         sharedBrowser,
+        browserCaptchaEnabled,
       ]);
       if (pending.current?.signature !== signature)
         pending.current = { signature, requestId: crypto.randomUUID() };
@@ -819,6 +827,9 @@ export function ChatWorkspace({
             ? { executionTarget: "server" }
             : {}),
           ...(sharedBrowser ? { browserGrant: sharedBrowser } : {}),
+          ...(sharedBrowser && browserCaptchaEnabled !== undefined
+            ? { browserCaptchaEnabled }
+            : {}),
           ...(computer
             ? {
                 computer: {

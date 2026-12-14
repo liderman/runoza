@@ -293,6 +293,7 @@ export async function createRun(
     intent?: "plan" | "execute";
     planAcceptance?: { runId: string; version: number };
     browserGrant?: string;
+    browserCaptchaEnabled?: boolean;
     browserTabs?: boolean;
     browserInteractions?: boolean;
     computer?: {
@@ -392,6 +393,9 @@ export async function createRun(
       ...(input.planAcceptance ? ["planAcceptance", input.planAcceptance] : []),
       ...(input.timeZone ? ["timeZone", input.timeZone] : []),
       ...(input.browserGrant ? ["browserGrant", input.browserGrant] : []),
+      ...(input.browserGrant && input.browserCaptchaEnabled !== undefined
+        ? ["browserCaptchaEnabled", input.browserCaptchaEnabled]
+        : []),
       ...(input.browserTabs ? ["browserTabs"] : []),
       ...(input.browserScope ? ["browserScope"] : []),
       ...(input.browserInteractions ? ["browserInteractions"] : []),
@@ -938,6 +942,9 @@ export async function createRun(
       ...(browserDevice && input.computer ? { computer: input.computer } : {}),
       ...(browserDevice && input.browserTabs ? { browserTabs: true } : {}),
       ...(browserDevice && input.browserScope ? { browserScope: true } : {}),
+      ...(browserDevice && input.browserCaptchaEnabled !== undefined
+        ? { browserCaptchaEnabled: input.browserCaptchaEnabled }
+        : {}),
       ...(browserDevice && input.browserInteractions
         ? { browserInteractions: true }
         : {}),

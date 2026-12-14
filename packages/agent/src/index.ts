@@ -1,5 +1,15 @@
 import { imageTool, RunImages, visionConfig } from "./vision.ts";
-import { captchaHandoff, manualCheck, resumesCaptcha } from "./captcha.ts";
+import {
+  captchaBypassEnabled,
+  manualCheck,
+  readCaptchaSkill,
+  resumesCaptcha,
+  runCaptchaSkill,
+  verificationContext,
+  verificationParameters,
+  VERIFICATION_PROMPT,
+  VERIFICATION_TOOL,
+} from "./captcha.ts";
 import { compactWindowMessages, WindowTools } from "./window-tools.ts";
 import {
   projectGuidance,
@@ -279,6 +289,7 @@ export class PiAgentRuntime implements AgentRuntime {
     private environments: EnvironmentProvider,
     private storage: StorageService,
     private providerKey = process.env.PROVIDER_SECRETS_KEY ?? "",
+    private loadCaptchaSkill = readCaptchaSkill,
   ) {}
   async run(input: RuntimeInput) {
     return inSpan(
@@ -511,7 +522,11 @@ export class PiAgentRuntime implements AgentRuntime {
       !!computerAccess?.canRequest && !computerAccess.control;
     let requestDenied = false;
     const windows = new WindowTools();
-    let captchaRequest: string | undefined;
+    let browserVerification = false;
+    let verificationAttempted = false;
+    let captchaOverride = config?.browserCaptchaEnabled;
+    // Historical tool results cannot establish device state for this run.
+    const currentResults = new Set<string>();
     const canView = !!(
       computerAccess?.visual || computerAccess?.canRequestVisual
     );
@@ -545,6 +560,10 @@ export class PiAgentRuntime implements AgentRuntime {
         ? new CompletionEvidence()
         : undefined;
     const fileOnly = !!completion && fileOnlyAudit(currentRequest);
+    const captchaDefault =
+      browserEnabled && !fileOnly && (await captchaBypassEnabled(db));
+    const verificationEnabled = () =>
+      browserEnabled && !fileOnly && (captchaOverride ?? captchaDefault);
     const systemPrompt =
       ((!config || config.promptVersion === "legacy-v1") && !devices.nativeOnly
         ? AGENT_SYSTEM_PROMPT +
@@ -1228,28 +1247,20 @@ export class PiAgentRuntime implements AgentRuntime {
                 }
                 let fileId: string | null = null;
                 let output: string;
+                const captchaSetting =
+                  browser &&
+                  result &&
+                  typeof result === "object" &&
+                  "captchaEnabled" in result &&
+                  (typeof result.captchaEnabled === "boolean" ||
+                    result.captchaEnabled === null)
+                    ? result.captchaEnabled
+                    : undefined;
+                if (captchaSetting !== undefined)
+                  captchaOverride = captchaSetting ?? undefined;
                 if (browser && manualCheck(result)) {
-                  const handoff = await captchaHandoff(
-                    db,
-                    scope.organization_id,
-                    result.captchaEnabled,
-                    /\p{Script=Cyrillic}/u.test(currentRequest),
-                    this.providerKey,
-                    signal,
-                    generation,
-                    (usage) => {
-                      measured.modelCalls++;
-                      if (usage) {
-                        measured.reported = true;
-                        measured.input += usage.input;
-                        measured.output += usage.output;
-                        measured.totalTokens += usage.totalTokens;
-                      }
-                    },
-                  );
-                  await authorized("code");
-                  captchaRequest = handoff.message;
-                  output = JSON.stringify(handoff);
+                  browserVerification = true;
+                  output = JSON.stringify({ verification: "manual" });
                 } else if (
                   browser === "browser_screenshot" &&
                   (result as { verification?: unknown } | null)
@@ -1355,7 +1366,11 @@ export class PiAgentRuntime implements AgentRuntime {
                 );
                 return {
                   content: [{ type: "text", text: output }],
-                  details: { actionId: a.id, fileId },
+                  details: {
+                    actionId: a.id,
+                    fileId,
+                    captchaEnabled: captchaSetting,
+                  },
                 };
               }
               if (
@@ -1959,12 +1974,15 @@ export class PiAgentRuntime implements AgentRuntime {
         );
         return pending;
       };
-      const bound = (tool: AgentTool): AgentTool => {
+      const bound = (
+        tool: AgentTool,
+        options: { allowBrowserAfterVerification?: boolean } = {},
+      ): AgentTool => {
         const bounded = limitToolResult(
           {
             ...tool,
             execute: async (...args) => {
-              if (windows.stop || captchaRequest)
+              if (windows.stop)
                 return {
                   terminate: true,
                   isError: true,
@@ -1972,10 +1990,21 @@ export class PiAgentRuntime implements AgentRuntime {
                   content: [
                     {
                       type: "text",
-                      text:
-                        captchaRequest ??
-                        "Window session paused. Do not retry.",
+                      text: "Window session paused. Do not retry.",
                     },
+                  ],
+                };
+              if (
+                isBrowserTool(tool.name) &&
+                tool.name !== "browser_tab_list" &&
+                !options.allowBrowserAfterVerification &&
+                (browserVerification || verificationAttempted)
+              )
+                return {
+                  isError: true,
+                  details: {},
+                  content: [
+                    { type: "text", text: "BROWSER_VERIFICATION_REQUIRED" },
                   ],
                 };
               if (fatal) throw new ExecutionError(fatal);
@@ -2007,6 +2036,8 @@ export class PiAgentRuntime implements AgentRuntime {
                   isError: true,
                 };
               }
+              // Delegated analysis uses the same tool but bypasses the parent's event listener.
+              if (tool.name === "analyze_image") currentResults.add(tool.name);
               return serialize(async () => {
                 await authorized();
                 const details = (result.details ?? {}) as Record<
@@ -2162,7 +2193,7 @@ export class PiAgentRuntime implements AgentRuntime {
               : bounded.execute(...args),
         };
       };
-      const boundedTools = tools
+      const permittedTools = tools
         .filter((tool) => !fileOnly || tool.name === "read_file")
         .filter(
           (tool) =>
@@ -2175,8 +2206,49 @@ export class PiAgentRuntime implements AgentRuntime {
               "analyze_image",
             ].includes(tool.name),
         )
-        .filter((tool) => toolAllowedInIntent(initialScope.intent, tool.name))
-        .map(bound);
+        .filter((tool) => toolAllowedInIntent(initialScope.intent, tool.name));
+      const boundedTools = permittedTools.map((tool) => bound(tool));
+      const verificationTools = permittedTools.map((tool) =>
+        bound(tool, { allowBrowserAfterVerification: true }),
+      );
+      if (browserEnabled && !fileOnly)
+        boundedTools.push(
+          bound({
+            name: VERIFICATION_TOOL,
+            label: VERIFICATION_TOOL,
+            description: "Run the captcha skill and return its result.",
+            parameters: verificationParameters,
+            execute: async (_callId, args) => {
+              if (!verificationEnabled())
+                throw new ExecutionError("VERIFICATION_DISABLED");
+              const context = verificationContext(args);
+              const scope = await authorized("code");
+              verificationAttempted = true;
+              const result = await runCaptchaSkill({
+                db,
+                org: scope.organization_id,
+                override: captchaOverride,
+                context,
+                imageIds: input.newImageIds,
+                tools: verificationTools,
+                key: this.providerKey,
+                signal,
+                generation,
+                account: (usage) => {
+                  measured.modelCalls++;
+                  if (usage) {
+                    measured.reported = true;
+                    measured.input += usage.input;
+                    measured.output += usage.output;
+                    measured.totalTokens += usage.totalTokens;
+                  }
+                },
+                loadSkill: this.loadCaptchaSkill,
+              });
+              return { content: [{ type: "text", text: result }], details: {} };
+            },
+          }),
+        );
       if (config?.readBatch && !devices.windowTask && !fileOnly) {
         const batch = createReadBatchTool({
           tools: boundedTools,
@@ -2205,6 +2277,9 @@ export class PiAgentRuntime implements AgentRuntime {
           },
         });
         boundedTools.push(bound(batch));
+        verificationTools.push(
+          bound(batch, { allowBrowserAfterVerification: true }),
+        );
       }
       await authorized();
       await state("running");
@@ -2282,6 +2357,9 @@ export class PiAgentRuntime implements AgentRuntime {
           },
         });
         boundedTools.push(bound(research));
+        verificationTools.push(
+          bound(research, { allowBrowserAfterVerification: true }),
+        );
       }
       const usage = {
         input: 0,
@@ -2446,9 +2524,6 @@ export class PiAgentRuntime implements AgentRuntime {
         !verifyBrowser &&
         !devices.windowTask &&
         requiresWebSearch(currentRequest, input.history);
-      // A restored transcript also contains earlier requests in this conversation.
-      // Only calls recorded for this run can establish live device state.
-      const currentResults = new Set<string>();
       let verifyComputer: string | undefined =
         !fileOnly &&
         (computerAccess?.control || needsApp()) &&
@@ -2542,8 +2617,12 @@ export class PiAgentRuntime implements AgentRuntime {
           failed: boolean;
           output: string | null;
           evidenceArgs: unknown;
+          captchaEnabled: boolean | null;
+          hasCaptchaSetting: boolean | null;
         }>`
           SELECT c.tool,(c.result->>'isError')='true' AS failed,
+            c.result->'details' ? 'captchaEnabled' AS "hasCaptchaSetting",
+            (c.result->'details'->>'captchaEnabled')::boolean AS "captchaEnabled",
             CASE WHEN c.tool IN ('read_file','write_file','edit_file','execute') THEN c.arguments END AS "evidenceArgs",
             CASE WHEN left(c.tool,9)='computer_' OR left(c.tool,8)='browser_' OR c.tool IN ('read_file','execute') THEN c.result->'content'->0->>'text' END AS output
           FROM model_tool_calls c JOIN model_rounds r ON r.id=c.round_id
@@ -2559,23 +2638,19 @@ export class PiAgentRuntime implements AgentRuntime {
               !!row.failed,
               row.output ?? "",
             );
-          if (
-            isBrowserTool(row.tool) &&
-            !row.failed &&
-            row.output?.startsWith("{")
-          ) {
-            try {
-              const value = JSON.parse(row.output);
-              if (
-                manualCheck(value) &&
-                "message" in value &&
-                typeof value.message === "string"
-              )
-                captchaRequest = value.message;
-            } catch {
-              /* A truncated observation is not a handoff. */
+          if (isBrowserTool(row.tool) && !row.failed) {
+            if (row.hasCaptchaSetting)
+              captchaOverride = row.captchaEnabled ?? undefined;
+            if (row.output?.startsWith("{")) {
+              try {
+                browserVerification ||= manualCheck(JSON.parse(row.output));
+              } catch {
+                /* A truncated observation is not a verification result. */
+              }
             }
           }
+          if (row.tool === VERIFICATION_TOOL && verificationEnabled())
+            verificationAttempted = true;
           observeComputer(row.tool, row.failed, row.output ?? "");
         }
       }
@@ -2597,13 +2672,21 @@ export class PiAgentRuntime implements AgentRuntime {
             "runoza.provider_kind": input.connection.kind,
             "runoza.model": input.model,
           });
+          const verificationAvailable = verificationEnabled();
+          const verificationRequired =
+            browserVerification &&
+            verificationAvailable &&
+            !verificationAttempted;
           const searchFirst =
+            !verificationRequired &&
             focusSearch &&
             searchAvailable &&
             !verifyComputer &&
             !currentResults.has("web_search");
-          const sourceFirst = sourceAudit && !auditRead && !auditBlocked;
+          const sourceFirst =
+            !verificationRequired && sourceAudit && !auditRead && !auditBlocked;
           const imageFirst =
+            !verificationRequired &&
             images &&
             !fileOnly &&
             !resumeCaptcha &&
@@ -2636,7 +2719,22 @@ export class PiAgentRuntime implements AgentRuntime {
                 if (computerAccess && Array.isArray(body.tools))
                   body.tools = windows.restrict(body.tools);
                 if (Array.isArray(body.tools)) {
-                  body.tools = body.tools.map((tool) => {
+                  const availableTools = body.tools.filter((tool) => {
+                    const name = tool.function?.name ?? tool.name;
+                    if (name === VERIFICATION_TOOL)
+                      return verificationAvailable;
+                    if (verificationRequired) return false;
+                    return !(
+                      isBrowserTool(name) &&
+                      (browserVerification || verificationAttempted)
+                    );
+                  });
+                  if (verificationRequired)
+                    body.tool_choice = {
+                      type: "function",
+                      function: { name: VERIFICATION_TOOL },
+                    };
+                  body.tools = availableTools.map((tool) => {
                     const fn = tool.function ?? tool;
                     if (
                       fn.name !== "plan_update" ||
@@ -2676,7 +2774,10 @@ export class PiAgentRuntime implements AgentRuntime {
                   body.messages = withClock(
                     body.messages,
                     instructions +
-                      (resumeCaptcha && !browserCalled
+                      (verificationAvailable
+                        ? "\n" + VERIFICATION_PROMPT
+                        : "") +
+                      (resumeCaptcha && !browserCalled && !verificationRequired
                         ? "\nAfter manual verification, use browser_snapshot on the current visible tab before continuing the original task. Do not assume the check passed."
                         : "") +
                       (imageFirst
@@ -2701,6 +2802,7 @@ export class PiAgentRuntime implements AgentRuntime {
                 if (
                   resumeCaptcha &&
                   !browserCalled &&
+                  !verificationRequired &&
                   Array.isArray(body.tools)
                 ) {
                   body.tools = body.tools.filter(
@@ -2770,20 +2872,22 @@ export class PiAgentRuntime implements AgentRuntime {
                 afterWindowAction &&
                 !!verifyComputer &&
                 boundedTools.some((t) => t.name === verifyComputer),
-              retryWithTool: imageFirst
-                ? "analyze_image"
-                : sourceFirst
-                  ? "read_file"
-                  : searchFirst
-                    ? "web_search"
-                    : !verifyBrowser
-                      ? verifyComputer
-                      : asksForBrowserSkill &&
-                          !currentResults.has("skills_read")
-                        ? "skills_read"
-                        : browserCalled
-                          ? undefined
-                          : "browser_snapshot",
+              retryWithTool: verificationRequired
+                ? VERIFICATION_TOOL
+                : imageFirst
+                  ? "analyze_image"
+                  : sourceFirst
+                    ? "read_file"
+                    : searchFirst
+                      ? "web_search"
+                      : !verifyBrowser
+                        ? verifyComputer
+                        : asksForBrowserSkill &&
+                            !currentResults.has("skills_read")
+                          ? "skills_read"
+                          : browserCalled
+                            ? undefined
+                            : "browser_snapshot",
             },
           );
           finalRetry = false;
@@ -2804,7 +2908,7 @@ export class PiAgentRuntime implements AgentRuntime {
           return stream;
         },
         finishTurn: async ({ message }) => {
-          if (windows.stop || captchaRequest) return { action: "end" as const };
+          if (windows.stop) return { action: "end" as const };
           if (
             fatal ||
             signal.aborted ||
@@ -3037,13 +3141,13 @@ export class PiAgentRuntime implements AgentRuntime {
         for (const addition of additions) agent.steer(addition);
         if (recovered) {
           agent.state.messages = recovered.messages;
-          if (!windows.stop && !captchaRequest) await agent.continue();
+          if (!windows.stop) await agent.continue();
         } else await agent.prompt(messages);
         if (fatal) throw new ExecutionError(fatal);
         signal.throwIfAborted();
-        const notice =
-          captchaRequest ??
-          windows.notice(/\p{Script=Cyrillic}/u.test(currentRequest));
+        const notice = windows.notice(
+          /\p{Script=Cyrillic}/u.test(currentRequest),
+        );
         if (notice)
           await input.onText(
             (text.trim() ? text.trimEnd() + "\n\n" : "") + notice,

@@ -323,12 +323,26 @@ test("desktop linking, ownership, queue fencing, offline and revocation", async 
       ],
     ] as const;
     let captchaTest = false,
-      resumeTest = false;
-    const helperRequests: {
-      messages: { role: string; content: string }[];
-      tools?: unknown[];
-      tool_choice?: unknown;
-    }[] = [];
+      resumeTest = false,
+      modelDetectsVerification = false,
+      repeatVerification = false;
+    const skillFixture = "Synthetic skill for the verification test.";
+    const skillResult = "First line.\n\nSecond line (test result 42).";
+    const revisedSkillResult = "Reply for the corrected tab.";
+    const initialContext =
+      "Open the product page. Human verification appeared at https://shop.example/products.";
+    const revisedContext =
+      "Open the product page. The verification actually appeared after a redirect to https://shop.example/check.";
+    const activeTab = randomUUID();
+    const invocation = "Run the captcha skill with this context:\n\n";
+    type ModelRequest = {
+      model: string;
+      messages: { role: string; content: string; tool_call_id?: string }[];
+      tools: { function: { name: string } }[];
+      tool_choice?: { function: { name: string } };
+    };
+    const helperRequests: ModelRequest[] = [];
+    const captchaRequests: ModelRequest[] = [];
     const resumeTools: string[][] = [];
     let nativeOnly = false;
     let pause: "stale" | "screen" | undefined;
@@ -337,36 +351,82 @@ test("desktop linking, ownership, queue fencing, offline and revocation", async 
     let skippedFollowUpTools = false;
     let keepsSkippingTools = false;
     model.post("/v1/chat/completions", async (req, reply) => {
-      const body = req.body as {
-        model: string;
-        messages: { role: string; content: string }[];
-        tools: { function: { name: string } }[];
-        tool_choice?: { function: { name: string } };
-      };
+      const body = req.body as ModelRequest;
       const { tools, tool_choice } = body;
       if (captchaTest) {
         const helper = body.model === "captcha-fixture";
-        if (helper) helperRequests.push(body);
-        else if (resumeTest)
-          resumeTools.push(tools.map((t) => t.function.name));
-        const finished = helper || (resumeTest && resumeTools.length === 2);
-        const delta = finished
-          ? {
-              content: helper
-                ? "Please complete CAPTCHA in this tab."
-                : "Fresh page inspected.",
+        const step = captchaRequests.length;
+        let next: string[] = [];
+        let content = "Verification required.";
+        if (helper) {
+          assert.equal(
+            req.headers.authorization,
+            "Bearer verification-fixture",
+          );
+          helperRequests.push(body);
+          const prompt = body.messages[1]?.content;
+          assert.ok(
+            prompt === invocation + initialContext ||
+              prompt === invocation + revisedContext,
+          );
+          if (repeatVerification && prompt === invocation + initialContext) {
+            if (body.messages.at(-1)?.role === "user") {
+              next = ["browser_tab_list", "computer_windows"];
+            } else {
+              const results = body.messages.filter(
+                ({ role }) => role === "tool",
+              );
+              assert.equal(results.length, 2);
+              assert.deepEqual(JSON.parse(results[0]!.content), {
+                tab: {
+                  title: "Verification",
+                  url: "https://shop.example/check",
+                },
+              });
+              assert.match(results[1]!.content, /Shared fixture window/);
             }
-          : {
-              tool_calls: (resumeTest
-                ? ["browser_snapshot"]
-                : ["browser_snapshot", "browser_screenshot"]
-              ).map((name, index) => ({
+          }
+          content =
+            prompt === invocation + revisedContext
+              ? revisedSkillResult
+              : skillResult;
+        } else if (resumeTest) {
+          resumeTools.push(tools.map((t) => t.function.name));
+          if (resumeTools.length === 1) next = ["browser_snapshot"];
+          else content = "Fresh page inspected.";
+        } else {
+          captchaRequests.push(body);
+          if (step === 0)
+            next = modelDetectsVerification
+              ? ["browser_snapshot"]
+              : ["browser_snapshot", "browser_screenshot"];
+          else if (
+            step === 1 &&
+            tools.some((tool) => tool.function.name === "verification_process")
+          )
+            next = ["verification_process"];
+          else if (step === 2 && repeatVerification)
+            next = ["verification_process"];
+          else if (step >= 2) content = body.messages.at(-1)!.content;
+        }
+        const delta = next.length
+          ? {
+              tool_calls: next.map((name, index) => ({
                 index,
-                id: "test_" + index,
+                id: (helper ? "helper_" : "test_") + step + "_" + index,
                 type: "function",
-                function: { name, arguments: "{}" },
+                function: {
+                  name,
+                  arguments:
+                    name === "verification_process"
+                      ? JSON.stringify({
+                          context: step === 1 ? initialContext : revisedContext,
+                        })
+                      : "{}",
+                },
               })),
-            };
+            }
+          : { content };
         const frame = (delta: object, finish_reason: string | null) =>
           "data: " +
           JSON.stringify({
@@ -381,7 +441,7 @@ test("desktop linking, ownership, queue fencing, offline and revocation", async 
           .type("text/event-stream")
           .send(
             frame(delta, null) +
-              frame({}, finished ? "stop" : "tool_calls") +
+              frame({}, next.length ? "tool_calls" : "stop") +
               "data: [DONE]\n\n",
           );
       }
@@ -629,7 +689,13 @@ test("desktop linking, ownership, queue fencing, offline and revocation", async 
       runId: string,
       expectedCalls: readonly (readonly [string, unknown, unknown])[],
     ) {
-      const runtime = new PiAgentRuntime(db, environments, storage, key);
+      const runtime = new PiAgentRuntime(
+        db,
+        environments,
+        storage,
+        key,
+        async () => skillFixture,
+      );
       const completion = executeRun(db, key, runId, {
         async run(input) {
           if (nativeOnly && !pause) {
@@ -742,22 +808,44 @@ test("desktop linking, ownership, queue fencing, offline and revocation", async 
     // A real worker round against two model IDs, with a second queued action
     // that must never reach the desktop once manual verification is detected.
     captchaTest = true;
-    await sql`INSERT INTO provider_models(provider_id,id,enabled) VALUES (${provider},'captcha-fixture',true)`.execute(
+    const captchaProvider = randomUUID();
+    await sql`INSERT INTO provider_connections(id,organization_id,name,kind,base_url,secret_ciphertext,models)
+      VALUES (${captchaProvider},${org},'Verification fixture','compatible',${endpoint + "/v1"},${secretBox(key).seal("verification-fixture", "provider:" + captchaProvider)},'["captcha-fixture"]')`.execute(
       db,
     );
-    await sql`UPDATE provider_connections SET models='["fixture","captcha-fixture"]' WHERE id=${provider}`.execute(
+    await sql`INSERT INTO provider_models(provider_id,id,enabled) VALUES (${captchaProvider},'captcha-fixture',true)`.execute(
       db,
     );
-    await sql`INSERT INTO browser_captcha_models VALUES (${org},${provider},'captcha-fixture')`.execute(
+    await sql`INSERT INTO browser_captcha_models VALUES (${org},${captchaProvider},'captcha-fixture')`.execute(
       db,
     );
-    async function challenge(override: boolean | undefined, expected: string) {
+    async function challenge({
+      initial,
+      observed,
+      enabledAtStart,
+      expected,
+      repeat = false,
+    }: {
+      initial?: boolean;
+      observed?: boolean | null;
+      enabledAtStart: boolean;
+      expected?: string;
+      repeat?: boolean;
+    }) {
+      captchaRequests.length = 0;
+      repeatVerification = repeat;
       const run = await call(
         browserPath,
         {
           ...browserRunPayload,
           requestId: randomUUID(),
           content: "Inspect this browser tab (private task)",
+          browserCaptchaEnabled: initial,
+          ...(repeat
+            ? {
+                computer: { grant: computerGrant, control: true, visual: true },
+              }
+            : {}),
         },
         desktopHeaders,
       );
@@ -766,55 +854,167 @@ test("desktop linking, ownership, queue fencing, offline and revocation", async 
           "browser_snapshot",
           {},
           {
-            verification: "manual",
-            captchaEnabled: override,
-            text: "private page",
+            ...(modelDetectsVerification
+              ? { snapshot: randomUUID(), text: "Verify that you are human" }
+              : { verification: "manual", text: "private page" }),
+            captchaEnabled: observed,
           },
         ],
+        ...(repeat
+          ? ([
+              [
+                "browser_tab_list",
+                {},
+                {
+                  activeTabId: activeTab,
+                  tabs: [
+                    {
+                      id: activeTab,
+                      title: "Verification",
+                      url: "https://shop.example/check?token=omit#fragment",
+                    },
+                    {
+                      id: randomUUID(),
+                      title: "Unrelated tab",
+                      url: "https://other.example/",
+                    },
+                  ],
+                },
+              ],
+              [
+                "computer_windows",
+                {},
+                {
+                  windows: [
+                    { id: randomUUID(), title: "Shared fixture window" },
+                  ],
+                },
+              ],
+            ] as const)
+          : []),
       ]);
-      const result = (
-        await sql<{ status: string; content: string; output: string }>`
-        SELECT r.status,m.content,a.output FROM chat_runs r JOIN messages m ON m.id=r.assistant_message_id JOIN code_actions a ON a.run_id=r.id AND a.tool='browser_snapshot' WHERE r.id=${run.id}`.execute(
-          db,
-        )
-      ).rows[0]!;
-      assert.equal(result.status, "completed");
-      assert.match(result.content, /CAPTCHA.*Done/);
-      assert.equal(JSON.parse(result.output).status, expected);
-      if (expected === "requested") {
-        assert.equal(JSON.parse(result.output).skill, "captcha");
-        assert.match(result.content, /Please complete CAPTCHA in this tab/);
+      const { rows } = await sql<{
+        status: string;
+        content: string;
+        tool: string;
+        output: string;
+      }>`SELECT r.status,m.content,a.tool,a.output FROM chat_runs r
+        JOIN messages m ON m.id=r.assistant_message_id JOIN code_actions a ON a.run_id=r.id
+        WHERE r.id=${run.id} AND a.tool IN ('browser_snapshot','browser_screenshot','verification_process') ORDER BY a.created_at`.execute(
+        db,
+      );
+      assert.deepEqual(
+        rows.map((row) => row.tool),
+        expected === undefined
+          ? ["browser_snapshot"]
+          : [
+              "browser_snapshot",
+              "verification_process",
+              ...(repeat ? ["verification_process"] : []),
+            ],
+      );
+      assert.equal(rows[0]!.status, "completed");
+      assert.equal(rows[0]!.content, expected ?? "Verification required.");
+      if (!modelDetectsVerification)
+        assert.deepEqual(JSON.parse(rows[0]!.output), {
+          verification: "manual",
+        });
+      function exposed(request: ModelRequest, enabled: boolean) {
+        const system = request.messages.find(({ role }) => role === "system");
+        assert.equal(
+          system?.content.includes("call verification_process"),
+          enabled,
+        );
+        assert.equal(
+          request.tools.some(
+            (tool) => tool.function.name === "verification_process",
+          ),
+          enabled,
+        );
       }
+      exposed(captchaRequests[0]!, enabledAtStart);
+      exposed(captchaRequests[1]!, expected !== undefined);
+      if (expected !== undefined) {
+        if (!modelDetectsVerification)
+          assert.deepEqual(
+            captchaRequests[1]!.tools.map((tool) => tool.function.name),
+            ["verification_process"],
+          );
+        exposed(captchaRequests[2]!, true);
+        if (repeat) {
+          assert.equal(
+            captchaRequests[2]!.tool_choice?.function.name,
+            undefined,
+          );
+          assert.equal(
+            captchaRequests[2]!.messages.at(-1)!.content,
+            skillResult,
+          );
+          assert.equal(rows[1]!.output, skillResult);
+          exposed(captchaRequests[3]!, true);
+        }
+        const resultMessage = captchaRequests.at(-1)!.messages.at(-1)!;
+        assert.equal(resultMessage.role, "tool");
+        assert.equal(resultMessage.content, expected);
+        assert.equal(rows.at(-1)!.output, expected);
+      }
+      repeatVerification = false;
     }
-    await challenge(undefined, "disabled");
-    await challenge(true, "requested");
+    await challenge({ enabledAtStart: false });
+    await challenge({
+      initial: true,
+      observed: true,
+      enabledAtStart: true,
+      expected: skillResult,
+    });
+    await challenge({
+      observed: true,
+      enabledAtStart: false,
+      expected: skillResult,
+    });
     await sql`UPDATE browser_settings SET captcha_bypass_enabled=true`.execute(
       db,
     );
-    await challenge(false, "disabled");
-    await challenge(undefined, "requested");
-    assert.equal(helperRequests.length, 2);
+    await challenge({ initial: false, observed: false, enabledAtStart: false });
+    await challenge({ observed: false, enabledAtStart: true });
+    await challenge({
+      initial: false,
+      observed: null,
+      enabledAtStart: false,
+      expected: skillResult,
+    });
+    modelDetectsVerification = true;
+    await challenge({ enabledAtStart: true, expected: skillResult });
+    modelDetectsVerification = false;
+    assert.equal(helperRequests.length, 4);
     for (const request of helperRequests) {
+      assert.deepEqual(request.messages, [
+        { role: "system", content: skillFixture },
+        { role: "user", content: invocation + initialContext },
+      ]);
       assert.deepEqual(
-        request.messages.map(({ role }) => role),
-        ["system", "user"],
+        request.tools.map(({ function: tool }) => tool.name),
+        ["browser_tab_list"],
       );
-      const [system, skill] = request.messages;
-      assert.ok(
-        /complete CAPTCHA manually/i.test(system?.content ?? ""),
-        "Expected manual CAPTCHA handoff in the system prompt",
-      );
-      assert.ok(
-        typeof skill?.content === "string" && skill.content.trim(),
-        "Expected bundled skill text in the helper request",
-      );
-      assert.equal(request.tools?.length ?? 0, 0);
-      assert.equal(request.tool_choice === undefined, true);
-      assert.ok(
-        !/private page|private task/.test(system?.content ?? ""),
-        "Helper system prompt included parent browser context",
-      );
+      assert.equal(request.tool_choice, undefined);
     }
+    const repeatedRequestsStart = helperRequests.length;
+    await challenge({
+      enabledAtStart: true,
+      expected: revisedSkillResult,
+      repeat: true,
+    });
+    const repeatedRequests = helperRequests.slice(repeatedRequestsStart);
+    assert.equal(repeatedRequests.length, 3);
+    for (const request of repeatedRequests)
+      assert.deepEqual(
+        request.tools.map(({ function: tool }) => tool.name).sort(),
+        ["browser_tab_list", "computer_windows"],
+      );
+    assert.deepEqual(repeatedRequests[2]!.messages, [
+      { role: "system", content: skillFixture },
+      { role: "user", content: invocation + revisedContext },
+    ]);
     resumeTest = true;
     const resumed = await call(
       browserPath,
@@ -831,11 +1031,14 @@ test("desktop linking, ownership, queue fencing, offline and revocation", async 
     assert.deepEqual(resumeTools[0], ["browser_snapshot"]);
     assert.equal(resumeTools.length, 2);
     resumeTest = false;
-    await sql`UPDATE provider_models SET enabled=false WHERE provider_id=${provider} AND id='captcha-fixture'`.execute(
+    await sql`UPDATE provider_models SET enabled=false WHERE provider_id=${captchaProvider} AND id='captcha-fixture'`.execute(
       db,
     );
-    await challenge(true, "unavailable");
-    assert.equal(helperRequests.length, 2);
+    await challenge({
+      enabledAtStart: true,
+      expected: "VERIFICATION_MODEL_UNAVAILABLE",
+    });
+    assert.equal(helperRequests.length, 7);
     captchaTest = false;
     followUp = true;
     round = 0;

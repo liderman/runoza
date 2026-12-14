@@ -46,7 +46,7 @@ const input = (
 export const browserTools = {
   browser_navigate: {
     description:
-      "Open an HTTP(S) URL in the active Runóza browser tab. Returns the resulting URL, title and HTTP status when available. For verification=pending observe once with browser_snapshot. Stop for manual verification, access denial or rate limit.",
+      "Open an HTTP(S) URL in the active Runóza browser tab. Returns the resulting URL, title and HTTP status when available. For verification=pending observe once with browser_snapshot. Stop browser interactions for manual verification, access denial or rate limit.",
     parameters: input({ url }),
   },
   browser_snapshot: {
@@ -79,7 +79,7 @@ export const browserTabTools = {
   },
   browser_tab_open: {
     description:
-      "Create and select a tab in the visible Runóza browser. The URL is optional. For verification=pending observe once with browser_snapshot. Stop for manual verification, access denial or rate limit.",
+      "Create and select a tab in the visible Runóza browser. The URL is optional. For verification=pending observe once with browser_snapshot. Stop browser interactions for manual verification, access denial or rate limit.",
     parameters: input({ url }, []),
   },
   browser_tab_select: {

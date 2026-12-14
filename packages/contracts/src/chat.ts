@@ -41,6 +41,7 @@ export interface CodingConfig {
   timeZone?: string;
   browserTabs?: boolean;
   browserInteractions?: boolean;
+  browserCaptchaEnabled?: boolean;
   computer?: {
     grant: string;
     control: boolean;
