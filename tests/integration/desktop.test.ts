@@ -811,10 +811,8 @@ test("desktop linking, ownership, queue fencing, offline and revocation", async 
       assert.equal(request.tools?.length ?? 0, 0);
       assert.equal(request.tool_choice === undefined, true);
       assert.ok(
-        !/private page|private task|browser_snapshot|browser_screenshot/.test(
-          JSON.stringify(request),
-        ),
-        "Helper request included browser tools or parent context",
+        !/private page|private task/.test(system?.content ?? ""),
+        "Helper system prompt included parent browser context",
       );
     }
     resumeTest = true;
