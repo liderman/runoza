@@ -104,6 +104,8 @@ test("browser settings upgrade, rollback, access control and audit", async () =>
     await check(400, admin.headers, { captchaBypassEnabled: "invalid" });
     assert.deepEqual(await check(200, admin.headers), {
       captchaBypassEnabled: false,
+      captchaModel: null,
+      models: [],
     });
     assert.deepEqual(await check(200, admin.headers, value), value);
     assert.deepEqual(
@@ -115,6 +117,39 @@ test("browser settings upgrade, rollback, access control and audit", async () =>
         db,
       );
     assert.deepEqual(events.rows, [{ actor_id: admin.id }]);
+    const providerId = randomUUID();
+    const selection = { providerId, id: "helper" };
+    const choice = { ...value, captchaModel: selection };
+    await check(400, admin.headers, choice);
+    await sql`INSERT INTO provider_connections(id,organization_id,name,kind,base_url,secret_ciphertext,models)
+      VALUES (${providerId},${org},'Fixture','compatible','http://localhost:3000','unused','["helper"]')`.execute(
+      db,
+    );
+    await sql`INSERT INTO provider_models(provider_id,id,enabled) VALUES (${providerId},'helper',true)`.execute(
+      db,
+    );
+    assert.deepEqual(await check(200, admin.headers, choice), choice);
+    const other = await actor(true, randomUUID());
+    await check(400, other.headers, { ...choice, captchaBypassEnabled: false });
+    assert.deepEqual((await check(200, other.headers)).models, []);
+    await check(200, admin.headers, value);
+    const configured = await check(200, admin.headers);
+    assert.deepEqual(configured.captchaModel, selection);
+    assert.equal(configured.models[0].id, "helper");
+    assert.deepEqual(
+      await check(200, client.headers, undefined, "/api/v1/browser-settings"),
+      value,
+    );
+    await sql`UPDATE provider_models SET enabled=false WHERE provider_id=${providerId}`.execute(
+      db,
+    );
+    await check(400, admin.headers, choice);
+    await check(200, admin.headers, { ...value, captchaModel: null });
+    assert.equal((await check(200, admin.headers)).captchaModel, null);
+    assert.ifError((await migrator(db).migrateTo("054_captcha_model")).error);
+    assert.ifError((await migrator(db).migrateDown()).error);
+    await migrate(db);
+    assert.equal((await check(200, admin.headers)).captchaBypassEnabled, true);
     await sql`delete from browser_settings`.execute(db);
     await check(500, admin.headers);
     await check(500, admin.headers, value);

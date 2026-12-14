@@ -1,9 +1,16 @@
 import { useEffect, useState } from "react";
-import { Alert, Button, Checkbox, Flex, Text } from "@gravity-ui/uikit";
+import { Alert, Button, Checkbox, Flex, Select, Text } from "@gravity-ui/uikit";
 import type { IdentityClient } from "@runoza/api-client";
 import { useDirtyGuard } from "./NavigationGuard.tsx";
 
-type Settings = { captchaBypassEnabled: boolean };
+type Selection = { providerId: string; id: string };
+type Settings = {
+  captchaBypassEnabled: boolean;
+  captchaModel: Selection | null;
+};
+type Model = Selection & { name: string; providerName: string };
+const modelKey = (m?: Selection | null) =>
+  m ? JSON.stringify([m.providerId, m.id]) : "";
 const path = "/admin/browser-settings";
 
 export function BrowserSettingsPanel({
@@ -14,23 +21,38 @@ export function BrowserSettingsPanel({
   locale: "ru" | "en";
 }) {
   const s = (ru: string, en: string) => (locale === "ru" ? ru : en);
-  const [saved, setSaved] = useState<boolean>();
-  const [draft, setDraft] = useState(false);
+  const [saved, setSaved] = useState<Settings>();
+  const [models, setModels] = useState<Model[]>([]);
+  const [draft, setDraft] = useState<Settings>({
+    captchaBypassEnabled: false,
+    captchaModel: null,
+  });
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<"loadError" | "saveError" | "saved">();
   const [reload, setReload] = useState(0);
-  const dirty = saved !== undefined && saved !== draft;
-  useDirtyGuard(dirty, () => setDraft(saved ?? false));
+  const key = modelKey(draft.captchaModel);
+  const missing = !!key && !models.some((m) => modelKey(m) === key);
+  const dirty =
+    !!saved &&
+    (saved.captchaBypassEnabled !== draft.captchaBypassEnabled ||
+      modelKey(saved.captchaModel) !== key);
+  useDirtyGuard(dirty, () => {
+    if (saved) setDraft(saved);
+  });
+  const label = s("Модель для CAPTCHA", "CAPTCHA model");
   useEffect(() => {
     const controller = new AbortController();
     setStatus(undefined);
     setSaved(undefined);
     void api
-      .request<Settings>(path, "GET", undefined, { signal: controller.signal })
+      .request<Settings & { models: Model[] }>(path, "GET", undefined, {
+        signal: controller.signal,
+      })
       .then((row) => {
         if (controller.signal.aborted) return;
-        setSaved(row.captchaBypassEnabled);
-        setDraft(row.captchaBypassEnabled);
+        setModels(row.models ?? []);
+        setSaved(row);
+        setDraft(row);
       })
       .catch(() => {
         if (!controller.signal.aborted) setStatus("loadError");
@@ -43,10 +65,11 @@ export function BrowserSettingsPanel({
     setStatus(undefined);
     try {
       const row = await api.request<Settings>(path, "PUT", {
-        captchaBypassEnabled: draft,
+        captchaBypassEnabled: draft.captchaBypassEnabled,
+        captchaModel: draft.captchaModel,
       });
-      setSaved(row.captchaBypassEnabled);
-      setDraft(row.captchaBypassEnabled);
+      setSaved(row);
+      setDraft(row);
       setStatus("saved");
     } catch {
       setStatus("saveError");
@@ -61,8 +84,8 @@ export function BrowserSettingsPanel({
       </Text>
       <Text color="secondary">
         {s(
-          "Макет для проверки интерфейса. Настройка задаёт начальное положение переключателя для всех пользователей. Автоматическое прохождение CAPTCHA не подключено.",
-          "Interface preview. This sets the initial switch position for all users. Automated CAPTCHA handling is not connected.",
+          "Настройка задаёт начальное положение переключателя для всех пользователей.",
+          "This setting controls the default switch position for all users.",
         )}
       </Text>
       {status === "loadError" ? (
@@ -83,18 +106,82 @@ export function BrowserSettingsPanel({
       ) : (
         <>
           <Checkbox
-            checked={draft}
+            checked={draft.captchaBypassEnabled}
             disabled={busy}
             onUpdate={(value) => {
-              setDraft(value);
+              setDraft({ ...draft, captchaBypassEnabled: value });
               setStatus(undefined);
             }}
           >
-            {s("Обход CAPTCHA (макет)", "CAPTCHA bypass (preview)")}
+            {s("Обход CAPTCHA", "CAPTCHA bypass")}
           </Checkbox>
+          <Flex
+            direction="column"
+            gap="spacing-2"
+            style={{ width: "100%", maxWidth: 480 }}
+          >
+            <Text variant="subheader-2">{label}</Text>
+            <Select
+              aria-label={label}
+              filterable
+              width="max"
+              disabled={busy}
+              value={[key]}
+              options={[
+                {
+                  value: "",
+                  content: s(
+                    "Без модели · позвать человека напрямую",
+                    "No model · ask the user directly",
+                  ),
+                },
+                ...(missing
+                  ? [
+                      {
+                        value: key,
+                        content:
+                          s("Недоступна", "Unavailable") +
+                          " · " +
+                          draft.captchaModel?.id,
+                        disabled: true,
+                      },
+                    ]
+                  : []),
+                ...models.map((m) => ({
+                  value: modelKey(m),
+                  content: m.name + " · " + m.providerName,
+                })),
+              ]}
+              onUpdate={([next]) => {
+                const m = models.find((model) => modelKey(model) === next);
+                setDraft({
+                  ...draft,
+                  captchaModel: m
+                    ? { id: m.id, providerId: m.providerId }
+                    : null,
+                });
+                setStatus(undefined);
+              }}
+            />
+            <Text color="secondary">
+              {s(
+                "Когда сайт требует CAPTCHA, субагент попросит вас пройти проверку во вкладке. Он использует выбранную здесь модель независимо от модели чата. Содержимое страницы ей не передаётся.",
+                "When a site requires a CAPTCHA, a subagent asks you to complete it in the tab. It uses this model independently of the chat model and receives no page content.",
+              )}
+            </Text>
+            {missing && (
+              <Alert
+                theme="warning"
+                title={s(
+                  "Выберите доступную модель или вариант без модели.",
+                  "Choose an available model or the no-model option.",
+                )}
+              />
+            )}
+          </Flex>
           <Button
             view="action"
-            disabled={!dirty || busy}
+            disabled={!dirty || busy || missing}
             loading={busy}
             onClick={() => void save()}
           >

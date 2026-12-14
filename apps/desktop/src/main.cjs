@@ -464,6 +464,7 @@ app.whenReady().then(async () => {
     "close",
     "shared",
     "tabAction",
+    "setCaptcha",
     "userAction",
     "openExternal",
   ])

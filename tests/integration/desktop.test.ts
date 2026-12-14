@@ -322,6 +322,10 @@ test("desktop linking, ownership, queue fencing, offline and revocation", async 
         },
       ],
     ] as const;
+    let captchaTest = false,
+      resumeTest = false;
+    const helperRequests: unknown[] = [];
+    const resumeTools: string[][] = [];
     let nativeOnly = false;
     let pause: "stale" | "screen" | undefined;
     let round = 0;
@@ -333,6 +337,48 @@ test("desktop linking, ownership, queue fencing, offline and revocation", async 
         tools: { function: { name: string } }[];
         tool_choice?: { function: { name: string } };
       };
+      if (captchaTest) {
+        const helper =
+          (req.body as { model: string }).model === "captcha-fixture";
+        if (helper) helperRequests.push(req.body);
+        else if (resumeTest)
+          resumeTools.push(tools.map((t) => t.function.name));
+        const finished = helper || (resumeTest && resumeTools.length === 2);
+        const delta = finished
+          ? {
+              content: helper
+                ? "Please complete CAPTCHA in this tab."
+                : "Fresh page inspected.",
+            }
+          : {
+              tool_calls: (resumeTest
+                ? ["browser_snapshot"]
+                : ["browser_snapshot", "browser_screenshot"]
+              ).map((name, index) => ({
+                index,
+                id: "test_" + index,
+                type: "function",
+                function: { name, arguments: "{}" },
+              })),
+            };
+        const frame = (delta: object, finish_reason: string | null) =>
+          "data: " +
+          JSON.stringify({
+            id: "captcha-test",
+            object: "chat.completion.chunk",
+            created: 1,
+            model: (req.body as { model: string }).model,
+            choices: [{ index: 0, delta, finish_reason }],
+          }) +
+          "\n\n";
+        return reply
+          .type("text/event-stream")
+          .send(
+            frame(delta, null) +
+              frame({}, finished ? "stop" : "tool_calls") +
+              "data: [DONE]\n\n",
+          );
+      }
       if (nativeOnly) {
         assert.ok(
           !tools.some(
@@ -443,7 +489,7 @@ test("desktop linking, ownership, queue fencing, offline and revocation", async 
       if (next?.[0] === "computer_drag") {
         assert.ok(requestText.includes(visualSnapshot));
         assert.match(requestText, /Fixture line/);
-        assert.match(requestText, /data:image\/jpeg;base64,\/9j\/2Q==/);
+        assert.doesNotMatch(requestText, /data:image\//);
       }
       if (followUp) {
         if (next?.[0] === "browser_snapshot" && round === 3)
@@ -452,8 +498,7 @@ test("desktop linking, ownership, queue fencing, offline and revocation", async 
           assert.match(requestText, /## Wait for the result/);
         assert.ok(!requestText.includes(snapshot));
         assert.ok(!requestText.includes("Visible fixture"));
-      } else if (!next)
-        assert.match(requestText, /data:image\/jpeg;base64,\/9j\/2Q==/);
+      } else if (!next) assert.doesNotMatch(requestText, /data:image\//);
       const chunk = (delta: object, finish_reason: string | null) =>
         "data: " +
         JSON.stringify({
@@ -578,7 +623,7 @@ test("desktop linking, ownership, queue fencing, offline and revocation", async 
       runId: string,
       expectedCalls: readonly (readonly [string, unknown, unknown])[],
     ) {
-      const runtime = new PiAgentRuntime(db, environments, storage);
+      const runtime = new PiAgentRuntime(db, environments, storage, key);
       const completion = executeRun(db, key, runId, {
         async run(input) {
           if (nativeOnly && !pause) {
@@ -688,6 +733,90 @@ test("desktop linking, ownership, queue fencing, offline and revocation", async 
       ).rows.length,
       0,
     );
+    // A real worker round against two model IDs, with a second queued action
+    // that must never reach the desktop once manual verification is detected.
+    captchaTest = true;
+    await sql`INSERT INTO provider_models(provider_id,id,enabled) VALUES (${provider},'captcha-fixture',true)`.execute(
+      db,
+    );
+    await sql`UPDATE provider_connections SET models='["fixture","captcha-fixture"]' WHERE id=${provider}`.execute(
+      db,
+    );
+    await sql`INSERT INTO browser_captcha_models VALUES (${org},${provider},'captcha-fixture')`.execute(
+      db,
+    );
+    async function challenge(override: boolean | undefined, expected: string) {
+      const run = await call(
+        browserPath,
+        {
+          ...browserRunPayload,
+          requestId: randomUUID(),
+          content: "Inspect this browser tab (private task)",
+        },
+        desktopHeaders,
+      );
+      await checkBrowserRun(run.id, [
+        [
+          "browser_snapshot",
+          {},
+          {
+            verification: "manual",
+            captchaEnabled: override,
+            text: "private page",
+          },
+        ],
+      ]);
+      const result = (
+        await sql<{ status: string; content: string; output: string }>`
+        SELECT r.status,m.content,a.output FROM chat_runs r JOIN messages m ON m.id=r.assistant_message_id JOIN code_actions a ON a.run_id=r.id AND a.tool='browser_snapshot' WHERE r.id=${run.id}`.execute(
+          db,
+        )
+      ).rows[0]!;
+      assert.equal(result.status, "completed");
+      assert.match(result.content, /CAPTCHA.*Done/);
+      assert.equal(JSON.parse(result.output).status, expected);
+      if (expected === "requested") {
+        assert.equal(JSON.parse(result.output).skill, "captcha");
+        assert.match(result.content, /Please complete CAPTCHA in this tab/);
+      }
+    }
+    await challenge(undefined, "disabled");
+    await challenge(true, "requested");
+    await sql`UPDATE browser_settings SET captcha_bypass_enabled=true`.execute(
+      db,
+    );
+    await challenge(false, "disabled");
+    await challenge(undefined, "requested");
+    assert.equal(helperRequests.length, 2);
+    for (const request of helperRequests) {
+      assert.match(JSON.stringify(request), /Обнаружена продеврка captcha/);
+      assert.doesNotMatch(
+        JSON.stringify(request),
+        /private page|private task|browser_snapshot|browser_screenshot/,
+      );
+    }
+    resumeTest = true;
+    const resumed = await call(
+      browserPath,
+      { ...browserRunPayload, requestId: randomUUID(), content: "Done" },
+      desktopHeaders,
+    );
+    await checkBrowserRun(resumed.id, [
+      [
+        "browser_snapshot",
+        {},
+        { snapshot: randomUUID(), title: "Ready", text: "Now accessible" },
+      ],
+    ]);
+    assert.deepEqual(resumeTools[0], ["browser_snapshot"]);
+    assert.equal(resumeTools.length, 2);
+    resumeTest = false;
+    await sql`UPDATE provider_models SET enabled=false WHERE provider_id=${provider} AND id='captcha-fixture'`.execute(
+      db,
+    );
+    await challenge(true, "unavailable");
+    assert.equal(helperRequests.length, 2);
+    captchaTest = false;
     followUp = true;
     round = 0;
     const secondRun = await call(

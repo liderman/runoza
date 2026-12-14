@@ -20,6 +20,7 @@ export interface PlanTarget {
 // This is a capability ceiling, independent of grants, reviewers and MCP hints.
 const planningTools = new Set([
   "read_file",
+  "analyze_image",
   "workspace_list",
   "workspace_search",
   "web_search",

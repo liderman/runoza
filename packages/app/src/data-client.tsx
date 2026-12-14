@@ -1,6 +1,13 @@
 import { ConversationDraftProvider } from "./conversation-drafts.tsx";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { useEffect, useState, type ReactNode } from "react";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 export function createDataClient() {
   return new QueryClient({
     defaultOptions: {
@@ -9,19 +16,49 @@ export function createDataClient() {
     },
   });
 }
+
+// Per-tab CAPTCHA overrides scoped to one AppDataProvider lifetime.
+// Cleared when the provider unmounts (user switch / logout). Not persisted.
+export type BypassMap = {
+  get(tabKey: string): boolean | undefined;
+  set(tabKey: string, value: boolean): void;
+};
+
+const BypassContext = createContext<BypassMap | null>(null);
+
+const NOOP_BYPASS: BypassMap = {
+  get: () => undefined,
+  set: () => {},
+};
+
+export function useBypassMap(): BypassMap {
+  const ctx = useContext(BypassContext);
+  return ctx ?? NOOP_BYPASS;
+}
+
 // Mount with an authentication-scope key. No cache persistence across accounts.
 export function AppDataProvider({ children }: { children: ReactNode }) {
   const [client] = useState(createDataClient);
+  const bypassStore = useRef(new Map<string, boolean>());
+  const bypassMap: BypassMap = useRef({
+    get: (id: string) => bypassStore.current.get(id),
+    set: (id: string, value: boolean) => {
+      bypassStore.current.set(id, value);
+    },
+  }).current;
   useEffect(
     () => () => {
       void client.cancelQueries();
       client.clear();
+      bypassStore.current.clear();
     },
     [client],
   );
   return (
     <QueryClientProvider client={client}>
-      <ConversationDraftProvider>{children}</ConversationDraftProvider>
+      <BypassContext.Provider value={bypassMap}>
+        <ConversationDraftProvider>{children}</ConversationDraftProvider>
+      </BypassContext.Provider>
     </QueryClientProvider>
   );
 }

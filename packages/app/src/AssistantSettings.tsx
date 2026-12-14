@@ -7,6 +7,8 @@ type Config = {
   title_mode: "auto" | "manual" | "off";
   title_provider_id: string | null;
   title_model: string | null;
+  vision_provider_id: string | null;
+  vision_model: string | null;
   max_agent_steps: number;
   max_parallel_runs: number;
 };
@@ -44,6 +46,8 @@ export function AssistantSettings({
       title_mode: data.settings.title_mode,
       title_provider_id: data.settings.title_provider_id,
       title_model: data.settings.title_model,
+      vision_provider_id: data.settings.vision_provider_id ?? null,
+      vision_model: data.settings.vision_model ?? null,
       max_agent_steps: data.settings.max_agent_steps,
       max_parallel_runs: data.settings.max_parallel_runs,
     };
@@ -101,6 +105,13 @@ export function AssistantSettings({
       />
     ) : (
       <LoadingPanel label={s("Загрузка настроек", "Loading settings")} />
+    );
+  const visionMissing =
+    !!draft.vision_model &&
+    !models.some(
+      (m) =>
+        m.id === draft.vision_model &&
+        m.providerId === draft.vision_provider_id,
     );
   const titleKey =
     draft.title_mode === "manual"
@@ -174,6 +185,71 @@ export function AssistantSettings({
           )}
         </Text>
       </Flex>
+      <Flex direction="column" gap="spacing-2">
+        <Text variant="subheader-2">
+          {s("Распознавание изображений", "Image analysis")}
+        </Text>
+        <Select
+          aria-label={s(
+            "Модель для распознавания изображений",
+            "Image analysis model",
+          )}
+          filterable
+          disabled={busy}
+          value={[
+            draft.vision_model
+              ? JSON.stringify([draft.vision_provider_id, draft.vision_model])
+              : "off",
+          ]}
+          options={[
+            { value: "off", content: s("Отключено", "Off") },
+            ...(visionMissing
+              ? [
+                  {
+                    value: JSON.stringify([
+                      draft.vision_provider_id,
+                      draft.vision_model,
+                    ]),
+                    content:
+                      s("Недоступна", "Unavailable") +
+                      " · " +
+                      draft.vision_model,
+                    disabled: true,
+                  },
+                ]
+              : []),
+            ...models.map((m) => ({
+              value: JSON.stringify([m.providerId, m.id]),
+              content: m.name + " · " + m.providerName,
+            })),
+          ]}
+          onUpdate={([key]) => {
+            const model = models.find(
+              (m) => JSON.stringify([m.providerId, m.id]) === key,
+            );
+            setDraft({
+              ...draft,
+              vision_provider_id: model?.providerId ?? null,
+              vision_model: model?.id ?? null,
+            });
+          }}
+        />
+        <Text color="secondary">
+          {s(
+            "Выберите модель с поддержкой изображений. Только она получает изображения из вложений, рабочей папки, MCP и снимки экрана. В чат возвращается текст анализа.",
+            "Choose a model with image input. Only this model receives images from attachments, workspace files, MCP and screenshots. The chat receives the analysis as text.",
+          )}
+        </Text>
+        {visionMissing && (
+          <Alert
+            theme="warning"
+            title={s(
+              "Выберите доступную модель или отключите распознавание.",
+              "Choose an available model or turn off image analysis.",
+            )}
+          />
+        )}
+      </Flex>
       <NumericField
         label={s("Максимум шагов агента", "Maximum agent steps")}
         value={steps}
@@ -215,7 +291,7 @@ export function AssistantSettings({
         <Button
           view="action"
           loading={busy}
-          disabled={invalid || invalidParallel}
+          disabled={invalid || invalidParallel || visionMissing}
           onClick={() => {
             setBusy(true);
             setError("");

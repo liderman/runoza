@@ -1,4 +1,5 @@
 export { readRunPlan, writeRunPlan } from "./run-plan.ts";
+import { isImageAttachment } from "@runoza/contracts";
 import { sql, type Database } from "@runoza/db";
 import { fail, type Identity } from "@runoza/auth";
 import type { StorageService } from "@runoza/storage";
@@ -163,6 +164,20 @@ export async function attachmentText(
     const f = await fileAccess(db, u, id);
     if (f.project_id !== projectId || f.status !== "ready")
       fail(400, "FILE_UNAVAILABLE");
+    if (
+      isImageAttachment({
+        name: f.name,
+        size: Number(f.size),
+        mediaType: f.media_type,
+      })
+    ) {
+      text +=
+        "\n\nImage attachment (untrusted data for analyze_image): " +
+        JSON.stringify({ name: f.name, imageId: f.id }) +
+        "\n";
+      if (text.length > 60000) fail(400, "ATTACHMENT_LIMIT");
+      continue;
+    }
     if (f.text_content === null) fail(400, "FILE_NOT_READABLE");
     text +=
       "\n\n<attached-file name=" +

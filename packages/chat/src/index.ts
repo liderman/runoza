@@ -13,7 +13,11 @@ import {
   remainingRunTime,
 } from "@runoza/agent";
 import { readRunPlan, assertRollbackIdle } from "@runoza/resources";
-import { type RunPlan, type PlanTarget } from "@runoza/contracts";
+import {
+  isImageAttachment,
+  type RunPlan,
+  type PlanTarget,
+} from "@runoza/contracts";
 import { PLANNING_PROMPT } from "@runoza/agent";
 import {
   addActionHistory,
@@ -828,7 +832,12 @@ export async function createRun(
             trx,
             u,
             (m.attachments ?? [])
-              .filter((f) => m.role === "user" || f.readable)
+              .filter(
+                (f) =>
+                  m.role === "user" ||
+                  f.readable ||
+                  (f.status === "ready" && isImageAttachment(f)),
+              )
               .map((f) => f.id),
             c.project_id ?? null,
           )),
@@ -1187,7 +1196,12 @@ async function executeRunInternal(
         db,
         { id: run.owner_id, organization_id: scope.organization_id },
         (m.attachments ?? [])
-          .filter((f) => m.role === "user" || f.readable)
+          .filter(
+            (f) =>
+              m.role === "user" ||
+              f.readable ||
+              (f.status === "ready" && isImageAttachment(f)),
+          )
           .map((f) => f.id),
         scope.project_id,
       );
@@ -1337,6 +1351,14 @@ async function executeRunInternal(
         ? await recoverRunInputs(db, run)
         : [];
       const result = await runtime.run({
+        imageIds: history.flatMap((m) =>
+          (m.attachments ?? [])
+            .filter((f) => f.status === "ready" && isImageAttachment(f))
+            .map((f) => f.id),
+        ),
+        newImageIds: (history.at(-1)?.attachments ?? [])
+          .filter(isImageAttachment)
+          .map((f) => f.id),
         generation,
         id,
         model: run.model,

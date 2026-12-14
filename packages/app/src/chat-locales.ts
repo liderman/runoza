@@ -117,6 +117,8 @@ export const chatDictionaries = {
       "The command outcome is unknown. It will not be retried automatically.",
     LEASE_LOST: "The environment lease expired. The run was stopped.",
     AGENT_STEP_LIMIT: "The agent reached its step limit.",
+    IMAGE_TOOL_REQUIRED:
+      "The model did not inspect the attached image. Choose a chat model with tool support.",
     SOURCE_TOOL_REQUIRED:
       "The model did not inspect the current workspace. The source audit could not be verified.",
     SEARCH_TOOL_REQUIRED:
@@ -410,6 +412,8 @@ export const chatDictionaries = {
       "Исход команды неизвестен. Она не будет повторена автоматически.",
     LEASE_LOST: "Срок аренды окружения истёк. Запуск остановлен.",
     AGENT_STEP_LIMIT: "Агент достиг лимита шагов.",
+    IMAGE_TOOL_REQUIRED:
+      "Модель не вызвала анализ изображения. Выберите модель чата с поддержкой инструментов.",
     SOURCE_TOOL_REQUIRED:
       "Модель не прочитала файлы рабочей папки. Подтвердить результаты проверки исходников не удалось.",
     SEARCH_TOOL_REQUIRED:

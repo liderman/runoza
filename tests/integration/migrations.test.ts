@@ -72,7 +72,9 @@ test("upgrade, concurrent migrations, idempotence, schema mismatch and durable q
       skills: true,
       schedules: true,
     });
-    assert.ifError((await migrator(db).migrateDown()).error);
+    assert.ifError(
+      (await migrator(db).migrateTo("052_browser_settings")).error,
+    );
     await sql`DELETE FROM feature_flags WHERE organization_id=${custom}`.execute(
       db,
     );

@@ -160,7 +160,14 @@ async function* generateInternal(
     provider: c.kind === "openrouter" ? "openrouter" : "runoza-compatible",
     baseUrl: c.base_url,
     reasoning: false,
-    input: ["text"],
+    input: contextMessages?.some(
+      (message) =>
+        message.role === "user" &&
+        Array.isArray(message.content) &&
+        message.content.some((part) => part.type === "image"),
+    )
+      ? ["text", "image"]
+      : ["text"],
     cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
     contextWindow: contextLimit ?? 131072,
     maxTokens:

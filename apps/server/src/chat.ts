@@ -89,6 +89,8 @@ export async function registerChat(
       title_mode: "auto" | "manual" | "off";
       title_provider_id?: string | null;
       title_model?: string | null;
+      vision_provider_id?: string | null;
+      vision_model?: string | null;
       max_agent_steps: number;
       max_parallel_runs?: number;
     };
@@ -101,6 +103,8 @@ export async function registerChat(
             title_mode: { enum: ["auto", "manual", "off"] },
             title_provider_id: { anyOf: [uuid, { type: "null" }] },
             title_model: { anyOf: [str(200), { type: "null" }] },
+            vision_provider_id: { anyOf: [uuid, { type: "null" }] },
+            vision_model: { anyOf: [str(512), { type: "null" }] },
             max_parallel_runs: { type: "integer", minimum: 1, maximum: 100 },
             max_agent_steps: { type: "integer", minimum: 0, maximum: 500 },
           },
@@ -122,7 +126,21 @@ export async function registerChat(
         )
           fail(400, "MODEL_UNAVAILABLE");
       }
-      await sql`INSERT INTO assistant_settings(organization_id,title_mode,title_provider_id,title_model,max_agent_steps,max_parallel_runs) VALUES (${u.organization_id}::uuid,${b.title_mode},${b.title_provider_id ?? null}::uuid,${b.title_model ?? null},${b.max_agent_steps},${b.max_parallel_runs ?? 10}) ON CONFLICT(organization_id) DO UPDATE SET title_mode=EXCLUDED.title_mode,title_provider_id=EXCLUDED.title_provider_id,title_model=EXCLUDED.title_model,max_agent_steps=EXCLUDED.max_agent_steps,max_parallel_runs=EXCLUDED.max_parallel_runs`.execute(
+      const updateVision =
+        b.vision_model !== undefined || b.vision_provider_id !== undefined;
+      if (
+        updateVision &&
+        !(b.vision_model === null && b.vision_provider_id === null) &&
+        !(await assistantSettings(db, u.organization_id)).models.some(
+          (m) =>
+            m.id === b.vision_model && m.providerId === b.vision_provider_id,
+        )
+      )
+        fail(400, "MODEL_UNAVAILABLE");
+      await sql`INSERT INTO assistant_settings(organization_id,title_mode,title_provider_id,title_model,max_agent_steps,max_parallel_runs,vision_provider_id,vision_model) VALUES (${u.organization_id}::uuid,${b.title_mode},${b.title_provider_id ?? null}::uuid,${b.title_model ?? null},${b.max_agent_steps},${b.max_parallel_runs ?? 10},${b.vision_provider_id ?? null}::uuid,${b.vision_model ?? null}) ON CONFLICT(organization_id) DO UPDATE SET
+        vision_provider_id=CASE WHEN ${updateVision} THEN EXCLUDED.vision_provider_id ELSE assistant_settings.vision_provider_id END,
+        vision_model=CASE WHEN ${updateVision} THEN EXCLUDED.vision_model ELSE assistant_settings.vision_model END,
+        title_mode=EXCLUDED.title_mode,title_provider_id=EXCLUDED.title_provider_id,title_model=EXCLUDED.title_model,max_agent_steps=EXCLUDED.max_agent_steps,max_parallel_runs=EXCLUDED.max_parallel_runs`.execute(
         db,
       );
       await audit(db, u, "assistant.settings.updated", u.organization_id);

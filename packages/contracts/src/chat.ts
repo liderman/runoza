@@ -167,6 +167,19 @@ export interface ModelChoice {
   id: string;
 }
 
+export const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
+export function isImageAttachment(file: {
+  name: string;
+  size: number;
+  mediaType: string;
+}) {
+  return (
+    file.size > 0 &&
+    file.size <= MAX_IMAGE_BYTES &&
+    (/^image\/(?:png|jpeg)$/i.test(file.mediaType) ||
+      /\.(?:png|jpe?g)$/i.test(file.name))
+  );
+}
 export interface FileView {
   id: string;
   name: string;

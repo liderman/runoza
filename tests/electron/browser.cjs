@@ -66,6 +66,22 @@ async function main() {
       return res.end(
         '<title>Checking your browser</title><body>Checking your browser<script>setTimeout(()=>{ document.title="Ready";document.body.textContent="Loaded data" },300)</script>',
       );
+    if (req.url === "/spa-check")
+      return res.end(
+        '<title>Waiting</title><body>Waiting for results<script>setTimeout(()=>{ document.body.textContent="Подтвердите, что вы не робот" },300)</script>',
+      );
+    if (req.url === "/brief")
+      return res.end(
+        '<title>Verify you are human</title><body>Verify you are human<script>setTimeout(()=>{ document.title="Ready";document.body.textContent="OK" },160)</script>',
+      );
+    if (req.url === "/widget")
+      return res.end(
+        '<title>Form</title><iframe title="reCAPTCHA"></iframe><button onclick="this.textContent=123">Submit</button>',
+      );
+    if (req.url === "/docs/captcha")
+      return res.end(
+        '<title>CAPTCHA guide</title><body>CAPTCHA settings<iframe style="display:none" title="reCAPTCHA"></iframe>',
+      );
     if (req.url === "/human")
       return res.end(
         '<title>Verify you are human</title><button onclick="this.textContent=123">I am human</button>',
@@ -274,7 +290,7 @@ async function main() {
       Buffer.from(shot.jpeg, "base64"),
     );
     assert.equal(image.isEmpty(), false);
-    assert.ok(shot.preview.length <= 16000);
+    assert.equal(shot.preview, undefined);
     assert.deepEqual(image.getSize(), {
       width: shot.width,
       height: shot.height,
@@ -307,7 +323,35 @@ async function main() {
       (await run("browser_navigate", { url: origin + "/limited" })).httpStatus,
       429,
     );
+    for (const path of ["/brief", "/docs/captcha"])
+      assert.equal(
+        (await run("browser_navigate", { url: origin + path })).verification,
+        undefined,
+      );
+    assert.throws(
+      () => panel.setCaptcha(tab.id, randomUUID(), true),
+      /BROWSER_INPUT_INVALID/,
+    );
+    await panel.userAction(tab.id, "navigate", origin + "/spa-check");
+    const spa = await run("browser_wait", {
+      condition: "text",
+      value: "Results ready",
+      timeoutMs: 3000,
+    });
+    assert.equal(spa.matched, false);
+    assert.equal(spa.verification, "manual");
+    const original = panel.open(conversationId).activeTabId;
+    panel.setCaptcha(tab.id, original, true);
+    const other = await run("browser_tab_open", { url: origin + "/widget" });
+    assert.equal(other.verification, "manual");
+    assert.equal(other.captchaEnabled, undefined);
+    panel.setCaptcha(tab.id, other.activeTabId, false);
+    const widget = await run("browser_snapshot");
+    assert.equal(widget.captchaEnabled, false);
+    assert.match(widget.text, /Submit/);
+    await run("browser_tab_close", { tabId: other.activeTabId });
     const manual = await run("browser_navigate", { url: origin + "/human" });
+    assert.equal(manual.captchaEnabled, true);
     assert.equal(manual.verification, "manual");
     assert.match((await run("browser_snapshot")).text, /I am human/);
     const handoff = await run("browser_wait", { condition: "load" });
@@ -326,6 +370,7 @@ async function main() {
     assert.equal(denied.httpStatus, 403);
     const restricted = await run("browser_snapshot");
     assert.equal(restricted.httpStatus, 403);
+    assert.equal(restricted.verification, undefined);
     assert.match(restricted.text, /Access denied/);
     await panel.userAction(tab.id, "navigate", origin + "/next");
     assert.equal((await run("browser_snapshot")).httpStatus, 200);

@@ -1,10 +1,15 @@
 import type { FastifyInstance } from "fastify";
-import { audit, requireSystem } from "@runoza/auth";
-import { object } from "@runoza/contracts";
+import { assistantSettings } from "@runoza/chat";
+import { audit, fail, requireSystem } from "@runoza/auth";
+import { object, uuid } from "@runoza/contracts";
 import { sql } from "@runoza/db";
 import type { AuthContext } from "./auth.ts";
 
-type BrowserSettings = { captchaBypassEnabled: boolean };
+type Selection = { providerId: string; id: string };
+type BrowserSettings = {
+  captchaBypassEnabled: boolean;
+  captchaModel?: Selection | null;
+};
 
 export function registerBrowserRoutes(app: FastifyInstance, ctx: AuthContext) {
   const path = "/api/v1/admin/browser-settings";
@@ -23,16 +28,40 @@ export function registerBrowserRoutes(app: FastifyInstance, ctx: AuthContext) {
     return read();
   });
   app.get(path, async (req) => {
-    requireSystem(await ctx.identity(req, true));
-    return read();
+    const actor = await ctx.identity(req, true);
+    requireSystem(actor);
+    const org = actor.organization_id;
+    const { models } = await assistantSettings(ctx.db, org);
+    const captchaModel =
+      (
+        await sql<Selection>`SELECT provider_id AS "providerId",model AS id FROM browser_captcha_models WHERE organization_id=${org}::uuid`.execute(
+          ctx.db,
+        )
+      ).rows[0] ?? null;
+    return { ...(await read()), captchaModel, models };
   });
   app.put<{ Body: BrowserSettings }>(
     path,
     {
       schema: {
-        body: object({ captchaBypassEnabled: { type: "boolean" } }, [
-          "captchaBypassEnabled",
-        ]),
+        body: object(
+          {
+            captchaBypassEnabled: { type: "boolean" },
+            captchaModel: {
+              anyOf: [
+                { type: "null" },
+                object(
+                  {
+                    providerId: uuid,
+                    id: { type: "string", minLength: 1, maxLength: 512 },
+                  },
+                  ["providerId", "id"],
+                ),
+              ],
+            },
+          },
+          ["captchaBypassEnabled"],
+        ),
       },
     },
     async (req) => {
@@ -45,6 +74,24 @@ export function registerBrowserRoutes(app: FastifyInstance, ctx: AuthContext) {
           )
         ).rows[0];
         if (!result) throw new Error("Missing browser settings");
+        // An older client can still change the switch without resetting the model.
+        const selection = req.body.captchaModel;
+        const org = actor.organization_id;
+        if (selection === null) {
+          await sql`DELETE FROM browser_captcha_models WHERE organization_id=${org}::uuid`.execute(
+            trx,
+          );
+        } else if (selection) {
+          const saved =
+            await sql`INSERT INTO browser_captcha_models(organization_id,provider_id,model)
+            SELECT p.organization_id,p.id,m.id FROM provider_connections p JOIN provider_models m ON m.provider_id=p.id
+            WHERE p.organization_id=${org}::uuid AND p.id=${selection.providerId}::uuid AND m.id=${selection.id} AND p.enabled AND m.enabled
+            ON CONFLICT(organization_id) DO UPDATE SET provider_id=excluded.provider_id,model=excluded.model RETURNING model`.execute(
+              trx,
+            );
+          if (!saved.rows.length) fail(400, "MODEL_UNAVAILABLE");
+        }
+        if (selection !== undefined) result.captchaModel = selection;
         await audit(trx, actor, "browser.settings.updated", null);
         return result;
       });

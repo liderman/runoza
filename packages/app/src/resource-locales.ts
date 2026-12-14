@@ -23,7 +23,7 @@ const en = {
   revoke: "Remove access",
   upload: "Upload files",
   uploadHint:
-    "Up to 64 MiB per file, 1 GiB per uploader. Text and source code up to 60,000 characters can be attached to a model request. Other formats are available for download.",
+    "Up to 64 MiB per file, 1 GiB per uploader. Text and source code up to 60,000 characters can be attached to a model request. PNG and JPEG attachments support up to 10 MiB and 20 megapixels per image.",
   uploading: "Uploading…",
   download: "Download",
   preview: "Preview",
@@ -83,7 +83,7 @@ const ru: Record<keyof typeof en, string> = {
   revoke: "Убрать доступ",
   upload: "Загрузить файлы",
   uploadHint:
-    "До 64 МиБ на файл, 1 ГиБ на пользователя. Текст и исходный код до 60 000 символов можно приложить к запросу модели. Другие форматы доступны для скачивания.",
+    "До 64 МиБ на файл, 1 ГиБ на пользователя. Текст и исходный код до 60 000 символов можно приложить к запросу модели. Для PNG и JPEG доступен анализ изображений до 10 МиБ и 20 мегапикселей каждое.",
   uploading: "Загрузка…",
   download: "Скачать",
   preview: "Просмотр",

@@ -57,13 +57,30 @@ the server.
 The agent can navigate to HTTP or HTTPS pages, read rendered text and controls,
 click and fill fields, press supported shortcuts, scroll, drag between visible
 elements and capture the viewport. Screenshots appear as chat attachments.
-Models with image input can receive a bounded preview.
+For visual inspection, the agent can pass a screenshot ID to `analyze_image`.
+The original is retained up to the 1 MiB desktop transfer limit. Larger captures
+are resized before delivery. See [image analysis](chat.md#image-analysis).
 
 The worker ships [Runóza Browser](../packages/agent/src/skills/browser/SKILL.md).
 Browser-enabled runs can discover it through `skills_search` and load it with
 `skills_read` using version ID `builtin:runoza-browser`. Access to imported skills
 and browser action approvals follows the existing settings. For dynamic pages,
 `browser_wait` matches a condition in the active tab and returns a fresh snapshot.
+
+### CAPTCHA handoff
+
+Under **Browser settings**, administrators can set the initial switch for all users
+and select an enabled model from their organization. Each tab can override the
+switch for its lifetime. During agent activity, a persistent manual verification
+prompt stops the turn and skips the remaining actions. A temporary loading page
+or HTTP 403 alone does not trigger a handoff.
+
+When enabled, the isolated [captcha skill](../packages/agent/src/skills/captcha/SKILL.md)
+asks the user to complete the check. It receives no browser tools, page data or
+chat history. If disabled, unconfigured or unavailable, Runóza asks directly.
+Finish the check in the visible tab and reply **Done** or **Готово** in the same
+conversation to start with a fresh observation. Migration `054_captcha_model`
+stores the selection. Rolling it back drops only that selection.
 
 Run `node_modules/.bin/electron tests/electron/browser.cjs` for real Chromium
 checks on local pages. The desktop integration test verifies skill discovery,

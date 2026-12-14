@@ -44,6 +44,8 @@ contextBridge.exposeInMainWorld(
       interactions: true,
       scoped: true,
       open: (id) => ipcRenderer.invoke("desktop:browser:open", id),
+      setCaptcha: (id, tabId, enabled) =>
+        ipcRenderer.invoke("desktop:browser:setCaptcha", id, tabId, enabled),
       prepare: (id) => ipcRenderer.invoke("desktop:browser:prepare", id),
       dismiss: (id) => ipcRenderer.invoke("desktop:browser:dismiss", id),
       tabAction: (id, command, tabId) =>

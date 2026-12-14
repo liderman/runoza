@@ -1,3 +1,4 @@
+import { createCanvas, loadImage } from "@napi-rs/canvas";
 import { startWorkspaceWorker } from "../../apps/worker/src/workspace.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -186,6 +187,112 @@ test(
         }
         throw Error("Approval timeout");
       }
+      await t.test(
+        "Vision routes attached pixels exclusively to the admin-selected provider and returns text",
+        async () => {
+          const reader = (
+            await call("/admin/providers", "POST", {
+              name: "Image fixture",
+              kind: "compatible",
+              baseUrl: endpoint + "/v1",
+              apiKey: "vision-key",
+              models: ["vision-test"],
+              enabled: true,
+            })
+          ).id;
+          const path = "/admin/assistant-settings";
+          const baseSettings = { title_mode: "off", max_agent_steps: 0 };
+          await call(
+            path,
+            "PUT",
+            {
+              ...baseSettings,
+              vision_model: "vision-test",
+              vision_provider_id: provider,
+            },
+            alice,
+            400,
+          );
+          await call(
+            path,
+            "PUT",
+            { ...baseSettings, vision_model: "vision-test" },
+            alice,
+            400,
+          );
+          await call(path, "PUT", {
+            ...baseSettings,
+            vision_model: "vision-test",
+            vision_provider_id: reader,
+          });
+          assert.equal(
+            (await call(path, "PUT", baseSettings)).settings.vision_provider_id,
+            reader,
+          );
+          const data = createCanvas(32, 16).toBuffer("image/png");
+          const f = await call("/files", "POST", {
+            name: "metrics.png",
+            size: data.length,
+            mediaType: "image/png",
+          });
+          const upload = await fetch(
+            base + "/api/v1/files/" + f.id + "/content",
+            {
+              method: "PUT",
+              headers: {
+                ...alice.headers,
+                "content-type": "application/octet-stream",
+              },
+              body: new Uint8Array(data),
+            },
+          );
+          assert.equal(upload.status, 200, await upload.text());
+          const inspect = async () => {
+            const c = await call("/conversations", "POST", { title: "Vision" });
+            const run = await call("/conversations/" + c.id + "/runs", "POST", {
+              mode: "chat",
+              requestId: randomUUID(),
+              providerId: provider,
+              model: "code",
+              content: "VISION_FIXTURE inspect chart",
+              fileIds: [f.id],
+            });
+            await executeRun(
+              db,
+              key,
+              run.id,
+              new PiAgentRuntime(db, pool, storage, key),
+            );
+            return (await call("/conversations/" + c.id)).messages.at(-1)
+              .content;
+          };
+          const before = modelPayloads.length;
+          assert.equal(await inspect(), "Read 14:30");
+          const turns = modelPayloads.slice(before);
+          assert.deepEqual(
+            turns.map((t) => t.model),
+            ["code", "vision-test", "code"],
+          );
+          const pixels = JSON.stringify(turns[1]).match(
+            /data:image\/png;base64,([A-Za-z0-9+/=]+)/,
+          )?.[1];
+          assert.ok(pixels);
+          const crop = await loadImage(Buffer.from(pixels, "base64"));
+          assert.deepEqual([crop.width, crop.height], [24, 15]);
+          assert.doesNotMatch(JSON.stringify(turns[1]), /VISION_FIXTURE/);
+          assert.doesNotMatch(
+            JSON.stringify([turns[0], turns[2]]),
+            /data:image|iVBOR/,
+          );
+          await call(path, "PUT", {
+            ...baseSettings,
+            vision_provider_id: null,
+            vision_model: null,
+          });
+          assert.match(await inspect(), /administrator/);
+          assert.equal(modelPayloads.length, before + 3);
+        },
+      );
       await t.test(
         "Pi executes only after approval, artifacts use proxied storage, SSE replay persists",
         async () => {

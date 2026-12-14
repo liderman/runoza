@@ -12,12 +12,20 @@ for (const locale of ["ru", "en"] as const)
       async () => {
         const ru = locale === "ru";
         const user = userEvent.setup();
+        const captchaModel = { id: "helper", providerId: "local" };
+        const models = [
+          { ...captchaModel, name: "Helper", providerName: "Local" },
+        ];
         const request = vi
           .fn()
           .mockRejectedValueOnce(new Error())
-          .mockResolvedValueOnce({ captchaBypassEnabled: false })
+          .mockResolvedValueOnce({
+            captchaBypassEnabled: false,
+            captchaModel: null,
+            models,
+          })
           .mockRejectedValueOnce(new Error())
-          .mockResolvedValueOnce({ captchaBypassEnabled: true });
+          .mockResolvedValueOnce({ captchaBypassEnabled: true, captchaModel });
         render(
           <ThemeProvider theme={theme}>
             <NavigationGuard>
@@ -34,6 +42,12 @@ for (const locale of ["ru", "en"] as const)
         const toggle = await screen.findByRole("checkbox");
         const save = await button(ru ? "Сохранить" : "Save");
         expect(save.hasAttribute("disabled")).toBe(true);
+        expect(toggle.textContent).not.toMatch(/макет|preview/i);
+        await user.click(
+          screen.getByLabelText(ru ? "Модель для CAPTCHA" : "CAPTCHA model"),
+        );
+        await user.click(await screen.findByText("Helper · Local"));
+        expect(save.hasAttribute("disabled")).toBe(false);
         await user.hover(toggle);
         await user.click(toggle);
         await user.click(save);
@@ -48,7 +62,7 @@ for (const locale of ["ru", "en"] as const)
         expect(request).toHaveBeenLastCalledWith(
           "/admin/browser-settings",
           "PUT",
-          { captchaBypassEnabled: true },
+          { captchaBypassEnabled: true, captchaModel },
         );
         expect(save.hasAttribute("disabled")).toBe(true);
       },

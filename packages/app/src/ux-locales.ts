@@ -55,7 +55,7 @@ const en = {
   filePrivacy:
     "When you attach a file and send a message, its supported text is sent to the selected model provider. Files are not automatically indexed or included in all conversations.",
   formats:
-    "Text and source code can be read by the model. PDF, images and other formats are download-only for now.",
+    "Attach text, source code, PNG or JPEG files. Image analysis requires a model selected by your administrator.",
   uploadShort: "Drop files here or choose them on your device.",
   fileLimits: "File size and supported formats",
   fileCancelled: "Upload cancelled. You can upload the file again.",
@@ -168,7 +168,7 @@ const ru: Record<keyof typeof en, string> = {
   filePrivacy:
     "Когда вы прикрепляете файл и отправляете сообщение, поддерживаемый текст передаётся выбранному провайдеру модели. Файлы не индексируются автоматически и не добавляются во все беседы.",
   formats:
-    "Модель может читать текст и исходный код. PDF, изображения и другие форматы пока доступны только для скачивания.",
+    "К сообщению можно приложить текст, исходный код, PNG и JPEG. Модель для анализа изображений выбирает администратор.",
   uploadShort: "Перетащите файлы сюда или выберите на устройстве.",
   fileLimits: "Размер и поддерживаемые форматы",
   fileCancelled: "Загрузка отменена. Можно загрузить файл заново.",

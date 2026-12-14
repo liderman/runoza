@@ -62,11 +62,35 @@ function documentPhase() {
   const title = document.title.trim();
   const text = document.body?.innerText.slice(0, 600).trim() ?? "";
   if (
-    /\/(?:showcaptcha|captcha)(?:\/|$)/i.test(location.pathname) ||
-    /^(?:captcha|подтвердите,? что вы (?:не робот|человек)|verify (?:that )?you are human|я не (?:робот|бот)|i.m not a robot)/i.test(
+    (/^\/(?:showcaptcha|captcha)\/?$/i.test(location.pathname) &&
+      /captcha|robot|робот|проверка/i.test(title + " " + text)) ||
+    /^(?:please complete (?:the )?captcha|complete the security check|пройдите проверку,? чтобы продолжить|введите (?:код|символы) с картинки)/i.test(
       text,
     ) ||
-    /^(?:captcha|verify (?:that )?you are human|вы не робот)/i.test(title)
+    [
+      ...document.querySelectorAll(
+        'iframe[title*="captcha" i], iframe[title*="challenge" i], [role="dialog"][aria-label*="captcha" i]',
+      ),
+    ].some((element) => {
+      const rect = element.getBoundingClientRect();
+      return (
+        rect.width >= 100 &&
+        rect.height >= 40 &&
+        element.checkVisibility({
+          opacityProperty: true,
+          visibilityProperty: true,
+        }) &&
+        /captcha|verify (?:that )?you are human|вы не робот/i.test(
+          element.title + " " + element.getAttribute("aria-label"),
+        )
+      );
+    }) ||
+    /^(?:captcha(?:$|[\n:])|подтвердите,? что вы (?:не робот|человек)|verify (?:that )?you are human|я не (?:робот|бот)|i.m not a robot)/i.test(
+      text,
+    ) ||
+    /^(?:captcha(?:$|[\n:])|verify (?:that )?you are human|вы не робот)/i.test(
+      title,
+    )
   )
     return "manual";
   const pending =
@@ -80,6 +104,7 @@ async function settleDocument(target, signal, check, budget = 4000) {
   const until = start + budget;
   const contents = target.contents;
   let pending = false;
+  let manualSince, manualRevision;
   while (true) {
     check();
     const status = target.httpStatus;
@@ -99,8 +124,19 @@ async function settleDocument(target, signal, check, budget = 4000) {
       }
       check();
       if (revision === target.revision && phase) {
-        if (phase === "manual") return { verification: "manual" };
-        pending = phase === "pending";
+        // A transient verification screen can disappear without user input.
+        if (phase === "manual") {
+          if (manualRevision !== revision || manualSince === undefined) {
+            manualRevision = revision;
+            manualSince = performance.now();
+          }
+          if (performance.now() - manualSince >= 400)
+            return {
+              verification: "manual",
+              captchaEnabled: target.captchaEnabled,
+            };
+        } else manualSince = undefined;
+        pending = phase === "pending" || phase === "manual";
         if (!pending) {
           if (status !== 403 && status !== 503) return {};
           // A short grace period for unlabelled interstitials.
@@ -581,8 +617,14 @@ function createBrowserPanel(window) {
         if (!browserUrl(target.contents.getURL()))
           throw Error("BROWSER_PAGE_UNAVAILABLE");
         const deadline = Date.now() + timeout;
-        const phase = await settleDocument(target, signal, check, timeout);
         do {
+          // A SPA can display a verification prompt after the wait starts.
+          const phase = await settleDocument(
+            target,
+            signal,
+            check,
+            Math.max(0, deadline - Date.now()),
+          );
           check();
           const revision = target.revision;
           const snapshot = randomUUID();
@@ -635,10 +677,8 @@ function createBrowserPanel(window) {
       check();
       if (!browserUrl(target.contents.getURL()))
         throw Error("BROWSER_PAGE_UNAVAILABLE");
-      const phase =
-        tool === "browser_snapshot"
-          ? await settleDocument(target, signal, check)
-          : {};
+      const phase = await settleDocument(target, signal, check);
+      if (tool !== "browser_snapshot" && phase.verification) return phase;
       const revision = target.revision;
       if (tool === "browser_snapshot") {
         const snapshot = randomUUID();
@@ -653,23 +693,20 @@ function createBrowserPanel(window) {
         check();
         if (revision !== target.revision || image.isEmpty())
           throw Error("BROWSER_SCREENSHOT_FAILED");
-        if (image.getSize().width > 1280) image = image.resize({ width: 1280 });
-        const jpeg = image.toJPEG(78);
+        // Keep the original viewport for detailed inspection whenever it fits.
+        let jpeg = image.toJPEG(92);
+        while (jpeg.length > 1048576 && image.getSize().width > 512) {
+          image = image.resize({
+            width: Math.floor(image.getSize().width * 0.8),
+          });
+          jpeg = image.toJPEG(88);
+        }
         if (jpeg.length > 1048576) throw Error("BROWSER_SCREENSHOT_FAILED");
         const { width, height } = image.getSize();
-        const previewWidth = Math.max(
-          1,
-          Math.floor(width * Math.min(1, 420 / Math.max(width, height))),
-        );
-        const preview = image
-          .resize({ width: previewWidth })
-          .toJPEG(45)
-          .toString("base64");
         return {
           width,
           height,
           jpeg: jpeg.toString("base64"),
-          ...(preview.length <= 16000 ? { preview } : {}),
         };
       }
       if (
@@ -775,6 +812,12 @@ function createBrowserPanel(window) {
     bounds,
     close,
     tabAction,
+    setCaptcha(id, tabId, enabled) {
+      const target = live(id)?.tabs.get(tabId);
+      if (!target || typeof enabled !== "boolean")
+        throw Error("BROWSER_INPUT_INVALID");
+      target.captchaEnabled = enabled;
+    },
     shared,
     userAction,
     openExternal,

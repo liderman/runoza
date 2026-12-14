@@ -20,10 +20,12 @@ import {
 } from "@gravity-ui/uikit";
 import type { IdentityClient } from "@runoza/api-client";
 import type { DesktopBrowser, DesktopBrowserState } from "@runoza/platform";
+import { useBypassMap } from "./data-client.tsx";
 
 const copy = {
   ru: {
     title: "Браузер",
+    settingFailed: "Не удалось изменить настройку CAPTCHA для вкладки.",
     address: "Адрес страницы",
     back: "Назад",
     forward: "Вперёд",
@@ -47,6 +49,7 @@ const copy = {
   },
   en: {
     title: "Browser",
+    settingFailed: "Could not change the CAPTCHA setting for this tab.",
     address: "Page address",
     back: "Back",
     forward: "Forward",
@@ -88,7 +91,8 @@ export function BrowserPanel({
   api?: IdentityClient;
 }) {
   const t = copy[locale];
-  const [preview, setPreview] = useState<boolean>();
+  const bypassMap = useBypassMap();
+  const [globalSetting, setGlobalSetting] = useState<boolean>();
   useEffect(() => {
     if (!api) return;
     const controller = new AbortController();
@@ -101,10 +105,10 @@ export function BrowserPanel({
       )
       .then((settings) => {
         if (!controller.signal.aborted)
-          setPreview(settings.captchaBypassEnabled);
+          setGlobalSetting(settings.captchaBypassEnabled);
       })
       .catch(() => {
-        if (!controller.signal.aborted) setPreview(undefined);
+        if (!controller.signal.aborted) setGlobalSetting(undefined);
       });
     return () => controller.abort();
   }, [api]);
@@ -168,6 +172,22 @@ export function BrowserPanel({
   const panelId = panel?.id;
   const tab = panel?.activeTabId === null ? undefined : panel;
   const activeTabId = panel?.activeTabId;
+  const [savingTab, setSavingTab] = useState(false);
+  const tabKey = JSON.stringify([conversationId, activeTabId]);
+  const enabled = bypassMap.get(tabKey) ?? globalSetting;
+  const updateCaptcha = async (value: boolean) => {
+    if (!panelId || !activeTabId || !bridge.setCaptcha || savingTab) return;
+    setSavingTab(true);
+    setError(undefined);
+    try {
+      await bridge.setCaptcha(panelId, activeTabId, value);
+      bypassMap.set(tabKey, value);
+    } catch {
+      setError("settingFailed");
+    } finally {
+      setSavingTab(false);
+    }
+  };
   useEffect(() => {
     if (activeTabId)
       tabList.current
@@ -431,20 +451,23 @@ export function BrowserPanel({
             {statusText}
           </Text>
         )}
-        {preview !== undefined && (
+        {enabled !== undefined && activeTabId && (
           <Switch
-            checked={preview}
-            onUpdate={setPreview}
+            checked={enabled}
+            disabled={savingTab || !bridge.setCaptcha}
+            onUpdate={(value) => void updateCaptcha(value)}
             size="s"
             title={
-              locale === "ru"
-                ? "Только для проверки интерфейса. Не управляет браузером."
-                : "UI preview only. Does not control the browser."
+              !bridge.setCaptcha
+                ? locale === "ru"
+                  ? "Обновите приложение для настройки вкладки."
+                  : "Update the app to change this tab setting."
+                : locale === "ru"
+                  ? "Позвать человека для прохождения CAPTCHA в этой вкладке."
+                  : "Ask a person to complete the CAPTCHA in this tab."
             }
           >
-            {locale === "ru"
-              ? "Обход CAPTCHA (макет)"
-              : "CAPTCHA bypass (preview)"}
+            {locale === "ru" ? "Обход CAPTCHA" : "CAPTCHA bypass"}
           </Switch>
         )}
       </Flex>

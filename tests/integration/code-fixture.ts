@@ -75,6 +75,55 @@ export function codeFixture(app: FastifyInstance) {
         choices: [{ index: 0, delta, finish_reason: reason }],
       }) +
       "\n\n";
+    if (
+      body.model === "vision-test" ||
+      body.messages.some(
+        (m) =>
+          m.role === "user" && String(m.content).includes("VISION_FIXTURE"),
+      )
+    ) {
+      const id = body.messages
+        .map((m) => String(m.content))
+        .join(" ")
+        .match(/"imageId":"([a-f0-9-]+)"/)?.[1];
+      const isReader = body.model === "vision-test";
+      const call = !isReader && !step;
+      reply.raw.write(
+        chunk(
+          call
+            ? {
+                tool_calls: [
+                  {
+                    index: 0,
+                    id: "inspect",
+                    type: "function",
+                    function: {
+                      name: "analyze_image",
+                      arguments: JSON.stringify({
+                        imageId: id,
+                        question: "Read the chart",
+                        crop: { x: 1, y: 2, width: 8, height: 5 },
+                        zoom: 3,
+                      }),
+                    },
+                  },
+                ],
+              }
+            : {
+                content: isReader
+                  ? "Peak at 14:30"
+                  : JSON.stringify(body.messages).includes("Peak at 14:30")
+                    ? "Read 14:30"
+                    : "No result",
+              },
+          null,
+        ),
+      );
+      reply.raw.end(
+        chunk({}, call ? "tool_calls" : "stop") + "data: [DONE]\n\n",
+      );
+      return;
+    }
     const audit = body.messages.find(
       (m) => m.role === "user" && String(m.content).includes("AUDIT_FIXTURE"),
     );

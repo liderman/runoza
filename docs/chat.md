@@ -30,6 +30,27 @@ Worker double-checks the user, feature flag, allowed model and launch status. Pa
 
 Closing the tab or restarting the API does not cancel the worker. Cancel records the terminal state and stops contacting the provider at the nearest check. If the worker is missing, after 60 seconds without heartbeat, the start becomes `failed / WORKER_INTERRUPTED`; the text remains. There is no automatic re-paid request. The user can explicitly create a repeat. The continuation of the same upstream stream after the worker drops is not promised.
 
+## Image analysis
+
+Select an enabled provider and image-capable model under **Administration → Assistant → Image analysis**.
+The setting starts off. Only that provider and model receive pixels for `analyze_image`.
+The chat model needs tool support and receives text results, including the original
+dimensions. If the selection is missing or unavailable, Runóza never switches to
+the chat model for recognition.
+
+Attach a PNG or JPEG using **+** and ask a question about the chart or screenshot.
+The maximum is 10 MiB and 20 megapixels, with a 16,384 pixel limit on either axis.
+For workspace images the agent first uses the usual approved `read_file` (1 MiB).
+Browser screenshots and saved window captures are attachments. Temporary window
+observations and MCP images stay available only in the active worker run.
+Existing desktop consent and MCP permissions still apply.
+
+For small text, request a closer look. The optional `crop` uses original pixels
+from the top left (`x`, `y`, `width`, `height`). Runóza crops before applying
+`zoom` (1–4) and limiting the longest side to 2,048 pixels. No remote URL input
+is accepted. Migration `055_vision` adds the selection to assistant settings.
+Rolling it back removes the selection and leaves stored files intact.
+
 ## The limits of the first alpha
 
 - By default, 10 active launches per user, one per conversation; 30 attempts to send in 10 minutes. The administrator changes the limit (1-100) to "Administration → Assistant." Takes into account the queue, execution and waiting for permission; check the atomic for the user.

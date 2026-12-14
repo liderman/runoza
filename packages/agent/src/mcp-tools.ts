@@ -1,3 +1,4 @@
+import { mcpImageContent, type RunImages } from "./vision.ts";
 import { waitForToolInput } from "./tool-input.ts";
 import { projectAccess, extensionCatalog } from "@runoza/resources";
 import { sql, type Database } from "@runoza/db";
@@ -118,6 +119,7 @@ export async function runMcp(
   sessions?: Map<string, RemoteMcp>,
   stdioSessions?: Map<string, ExecutorStdioMcp>,
   actionId?: string,
+  images?: RunImages,
 ) {
   const m = await mcpConfig(db, runId, args.connectionId);
   if (
@@ -298,5 +300,9 @@ export async function runMcp(
       cached: true,
     };
   }
+  if (kind === "mcp_call" && Array.isArray(result?.content))
+    result.content = result.content.map((item: unknown) =>
+      mcpImageContent(item, result.isError ? undefined : images),
+    );
   return { output: JSON.stringify(result), failed: Boolean(result.isError) };
 }

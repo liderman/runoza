@@ -36,6 +36,8 @@ import { searchMigration } from "./search-migration.ts";
 import { trustMigration } from "./trust-migration.ts";
 import { browserMigration } from "./browser-migration.ts";
 import { conversationWorkspaceMigration } from "./conversation-workspace-migration.ts";
+import { visionMigration } from "./vision-migration.ts";
+import { captchaModelMigration } from "./captcha-model-migration.ts";
 import { browserSettingsMigration } from "./browser-settings-migration.ts";
 import { Kysely, PostgresDialect, sql } from "kysely";
 import { Migrator, type Migration } from "kysely/migration";
@@ -51,7 +53,7 @@ import { agentFilesMigration } from "./agent-files-migration.ts";
 import { codingFoundationMigration } from "./coding-foundation-migration.ts";
 import { revisionReferencesMigration } from "./revision-references-migration.ts";
 import { featureDefaultsMigration } from "./feature-defaults-migration.ts";
-export const SCHEMA_VERSION = "053_feature_defaults";
+export const SCHEMA_VERSION = "055_vision";
 export function createDatabase(connectionString: string) {
   const pool = new Pool({
     connectionString,
@@ -141,6 +143,8 @@ export const migrations: Record<string, Migration> = {
   "051_search": searchMigration,
   "052_browser_settings": browserSettingsMigration,
   "053_feature_defaults": featureDefaultsMigration,
+  "054_captcha_model": captchaModelMigration,
+  "055_vision": visionMigration,
 };
 export function migrator(db: Database) {
   return new Migrator({

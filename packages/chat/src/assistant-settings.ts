@@ -27,6 +27,8 @@ export interface AssistantSettings {
   title_mode: "auto" | "manual" | "off";
   title_provider_id: string | null;
   title_model: string | null;
+  vision_provider_id: string | null;
+  vision_model: string | null;
   max_agent_steps: number;
   max_parallel_runs: number;
 }
@@ -41,13 +43,15 @@ const preferred = [
 ];
 export async function assistantSettings(db: Database, org: string) {
   const settings = (
-    await sql<AssistantSettings>`SELECT title_mode,title_provider_id,title_model,max_agent_steps,max_parallel_runs FROM assistant_settings WHERE organization_id=${org}::uuid`.execute(
+    await sql<AssistantSettings>`SELECT title_mode,title_provider_id,title_model,vision_provider_id,vision_model,max_agent_steps,max_parallel_runs FROM assistant_settings WHERE organization_id=${org}::uuid`.execute(
       db,
     )
   ).rows[0] ?? {
     title_mode: "auto" as const,
     title_provider_id: null,
     title_model: null,
+    vision_provider_id: null,
+    vision_model: null,
     max_agent_steps: 0,
     max_parallel_runs: 10,
   };

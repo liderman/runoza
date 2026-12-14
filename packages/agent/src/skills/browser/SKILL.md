@@ -27,7 +27,7 @@ Use this skill when the user asks you to inspect or operate a site. Work through
 - Use `browser_fill({snapshot,ref,text})` to replace an editable field. Inspect the result. Filling consumes the snapshot. Take a new snapshot or wait for the next control before you click or press. Use a fresh ref to click a submit control, or `browser_press({snapshot,ref,key:"Enter"})` if Enter is how the app submits and submission is in scope. Use `Control+a` or `Meta+a` for select-all and the arrow, Tab or Escape keys for keyboard-operated widgets. The tool focuses the selected control first. Keep text entry in `browser_fill`.
 - Use `browser_scroll({direction:"down",pixels:450})` when content is beyond the current viewport. Include `snapshot` and `ref` together for a named scrollable area. Observe the page afterwards, since controls may be virtualized.
 - To drag, bring both endpoints into view together and take a fresh snapshot. Use `browser_drag({snapshot,fromRef,toRef})`. Check the destination or a completion message afterwards. If an endpoint is hidden or covered, inspect the viewport and choose a visible target. Report the limitation if the widget has no usable refs.
-- Use `browser_screenshot({})` when the user wants an image or the task needs the visual layout. For reading text and finding controls, use snapshots.
+- Use `browser_screenshot({})` when the user wants an image or the task needs the visual layout. For reading text and finding controls, use snapshots. To inspect charts or pixels, pass the returned imageId to analyze_image when available. Crop original pixel coordinates and zoom for tiny labels. Do not claim to have seen the pixels from the screenshot receipt alone.
 
 ## Recovery and scope
 

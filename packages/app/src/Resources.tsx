@@ -1,3 +1,4 @@
+import { isImageAttachment } from "@runoza/contracts";
 import { TrustSettings } from "./TrustSettings.tsx";
 import { ProjectCollections } from "./ProjectCollections.tsx";
 import { useCapabilities } from "./capabilities.tsx";
@@ -169,7 +170,11 @@ export function FilesPanel({
                   });
                   const ready = await api.upload(saved.id, file, abort.signal);
                   abort.signal.throwIfAborted();
-                  if (ready.readable && onSelect && ids.length < 10) {
+                  if (
+                    (ready.readable || isImageAttachment(ready)) &&
+                    onSelect &&
+                    ids.length < 10
+                  ) {
                     ids = [...ids, ready.id];
                     onSelect(ids);
                   }
@@ -229,29 +234,31 @@ export function FilesPanel({
             {t(
               f.status === "pending"
                 ? "pending"
-                : f.readable
+                : f.readable || isImageAttachment(f)
                   ? "ready"
                   : "stored",
             )}
           </Text>
           {f.status === "ready" && (
             <>
-              {!readOnly && onSelect && f.readable && (
-                <Button
-                  size="s"
-                  view={selected?.includes(f.id) ? "action" : "normal"}
-                  disabled={busy}
-                  onClick={() => {
-                    if (selected?.includes(f.id))
-                      onSelect(selected.filter((id) => id !== f.id));
-                    else if ((selected?.length ?? 0) < 10)
-                      onSelect([...(selected ?? []), f.id]);
-                    else setError("attachmentLimit");
-                  }}
-                >
-                  {t(selected?.includes(f.id) ? "detach" : "attach")}
-                </Button>
-              )}
+              {!readOnly &&
+                onSelect &&
+                (f.readable || isImageAttachment(f)) && (
+                  <Button
+                    size="s"
+                    view={selected?.includes(f.id) ? "action" : "normal"}
+                    disabled={busy}
+                    onClick={() => {
+                      if (selected?.includes(f.id))
+                        onSelect(selected.filter((id) => id !== f.id));
+                      else if ((selected?.length ?? 0) < 10)
+                        onSelect([...(selected ?? []), f.id]);
+                      else setError("attachmentLimit");
+                    }}
+                  >
+                    {t(selected?.includes(f.id) ? "detach" : "attach")}
+                  </Button>
+                )}
             </>
           )}
           {f.pdfState && (
