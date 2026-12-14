@@ -263,8 +263,14 @@ test(
               run.id,
               new PiAgentRuntime(db, pool, storage, key),
             );
-            return (await call("/conversations/" + c.id)).messages.at(-1)
-              .content;
+            const { messages } = await call("/conversations/" + c.id);
+            const reply = messages.find(
+              (message: { id: string }) =>
+                message.id === run.assistant_message_id,
+            );
+            assert.ok(reply, "Missing assistant message for the vision run");
+            assert.equal(reply.role, "assistant");
+            return reply.content;
           };
           const before = modelPayloads.length;
           assert.equal(await inspect(), "Read 14:30");
