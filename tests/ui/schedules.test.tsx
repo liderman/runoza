@@ -236,7 +236,9 @@ test("a task can create a project chat with full access without an existing chat
   );
   await user.click(screen.getByRole("combobox", { name: "Task tools" }));
   await user.click(
-    screen.getByRole("option", { name: "Commands on the Runóza server" }),
+    await screen.findByRole("option", {
+      name: "Commands on the Runóza server",
+    }),
   );
   const next = () => user.click(screen.getByRole("button", { name: "Next" }));
   await next();
