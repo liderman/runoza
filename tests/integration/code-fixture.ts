@@ -63,6 +63,19 @@ export function codeFixture(app: FastifyInstance) {
             },
           }
         : null;
+    if (
+      tool &&
+      body.messages.some(
+        (m) => m.role === "user" && String(m.content).includes("READ_RECOVERY"),
+      )
+    ) {
+      tool.function = {
+        name: "read_file",
+        arguments: JSON.stringify({
+          path: step ? "sample.json" : "~/.config/sample.json",
+        }),
+      };
+    }
     reply.hijack();
     reply.raw.writeHead(200, { "content-type": "text/event-stream" });
     const chunk = (delta: unknown, reason: string | null) =>

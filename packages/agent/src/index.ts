@@ -709,7 +709,7 @@ export class PiAgentRuntime implements AgentRuntime {
                       : name === "write_file"
                         ? "Write UTF-8 content directly to a relative file. Up to 60000 UTF-8 bytes per chunk, 1 MiB total. expectedHash=null creates a new file; use read_file SHA-256 to replace or append. For larger content use multiple append=true chunks with the latest hash. Requires approval."
                         : name === "read_file"
-                          ? "Read a relative workspace file and its SHA-256 for conflict-safe edits. Up to 1 MiB. offset and limit count UTF-16 characters, never lines. Omit both to start with a full page. Use nextOffset to continue until null. Requires approval."
+                          ? "Read a relative workspace file and its SHA-256 for conflict-safe edits. Paths start at the selected workspace. No home directory (~) expansion. Up to 1 MiB. offset and limit count UTF-16 characters, never lines. Omit both to start with a full page. Use nextOffset to continue until null. Requires approval."
                           : "Save a relative regular workspace file as a downloadable artifact. Maximum 1 MiB. Requires approval.",
       parameters: isDeviceTool(name)
         ? deviceTools[name].parameters
@@ -1791,7 +1791,14 @@ export class PiAgentRuntime implements AgentRuntime {
                 name === "execute" &&
                 e instanceof ExecutionError &&
                 (code === "EXECUTION_UNKNOWN" || code === "OUTPUT_LIMIT");
+              // Desktop reports missing or inaccessible files under a generic
+              // code. A failed read has no uncertain write to reconcile.
+              const failedDesktopRead =
+                name === "read_file" &&
+                e instanceof ExecutionError &&
+                code === "LOCAL_EXECUTION_FAILED";
               const knownFileError =
+                failedDesktopRead ||
                 (name === "workspace_list" && code === "FILE_LIST_LIMIT") ||
                 (e instanceof ExecutionError &&
                   (name === "read_file" ||
@@ -1801,7 +1808,7 @@ export class PiAgentRuntime implements AgentRuntime {
                     name === "publish_file" ||
                     name === "skills_copy" ||
                     name === "files_export") &&
-                  ([
+                  [
                     "FILE_PATH",
                     "FILE_RANGE",
                     "FILE_EDIT_INPUT",
@@ -1813,8 +1820,7 @@ export class PiAgentRuntime implements AgentRuntime {
                     "FILE_SIZE",
                     "ARTIFACT_INVALID",
                     "ARTIFACT_PATH",
-                  ].includes(code) ||
-                    (name === "read_file" && code === "FILE_UNAVAILABLE")));
+                  ].includes(code));
               await journal.finish(a.id, knownFileError ? "failed" : "unknown");
               if (observed) await journal.shell(a.id, observed, observed);
               if (commandIsUncertain || knownFileError) {
@@ -1826,7 +1832,9 @@ export class PiAgentRuntime implements AgentRuntime {
                     : code;
                 const explanation = commandIsUncertain
                   ? `Command outcome unconfirmed: ${diagnostic}. No reliable exit code is available. It may have run or changed state. Do not repeat it blindly. Explain the issue or inspect the result using a separately approved action.`
-                  : `Tool failed: ${diagnostic}. Diagnose the error and adjust the next action if useful.`;
+                  : failedDesktopRead
+                    ? `Tool failed: ${diagnostic}. The desktop could not read this file. Paths are relative to the selected workspace and ~ is not expanded. Check the path or ask the user to select the folder containing the file.`
+                    : `Tool failed: ${diagnostic}. Diagnose the error and adjust the next action if useful.`;
                 uncertainCommand ||= commandIsUncertain;
                 const saved = await sql<{
                   output: string;

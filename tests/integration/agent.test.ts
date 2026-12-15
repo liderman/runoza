@@ -767,6 +767,46 @@ test(
         },
       );
       await t.test(
+        "a failed desktop read reaches the model and a corrected read can succeed",
+        async () => {
+          await replenish();
+          class DesktopFiles extends FakeExecutor {
+            override async readFile(path: string) {
+              if (path === "~/.config/sample.json")
+                throw new ExecutionError("LOCAL_EXECUTION_FAILED");
+              return super.readFile(path);
+            }
+          }
+          const files = new DesktopFiles();
+          await files.writeFile("sample.json", '{"sample":42}', null);
+          const agent = new PiAgentRuntime(
+            db,
+            new PostgresEnvironmentProvider(db, [config], () => files),
+            storage,
+          );
+          const r = await run(
+            "full",
+            "Check the sample configuration. READ_RECOVERY",
+          );
+          const start = modelPayloads.length;
+          await executeRun(db, key, r.id, agent);
+          const { actions } = await call("/runs/" + r.id + "/activity");
+          assert.deepEqual(
+            actions.map((a: { status: string }) => a.status),
+            ["failed", "completed"],
+          );
+          assert.match(
+            JSON.stringify(modelPayloads[start + 1]?.messages),
+            /LOCAL_EXECUTION_FAILED/,
+          );
+          assert.match(actions[1].output, /42/);
+          assert.equal(
+            (await call("/conversations/" + r.conversation_id)).runs[0].status,
+            "completed",
+          );
+        },
+      );
+      await t.test(
         "unknown command outcome reaches the model; a different action needs fresh approval",
         async () => {
           await replenish();
