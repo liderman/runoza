@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
-import { Pool } from "pg";
+import { Client } from "pg";
 
 const url = process.env.TEST_DATABASE_URL;
 if (!url)
@@ -13,15 +13,15 @@ test(
   { timeout: 20000 },
   async () => {
     const name = "runoza_xml_" + randomUUID().replaceAll("-", "");
-    const admin = new Pool({ connectionString: url });
-    let pool: Pool | undefined;
+    const admin = new Client({ connectionString: url });
+    await admin.connect();
     try {
       await admin.query(`CREATE DATABASE ${name}`);
       const target = new URL(url!);
       target.pathname = "/" + name;
-      pool = new Pool({ connectionString: target.href });
-      const client = await pool.connect();
+      const client = new Client({ connectionString: target.href });
       try {
+        await client.connect();
         const before = await client.query("SELECT pg_backend_pid() AS pid");
         const script = (
           await readFile("tests/fixtures/postgres-xml.sql", "utf8")
@@ -34,12 +34,15 @@ test(
         );
         assert.equal(locales.rows[0].datcollversion, locales.rows[0].actual);
       } finally {
-        client.release();
+        // Wait for the session to close before dropping its database.
+        await client.end();
       }
     } finally {
-      await pool?.end();
-      await admin.query(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`);
-      await admin.end();
+      try {
+        await admin.query(`DROP DATABASE IF EXISTS ${name}`);
+      } finally {
+        await admin.end();
+      }
     }
   },
 );
