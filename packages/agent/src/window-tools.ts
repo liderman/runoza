@@ -1,4 +1,8 @@
-import { computerTools, isComputerTool } from "@runoza/contracts";
+import {
+  computerTools,
+  isComputerTool,
+  validComputerInput,
+} from "@runoza/contracts";
 import { validWindowElement, windowObservationValid } from "./device-scope.ts";
 
 type Observation = { tool: string; output: string };
@@ -19,6 +23,11 @@ const observations = new Set([
 // schemas are guidance. The database and native driver independently recheck.
 export class WindowTools {
   private latest?: Observation;
+  verifiedFill = false;
+  private choices = new Map<string, boolean>();
+  acceptsWindow(tool: "computer_select" | "computer_launch", id: string) {
+    return this.choices.get(id) === (tool === "computer_launch");
+  }
   private misses = 0;
   private stalled = new Map<string, number>();
 
@@ -38,6 +47,38 @@ export class WindowTools {
   record(tool: string, failed: boolean, output: string) {
     if (!isComputerTool(tool) || this.stop) return;
     this.latest = undefined;
+    if (
+      tool === "computer_request_access" ||
+      tool === "computer_launch" ||
+      tool === "computer_select"
+    )
+      this.verifiedFill = false;
+    if (
+      tool === "computer_request_access" ||
+      tool === "computer_launch" ||
+      tool === "computer_windows"
+    )
+      this.choices.clear();
+    if (tool === "computer_windows" && !failed) {
+      try {
+        const { windows } = JSON.parse(output);
+        if (!Array.isArray(windows)) return;
+        for (const { id, launch = false } of windows) {
+          if (
+            !validComputerInput("computer_select", { id }) ||
+            typeof launch !== "boolean" ||
+            this.choices.has(id)
+          ) {
+            this.choices.clear();
+            return;
+          }
+          this.choices.set(id, launch);
+        }
+      } catch {
+        this.choices.clear();
+      }
+      return;
+    }
     if (failed) {
       const code = output.split(/[.\s]/u, 1)[0];
       if (code === "COMPUTER_USER_SWITCH") this.stop = "interrupted";
@@ -83,6 +124,8 @@ export class WindowTools {
     try {
       const data = JSON.parse(output);
       if (!data.effect) return;
+      if (tool === "computer_fill" && data.effect === "valueVerified")
+        this.verifiedFill = true;
       if (data.snapshot && Array.isArray(data.elements))
         this.latest = { tool, output };
       if (
@@ -148,6 +191,23 @@ export class WindowTools {
       const def = entry.function ?? entry;
       const name = def.name;
       if (!isComputerTool(name)) return [entry];
+      if (name === "computer_select" || name === "computer_launch") {
+        const ids = [...this.choices.keys()].filter((id) =>
+          this.acceptsWindow(name, id),
+        );
+        if (!ids.length) return [];
+        const scoped = {
+          ...def,
+          parameters: {
+            ...def.parameters,
+            properties: {
+              ...def.parameters?.properties,
+              id: { type: "string", enum: ids },
+            },
+          },
+        };
+        return [entry.function ? { ...entry, function: scoped } : scoped];
+      }
       const schema = computerTools[name].parameters.properties;
       if (!("snapshot" in schema)) return [entry];
       if (!snapshot || (frontmost === false && name !== "computer_read"))
@@ -247,16 +307,46 @@ export function compactWindowMessages(messages: WireMessage[]) {
       if (c.id && c.function?.name?.startsWith("computer_")) calls.add(c.id);
   }
   let remaining = 2;
+  let beforeWrite = false;
+  let foundWrite = false;
   const result = messages.slice();
   for (let i = result.length - 1; i >= 0; i--) {
     const m = result[i]!;
     if (m.role !== "tool" || !m.tool_call_id || !calls.has(m.tool_call_id))
       continue;
     let summary = "";
+    let historical: string | undefined;
     if (typeof m.content === "string") {
       try {
         const data = JSON.parse(m.content);
         if (!data?.snapshot) continue;
+        // A later read can contain our own result. Keep the numerical inputs
+        // preceding the last verified edit, never its expired IDs or refs.
+        if (beforeWrite) {
+          beforeWrite = false;
+          if (Array.isArray(data.elements)) {
+            const inputs = data.elements
+              .flatMap((e: Record<string, unknown>) => {
+                const label = e?.placeholder || e?.title || e?.label;
+                return e?.role === "AXTextField" &&
+                  e.fill === true &&
+                  !e.moreText &&
+                  typeof label === "string" &&
+                  label.length <= 60 &&
+                  typeof e.value === "string" &&
+                  /^-?\d{1,12}([.,]\d{1,6})?$/.test(e.value)
+                  ? [{ label, value: e.value }]
+                  : [];
+              })
+              .slice(0, 12);
+            if (inputs.length)
+              historical = JSON.stringify({ beforeLastVerifiedEdit: inputs });
+          }
+        }
+        if (!foundWrite && data.effect === "valueVerified") {
+          foundWrite = true;
+          beforeWrite = true;
+        }
         if (data.effect)
           summary = " Last effect: " + String(data.effect).slice(0, 40);
       } catch {
@@ -269,7 +359,8 @@ export function compactWindowMessages(messages: WireMessage[]) {
       ...m,
       content:
         "[Older Mac observation expired. Use current controls or request a fresh observation.]" +
-        summary,
+        summary +
+        (historical ? " Historical values only. " + historical : ""),
     };
   }
   return result;

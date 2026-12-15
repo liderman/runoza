@@ -56,15 +56,30 @@ export async function workspaceSearch(
     root.split("/").some((p) => p === "." || p === ".." || (!p && root !== ""))
   )
     throw new ExecutionError("FILE_PATH");
-  const matcher = new RegExp(
-    "^" +
-      glob
-        .replace(/[.+^${}()|[\]\\]/g, "\\$&")
-        .replace(/\*/g, ".*")
-        .replace(/\?/g, ".") +
-      "$",
-    "u",
-  );
+  // Keep the simple * and ? grammar (including nested paths) without
+  // constructing a backtracking regular expression from model input.
+  const pattern = Array.from(glob);
+  function matchesPath(path: string) {
+    const chars = Array.from(path);
+    let star = -1,
+      restart = 0,
+      i = 0,
+      j = 0;
+    while (i < chars.length) {
+      if (pattern[j] === "*") {
+        star = j++;
+        restart = i;
+      } else if (pattern[j] === "?" || pattern[j] === chars[i]) {
+        i++;
+        j++;
+      } else if (star >= 0) {
+        i = ++restart;
+        j = star + 1;
+      } else return false;
+    }
+    while (pattern[j] === "*") j++;
+    return j === pattern.length;
+  }
   const matches: {
     path: string;
     line: number;
@@ -74,13 +89,15 @@ export async function workspaceSearch(
   const queue = [root];
   let bytes = 0,
     visited = 0,
+    scannedFiles = 0,
     truncated = false;
-  while (queue.length) {
+  traversal: while (queue.length) {
     signal.throwIfAborted();
-    if (++visited > 200) {
+    if (visited >= 200) {
       truncated = true;
       break;
     }
+    visited++;
     const dir = queue.shift()!;
     let entries;
     try {
@@ -113,10 +130,15 @@ export async function workspaceSearch(
       }
       if (
         entry.kind !== "file" ||
-        !matcher.test(path.slice(root ? root.length + 1 : 0))
+        !matchesPath(path.slice(root ? root.length + 1 : 0))
       )
         continue;
-      if (++visited > 200 || entry.size > maxBytes - bytes) {
+      if (visited >= 200 || matches.length >= limit) {
+        truncated = true;
+        break traversal;
+      }
+      visited++;
+      if (entry.size > maxBytes - bytes) {
         truncated = true;
         continue;
       }
@@ -132,37 +154,36 @@ export async function workspaceSearch(
       bytes += Buffer.from(file.base64, "base64").length;
       if (bytes > maxBytes) {
         truncated = true;
-        break;
+        break traversal;
       }
       if (file.content === null) continue;
+      scannedFiles++;
       const lines = file.content.split("\n");
       for (let i = 0; i < lines.length; i++)
         if (lines[i]!.includes(query)) {
           if (matches.length >= limit) {
             truncated = true;
-            break;
+            break traversal;
           }
           const at = lines[i]!.indexOf(query),
             start = Math.max(0, at - 100);
           matches.push({
             path,
             line: i + 1,
-            text: lines[i]!.slice(start, start + 500),
+            text: lines[i]!.slice(
+              start,
+              Math.max(start + 500, at + query.length),
+            ),
             sha256: file.sha256,
           });
         }
-      if (matches.length >= limit || bytes >= maxBytes) {
-        truncated = true;
-        break;
-      }
     }
-    if (matches.length >= limit || bytes >= maxBytes || visited > 200) break;
   }
   return {
     matches,
     truncated,
     scannedBytes: bytes,
-    visited,
+    scannedFiles,
     excluded: ["symlinks", ".git", "node_modules", ".runoza", "dist"],
   };
 }

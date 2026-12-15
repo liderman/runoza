@@ -86,15 +86,38 @@ app.enableSandbox();
             emit({ id, result: "No computer actions" });
             continue;
           }
-          const { elements } = await computer.action({
-            ...lastJob,
-            id: message.id,
-            payload: {
-              ...lastJob.payload,
-              tool: "computer_snapshot",
-              args: {},
-            },
-          });
+          const observation = await computer
+            .action({
+              ...lastJob,
+              id: message.id,
+              payload: {
+                ...lastJob.payload,
+                tool: "computer_snapshot",
+                args: {},
+              },
+            })
+            .catch((error) => ({ error: String(error.message) }));
+          const elements = observation?.elements;
+          if (!Array.isArray(elements)) {
+            emit({
+              id,
+              error: observation?.error ?? "COMPUTER_OBSERVATION_UNAVAILABLE",
+              result: "Observation unavailable",
+            });
+            continue;
+          }
+          if (process.env.RUNOZA_EVAL_LEDGER === "1") {
+            const values = ["North", "South", "Example", "Reserve"].map(
+              (name) => {
+                const row = elements.find(
+                  (e) => e.placeholder === name || e.title === name,
+                );
+                return row?.fill ? row.value : Number(row?.value);
+              },
+            );
+            emit({ id, result: values.join("|") });
+            continue;
+          }
           const field = elements.find((e) => e.fill);
           const toggle = elements.find((e) => e.title === "Example");
           emit({ id, result: field.value + "|" + Number(toggle.value) });
@@ -108,6 +131,18 @@ app.enableSandbox();
         );
         emit({
           id,
+          tabs: win.contentView.children
+            .filter(
+              (entry) =>
+                entry instanceof WebContentsView &&
+                entry.webContents !== win.webContents,
+            )
+            .map((entry) => {
+              const url = entry.webContents.getURL();
+              return url && new URL(url).origin === origin
+                ? new URL(url).pathname
+                : null;
+            }),
           result:
             view && new URL(view.webContents.getURL()).origin === origin
               ? await view.webContents.executeJavaScript(

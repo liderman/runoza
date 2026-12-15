@@ -697,6 +697,134 @@ test("scoped permissions and independent reviewer preserve human control, ACL, b
       verdict = "allow";
     });
     await t.test(
+      "unresolved computer input records a manual decision without a model call",
+      async () => {
+        const run = await makeRun("arbiter", bob, "Inspect this window");
+        const device = randomUUID();
+        await sql`INSERT INTO desktop_devices(id,owner_id,token_hash,name,last_seen) VALUES (${device},${bob.id},${randomUUID()},'Test Mac',now())`.execute(
+          db,
+        );
+        await sql`UPDATE chat_runs SET browser_device_id=${device},browser_grant_id=gen_random_uuid(),coding_config=jsonb_build_object('computer',jsonb_build_object('grant',gen_random_uuid(),'control',true)) WHERE id=${run.id}`.execute(
+          db,
+        );
+        const click = await action(
+          run.id,
+          JSON.stringify({ snapshot: randomUUID(), ref: 1 }),
+          "computer_click",
+        );
+        const before = calls;
+        await review(click);
+        assert.equal(await status(click), "pending");
+        assert.equal(calls, before);
+        const decision = await sql<{
+          reason_code: string;
+          review_calls: number;
+        }>`SELECT reason_code,review_calls FROM permission_decisions WHERE action_id=${click}`.execute(
+          db,
+        );
+        assert.equal(decision.rows[0]?.reason_code, "POLICY_REQUIRES_HUMAN");
+        assert.equal(decision.rows[0]?.review_calls, 0);
+      },
+    );
+    await t.test(
+      "tab selection binds the reviewed URL and rechecks the inventory after review",
+      async () => {
+        const run = await makeRun(
+          "arbiter",
+          bob,
+          "Return to the catalog in the first tab",
+        );
+        const tabId = randomUUID();
+        const url = "https://library.test/catalog";
+        const select = () =>
+          action(run.id, JSON.stringify({ tabId }), "browser_tab_select");
+        const list = async (target: string) => {
+          const id = await action(run.id, "{}", "browser_tab_list");
+          const output = JSON.stringify({ tabs: [{ id: tabId, url: target }] });
+          await sql`UPDATE code_actions SET status='completed',output=${output} WHERE id=${id}`.execute(
+            db,
+          );
+        };
+        const missing = await select();
+        const before = calls;
+        await review(missing);
+        assert.equal(calls, before);
+        assert.equal(await status(missing), "pending");
+        await list(url);
+        const allowed = await select();
+        const binding = await attemptAutomaticApproval(
+          db,
+          allowed,
+          key,
+          AbortSignal.timeout(15000),
+        );
+        assert.equal(binding?.tabUrl, url);
+        assert.equal(await status(allowed), "approved");
+        await list(url);
+        const changed = await select();
+        gate = () => list("https://library.test/account");
+        try {
+          await review(changed);
+        } finally {
+          gate = undefined;
+        }
+        assert.equal(calls, before + 2);
+        assert.equal(await status(changed), "pending");
+        const reason = await sql<{
+          reason_code: string;
+        }>`SELECT reason_code FROM permission_decisions WHERE action_id=${changed}`.execute(
+          db,
+        );
+        assert.equal(reason.rows[0]?.reason_code, "POLICY_CHANGED");
+      },
+    );
+    await t.test(
+      "a browser control replaced during review cannot receive the earlier approval",
+      async () => {
+        const run = await makeRun(
+          "arbiter",
+          alice,
+          "Open the catalog in the current tab",
+        );
+        const snapshot = randomUUID();
+        const page = JSON.stringify({
+          snapshot,
+          url: "https://docs.example/catalog",
+          elements: [{ ref: 1, name: "Open catalog", role: "button" }],
+        });
+        const observed = await action(run.id, "{}", "browser_snapshot");
+        await sql`UPDATE code_actions SET status='completed',output=${page} WHERE id=${observed}`.execute(
+          db,
+        );
+        const click = await action(
+          run.id,
+          JSON.stringify({ snapshot, ref: 1 }),
+          "browser_click",
+        );
+        const before = calls;
+        gate = async () => {
+          const changed = await action(run.id, "{}", "browser_snapshot");
+          const next = JSON.stringify({ snapshot: randomUUID(), elements: [] });
+          await sql`UPDATE code_actions SET status='completed',output=${next} WHERE id=${changed}`.execute(
+            db,
+          );
+        };
+        try {
+          await review(click);
+        } finally {
+          gate = undefined;
+        }
+        assert.equal(calls, before + 1);
+        assert.equal(await status(click), "pending");
+        const decision = await sql<{
+          reason_code: string;
+        }>`SELECT reason_code FROM permission_decisions WHERE action_id=${click}`.execute(
+          db,
+        );
+        assert.equal(decision.rows[0]?.reason_code, "POLICY_CHANGED");
+      },
+    );
+    await t.test(
       "settings changes during review invalidate the pending approval",
       async () => {
         const r = await makeRun("arbiter"),

@@ -229,6 +229,23 @@ test("computer tasks require fresh evidence on follow-ups and after input", () =
     ),
   );
   assert.ok(requestsLiveComputer("Click the checkbox in Zed"));
+  for (const task of [
+    "В выбранном окне Mac прочитай оба поля. Пароль не трогай.",
+    "Проверь окно ZCode, не используй браузер",
+    "Read the Mac window. Do not open the browser.",
+  ])
+    assert.equal(
+      deviceScope(task, true, { control: true, grant: randomUUID() })
+        .windowTask,
+      true,
+      task,
+    );
+  for (const task of [
+    "Не открывай окно Mac",
+    "Do not use the computer. Explain how to open the app.",
+    "Не используй приложение, подскажи как открыть окно",
+  ])
+    assert.equal(requestsLiveComputer(task), false, task);
   assert.ok(!requestsLiveComputer("Расскажи о погоде"));
   assert.ok(!requestsLiveComputer("Не трогай окно, объясни как написать тест"));
   assert.equal(
@@ -527,6 +544,8 @@ test("Standalone window argument objects do not masquerade as a final answer", (
   );
 });
 import {
+  browserObservationValid,
+  requestedTabLink,
   windowObservationValid,
   windowRefreshHint,
 } from "../../packages/agent/src/device-scope.ts";
@@ -1320,4 +1339,191 @@ test("app and desktop path components do not require a live Mac observation", ()
     true,
   );
   assert.equal(requestsLiveComputer("Open the app and check the window"), true);
+});
+
+test("browser inputs must refer to the current controls including both drag endpoints", () => {
+  const snapshot = randomUUID();
+  const page = JSON.stringify({ snapshot, elements: [{ ref: 1 }, { ref: 2 }] });
+  const args = { snapshot, ref: 1 };
+  assert.ok(browserObservationValid(args, page));
+  assert.ok(browserObservationValid({ snapshot, fromRef: 1, toRef: 2 }, page));
+  assert.ok(!browserObservationValid({ snapshot, fromRef: 1, toRef: 3 }, page));
+  assert.ok(
+    !browserObservationValid({ ...args, snapshot: randomUUID() }, page),
+  );
+  assert.ok(!browserObservationValid({ ...args, ref: 4 }, page));
+  for (const output of [null, "{", "null", JSON.stringify({ snapshot })])
+    assert.equal(browserObservationValid(args, output), false);
+});
+
+test("Mac selection and launch only use exact IDs from the latest inventory", () => {
+  const w = new WindowTools();
+  const id = randomUUID();
+  const launch = randomUUID();
+  const defs = ["computer_select", "computer_launch"].map((name) => ({
+    name,
+    parameters: { properties: { id: { type: "string" } } },
+  }));
+  assert.deepEqual(w.restrict(defs), []);
+  const list = JSON.stringify({
+    windows: [{ id }, { id: launch, launch: true }],
+  });
+  w.record("computer_windows", false, list);
+  w.record("computer_snapshot", false, "{}");
+  assert.deepEqual(
+    w.restrict(defs).map((d) => d.parameters?.properties?.id),
+    [
+      { type: "string", enum: [id] },
+      { type: "string", enum: [launch] },
+    ],
+  );
+  assert.equal(w.acceptsWindow("computer_select", id), true);
+  assert.equal(w.acceptsWindow("computer_select", launch), false);
+  assert.equal(w.acceptsWindow("computer_launch", id), false);
+  assert.equal(w.acceptsWindow("computer_select", randomUUID()), false);
+  for (const [tool, failed, output] of [
+    ["computer_launch", false, "{}"],
+    ["computer_request_access", false, "{}"],
+    ["computer_windows", true, list],
+    ["computer_windows", false, "{"],
+    ["computer_windows", false, JSON.stringify({ windows: [{ id }, { id }] })],
+  ] as const) {
+    w.record("computer_windows", false, list);
+    w.record(tool, failed, output);
+    assert.deepEqual(w.restrict(defs), []);
+  }
+});
+
+test("named links requested in a new tab preserve the active document", () => {
+  const page = JSON.stringify({
+    elements: [
+      { ref: 1, name: "Details", role: "link", href: "https://example.test/a" },
+      { ref: 2, name: "Other", role: "link", href: "https://example.test/b" },
+    ],
+  });
+  const text = "Сначала проверь цену. Открой ссылку «Details» в НОВОЙ вкладке.";
+  assert.ok(requestedTabLink(text, page, 1));
+  assert.ok(requestedTabLink('Open the link "Details" in a new tab.', page));
+  assert.ok(!requestedTabLink(text, page, 2));
+  assert.ok(!requestedTabLink("Не открывай Details в новой вкладке", page));
+  assert.ok(!requestedTabLink("Open Details in a new tab.", null));
+});
+
+test("relative local edits expose only a named numeric change to review", () => {
+  const snapshot = randomUUID(),
+    windowScope = randomUUID();
+  const check = (request: string, value = "18", text = "23") =>
+    assessComputer(
+      "computer_fill",
+      JSON.stringify({ snapshot, ref: 1, text }),
+      JSON.stringify({
+        snapshot,
+        windowScope,
+        frontmost: true,
+        window: "Fixture",
+        elements: [
+          {
+            ref: 1,
+            role: "AXTextField",
+            placeholder: "North",
+            value,
+            fill: true,
+          },
+        ],
+      }),
+      { steps: [], request },
+    );
+  const target = {
+    app: "Fixture",
+    role: "AXTextField",
+    label: "North",
+    sortable: false,
+  };
+  assert.deepEqual(check("Add 5 to North"), {
+    routine: false,
+    target: { ...target, numericChange: 5 },
+  });
+  assert.deepEqual(check("Subtract 5 from North", "24", "19"), {
+    routine: false,
+    target: { ...target, numericChange: -5 },
+  });
+  for (const item of [
+    check("Add 5 to South"),
+    check("Add 50 to North"),
+    check("Add 5 to North", "0018"),
+  ])
+    assert.deepEqual(item, { routine: false, target });
+});
+
+test("Run is a separate command word, including next to Unicode app names", () => {
+  const snapshot = randomUUID();
+  const inspect = (window: string, title: string) =>
+    assessComputer(
+      "computer_click",
+      JSON.stringify({ snapshot, ref: 1 }),
+      JSON.stringify({
+        snapshot,
+        window,
+        frontmost: true,
+        elements: [{ ref: 1, role: "AXCheckBox", title, click: true }],
+      }),
+    );
+  assert.equal(inspect("Runóza AX fixture", "Example")?.routine, false);
+  assert.equal(inspect("Runóza", "Run"), undefined);
+  assert.equal(inspect("Tool — Window", "▶ Run…"), undefined);
+  assert.equal(inspect("Run (local)", "Example"), undefined);
+  assert.equal(inspect("Runóza Terminal", "Example"), undefined);
+});
+
+test("later reads keep the inputs to a verified calculation without stale controls", () => {
+  const w = new WindowTools();
+  const states = [
+    {
+      elements: [
+        {
+          ref: 1,
+          role: "AXTextField",
+          placeholder: "Count",
+          fill: true,
+          value: "43",
+        },
+        {
+          ref: 2,
+          role: "AXTextField",
+          placeholder: "Note",
+          fill: true,
+          value: "private note",
+        },
+      ],
+    },
+    { effect: "valueVerified" },
+    {},
+    {},
+  ];
+  const wire = states.flatMap((state, i) => {
+    const name = i === 1 ? "computer_fill" : "computer_snapshot";
+    const content = JSON.stringify({
+      ...state,
+      snapshot: "old-" + i,
+      extra: "x".repeat(900),
+    });
+    w.record(name, false, content);
+    return [
+      {
+        role: "assistant",
+        tool_calls: [{ id: String(i), function: { name } }],
+      },
+      { role: "tool", tool_call_id: String(i), content },
+    ];
+  });
+  const compact = compactWindowMessages(wire);
+  assert.ok(w.verifiedFill);
+  assert.match(
+    String(compact[1]?.content),
+    /beforeLastVerifiedEdit.*Count.*43/,
+  );
+  assert.doesNotMatch(String(compact[1]?.content), /old-0|private note|"ref"/);
+  assert.deepEqual(compact.slice(-4), wire.slice(-4));
+  w.record("computer_select", false, "{}");
+  assert.equal(w.verifiedFill, false);
 });

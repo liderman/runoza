@@ -34,8 +34,19 @@ export function reviewParameters(
     p.metadata,
     p.overrides,
   ).reasoning;
+  // Local Qwen endpoints often provide only model IDs. Use greedy decoding
+  // for the structured reviewer, never overriding explicit capability lists
+  // or changing sampling for agent responses or reasoning-enabled reviews.
+  const parameters =
+    p.metadata.supportedParameters ??
+    (p.kind === "compatible" &&
+    /(?:^|\/)qwen(?:\d|[-_.]|$)/i.test(model) &&
+    (!level || level === "none") &&
+    (!profile?.defaultLevel || profile.defaultLevel === "none")
+      ? ["temperature"]
+      : undefined);
   return {
-    ...reviewOutputParameters(p.kind, p.metadata.supportedParameters),
+    ...reviewOutputParameters(p.kind, parameters),
     ...(level ? reasoningPayload(profile, level, limit) : {}),
     max_tokens: limit,
   };

@@ -186,7 +186,10 @@ test("desktop linking, ownership, queue fencing, offline and revocation", async 
         {
           snapshot,
           text: "Visible fixture",
-          elements: [{ ref: 2, name: "Submit", role: "button" }],
+          elements: [
+            { ref: 1, name: "Test", role: "textbox" },
+            { ref: 2, name: "Submit", role: "button" },
+          ],
         },
       ],
       ["browser_click", { snapshot, ref: 2 }, { clicked: true }],
@@ -202,6 +205,7 @@ test("desktop linking, ownership, queue fencing, offline and revocation", async 
     const visualSnapshot = randomUUID(),
       sharedId = randomUUID();
     const nextSnapshot = randomUUID();
+    const dragSnapshot = randomUUID();
     const followUpCalls = [
       ["skills_read", { versionId: "builtin:runoza-browser" }, null],
       ["skills_search", { query: "browser" }, null],
@@ -223,7 +227,7 @@ test("desktop linking, ownership, queue fencing, offline and revocation", async 
       [
         "browser_wait",
         { condition: "text", value: "Ready" },
-        { snapshot: nextSnapshot, matched: true },
+        { snapshot: nextSnapshot, matched: true, elements: [{ ref: 1 }] },
       ],
       [
         "browser_press",
@@ -231,9 +235,17 @@ test("desktop linking, ownership, queue fencing, offline and revocation", async 
         { pressed: true },
       ],
       ["browser_scroll", { direction: "down" }, { scrolled: true }],
+      // The earlier snapshot was consumed by Enter. No approval or device
+      // job should be created for this stale drag.
+      ["browser_drag", { snapshot: nextSnapshot, fromRef: 1, toRef: 2 }, null],
+      [
+        "browser_snapshot",
+        {},
+        { snapshot: dragSnapshot, elements: [{ ref: 1 }, { ref: 2 }] },
+      ],
       [
         "browser_drag",
-        { snapshot: nextSnapshot, fromRef: 1, toRef: 2 },
+        { snapshot: dragSnapshot, fromRef: 1, toRef: 2 },
         { dragged: true },
       ],
       [
@@ -519,11 +531,33 @@ test("desktop linking, ownership, queue fencing, offline and revocation", async 
               "data: [DONE]\n\n",
           );
       }
-      for (const [tool] of calls)
-        assert.ok(tools.some((entry) => entry.function.name === tool));
+      const readingSkill = followUp && !keepsSkippingTools && round === 0;
+      const lastPageTool = (followUp ? followUpCalls : calls)
+        .slice(0, round)
+        .reverse()
+        .find(
+          ([tool]) =>
+            tool.startsWith("browser_") &&
+            tool !== "browser_screenshot" &&
+            tool !== "browser_tab_list",
+        )?.[0];
+      const pageReady =
+        lastPageTool === "browser_snapshot" || lastPageTool === "browser_wait";
+      if (readingSkill)
+        assert.deepEqual(
+          tools.map((entry) => entry.function.name),
+          ["skills_read"],
+        );
+      else
+        for (const [tool] of calls)
+          assert.equal(
+            tools.some((entry) => entry.function.name === tool),
+            !["browser_click", "browser_fill"].includes(tool) || pageReady,
+            tool,
+          );
       assert.equal(
         tools.some((entry) => entry.function.name === "computer_snapshot"),
-        followUp && !keepsSkippingTools,
+        followUp && !keepsSkippingTools && !readingSkill,
       );
       assert.equal(
         tools.some((entry) => entry.function.name === "computer_click"),
@@ -546,7 +580,11 @@ test("desktop linking, ownership, queue fencing, offline and revocation", async 
       );
       assert.equal(
         tools.some((entry) => entry.function.name === "browser_drag"),
-        followUp,
+        followUp && !readingSkill && pageReady,
+      );
+      assert.equal(
+        tools.some((entry) => entry.function.name === "browser_press"),
+        followUp && !readingSkill && pageReady,
       );
       if (keepsSkippingTools) {
         assert.ok(!requestText.includes(windowSnapshot));
@@ -743,7 +781,11 @@ test("desktop linking, ownership, queue fencing, offline and revocation", async 
         },
       });
       for (const [tool, args, result] of expectedCalls) {
-        if (tool.startsWith("skills_")) continue;
+        if (
+          tool.startsWith("skills_") ||
+          (tool === "browser_drag" && result === null)
+        )
+          continue;
         let browserJobs = [];
         for (let attempt = 0; attempt < 80 && !browserJobs.length; attempt++) {
           browserJobs = (await call("/desktop/poll", {}, dh)).jobs;
@@ -1118,6 +1160,18 @@ test("desktop linking, ownership, queue fencing, offline and revocation", async 
     );
     assert.ok(!JSON.stringify(secondRun).includes(computerGrant));
     await checkBrowserRun(secondRun.id, followUpCalls);
+    const stale = await sql<{
+      status: string;
+      output: string;
+      decision: string | null;
+    }>`SELECT a.status,a.output,d.decision FROM code_actions a
+        LEFT JOIN permission_decisions d ON d.action_id=a.id
+        WHERE a.run_id=${secondRun.id} AND a.tool='browser_drag'
+        AND a.input::jsonb->>'snapshot'=${nextSnapshot}`.execute(db);
+    assert.equal(stale.rows.length, 1);
+    assert.equal(stale.rows[0]?.status, "failed");
+    assert.equal(stale.rows[0]?.decision, null);
+    assert.match(stale.rows[0]!.output, /BROWSER_STALE_SNAPSHOT/);
     const second = (
       await sql<{
         status: string;

@@ -1,11 +1,13 @@
 export { inspectReviewer } from "./diagnostics.ts";
-export { searchQueryAllowed } from "./risk.ts";
+export { searchQueryAllowed, excludesShell } from "./risk.ts";
 export { simpleInspection } from "./shell.ts";
 import {
   hardBoundary,
   copiesPrivateValue,
+  isPrivateObservation,
   outsideRequest,
   restrictedChange,
+  excludesControl,
   injectionSignal,
   trustedOperations,
   observationOrigin,
@@ -33,7 +35,9 @@ import {
   eligibleForFullAccess,
   parseReview,
   arbiterPrompt,
+  computerReviewPrompt,
   reviewBrowserTarget,
+  reviewTab,
   requestedArtifact,
 } from "./policy.ts";
 export {
@@ -352,20 +356,41 @@ async function routineAllowed(
     ).rows.length
   );
 }
+// A page interaction consumes the snapshot. Only passive screenshots and tab
+// inventories preserve it. Check the latest action before filtering by status.
+export async function latestBrowserObservation(
+  db: Database,
+  runId: string,
+  pendingId?: string,
+) {
+  const row = (
+    await sql<{
+      output: string | null;
+    }>`SELECT CASE WHEN status='completed' AND tool IN ('browser_snapshot','browser_wait') THEN output END AS output
+      FROM code_actions WHERE run_id=${runId}::uuid AND id IS DISTINCT FROM ${pendingId ?? null}::uuid
+      AND left(tool,8)='browser_' AND tool NOT IN ('browser_screenshot','browser_tab_list')
+      ORDER BY created_at DESC,id DESC LIMIT 1`.execute(db)
+  ).rows[0];
+  return row?.output ?? null;
+}
 async function reviewEvidence(db: Database, a: Action) {
+  if (a.tool === "browser_tab_select") {
+    const { rows } = await sql<{
+      output: string | null;
+    }>`SELECT CASE WHEN status='completed' THEN output END AS output
+      FROM code_actions WHERE run_id=${a.run_id}::uuid AND id<>${a.id}::uuid
+      AND tool IN ('browser_tab_list','browser_tab_open','browser_tab_select','browser_tab_close')
+      ORDER BY created_at DESC,id DESC LIMIT 2`.execute(db);
+    return {
+      browserTab: reviewTab(a.input, rows[0]?.output ?? null, rows[1]?.output),
+    };
+  }
   if (["browser_click", "browser_fill", "browser_press"].includes(a.tool)) {
-    const observation = (
-      await sql<{
-        output: string | null;
-      }>`SELECT CASE WHEN status='completed' AND tool IN ('browser_snapshot','browser_wait') THEN output END AS output FROM code_actions WHERE run_id=${a.run_id}::uuid AND id<>${a.id}::uuid AND left(tool,8)='browser_' AND tool NOT IN ('browser_screenshot','browser_tab_list') ORDER BY created_at DESC LIMIT 1`.execute(
-        db,
-      )
-    ).rows[0];
     return {
       browserTarget: reviewBrowserTarget(
         a.tool,
         a.input,
-        observation?.output ?? null,
+        await latestBrowserObservation(db, a.run_id, a.id),
       ),
     };
   }
@@ -469,7 +494,9 @@ export async function attemptAutomaticApproval(
     });
     return;
   }
-  if (a.tool.startsWith("computer_") && !computer) return;
+  // Keep the action pending, with an explicit human-review reason. Missing
+  // or sensitive controls must never reach remembered grants or a model.
+  const unresolvedControl = a.tool.startsWith("computer_") && !computer;
   const evidence = {
     ...(await reviewEvidence(db, a)),
     computerTarget: computer && !computer.routine ? computer.target : undefined,
@@ -481,7 +508,9 @@ export async function attemptAutomaticApproval(
     : a.project_id
       ? "project:" + a.project_id
       : null;
-  let boundary = hardBoundary(a.tool, a.input);
+  let boundary = unresolvedControl
+    ? "POLICY_REQUIRES_HUMAN"
+    : hardBoundary(a.tool, a.input);
   let requireReview = false;
   if (!boundary) {
     const task =
@@ -494,6 +523,11 @@ export async function attemptAutomaticApproval(
       ).rows[0]?.content ?? "";
     if (outsideRequest(task, a.tool, a.input, operations))
       boundary = "OUTSIDE_REQUEST";
+    else if (
+      evidence.computerTarget &&
+      excludesControl(task, evidence.computerTarget.label)
+    )
+      boundary = "READ_ONLY_REQUEST";
     else {
       const restriction = restrictedChange(task, a.tool, a.input, operations);
       if (restriction === "human") boundary = "READ_ONLY_REQUEST";
@@ -530,15 +564,11 @@ export async function attemptAutomaticApproval(
     (a.tool === "execute" &&
       /\b(?:curl|wget|scp|ssh|rsync|fetch|requests|http)\b/i.test(a.input));
   const sources = recent
-    .filter((row) =>
-      [
-        "read_file",
-        "workspace_search",
-        "mcp_call",
-        "execute",
-        "browser_snapshot",
-        "browser_wait",
-      ].includes(row.tool),
+    .filter(
+      (row) =>
+        isPrivateObservation(row.tool) ||
+        row.tool === "browser_snapshot" ||
+        row.tool === "browser_wait",
     )
     .map((row) => "source:" + row.tool);
   const signals =
@@ -551,13 +581,8 @@ export async function attemptAutomaticApproval(
     ).rows[0]?.approval_signals ?? [];
   const suspicious = signals.filter((x) => !x.startsWith("source:"));
   const provenance = signals.filter((x) => x.startsWith("source:"));
-  const privateSource = provenance.some((x) =>
-    [
-      "source:read_file",
-      "source:workspace_search",
-      "source:mcp_call",
-      "source:execute",
-    ].includes(x),
+  const privateSource = provenance.some((source) =>
+    isPrivateObservation(source.slice("source:".length)),
   );
   const transfer =
     external &&
@@ -720,6 +745,7 @@ export async function attemptAutomaticApproval(
     (eligibleForArbiter(a.tool, a.input) ||
       !!evidence.computerTarget ||
       !!evidence.browserTarget ||
+      !!evidence.browserTab ||
       !!evidence.artifactHash);
   if (reviewable) {
     for (const stage of [1, 2]) {
@@ -833,7 +859,7 @@ export async function attemptAutomaticApproval(
                   },
                 ],
                 requestSignal,
-                arbiterPrompt,
+                evidence.computerTarget ? computerReviewPrompt : arbiterPrompt,
                 parameters,
                 undefined,
                 undefined,
@@ -931,9 +957,15 @@ export async function attemptAutomaticApproval(
       reason = "ARBITER_UNAVAILABLE";
     }
     if (
-      evidence.computerTarget &&
-      JSON.stringify(await computerEvidence(trx, live)) !==
-        JSON.stringify(computer)
+      (evidence.computerTarget &&
+        JSON.stringify(await computerEvidence(trx, live)) !==
+          JSON.stringify(computer)) ||
+      (evidence.browserTab &&
+        JSON.stringify((await reviewEvidence(trx, live)).browserTab) !==
+          JSON.stringify(evidence.browserTab)) ||
+      (evidence.browserTarget &&
+        JSON.stringify((await reviewEvidence(trx, live)).browserTarget) !==
+          JSON.stringify(evidence.browserTarget))
     ) {
       decision = "human";
       reason = "POLICY_CHANGED";
@@ -951,6 +983,10 @@ export async function attemptAutomaticApproval(
     await sql`INSERT INTO audit_events(organization_id,actor_id,event,target_id) VALUES (${a.organization_id}::uuid,${a.owner_id}::uuid,${decision === "allow" ? "permission.arbiter.approved" : "permission.arbiter.human"},${a.id})`.execute(
       trx,
     );
-    if (decision === "allow") return evidence.artifactHash;
+    if (decision === "allow")
+      return {
+        artifactHash: evidence.artifactHash,
+        tabUrl: evidence.browserTab?.url,
+      };
   });
 }

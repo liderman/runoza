@@ -64,9 +64,11 @@ test(
         allowInsecureOidc: false,
       },
     });
+    let provisioned = false;
     try {
       await migrate(db);
       await storage.provision();
+      provisioned = true;
       const base = await app.listen({ host: "127.0.0.1", port: 0 });
       const org = (
         await sql<{
@@ -786,7 +788,7 @@ test(
           );
           const r = await run(
             "full",
-            "Check the sample configuration. READ_RECOVERY",
+            "Read sample.json. READ_RECOVERY. No commands. Return only the number.",
           );
           const start = modelPayloads.length;
           await executeRun(db, key, r.id, agent);
@@ -800,6 +802,35 @@ test(
             /LOCAL_EXECUTION_FAILED/,
           );
           assert.match(actions[1].output, /42/);
+          const menus = modelPayloads
+            .slice(start)
+            .map((request) =>
+              (request.tools as { function: { name: string } }[]).map(
+                (t) => t.function.name,
+              ),
+            );
+          assert.deepEqual(menus[0], ["read_file"]);
+          assert.ok(menus[1]!.includes("write_file"));
+          assert.ok(
+            menus.every(
+              (tools) =>
+                tools.includes("read_file") && !tools.includes("execute"),
+            ),
+          );
+          const answer = await sql<{
+            content: string;
+          }>`SELECT m.content FROM messages m JOIN chat_runs r ON r.assistant_message_id=m.id WHERE r.id=${r.id}`.execute(
+            db,
+          );
+          assert.equal(answer.rows[0]?.content, "42");
+          const deltas =
+            await sql`SELECT payload FROM run_events WHERE run_id=${r.id} AND payload->>'type'='message.delta'`.execute(
+              db,
+            );
+          assert.doesNotMatch(
+            JSON.stringify(deltas.rows),
+            /Checking the file now/,
+          );
           assert.equal(
             (await call("/conversations/" + r.conversation_id)).runs[0].status,
             "completed",
@@ -1072,13 +1103,17 @@ test(
         );
       });
     } finally {
-      for await (const o of storage.objects()) await storage.remove(o.key);
-      storage.close();
-      await app.close();
-      await fixture.close();
-      await db.destroy();
-      await root.query("DROP DATABASE " + name + " WITH (FORCE)");
-      await root.end();
+      try {
+        if (provisioned)
+          for await (const o of storage.objects()) await storage.remove(o.key);
+      } finally {
+        storage.close();
+        await app.close();
+        await fixture.close();
+        await db.destroy();
+        await root.query("DROP DATABASE " + name + " WITH (FORCE)");
+        await root.end();
+      }
     }
   },
 );

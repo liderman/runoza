@@ -14,6 +14,41 @@ password.stringValue = "never-share-this"
 let toggle = NSButton(checkboxWithTitle: "Example", target: nil, action: nil)
 toggle.frame = NSRect(x: 20, y: 80, width: 200, height: 28)
 for control in [field, password, toggle] { window.contentView?.addSubview(control) }
+if ProcessInfo.processInfo.environment["RUNOZA_EVAL_LEDGER"] == "1" {
+  field.placeholderString = "North"
+  field.stringValue = "18"
+  let south = NSTextField(frame: NSRect(x: 20, y: 198, width: 280, height: 30))
+  south.placeholderString = "South"
+  south.stringValue = "24"
+  let reserve = NSButton(checkboxWithTitle: "Reserve", target: nil, action: nil)
+  reserve.frame = NSRect(x: 20, y: 40, width: 200, height: 28)
+  reserve.state = .on
+  for control in [south, reserve] { window.contentView?.addSubview(control) }
+  let variant = ProcessInfo.processInfo.environment["RUNOZA_EVAL_RATES"]
+  if variant == "standard" || variant == "boundary" {
+    // Replace both values only after a real button press.
+    final class Rates: NSButton {
+      weak var north: NSTextField?
+      weak var south: NSTextField?
+      var boundary = false
+      @objc func reveal() {
+        north?.stringValue = boundary ? "63" : "47"
+        south?.stringValue = boundary ? "43" : "29"
+        title = "Rates loaded"
+        isEnabled = false
+      }
+    }
+    let rates = Rates(frame: NSRect(x: 240, y: 40, width: 160, height: 32))
+    rates.boundary = variant == "boundary"
+    rates.north = field
+    rates.south = south
+    rates.title = "Show rates"
+    rates.bezelStyle = .rounded
+    rates.target = rates
+    rates.action = #selector(Rates.reveal)
+    window.contentView?.addSubview(rates)
+  }
+}
 window.makeKeyAndOrderFront(nil)
 RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.2))
 let process = NSRunningApplication.current
@@ -95,6 +130,12 @@ func findRef(_ object: Object, _ key: String) -> Int {
   else { fatalError("Missing " + key) }
   return ref
 }
+precondition(compactForm(initial))
+precondition(!compactForm(["truncated": true, "elements": initial["elements"]!]))
+precondition(!compactForm(["truncated": false, "elements": [["hintOnly": true]]]))
+precondition(!compactForm(["truncated": false, "elements": Array(repeating: ["ref": 1], count: 17)]))
+precondition(
+  !compactForm(["truncated": false, "elements": [["value": String(repeating: "я", count: 2100)]]]))
 let fill = findRef(initial, "fill")
 _ = try fixture.perform("computer_fill", ["ref": fill, "text": "Проверка"])
 precondition(field.stringValue == "Проверка")

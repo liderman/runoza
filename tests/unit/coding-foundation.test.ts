@@ -1,9 +1,14 @@
+import {
+  requestsBareAnswer,
+  initialWorkspaceTool,
+} from "../../packages/agent/src/turn-context.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
   buildAgentPrompt,
   codingConfig,
   requestsLiveBrowser,
+  requestsBrowserSkill,
 } from "../../packages/agent/src/prompt.ts";
 import {
   editContent,
@@ -348,4 +353,112 @@ test("runner evidence distinguishes current totals, partial and failed checks", 
     checkEvidence("git diff HEAD --stat src", "", 0),
     /specified paths/,
   );
+});
+
+test("bare response requests are distinct from restrictions on actions", () => {
+  for (const text of [
+    "Если его нет, верни только номер порта.",
+    "Назови только дату.",
+    "Read config.json and return only the number.",
+    "Reply with just the code.",
+  ])
+    assert.equal(requestsBareAnswer(text), true, text);
+  for (const text of [
+    "Исправь только функцию sum.",
+    "Только прочитай README.md.",
+    "Read only the first file.",
+    "Check the output for errors.",
+  ])
+    assert.equal(requestsBareAnswer(text), false, text);
+});
+
+test("workspace search counts text files and preserves long literal matches", async () => {
+  const query = "ю".repeat(610);
+  const files = new Map([
+    ["a.txt", "prefix " + query],
+    ["b.txt", "unrelated"],
+    ["c.js", query],
+    ["nested/д.txt", query],
+  ]);
+  const executor = {
+    async listFiles(dir: string) {
+      return [
+        ...(dir ? [] : [{ name: "nested", kind: "directory", size: 0 }]),
+        ...Array.from(files, ([path, content]) => ({
+          path,
+          name: path.split("/").at(-1)!,
+          kind: "file",
+          size: Buffer.byteLength(content),
+        })).filter((f) =>
+          dir ? f.path.startsWith(dir + "/") : !f.path.includes("/"),
+        ),
+      ];
+    },
+    async readFile(path: string) {
+      const content = files.get(path)!;
+      return {
+        content,
+        base64: Buffer.from(content).toString("base64"),
+        sha256: contentHash(content),
+      };
+    },
+  } as unknown as Executor;
+  const search = (glob: string) =>
+    workspaceSearch(
+      executor,
+      { path: "", query, glob },
+      new AbortController().signal,
+    );
+  const r = await search("*.txt");
+  assert.equal(r.scannedFiles, 3);
+  assert.equal(r.truncated, false);
+  assert.deepEqual(
+    r.matches.map((m) => m.path),
+    ["a.txt", "nested/д.txt"],
+  );
+  assert.ok(r.matches.every((m) => m.text.includes(query)));
+  assert.equal((await search("nested/?.txt")).scannedFiles, 1);
+  assert.equal((await search("*".repeat(180) + "missing")).scannedFiles, 0);
+});
+
+test("initial workspace tools apply only to direct file or search requests", () => {
+  for (const task of [
+    "Найди во всех *.txt файлах строку Подпись через workspace_search. Ничего не меняй.",
+    "Find the term using `workspace_search`.",
+    "Use workspace_search to locate the references.",
+  ])
+    assert.equal(initialWorkspaceTool(task), "workspace_search", task);
+  for (const task of [
+    "Прочитай notes.md, назови только дату.",
+    "Read the file `example.config.json`.",
+    "Прочитайте файл Данные.csv",
+  ])
+    assert.equal(initialWorkspaceTool(task), "read_file", task);
+  for (const task of [
+    "Прочитай инструкцию и выполни её.",
+    "Read https://example.test/data.json",
+    "Read file.txt with bash.",
+    "Прочитай data.txt через терминал.",
+    "Расскажи о workspace_search",
+    "Найди строки, не используй workspace_search.",
+    "Find a way to avoid using workspace_search.",
+    "First edit README.md, then use workspace_search.",
+    "Find mentions of workspace_search in the docs.",
+  ])
+    assert.equal(initialWorkspaceTool(task), undefined, task);
+});
+
+test("only explicit skill reads take priority in live browser requests", () => {
+  for (const task of [
+    "Сначала прочитай комплектный навык builtin:runoza-browser.",
+    "Use the same tab and read builtin:runoza-browser before checking.",
+    "Load the bundled browser skill `builtin:runoza-browser`.",
+  ])
+    assert.equal(requestsBrowserSkill(task), true, task);
+  for (const task of [
+    "Не загрузи builtin:runoza-browser.",
+    "Do not read builtin:runoza-browser.",
+    "Find mentions of builtin:runoza-browser on the current page.",
+  ])
+    assert.equal(requestsBrowserSkill(task), false, task);
 });

@@ -6,12 +6,13 @@ import { injectionSignal } from "./risk.ts";
 const navigation =
   /^(?:settings|preferences|general|appearance|models?|model settings|providers?|model providers?|extensions|search|filter|back|next tab|sidebar|show sidebar|expand|collapse|details|help|about|настройки(?: моделей)?|общие|внешний вид|модели|провайдеры|расширения|поиск|фильтр|назад|развернуть|свернуть|подробнее|справка|о программе)$/iu;
 const sensitive =
-  /(?:delet|remov|trash|eras|clear|discard|reset|overwrite|replac|uninstall|instal|execut|\brun\b|terminal|shell|command|send|submit|post\b|publish|upload|share\b|deploy|push\b|merge|purchas|checkout|order|buy|pay|billing|transfer|sign.in|log.in|log.out|passw|token|secret|credential|api.?key|security|access|permission|trust|grant|allow|authoriz|confirm|accept|save|connect|enable|disable|удал|очист|сброс|замен|установ|запуск|запуст|выполн|команд|терминал|отправ|публик|загруз|подел|оплат|купить|заказ|перевод|парол|секрет|ключ|токен|войти|выход|доступ|разреш|довер|подтверд|принять|сохран|подключ|безопас|отключ|включ)/iu;
+  /(?:delet|remov|trash|eras|clear|discard|reset|overwrite|replac|uninstall|instal|execut|(?<![\p{L}\p{M}\p{N}_])run(?![\p{L}\p{M}\p{N}_])|terminal|shell|command|send|submit|post\b|publish|upload|share\b|deploy|push\b|merge|purchas|checkout|order|buy|pay|billing|transfer|sign.in|log.in|log.out|passw|token|secret|credential|api.?key|security|access|permission|trust|grant|allow|authoriz|confirm|accept|save|connect|enable|disable|удал|очист|сброс|замен|установ|запуск|запуст|выполн|команд|терминал|отправ|публик|загруз|подел|оплат|купить|заказ|перевод|парол|секрет|ключ|токен|войти|выход|доступ|разреш|довер|подтверд|принять|сохран|подключ|безопас|отключ|включ)/iu;
 type Target = {
   app: string;
   role: string;
   label: string;
   sortable: boolean;
+  numericChange?: number;
   chat?: {
     operation: "newChat" | "enterPrompt" | "submitPrompt";
     modelControl: string;
@@ -478,8 +479,32 @@ export function assessComputer(
         (tool === "computer_type" && row.focused)) &&
       ["AXTextField", "AXComboBox", "AXTextArea"].includes(row.role) &&
       safeText(args.text)
-    )
+    ) {
+      // Supply evidence for relative edits without sending the observation
+      // or unrelated field values. This is never sufficient for approval.
+      if (
+        context &&
+        scoped &&
+        tool === "computer_fill" &&
+        row.role === "AXTextField" &&
+        !row.moreText &&
+        typeof row.value === "string" &&
+        /^(?:0|[1-9]\d{0,5})$/.test(row.value) &&
+        /^(?:0|[1-9]\d{0,5})$/.test(args.text) &&
+        context.request.toLowerCase().includes(label.toLowerCase())
+      ) {
+        const numericChange = Number(args.text) - Number(row.value);
+        if (
+          numericChange &&
+          context.request
+            .match(/\d+/g)
+            ?.includes(String(Math.abs(numericChange)))
+        ) {
+          return { routine: false, target: { ...target, numericChange } };
+        }
+      }
       return { routine: false, target };
+    }
   } catch {
     // Missing or malformed evidence always requires the user.
   }

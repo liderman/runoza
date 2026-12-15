@@ -475,12 +475,19 @@ function createBrowserPanel(window) {
       controller.signal,
       AbortSignal.timeout(16000),
     ]);
-    tasks.set(job.id, controller);
     const { args } = payload;
     const scoped = payload.tool === "browser_scoped";
     const tool = scoped ? payload.operation : payload.tool;
     if (
       scoped &&
+      tool === "browser_tab_select" &&
+      (typeof payload.expectedTabUrl !== "string" ||
+        !browserUrl(payload.expectedTabUrl))
+    )
+      throw Error("BROWSER_INPUT_INVALID");
+    if (
+      scoped &&
+      tool !== "browser_tab_select" &&
       (![
         "browser_snapshot",
         "browser_wait",
@@ -493,6 +500,7 @@ function createBrowserPanel(window) {
         !payload.expectedOrigin.startsWith("https://"))
     )
       throw Error("BROWSER_INPUT_INVALID");
+    tasks.set(job.id, controller);
     const checkScope = () => {
       if (
         panel !== scope ||
@@ -557,6 +565,17 @@ function createBrowserPanel(window) {
       }
       if (tool === "browser_tab_select" || tool === "browser_tab_close") {
         await ensureVisible();
+        // The user can navigate the destination while the reviewer is running.
+        // Compare the full address immediately before the synchronous switch.
+        if (scoped) {
+          const tab = scope.tabs.get(args?.tabId);
+          if (
+            !tab ||
+            tab.contents.isLoading() ||
+            tab.contents.getURL() !== payload.expectedTabUrl
+          )
+            throw Error("BROWSER_STALE_SNAPSHOT");
+        }
         tabAction(
           scope.id,
           tool === "browser_tab_select" ? "select" : "close",

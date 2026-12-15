@@ -64,7 +64,7 @@ import {
 import { readRunPlan, writeRunPlan } from "@runoza/resources";
 import {
   BROWSER_ACCESS_PROMPT,
-  BROWSER_SKILL_ID,
+  requestsBrowserSkill,
   BROWSER_SKILL_HINT,
   PLANNING_PROMPT,
   requestsLiveBrowser,
@@ -97,6 +97,8 @@ import {
   currentClock,
   withClock,
   requiresWebSearch,
+  requestsBareAnswer,
+  initialWorkspaceTool,
   requiresSourceAudit,
   fileOnlyAudit,
 } from "./turn-context.ts";
@@ -196,6 +198,8 @@ import {
   deviceInstructions,
   windowRefreshHint,
   windowObservationValid,
+  browserObservationValid,
+  requestedTabLink,
   controlNotice,
   COMPUTER_SKILL_ID,
 } from "./device-scope.ts";
@@ -204,6 +208,8 @@ import { createSkillTools } from "./skill-tools.ts";
 export { BROWSER_SKILL_HINT } from "./prompt.ts";
 import {
   attemptAutomaticApproval,
+  latestBrowserObservation,
+  excludesShell,
   simpleInspection,
 } from "@runoza/permissions";
 import { inSpan, startSpan, failure, recordMetrics } from "@runoza/telemetry";
@@ -499,6 +505,7 @@ export class PiAgentRuntime implements AgentRuntime {
     const config = initialScope.coding_config;
     const latest = input.history.at(-1);
     const currentRequest = latest?.role === "user" ? latest.content : "";
+    let bareAnswer = requestsBareAnswer(currentRequest);
     const continuation = /^(?:продолж(?:и|ай)|дальше|continue|resume)[.! ]*$/iu;
     const previous =
       continuation.test(currentRequest.trim()) && config?.computer?.canRequest
@@ -698,7 +705,7 @@ export class PiAgentRuntime implements AgentRuntime {
           : name === "edit_file"
             ? "Replace exactly one unique UTF-8 fragment in a relative workspace file, preserving all other bytes. Requires current SHA-256, approval and an exact match. Maximum 1 MiB file, 60000 bytes per fragment. Never force a stale edit."
             : name === "workspace_search"
-              ? "Search literal text in relative workspace files with a bounded traversal. path=empty searches the workspace root; glob supports * and ?. Excludes symlinks, secret and internal paths, generated/dependency folders. Returns line numbers, SHA-256, budgets and truncation; no results is not proof of absence when truncated. Requires approval."
+              ? "Search literal text in relative workspace files with a bounded traversal. path=empty searches the workspace root; glob supports * and ?. Excludes symlinks, secret and internal paths, generated/dependency folders. scannedFiles counts text files searched, including files without matches. Returns line numbers, SHA-256, budgets and truncation; no results is not proof of absence when truncated. Requires approval."
               : name.startsWith("mcp_")
                 ? "Use mcp_search to find enabled connections and tools, then mcp_schema for the specific tool before mcp_call. Only refresh mcp_list if the schema is not cached; do not repeatedly load whole catalogs. Execution requires approval; metadata never grants permission."
                 : name === "files_export"
@@ -1087,8 +1094,14 @@ export class PiAgentRuntime implements AgentRuntime {
             }
             // A fabricated or previous-run reference can never pass Electron's
             // snapshot check. Ask for a new observation before prompting the user.
-            if (deviceTool && Object.hasOwn(args as object, "snapshot")) {
-              const { snapshot } = args as { snapshot: string };
+            const invalidWindow =
+              (computer === "computer_select" ||
+                computer === "computer_launch") &&
+              !windows.acceptsWindow(computer, (args as { id: string }).id);
+            if (
+              invalidWindow ||
+              (deviceTool && Object.hasOwn(args as object, "snapshot"))
+            ) {
               const previousWindow = computer
                 ? (
                     await sql<{
@@ -1099,24 +1112,42 @@ export class PiAgentRuntime implements AgentRuntime {
                     )
                   ).rows[0]
                 : undefined;
-              const known = computer
-                ? windowObservationValid(
-                    computer,
-                    args as { snapshot: string; ref?: number },
-                    previousWindow,
-                  )
-                : (
-                    await sql`SELECT 1 FROM code_actions WHERE run_id=${input.id}::uuid AND tool IN ('browser_snapshot','browser_wait') AND status='completed' AND CASE WHEN output IS JSON OBJECT THEN output::jsonb->>'snapshot' END=${snapshot} LIMIT 1`.execute(
-                      db,
-                    )
-                  ).rows.length > 0;
+              const page = browser
+                ? await latestBrowserObservation(db, input.id)
+                : null;
+              const newTab =
+                browser === "browser_click" &&
+                requestedTabLink(
+                  currentRequest,
+                  page,
+                  (args as { ref: number }).ref,
+                );
+              const known =
+                invalidWindow || newTab
+                  ? false
+                  : computer
+                    ? windowObservationValid(
+                        computer,
+                        args as { snapshot: string; ref?: number },
+                        previousWindow,
+                      )
+                    : browserObservationValid(
+                        args as { snapshot: string },
+                        page,
+                      );
               if (!known) {
-                const output = computer
-                  ? previousWindow?.output &&
-                    /"frontmost"\s*:\s*false/.test(previousWindow.output)
-                    ? "COMPUTER_FOCUS_REQUIRED. Use computer_focus on the selected window first. Check the returned controls and use the fresh snapshot."
-                    : windowRefreshHint(computer, canView)
-                  : "BROWSER_STALE_SNAPSHOT. Take a fresh browser_snapshot and use its exact ID and ref. References from earlier snapshots or runs cannot be reused.";
+                const output = newTab
+                  ? !config?.browserTabs
+                    ? "This request requires a new tab, but tab tools are unavailable. Keep the current page open and report the limitation."
+                    : "This link must open in a new tab. Use browser_tab_open with the exact href from the page. Keep the current tab open."
+                  : invalidWindow
+                    ? "COMPUTER_INPUT_INVALID. Call computer_windows first. Use an exact listed id and computer_launch only for launch:true."
+                    : computer
+                      ? previousWindow?.output &&
+                        /"frontmost"\s*:\s*false/.test(previousWindow.output)
+                        ? "COMPUTER_FOCUS_REQUIRED. Use computer_focus on the selected window first. Check the returned controls and use the fresh snapshot."
+                        : windowRefreshHint(computer, canView)
+                      : "BROWSER_STALE_SNAPSHOT. Take a fresh browser_snapshot and use its exact ID and ref. References from earlier snapshots or runs cannot be reused.";
                 const failed = (
                   await sql<{
                     id: string;
@@ -1141,7 +1172,7 @@ export class PiAgentRuntime implements AgentRuntime {
             ).rows[0]!;
             const actionId = a.id;
             if (!computer) await input.onTool?.(a.id);
-            const reviewedArtifact = await attemptAutomaticApproval(
+            const reviewed = await attemptAutomaticApproval(
               db,
               a.id,
               this.providerKey,
@@ -1240,6 +1271,7 @@ export class PiAgentRuntime implements AgentRuntime {
                   signal,
                   claimed.origin ?? undefined,
                   computer ? computerAccess?.grant : undefined,
+                  reviewed?.tabUrl,
                 );
                 await authorized("code");
                 if (
@@ -1728,9 +1760,9 @@ export class PiAgentRuntime implements AgentRuntime {
                 if (!data.length || data.length > 1048576)
                   throw new ExecutionError("ARTIFACT_INVALID");
                 if (
-                  reviewedArtifact &&
+                  reviewed?.artifactHash &&
                   createHash("sha256").update(data).digest("hex") !==
-                    reviewedArtifact
+                    reviewed.artifactHash
                 )
                   throw new ExecutionError("FILE_CONFLICT");
                 fileId = await save(value, data);
@@ -2217,7 +2249,9 @@ export class PiAgentRuntime implements AgentRuntime {
               : bounded.execute(...args),
         };
       };
+      const noShell = excludesShell(currentRequest);
       const permittedTools = tools
+        .filter((tool) => !noShell || tool.name !== "execute")
         .filter((tool) => !fileOnly || tool.name === "read_file")
         .filter(
           (tool) =>
@@ -2543,7 +2577,7 @@ export class PiAgentRuntime implements AgentRuntime {
       const verifyBrowser =
         resumeCaptcha ||
         (!fileOnly && browserEnabled && requestsLiveBrowser(currentRequest));
-      const asksForBrowserSkill = currentRequest.includes(BROWSER_SKILL_ID);
+      const asksForBrowserSkill = requestsBrowserSkill(currentRequest);
       const searchAvailable = boundedTools.some((t) => t.name === "web_search");
       let focusSearch =
         !fileOnly &&
@@ -2567,6 +2601,17 @@ export class PiAgentRuntime implements AgentRuntime {
         !!(initialScope.desktop_workspace_id || initialScope.project_id) &&
         boundedTools.some((tool) => tool.name === "read_file") &&
         requiresSourceAudit(currentRequest);
+      let workspaceTool =
+        initialScope.mode === "code" &&
+        !focusSearch &&
+        !sourceAudit &&
+        !verifyBrowser &&
+        !verifyComputer &&
+        !devices.windowTask
+          ? initialWorkspaceTool(currentRequest)
+          : undefined;
+      if (!boundedTools.some((tool) => tool.name === workspaceTool))
+        workspaceTool = undefined;
       let auditRead = false;
       let auditBlocked = false;
       const observeAudit = (tool: string, failed: boolean) => {
@@ -2637,6 +2682,25 @@ export class PiAgentRuntime implements AgentRuntime {
             ? "computer_snapshot"
             : nextComputerObservation(name, failed, !!computerAccess.visual);
       };
+      // Mirror latestBrowserObservation for the model menu. Device dispatch
+      // still validates the exact ID and refs, including calls batched together.
+      let pageReady = false;
+      let tabLink = false;
+      const observePage = (
+        tool: string,
+        failed: boolean,
+        output: string | null,
+      ) => {
+        if (
+          !isBrowserTool(tool) ||
+          tool === "browser_screenshot" ||
+          tool === "browser_tab_list"
+        )
+          return;
+        pageReady =
+          !failed && (tool === "browser_snapshot" || tool === "browser_wait");
+        tabLink = pageReady && requestedTabLink(currentRequest, output);
+      };
       if (recovered) {
         const results = await sql<{
           tool: string;
@@ -2657,6 +2721,7 @@ export class PiAgentRuntime implements AgentRuntime {
         for (const row of results.rows) {
           currentResults.add(row.tool);
           observeAudit(row.tool, !!row.failed);
+          observePage(row.tool, !!row.failed, row.output);
           if (row.evidenceArgs)
             completion?.observe(
               row.tool,
@@ -2724,6 +2789,19 @@ export class PiAgentRuntime implements AgentRuntime {
             !verifyComputer &&
             input.newImageIds?.length &&
             !currentResults.has("analyze_image");
+          const browserSkillFirst =
+            verifyBrowser &&
+            asksForBrowserSkill &&
+            !verificationRequired &&
+            !resumeCaptcha &&
+            !imageFirst &&
+            !currentResults.has("skills_read") &&
+            boundedTools.some((tool) => tool.name === "skills_read");
+          const firstTool = searchFirst
+            ? "web_search"
+            : !verificationRequired && !imageFirst && !currentResults.size
+              ? workspaceTool
+              : undefined;
           const stream = managedStream(
             m as Model<"openai-completions">,
             c,
@@ -2753,6 +2831,14 @@ export class PiAgentRuntime implements AgentRuntime {
                     if (name === VERIFICATION_TOOL)
                       return verificationAvailable;
                     if (verificationRequired) return false;
+                    if (
+                      !pageReady &&
+                      isBrowserTool(name) &&
+                      allBrowserTools[name].parameters.required.includes(
+                        "snapshot",
+                      )
+                    )
+                      return false;
                     return !(
                       isBrowserTool(name) &&
                       (browserVerification || verificationAttempted)
@@ -2803,6 +2889,31 @@ export class PiAgentRuntime implements AgentRuntime {
                   body.messages = withClock(
                     body.messages,
                     instructions +
+                      (browserSkillFirst
+                        ? "\nRead the requested browser skill now with skills_read and versionId builtin:runoza-browser. Wait for its result before observing the live tab."
+                        : firstTool === "workspace_search"
+                          ? "\nUse workspace_search now with a literal query, a relative path (empty for the workspace root) and the requested glob."
+                          : initialScope.mode === "code" &&
+                              !devices.windowTask &&
+                              !focusSearch &&
+                              !verifyBrowser
+                            ? "\nFor a named workspace file, try read_file with the given relative path first. If you need to locate it, use workspace_list in the selected workspace. Do not search the host filesystem or guess absolute directories."
+                            : "") +
+                      (bareAnswer
+                        ? "\nThe user requires an exact answer format. Make tool calls silently. On success return only the requested value or data, without progress text, labels or Markdown wrappers. Never guess a missing result. Report failures or uncertainty honestly."
+                        : "") +
+                      (verifyBrowser || verifyComputer || devices.windowTask
+                        ? "\nEach device snapshot is single-use. Return only one device action in this response, even for multiple changes. Wait for its result before choosing the next control. Never reuse an earlier snapshot ID. Skip narration of routine tool steps. Keep the language of the user's request throughout, even if the app uses another language. For Russian requests report verified results in Russian unless asked otherwise. Omit internal refs and action logs."
+                        : "") +
+                      (tabLink && config?.browserTabs
+                        ? "\nFor the named link requested in a new tab, use browser_tab_open with its exact href. Clicking it or navigating would replace the current page. Return with browser_tab_select using the original tab ID."
+                        : "") +
+                      (windows.verifiedFill
+                        ? "\nA field was already filled and verified in this run. Later observations include your own edits. Keep the inputs observed after any requested refresh and before the edit for calculations and conditions. Do not recalculate with your own output or repeat a completed change. When asked to recheck several fields, use one fresh computer_snapshot after the last edit and compare all visible values against the original request. Use computer_find only for missing controls."
+                        : "") +
+                      (devices.windowTask
+                        ? "\nA partial result after editing contains only some controls. If the next control is missing, call computer_find or computer_snapshot first."
+                        : "") +
                       (verificationAvailable
                         ? "\n" + VERIFICATION_PROMPT
                         : "") +
@@ -2839,6 +2950,12 @@ export class PiAgentRuntime implements AgentRuntime {
                       (tool.function?.name ?? tool.name) === "browser_snapshot",
                   );
                 }
+                if (browserSkillFirst && Array.isArray(body.tools)) {
+                  body.tools = body.tools.filter(
+                    (tool) =>
+                      (tool.function?.name ?? tool.name) === "skills_read",
+                  );
+                }
                 if (sourceFirst && Array.isArray(body.tools)) {
                   body.tools = body.tools.filter((tool) => {
                     const name = tool.function?.name ?? tool.name;
@@ -2850,10 +2967,9 @@ export class PiAgentRuntime implements AgentRuntime {
                     );
                   });
                 }
-                if (searchFirst && Array.isArray(body.tools)) {
+                if (firstTool && Array.isArray(body.tools)) {
                   body.tools = body.tools.filter(
-                    (tool) =>
-                      (tool.function?.name ?? tool.name) === "web_search",
+                    (tool) => (tool.function?.name ?? tool.name) === firstTool,
                   );
                 }
                 if (input.reasoning?.max_tokens === undefined)
@@ -2912,8 +3028,7 @@ export class PiAgentRuntime implements AgentRuntime {
                       ? "web_search"
                       : !verifyBrowser
                         ? verifyComputer
-                        : asksForBrowserSkill &&
-                            !currentResults.has("skills_read")
+                        : browserSkillFirst
                           ? "skills_read"
                           : browserCalled
                             ? undefined
@@ -2961,6 +3076,8 @@ export class PiAgentRuntime implements AgentRuntime {
           }
           const additions = (await input.takeInputs?.()) ?? [];
           if (additions.length) {
+            bareAnswer = false;
+            workspaceTool = undefined;
             focusSearch = false;
             sourceAudit = false;
             taskClock = codingClock(
@@ -3021,6 +3138,13 @@ export class PiAgentRuntime implements AgentRuntime {
         if (e.type === "message_end" && e.message.role === "toolResult") {
           currentResults.add(e.message.toolName);
           observeAudit(e.message.toolName, !!e.message.isError);
+          observePage(
+            e.message.toolName,
+            !!e.message.isError,
+            e.message.content[0]?.type === "text"
+              ? e.message.content[0].text
+              : null,
+          );
           observeComputer(
             e.message.toolName,
             !!e.message.isError,
@@ -3048,9 +3172,11 @@ export class PiAgentRuntime implements AgentRuntime {
         }
 
         if (e.type === "message_end" && e.message.role === "assistant") {
+          if (bareAnswer && e.message.stopReason === "toolUse")
+            pendingReport = "";
           if (pendingReport) {
             const checked =
-              e.message.stopReason === "stop"
+              checkReport && e.message.stopReason === "stop"
                 ? completion!.report(
                     pendingReport,
                     /\p{Script=Cyrillic}/u.test(currentRequest),
@@ -3111,7 +3237,9 @@ export class PiAgentRuntime implements AgentRuntime {
           e.type === "message_update" &&
           e.assistantMessageEvent.type === "text_delta"
         ) {
-          if (checkReport) {
+          // Progress and final text share a monotonic transcript. For explicit
+          // bare answers wait for the stop reason before publishing prose.
+          if (checkReport || (bareAnswer && !computerAccess)) {
             pendingReport += e.assistantMessageEvent.delta;
             if (text.length + pendingReport.length > 2_000_000) {
               fatal = "OUTPUT_LIMIT";
@@ -3167,6 +3295,10 @@ export class PiAgentRuntime implements AgentRuntime {
         if (recovered?.final && !additions.length) {
           retain = true;
           return { usage: measured };
+        }
+        if (additions.length) {
+          bareAnswer = false;
+          workspaceTool = undefined;
         }
         for (const addition of additions) agent.steer(addition);
         if (recovered) {

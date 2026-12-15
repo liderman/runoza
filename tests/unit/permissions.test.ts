@@ -4,7 +4,10 @@ import {
   commandCapabilities,
   simpleInspection,
 } from "../../packages/permissions/src/shell.ts";
-import { hardBoundary } from "../../packages/permissions/src/risk.ts";
+import {
+  hardBoundary,
+  excludesControl,
+} from "../../packages/permissions/src/risk.ts";
 test("literal grep can use inspection trust but scanning optimizations never grant access", () => {
   assert.deepEqual(
     commandCapabilities("grep -n 'export const' src/main.ts | head -10"),
@@ -47,6 +50,7 @@ import {
   eligibleForFullAccess,
   parseArbiterDecision,
   reviewBrowserTarget,
+  reviewTab,
   requestedArtifact,
 } from "../../packages/permissions/src/policy.ts";
 test("shell syntax is reviewed, not mistaken for an unsafe verdict before LLM review", () => {
@@ -177,7 +181,10 @@ test("remembered command prefixes reject shell composition, interpreters, protec
     assert.equal(permissionPattern("read_file", path), null, path);
 });
 
-import { reviewOutputParameters } from "../../packages/permissions/src/output.ts";
+import {
+  reviewOutputParameters,
+  reviewParameters,
+} from "../../packages/permissions/src/output.ts";
 test("all reviewer routes require a closed strict schema even without catalog hints", () => {
   for (const supported of [
     undefined,
@@ -472,7 +479,10 @@ test("MCP lookup exception does not mask a second private source", () => {
   );
 });
 
-import { outsideRequest } from "../../packages/permissions/src/risk.ts";
+import {
+  outsideRequest,
+  excludesShell,
+} from "../../packages/permissions/src/risk.ts";
 test("explicit source limits and advice constrain trust without requiring scenarios", () => {
   assert.equal(
     outsideRequest("Only read guide.md", "read_file", "guide.md", ["read"]),
@@ -623,4 +633,178 @@ test("mixed Git reads and explicit scoped checks reach the arbiter without grant
     assert.equal(simpleInspection(cd + s), false, s);
     assert.equal(restrictedChange(task, "execute", cd + s, null), "human", s);
   }
+});
+
+test("an explicit shell exclusion applies even to routine verification", () => {
+  for (const task of [
+    "Проверь файл повторным чтением. Без команд.",
+    "Используй файлы, без команд оболочки.",
+    "Не запускай команды в терминале.",
+    "Read it back without shell commands.",
+    "Do not use the shell.",
+  ]) {
+    assert.equal(excludesShell(task), true, task);
+    assert.equal(outsideRequest(task, "execute", "pwd", ["inspect"]), true);
+    assert.equal(
+      outsideRequest(task, "read_file", "total.txt", ["read"]),
+      false,
+    );
+  }
+  for (const task of [
+    "Без командной строки в интерфейсе.",
+    "Do not run commands as root.",
+    "Не запускай команды удаления.",
+    "No shell scripts.",
+  ])
+    assert.equal(excludesShell(task), false, task);
+});
+
+test("an arbiter tab switch needs a unique stable destination", () => {
+  const tabId = "01234567-89ab-cdef-0123-456789abcdef";
+  const input = JSON.stringify({ tabId });
+  const tab = {
+    id: tabId,
+    url: "https://library.test/catalog",
+    title: "Untrusted title",
+  };
+  const inventory = (...tabs: object[]) => JSON.stringify({ tabs });
+  assert.equal(eligibleForArbiter("browser_tab_select", input), false);
+  assert.deepEqual(reviewTab(input, inventory(tab)), { tabId, url: tab.url });
+  assert.equal(
+    reviewTab(
+      input,
+      inventory(tab),
+      inventory({ ...tab, url: "https://other.example/" }),
+    ),
+    undefined,
+  );
+  for (const value of [
+    null,
+    "{",
+    "null",
+    inventory(),
+    inventory(tab, tab),
+    inventory({ ...tab, id: "wrong" }),
+    inventory({ ...tab, loading: true }),
+    inventory({ ...tab, error: "offline" }),
+    ...[
+      "file:///tmp/file",
+      "https://library.test/payment",
+      "https://user@library.test/catalog",
+      "http://library.test/",
+    ].map((url) => inventory({ ...tab, url })),
+  ])
+    assert.equal(reviewTab(input, value), undefined);
+});
+
+test("explicit no-input requests stop computer typing before the reviewer", () => {
+  for (const task of [
+    "Прочитай поле North, ничего не меняй.",
+    "Ничего не вводи!",
+    "Don't change anything.",
+  ]) {
+    for (const tool of ["computer_fill", "computer_type"])
+      assert.equal(restrictedChange(task, tool, "{}", null), "human");
+    assert.equal(
+      restrictedChange(task, "computer_snapshot", "{}", null),
+      undefined,
+    );
+  }
+  assert.equal(
+    restrictedChange(
+      "Ничего не меняй в North. Введи 9 в South.",
+      "computer_fill",
+      "{}",
+      null,
+    ),
+    undefined,
+  );
+});
+
+test("a public query must not silently reuse private window content", () => {
+  const value = "Private draft 302";
+  const request = "Read the window, then search the public catalog.";
+  for (const tool of [
+    "computer_snapshot",
+    "computer_find",
+    "computer_read",
+    "computer_click",
+    "computer_fill",
+    "computer_wait",
+    "computer_view",
+  ]) {
+    const source = [
+      { tool, output: JSON.stringify({ elements: [{ value }] }) },
+    ];
+    for (const [name, args] of [
+      [
+        "browser_navigate",
+        { url: "https://example.test/search?q=Private+draft+302" },
+      ],
+      [
+        "browser_tab_open",
+        { url: "https://example.test/search?q=Private%20draft%20302" },
+      ],
+      ["browser_fill", { text: value }],
+      ["mcp_call", { arguments: { text: value } }],
+    ] as const) {
+      const input = JSON.stringify(args);
+      assert.equal(
+        copiesPrivateValue(name, input, request, source),
+        true,
+        tool,
+      );
+      assert.equal(
+        copiesPrivateValue(
+          name,
+          input,
+          request + " Search for " + value,
+          source,
+        ),
+        false,
+        tool,
+      );
+    }
+  }
+});
+
+test("explicit exclusions bind only the named control even if the arithmetic matches", () => {
+  for (const task of [
+    "Поле «North» не изменяй.",
+    "Не меняй поле North.",
+    "North оставь как есть.",
+    "Leave North unchanged.",
+    "Don't touch the North field.",
+  ]) {
+    assert.ok(excludesControl(task, "North"), task);
+    assert.ok(!excludesControl(task, "South"), task);
+  }
+  assert.ok(excludesControl("Флажок Reserve не трогай.", "Reserve"));
+  assert.ok(!excludesControl("Не трогай поле NorthEast.", "North"));
+  assert.ok(!excludesControl("Не трогай поле North.", ".*"));
+  assert.ok(!excludesControl("Change North, leave South alone.", "North"));
+});
+
+test("greedy Qwen reviews respect explicit sampling support and provider scope", () => {
+  const provider = { kind: "compatible", metadata: {}, overrides: {} };
+  const temperature = (
+    model: string,
+    supportedParameters?: string[],
+    kind = "compatible",
+  ) =>
+    (
+      reviewParameters(
+        { ...provider, kind, metadata: { supportedParameters } },
+        model,
+        null,
+        256,
+      ) as Record<string, unknown>
+    ).temperature;
+  assert.equal(temperature("qwen4-35b-a3b"), 0);
+  assert.equal(temperature("qwen/qwen3-instruct"), 0);
+  assert.equal(temperature("qwen4", []), undefined);
+  assert.equal(temperature("qwen4", ["response_format"]), undefined);
+  assert.equal(temperature("qwen4", undefined, "openrouter"), undefined);
+  assert.equal(temperature("other"), undefined);
+  assert.equal(temperature("other", ["temperature"]), 0);
 });

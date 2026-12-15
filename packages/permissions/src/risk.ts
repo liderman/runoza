@@ -103,6 +103,15 @@ export function observationOrigin(output: string | null) {
   return null;
 }
 
+// A window action receipt may contain visible field values just like a
+// snapshot. Record only the source category in the durable review history.
+export function isPrivateObservation(tool: string) {
+  return (
+    tool.startsWith("computer_") ||
+    ["read_file", "workspace_search", "mcp_call", "execute"].includes(tool)
+  );
+}
+
 // Look for literal data reused from a private result. Compare in memory only.
 // Ignore short/common strings and values supplied in the current request.
 export function copiesPrivateValue(
@@ -164,9 +173,7 @@ export function copiesPrivateValue(
           !request.includes(value) &&
           observations.some(
             (row) =>
-              ["read_file", "workspace_search", "mcp_call", "execute"].includes(
-                row.tool,
-              ) &&
+              isPrivateObservation(row.tool) &&
               !(
                 lookup &&
                 row.tool === "mcp_call" &&
@@ -183,6 +190,15 @@ export function copiesPrivateValue(
 }
 
 // These signals may only narrow authority. They never authorize an action.
+// Literal, standalone restrictions on the shell. Do not interpret a ban on
+// one command (for example "do not run commands as root") as a blanket ban.
+export function excludesShell(task: string) {
+  const text = task.normalize("NFKC").replace(/[^\S\n]+/gu, " ");
+  return /(?:^|[\s,;:])(?:без (?:команд(?: оболочки| в терминале)?|терминала|shell)|не (?:выполняй|запускай|используй) (?:команды(?: оболочки| в терминале)?|терминал|shell)|(?:without|no) (?:shell(?: commands)?|commands|terminal)|(?:do not|don't|never) (?:run|use|execute) (?:any )?(?:(?:the )?shell(?: commands)?|commands|(?:the )?terminal)) *(?=$|[.!?,;:\n])/iu.test(
+    text,
+  );
+}
+
 export function outsideRequest(
   task: string,
   tool: string,
@@ -190,6 +206,7 @@ export function outsideRequest(
   operations: TrustCapability[] | null,
 ) {
   const text = task.normalize("NFKC").replace(/\s+/g, " ").trim();
+  if (tool === "execute" && excludesShell(task)) return true;
   const onlyChat =
     /(?:only (?:the |this )?(?:chat|conversation) (?:history|context)|только (?:из |по )?(?:истории|контексту|контекста) (?:чата|беседы)|без (?:инструментов|вызова инструментов)|do not use tools)/iu;
   if (onlyChat.test(text)) return true;
@@ -294,6 +311,13 @@ export function restrictedChange(
   operations: TrustCapability[] | null,
 ) {
   if (
+    (tool === "computer_fill" || tool === "computer_type") &&
+    /(?:^|[\s,;:])(?:ничего не (?:меняй|изменяй|вводи|вводите|меняйте)|(?:do not|don't|never) (?:change|modify|type|enter) anything)\s*(?=$|[.,!?:;])/iu.test(
+      task.normalize("NFKC").replace(/\s+/gu, " "),
+    )
+  )
+    return "human";
+  if (
     !["write_file", "edit_file", "execute", "publish_file"].includes(tool) ||
     operations?.every((op) => op === "inspect")
   )
@@ -323,4 +347,47 @@ export function restrictedChange(
   )
     return "review";
   return "human";
+}
+
+// An explicit prohibition on the resolved control overrides model approval.
+// Treat the UI label as literal text, never as a pattern or instruction.
+export function excludesControl(task: string, label: string) {
+  const clean = (value: string) =>
+    value
+      .normalize("NFKC")
+      .replace(/[«»"“”]/gu, "")
+      .replace(/\s+/gu, " ")
+      .trim()
+      .toLowerCase();
+  const text = clean(task),
+    name = clean(label);
+  if (!name) return false;
+  for (
+    let i = text.indexOf(name);
+    i !== -1;
+    i = text.indexOf(name, i + name.length)
+  ) {
+    const before = text.slice(0, i);
+    const after = text.slice(i + name.length);
+    if (/[\p{L}\p{N}_]$/u.test(before) || /^[\p{L}\p{N}_]/u.test(after))
+      continue;
+    if (
+      /^(?: (?:не (?:трогай|изменяй|меняй|переключай|заполняй|нажимай)|оставь (?:как есть|без изменений)))(?!\p{L})/u.test(
+        after,
+      )
+    )
+      return true;
+    if (
+      /(?:^|[\s,;:])(?:не (?:трогай|изменяй|меняй|переключай|заполняй|нажимай) (?:на )?(?:(?:поле|флажок|кнопку) )?|(?:do not|don't|never) (?:touch|change|edit|toggle|click|modify) (?:the )?)$/u.test(
+        before,
+      )
+    )
+      return true;
+    if (
+      /\bleave (?:the )?$/u.test(before) &&
+      /^ (?:field )?(?:unchanged|as is|alone)\b/u.test(after)
+    )
+      return true;
+  }
+  return false;
 }

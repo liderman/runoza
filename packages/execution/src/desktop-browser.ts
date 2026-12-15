@@ -37,6 +37,7 @@ export async function desktopBrowserAction(
   signal: AbortSignal,
   expectedOrigin?: string,
   computerGrant?: string,
+  expectedTabUrl?: string,
 ) {
   const check = async () => {
     signal.throwIfAborted();
@@ -48,9 +49,11 @@ export async function desktopBrowserAction(
   const scope = await check();
   const id = randomUUID();
   const payload = JSON.stringify({
-    ...(expectedOrigin
-      ? { tool: "browser_scoped", operation: tool, expectedOrigin }
-      : { tool }),
+    ...(expectedTabUrl
+      ? { tool: "browser_scoped", operation: tool, expectedTabUrl }
+      : expectedOrigin
+        ? { tool: "browser_scoped", operation: tool, expectedOrigin }
+        : { tool }),
     args,
     grantId: scope.browser_grant_id,
     ...(computerGrant ? { computerGrant } : {}),

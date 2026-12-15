@@ -24,6 +24,17 @@ func meaningful(_ rows: [Object]) -> [Object] {
   }.map { $0.filter { !["focused", "ref", "parent"].contains($0.key) } }
 }
 
+// A verified edit consumes every old ref. Keep the next controls available
+// on small forms, using only the already filtered, fresh AX snapshot.
+func compactForm(_ state: Object) -> Bool {
+  guard state["truncated"] as? Bool == false,
+    let rows = state["elements"] as? [Object], !rows.isEmpty, rows.count <= 16,
+    !rows.contains(where: { $0["hintOnly"] != nil || $0["hidden"] as? Bool == true }),
+    let data = try? JSONSerialization.data(withJSONObject: rows)
+  else { return false }
+  return data.count <= 4096
+}
+
 func signature(_ rows: [Object]) -> String {
   let data =
     (try? JSONSerialization.data(withJSONObject: meaningful(rows), options: [.sortedKeys]))
@@ -213,6 +224,13 @@ extension Session {
         for k in ["window", "frontmost", "focus", "truncated", "menuOpen", "modal"] {
           receipt[k] = state[k]
         }
+        if (tool == "computer_focus" && effect == "focused")
+          || (effect == "valueVerified" && compactForm(state))
+        {
+          receipt["elements"] = lastRows
+          receipt["partial"] = state["truncated"]
+          return receipt
+        }
         let prior = Set(
           meaningful(old).compactMap {
             try? JSONSerialization.data(withJSONObject: $0, options: [.sortedKeys])
@@ -236,13 +254,6 @@ extension Session {
             let data = try? JSONSerialization.data(withJSONObject: item, options: [.sortedKeys])
           else { return false }
           return !prior.contains(data)
-        }
-        if tool == "computer_focus" && effect == "focused" {
-          // A raise invalidates old refs even when the visible controls are
-          // unchanged. Send all fresh controls rather than a near-empty diff.
-          receipt["elements"] = lastRows
-          receipt["partial"] = state["truncated"]
-          return receipt
         }
         receipt["elements"] = Array(rows.prefix(32))
         receipt["partial"] = true

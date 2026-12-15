@@ -26,7 +26,7 @@ export function deviceScope(text: string, connected: boolean, shared?: Access) {
   const computer = connected ? shared : undefined;
   text = deviceIntentText(text);
   const excludeWeb =
-    /(?:не (?:открывай|используй|через|в) (?:встроенн\p{L}* )?браузер|без браузера|(?:do not use|without) (?:the )?browser)/iu.test(
+    /(?:не (?:открывай|используй|через|в) (?:встроенн\p{L}* )?браузер|без браузера|(?:\b(?:do not|don't|never) (?:use|open)|\bwithout) (?:the )?(?:embedded )?browser\b)/iu.test(
       text,
     );
   const explicitWeb =
@@ -240,5 +240,60 @@ export function validWindowElement(
       return Array.isArray(row.actions) && row.actions.length > 0;
     default:
       return false;
+  }
+}
+
+// The active document numbers controls from one. Both endpoints of a drag
+// must belong to this exact observation before any approval is requested.
+export function browserObservationValid(
+  args: { snapshot: string; ref?: number; fromRef?: number; toRef?: number },
+  output: string | null,
+) {
+  if (!output) return false;
+  try {
+    const page = JSON.parse(output);
+    const refs =
+      args.ref === undefined ? [args.fromRef, args.toRef] : [args.ref];
+    return (
+      page.snapshot === args.snapshot &&
+      Array.isArray(page.elements) &&
+      refs.every(
+        (ref) => ref !== undefined && page.elements[ref - 1]?.ref === ref,
+      )
+    );
+  } catch {
+    return false;
+  }
+}
+
+// A normal link click may replace the active document. Only match an explicit
+// request naming this link. Other links on the same page remain usable.
+export function requestedTabLink(
+  request: string,
+  output: string | null,
+  ref?: number,
+) {
+  if (!output || !/(?:новой вкладке|new tab)/iu.test(request)) return false;
+  try {
+    const { elements } = JSON.parse(output);
+    if (!Array.isArray(elements)) return false;
+    const names = new Set(
+      [
+        ...request.matchAll(
+          /(?:^|[.!?;\n]\s*)(?:пожалуйста,?\s+|please\s+)?(?:открой(?:те)?(?: ссылку)?|open(?: the)?(?: link)?)\s+[«"“']?([^«»"“”'\n]{1,180}?)[»"”']?\s+(?:в новой вкладке|in a new tab)(?!\p{L})/giu,
+        ),
+      ].map((m) => m[1]!.trim().toLowerCase()),
+    );
+    return elements.some(
+      (e) =>
+        (ref === undefined || e?.ref === ref) &&
+        e?.role === "link" &&
+        typeof e.href === "string" &&
+        e.href.length < 300 &&
+        typeof e.name === "string" &&
+        names.has(e.name.trim().toLowerCase()),
+    );
+  } catch {
+    return false;
   }
 }

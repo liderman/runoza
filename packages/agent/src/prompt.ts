@@ -16,6 +16,22 @@ export function deviceIntentText(text: string) {
       : word,
   );
 }
+// A reference to the skill in a URL, quotation or prohibition is not an
+// instruction to require its use before any other tool.
+export function requestsBrowserSkill(text: string) {
+  const pos = text.indexOf(BROWSER_SKILL_ID);
+  if (pos < 0) return false;
+  const clause = text
+    .slice(0, pos)
+    .split(/[.!?;\n]/u)
+    .at(-1)!;
+  return (
+    /(?:^|\s)(?:прочитай(?:те)?|загрузи(?:те)?|read|load)\s+(?:(?:комплектный|встроенный|навык|the|bundled|browser|skill)\s+)*[`"']?$/iu.test(
+      clause,
+    ) && !/(?:^|\s)(?:не|без|not|never|don't|without|avoid)\s/iu.test(clause)
+  );
+}
+
 export function requestsLiveBrowser(text: string) {
   text = deviceIntentText(text);
   // Mentioning a browser feature and asking to check code is not a request
@@ -155,13 +171,22 @@ export function requestsLiveComputer(text: string) {
     /\b(?:mac|macos|desktop|computer|window|app|zed|zcode|finder)\b|(?:компьютер|окн[оеау]|приложени|редактор|флажок|чекбокс|курсор|монитор|горяч\p{L}* клавиш|поле ввода|том же поле|на экране)/iu;
   const action =
     /\b(?:configure|connect|setup|use|click|type|write|fill|press|read|open|launch|check|uncheck|select|enable|disable|turn|drag|scroll|inspect|capture|switch|toggle|replace|enter|verify|look)\b|(?:измени|сохрани|настрой|подключи|добавь|заполни|используй|проверь|прочитай|открой|запусти|сделай|нажми|введи|выбери|включи|выключи|отключи|переключи|набери|напиши|прокрути|перетащи|замени|посмотри|найди|сними|покажи|кликни|поставь|убери)/iu;
-  return (
-    target.test(text) &&
-    action.test(text) &&
-    !/(?:не (?:трогай|управляй|используй|открывай)|без (?:управления|доступа)|do not (?:use|open|interact)|don't (?:use|open|interact))/iu.test(
+  // An unrelated restriction on a field or browser should not turn an
+  // explicit Mac task into a general workspace task. Never treat a negated
+  // action by itself as a request to operate the computer.
+  const excluded =
+    /(?:не (?:трогай|управляй|используй|открывай)|без (?:управления|доступа)|do not (?:use|open|interact)|don't (?:use|open|interact))/iu;
+  if (!excluded.test(text)) return target.test(text) && action.test(text);
+  if (
+    /(?:не (?:трогай|используй|открывай) (?:это |выбранное )?(?:окно|приложение|компьютер)|без (?:управления|доступа)|не управляй|(?:do not|don't) (?:use|open|interact with) (?:the |this )?(?:window|computer|mac|app)\b)/iu.test(
       text,
     )
-  );
+  )
+    return false;
+  return text.split(/[.!?;\n]/u).some((sentence) => {
+    const affirmative = sentence.split(excluded, 1)[0]!;
+    return target.test(affirmative) && action.test(affirmative);
+  });
 }
 
 export function nextComputerObservation(

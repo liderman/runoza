@@ -138,3 +138,39 @@ export function fileOnlyAudit(text: string) {
     )
   );
 }
+
+// Apply only to an explicit response constraint. "Read only file A" and
+// "change only function B" limit the task, not the format of its answer.
+export function requestsBareAnswer(request: string) {
+  return /(?:^|[^\p{L}])(?:ответь|верни|назови|выведи|сообщи|укажи)\s+(?:мне\s+)?(?:только|исключительно)\s+|\b(?:return|reply(?: with)?|answer(?: with)?|respond with|output|print)\s+(?:only|just)\s+/iu.test(
+    request,
+  );
+}
+
+// A tool preference narrows the initial model menu only. The runtime still
+// checks permissions on every call, including calls from a resumed round.
+export function initialWorkspaceTool(request: string) {
+  const text = request.trim().normalize("NFKC").replace(/\s+/gu, " ");
+  if (
+    /^(?:(?:пожалуйста|please)[, ]+)?(?:прочитай(?:те)?|read) (?:(?:файл|the file) )?[`"']?[\p{L}\p{N}_-][\p{L}\p{N}_.-]*\.[\p{L}\p{N}]{1,12}[`"']?(?=[.,!?;:]?(?: |$))/iu.test(
+      text,
+    ) &&
+    !/(?:терминал|команд|не (?:используй|читай)|без инструмент|\b(?:shell|execute|bash|terminal|without tools|do not use|don't use)\b)/iu.test(
+      text,
+    )
+  )
+    return "read_file";
+  if (
+    /^(?:(?:пожалуйста|please)[, ]+)?(?:найди(?:те)?|поищи(?:те)?|ищи|используй(?:те)?|search|find|use) /iu.test(
+      text,
+    ) &&
+    /(?:через|с помощью|используй(?:те)?|\busing|\bvia|\buse) [`"']?workspace_search\b/iu.test(
+      text,
+    ) &&
+    !/(?:^| )(?:не|без|not|never|don't|without|avoid|сначала|first) /iu.test(
+      text.slice(0, text.search(/workspace_search/iu)),
+    )
+  )
+    return "workspace_search";
+  return undefined;
+}

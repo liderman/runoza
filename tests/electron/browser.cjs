@@ -410,7 +410,30 @@ async function main() {
       (await run("browser_history", { command: "back" })).url,
       origin + "/next",
     );
-    await run("browser_tab_select", { tabId: firstId });
+    const selectReviewed = (expectedTabUrl) =>
+      panel.action({
+        id: randomUUID(),
+        conversation_id: conversationId,
+        browser_run_id: browserRunId,
+        payload: {
+          tool: "browser_scoped",
+          operation: "browser_tab_select",
+          expectedTabUrl,
+          args: { tabId: firstId },
+          grantId: shared.grantId,
+        },
+      });
+    const firstUrl = opened.tabs.find((t) => t.id === firstId).url;
+    await assert.rejects(
+      selectReviewed("file:///wrong"),
+      /BROWSER_INPUT_INVALID/,
+    );
+    await assert.rejects(
+      selectReviewed(firstUrl + "?changed=1"),
+      /BROWSER_STALE_SNAPSHOT/,
+    );
+    assert.equal((await run("browser_tab_list")).activeTabId, secondId);
+    await selectReviewed(firstUrl);
     assert.deepEqual(
       views().map((view) => view.getVisible()),
       [true, false],

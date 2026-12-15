@@ -63,12 +63,10 @@ export function codeFixture(app: FastifyInstance) {
             },
           }
         : null;
-    if (
-      tool &&
-      body.messages.some(
-        (m) => m.role === "user" && String(m.content).includes("READ_RECOVERY"),
-      )
-    ) {
+    const readRecovery = body.messages.some(
+      (m) => m.role === "user" && String(m.content).includes("READ_RECOVERY"),
+    );
+    if (tool && readRecovery) {
       tool.function = {
         name: "read_file",
         arguments: JSON.stringify({
@@ -182,18 +180,22 @@ export function codeFixture(app: FastifyInstance) {
         null,
       ),
     );
+    if (tool && readRecovery)
+      reply.raw.write(chunk({ content: "Checking the file now." }, null));
     reply.raw.write(
       chunk(
         tool
           ? { tool_calls: [{ index: 0, ...tool }] }
           : {
-              content: incomplete
-                ? "Done. The feature is fully implemented."
-                : refused
-                  ? "The action was declined."
-                  : uncertain
-                    ? "The original command outcome is unconfirmed. A separate check was performed."
-                    : "The function was fixed and passed its test. The file is available to download.",
+              content: readRecovery
+                ? "42"
+                : incomplete
+                  ? "Done. The feature is fully implemented."
+                  : refused
+                    ? "The action was declined."
+                    : uncertain
+                      ? "The original command outcome is unconfirmed. A separate check was performed."
+                      : "The function was fixed and passed its test. The file is available to download.",
             },
         null,
       ),
