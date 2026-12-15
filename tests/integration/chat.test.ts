@@ -851,7 +851,7 @@ test("chat: owner ACL, durable runs, branching, streaming and provider controls"
           },
         );
         await executeRun(db, key, unknownRun.id);
-        assert.equal(payloads.at(-1)?.max_tokens, 8192);
+        assert.equal(payloads.at(-1)?.max_tokens, undefined);
         assert.equal(
           Object.hasOwn(payloads.at(-1)!, "max_completion_tokens"),
           false,

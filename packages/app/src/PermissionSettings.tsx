@@ -1,3 +1,4 @@
+import { effortLabel } from "./ReasoningControl.tsx";
 import { ReviewerDiagnostics } from "./ReviewerDiagnostics.tsx";
 import { TrustSettings } from "./TrustSettings.tsx";
 import { groupLabel } from "./permission-groups.ts";
@@ -21,6 +22,9 @@ import {
 import { NumericField, Field, FieldLabel } from "@runoza/ui";
 import {
   permissionSettingsSchema,
+  defaultReviewTokens,
+  reasoningLevels,
+  type ReasoningProfile,
   type PermissionSettingsInput,
 } from "@runoza/contracts";
 import type { IdentityClient } from "@runoza/api-client";
@@ -30,7 +34,8 @@ type Config = {
     enabled: boolean;
     provider_id: string | null;
     model: string | null;
-    reviewer_json?: boolean;
+    reasoning?: PermissionSettingsInput["reasoning"];
+    secondary_reasoning?: PermissionSettingsInput["secondaryReasoning"];
     secondary_provider_id?: string | null;
     secondary_model?: string | null;
     max_calls: number;
@@ -42,6 +47,7 @@ type Config = {
     providerId: string;
     name: string;
     providerName: string;
+    reasoning?: ReasoningProfile | null;
   }[];
 };
 export function PermissionSettings({
@@ -61,6 +67,7 @@ export function PermissionSettings({
         signal,
       }),
   });
+  const [previewBackup, setPreviewBackup] = useState(false);
   const [defaults, setDefaults] = useState<
     Omit<
       PermissionSettingsInput,
@@ -70,12 +77,13 @@ export function PermissionSettings({
     enabled: false,
     providerId: null,
     model: null,
-    reviewerJson: false,
+    reasoning: null,
+    secondaryReasoning: null,
     secondaryProviderId: null,
     secondaryModel: null,
     maxCalls: "",
     timeoutSeconds: "30",
-    outputTokens: "1024",
+    outputTokens: String(defaultReviewTokens),
   });
   const form = useForm({ defaultValues: defaults });
   const values = useStore(form.store, (s) => s.values),
@@ -88,12 +96,13 @@ export function PermissionSettings({
         enabled: cfg.enabled,
         providerId: cfg.provider_id,
         model: cfg.model,
-        reviewerJson: cfg.reviewer_json ?? false,
+        reasoning: cfg.reasoning ?? null,
+        secondaryReasoning: cfg.secondary_reasoning ?? null,
         secondaryProviderId: cfg.secondary_provider_id ?? null,
         secondaryModel: cfg.secondary_model ?? null,
         maxCalls: cfg.max_calls ? String(cfg.max_calls) : "",
         timeoutSeconds: String(cfg.timeout_seconds ?? 30),
-        outputTokens: String(cfg.output_tokens ?? 1024),
+        outputTokens: String(cfg.output_tokens ?? defaultReviewTokens),
       };
       setDefaults(v);
       form.reset(v);
@@ -114,6 +123,53 @@ export function PermissionSettings({
       await cache.invalidateQueries({ queryKey: ["permissions", "options"] });
     },
   });
+  const backup = !!values.secondaryModel && previewBackup;
+  function effortSelect(secondary: boolean) {
+    const field = secondary ? "secondaryReasoning" : "reasoning";
+    const selected = query.data?.models.find(
+      (m) =>
+        m.id === (secondary ? values.secondaryModel : values.model) &&
+        m.providerId ===
+          (secondary ? values.secondaryProviderId : values.providerId),
+    );
+    if (!selected) return null;
+    const levels = reasoningLevels.filter((x) =>
+      selected.reasoning?.levels.includes(x),
+    );
+    const label = secondary
+      ? s("Рассуждения резервной модели", "Backup reasoning effort")
+      : s("Рассуждения основной модели", "Primary reasoning effort");
+    return (
+      <>
+        <FieldLabel
+          label={label}
+          help={s(
+            "По умолчанию параметр рассуждений не передаётся. Уровни задаются в настройках модели.",
+            "Provider default omits reasoning parameters. Configure available levels in model settings.",
+          )}
+        />
+        <Select
+          width="max"
+          aria-label={label}
+          disabled={save.isPending || (!levels.length && !values[field])}
+          value={[values[field] ?? "default"]}
+          options={[
+            {
+              value: "default",
+              content: s("По умолчанию у провайдера", "Provider default"),
+            },
+            ...levels.map((level) => ({
+              value: level,
+              content: effortLabel(selected.reasoning, level, locale),
+            })),
+          ]}
+          onUpdate={([v]) =>
+            form.setFieldValue(field, levels.find((x) => x === v) ?? null)
+          }
+        />
+      </>
+    );
+  }
   const parsed = permissionSettingsSchema.safeParse({
     ...values,
     maxCalls: /^\d*$/.test(values.maxCalls) ? Number(values.maxCalls) : NaN,
@@ -184,8 +240,8 @@ export function PermissionSettings({
             </Text>
             <Text color="secondary">
               {s(
-                "Выбранной модели передаются точное действие, ограниченная история текущей ветки, предыдущие операции и имя рабочей папки. При поддержке провайдера запрашивается JSON Schema. Ответы и тексты исключений не попадают в аудит или traces.",
-                "The selected model receives the exact action, bounded current-branch history, recent operations and workspace name. JSON Schema is requested when supported. Response and exception text are excluded from audit and traces.",
+                "Выбранной модели передаются точное действие, ограниченная история текущей ветки, предыдущие операции и имя рабочей папки. Обе модели должны поддерживать строгий вывод по JSON Schema. Ответы и тексты исключений не попадают в аудит или traces.",
+                "The selected model receives the exact action, bounded current-branch history, recent operations and workspace name. Both models must support strict JSON Schema output. Response and exception text are excluded from audit and traces.",
               )}
             </Text>
           </Flex>
@@ -195,8 +251,8 @@ export function PermissionSettings({
         <FieldLabel
           label={s("Модель-арбитр", "Reviewer model")}
           help={s(
-            "Только включённые модели. Арбитр делает отдельный вызов с бюджетом и таймаутом ниже. Если поддерживается, используется минимальное усилие рассуждений.",
-            "Enabled models only. The reviewer makes a separate call with the budget and timeout below, using the lowest supported reasoning effort.",
+            "Только включённые модели. Арбитр делает отдельный вызов с бюджетом и таймаутом ниже. Проверить поддержку схемы можно на примерах ниже.",
+            "Enabled models only. The reviewer makes a separate call with the budget and timeout below. Test schema support with the examples below.",
           )}
         />
         <Select
@@ -219,33 +275,24 @@ export function PermissionSettings({
               const [providerId, model] = JSON.parse(v[0]);
               form.setFieldValue("providerId", providerId);
               form.setFieldValue("model", model);
+              form.setFieldValue("reasoning", null);
             }
           }}
         />
+        {effortSelect(false)}
       </Flex>
       <Flex direction="column" gap="spacing-2">
         <FieldLabel
-          label={s("Дополнительный арбитр", "Second reviewer")}
+          label={s("Резервный арбитр", "Backup reviewer")}
           help={s(
-            "Получает дополнительные сведения при сомнении первой модели. Обе проверки учитываются в лимите.",
-            "Gets extra evidence when the first model is uncertain. Both reviews count toward the limit.",
+            "Получает те же данные только при ошибке или таймауте основной модели. Не пересматривает решения. Обе попытки учитываются в лимите.",
+            "Receives the same data only on a primary error or timeout. Valid decisions are final. Both attempts count toward the limit.",
           )}
         />
-        {values.providerId && (
-          <Checkbox
-            content={s(
-              "Запрашивать JSON у совместимых провайдеров обоих арбитров (требуется поддержка response_format)",
-              "Request JSON for both OpenAI-compatible reviewers (requires response_format support)",
-            )}
-            checked={!!values.reviewerJson}
-            disabled={save.isPending}
-            onUpdate={(v) => form.setFieldValue("reviewerJson", v)}
-          />
-        )}
         <Select
           filterable
           width="max"
-          aria-label={s("Дополнительный арбитр", "Second reviewer")}
+          aria-label={s("Резервный арбитр", "Backup reviewer")}
           disabled={save.isPending}
           value={[
             values.secondaryProviderId && values.secondaryModel
@@ -270,8 +317,11 @@ export function PermissionSettings({
               v[0] && v[0] !== "off" ? JSON.parse(v[0]) : [null, null];
             form.setFieldValue("secondaryProviderId", id);
             form.setFieldValue("secondaryModel", model);
+            form.setFieldValue("secondaryReasoning", null);
+            setPreviewBackup(false);
           }}
         />
+        {effortSelect(true)}
       </Flex>
       <NumericField
         label={s("Проверок арбитра на запуск", "Reviewer calls per run")}
@@ -300,8 +350,8 @@ export function PermissionSettings({
         onChange={(v) => form.setFieldValue("timeoutSeconds", v)}
         disabled={save.isPending}
         help={s(
-          "5–120 секунд. При таймауте решение передаётся человеку.",
-          "5–120 seconds. A timeout hands the decision to a human.",
+          "5–120 секунд. На каждую модель отдельно.",
+          "5–120 seconds. Applies to each model separately.",
         )}
       />
       <NumericField
@@ -310,8 +360,8 @@ export function PermissionSettings({
         onChange={(v) => form.setFieldValue("outputTokens", v)}
         disabled={save.isPending}
         help={s(
-          "256–8192 токена, включая рассуждения модели.",
-          "256–8192 tokens, including model reasoning.",
+          "От 256 токенов. По умолчанию 16 000, включая рассуждения.",
+          "At least 256 tokens. Defaults to 16,000 including reasoning.",
         )}
       />
       {error && (
@@ -346,18 +396,36 @@ export function PermissionSettings({
           "Statistics and reviewer tests",
         )}
       >
+        {values.secondaryModel && (
+          <Select
+            width="max"
+            aria-label={s("Модель для проверки", "Model to test")}
+            value={[backup ? "backup" : "primary"]}
+            options={[
+              {
+                value: "primary",
+                content: s("Основной арбитр", "Primary reviewer"),
+              },
+              {
+                value: "backup",
+                content: s("Резервный арбитр", "Backup reviewer"),
+              },
+            ]}
+            onUpdate={([v]) => setPreviewBackup(v === "backup")}
+          />
+        )}
         <ReviewerDiagnostics
-          key={JSON.stringify([
-            values.providerId,
-            values.model,
-            values.reviewerJson,
-            values.outputTokens,
-          ])}
+          key={JSON.stringify([values, backup])}
           api={api}
           locale={locale}
-          model={values.model}
-          providerId={values.providerId}
-          json={values.reviewerJson}
+          model={backup ? (values.secondaryModel ?? null) : values.model}
+          providerId={
+            backup ? (values.secondaryProviderId ?? null) : values.providerId
+          }
+          reasoning={
+            (backup ? values.secondaryReasoning : values.reasoning) ?? undefined
+          }
+          timeoutSeconds={Number(values.timeoutSeconds)}
           maxTokens={Number(values.outputTokens)}
         />
       </Disclosure>

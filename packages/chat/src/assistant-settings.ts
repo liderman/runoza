@@ -61,10 +61,16 @@ export async function assistantSettings(db: Database, org: string) {
       id: string;
       name: string;
       providerName: string;
-    }>`SELECT p.id AS "providerId",m.id,COALESCE(m.metadata->>'name',m.id) AS name,p.name AS "providerName" FROM provider_models m JOIN provider_connections p ON p.id=m.provider_id WHERE p.organization_id=${org}::uuid AND p.enabled AND m.enabled ORDER BY p.created_at,p.id,m.id`.execute(
+      kind: string;
+      metadata: ModelMetadata;
+      overrides: ModelOverride;
+    }>`SELECT p.kind,m.metadata,m.overrides,p.id AS "providerId",m.id,COALESCE(m.metadata->>'name',m.id) AS name,p.name AS "providerName" FROM provider_models m JOIN provider_connections p ON p.id=m.provider_id WHERE p.organization_id=${org}::uuid AND p.enabled AND m.enabled ORDER BY p.created_at,p.id,m.id`.execute(
       db,
     )
-  ).rows;
+  ).rows.map(({ kind, metadata, overrides, ...m }) => ({
+    ...m,
+    reasoning: modelDetails(m.id, kind, metadata, overrides).reasoning,
+  }));
   const autoSelected =
     preferred.map((re) => models.find((m) => re.test(m.id))).find(Boolean) ??
     models[0] ??

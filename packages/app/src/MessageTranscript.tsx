@@ -7,6 +7,7 @@ import {
 import { Gear } from "@gravity-ui/icons";
 import { useRunActivity } from "./useRunActivity.ts";
 import { RunErrorNotice } from "./RunActivity.tsx";
+import { GenerationActivity } from "./GenerationActivity.tsx";
 import { ReadBatchActivity } from "./ReadBatchActivity.tsx";
 import {
   createContext,
@@ -227,10 +228,13 @@ function LiveToolGroup({
 }) {
   const { api, locale } = context;
   const ru = locale === "ru";
+  const hasTool = data.parts.some((p) => p.type === "runoza-tool");
+  const hasAttempts = (run.generation_calls ?? 0) > 0;
   const activity = useRunActivity(
     api,
     run,
-    run.mode === "code" || data.parts.some((p) => p.type === "runoza-tool"),
+    hasTool ||
+      (run.mode === "code" && ["running", "queued"].includes(run.status)),
   );
   const model = runPresentation(run, locale, activity.data);
   const actions = new Map(
@@ -301,6 +305,7 @@ function LiveToolGroup({
   const parts = data.parts.filter(
     (part) => part.type !== "runoza-tool" || !pending.has(part.data.actionId),
   );
+  const textOnly = !hasTool && hasAttempts && !needsInput;
   const label = model.active
     ? [
         "queued",
@@ -310,9 +315,17 @@ function LiveToolGroup({
         "compaction_pending",
       ].includes(model.state)
       ? model.label
-      : ru
-        ? "Выполняю…"
-        : "Working…"
+      : textOnly && run.recovery_count
+        ? ru
+          ? `Восстановление ответа · попытка ${run.recovery_count}`
+          : `Recovering response · attempt ${run.recovery_count}`
+        : textOnly
+          ? ru
+            ? "Модель готовит ответ…"
+            : "Generating response…"
+          : ru
+            ? "Выполняю…"
+            : "Working…"
     : state === "error"
       ? ru
         ? "Ошибка выполнения"
@@ -321,9 +334,13 @@ function LiveToolGroup({
         ? ru
           ? "Остановлено"
           : "Stopped"
-        : ru
-          ? "Ход работы"
-          : "Work done";
+        : textOnly && run.mode === "code"
+          ? ru
+            ? "Ответ без инструментов"
+            : "Response without tools"
+          : ru
+            ? "Ход работы"
+            : "Work done";
   const durationMs = run.created_at
     ? Math.max(
         0,
@@ -331,7 +348,7 @@ function LiveToolGroup({
           Date.parse(run.created_at),
       )
     : 0;
-  if (!parts.length && state === "completed") return null;
+  if (!parts.length && !hasAttempts && state === "completed") return null;
   return (
     <div
       id={runAnchor(run.id)}
@@ -342,18 +359,27 @@ function LiveToolGroup({
       <Activity
         id={run.id}
         steps={
-          parts.length
+          parts.length || hasAttempts
             ? [
                 {
                   id: "work",
                   kind: "commentary",
                   content: (
-                    <WorkDetails
-                      parts={parts}
-                      locale={locale}
-                      actions={actions}
-                      actionId={disclosure?.actionId}
-                    />
+                    <>
+                      <WorkDetails
+                        parts={parts}
+                        locale={locale}
+                        actions={actions}
+                        actionId={disclosure?.actionId}
+                      />
+                      {hasAttempts && expanded && (
+                        <GenerationActivity
+                          api={api}
+                          run={run}
+                          locale={locale}
+                        />
+                      )}
+                    </>
                   ),
                 },
               ]
@@ -612,7 +638,12 @@ export function transcriptContent(
   while (boundary > 0 && parts[boundary - 1]?.type === "text") boundary--;
   if (
     !boundary &&
-    (!run || (!active && !run.error_code && run.status !== "cancelled"))
+    (!run ||
+      (!active &&
+        !run.error_code &&
+        run.status !== "cancelled" &&
+        !(run.mode === "code" && (run.generation_calls ?? 0) > 0) &&
+        !run.recovery_count))
   )
     return parts;
   return [

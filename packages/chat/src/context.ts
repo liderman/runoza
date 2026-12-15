@@ -189,10 +189,81 @@ export function contextSourceHash(
     ]),
   );
 }
+// Reconstruct only complete, recorded workspace exchanges. Never derive calls
+// from assistant prose, or carry expired browser/window references as calls.
+export function priorWorkspaceTurns(
+  actions: RecordedAction[],
+  model: string,
+): ContextMessage[] | undefined {
+  const turns: ContextMessage[] = [];
+  for (const a of actions) {
+    if (
+      !["completed", "failed"].includes(a.status) ||
+      a.input.endsWith(" …") ||
+      a.input.includes("[Remaining tool arguments omitted")
+    )
+      return;
+    let args: Extract<
+      Extract<ContextMessage, { role: "assistant" }>["content"][number],
+      { type: "toolCall" }
+    >["arguments"];
+    if (a.tool === "execute") args = { command: a.input };
+    else if (a.tool === "read_file") args = { path: a.input };
+    else if (
+      [
+        "write_file",
+        "edit_file",
+        "workspace_search",
+        "workspace_list",
+      ].includes(a.tool)
+    ) {
+      try {
+        args = JSON.parse(a.input);
+      } catch {
+        return;
+      }
+      if (!args || typeof args !== "object" || Array.isArray(args)) return;
+    } else return;
+    const call = historyMessages(
+      [{ role: "assistant", content: "" }],
+      model,
+    )[0];
+    if (call?.role !== "assistant") return;
+    const id = "hist_" + a.id.replaceAll("-", "");
+    turns.push(
+      {
+        ...call,
+        content: [{ type: "toolCall", id, name: a.tool, arguments: args }],
+        stopReason: "toolUse",
+      },
+      {
+        role: "toolResult",
+        toolCallId: id,
+        toolName: a.tool,
+        isError: a.status === "failed",
+        timestamp: call.timestamp,
+        details: { actionId: a.id },
+        content: [
+          {
+            type: "text",
+            text: JSON.stringify({
+              actionId: a.id,
+              status: a.status,
+              output: a.output,
+              output_chars: a.output_chars,
+            }),
+          },
+        ],
+      },
+    );
+  }
+  return turns;
+}
 function conversationMessages(
   history: ChatMessage[],
   model: string,
   branch = history,
+  recorded?: RecordedActions,
 ) {
   const commands = new Set(
     branch
@@ -202,14 +273,25 @@ function conversationMessages(
       )
       .map((m) => m.id),
   );
-  return historyMessages(
-    history.filter(
-      (m) =>
-        !commands.has(m.id) &&
-        !(m.role === "assistant" && m.parent_id && commands.has(m.parent_id)),
-    ),
-    model,
-  );
+  return history.flatMap<ContextMessage>((m) => {
+    if (
+      commands.has(m.id) ||
+      (m.role === "assistant" && m.parent_id && commands.has(m.parent_id))
+    )
+      return [];
+    const original = m.role === "assistant" ? recorded?.get(m.id) : undefined;
+    if (!original?.actions.length) return historyMessages([m], model);
+    const turns = priorWorkspaceTurns(original.actions, model);
+    if (!turns) return historyMessages([m], model);
+    if (original.content)
+      turns.push(
+        ...historyMessages(
+          [{ role: "assistant", content: original.content }],
+          model,
+        ),
+      );
+    return turns;
+  });
 }
 // A checkpoint can contain raw tool batches from the previous Mac session.
 // Omit expired calls and their results together, preserving mixed batches,
@@ -244,6 +326,7 @@ export async function restoreContext(
   model: string,
   recorded?: RecordedActions,
   slim = false,
+  nativeHistory = false,
 ) {
   const rows = (
     await sql<{
@@ -254,6 +337,7 @@ export async function restoreContext(
       db,
     )
   ).rows;
+  const projected: RecordedActions = new Map();
   for (const row of rows) {
     const index = history.findIndex((m) => m.id === row.anchor_message_id);
     if (
@@ -272,22 +356,31 @@ export async function restoreContext(
       const actions = original.actions.filter(
         (a) => a.status !== "completed" || covered.get(a.id) !== a.tool,
       );
+      const selected = slim ? workingActions(actions) : actions;
+      if (nativeHistory)
+        projected.set(message.id, {
+          content: original.content,
+          actions: selected,
+        });
       return {
         ...message,
-        content:
-          original.content +
-          actionTranscript(slim ? workingActions(actions) : actions),
+        content: original.content + actionTranscript(selected),
       };
     });
     return [
       ...previousSession(row.model_messages),
-      ...conversationMessages(remaining, model, history),
+      ...conversationMessages(remaining, model, history, projected),
     ];
   }
   if (slim && recorded)
     return conversationMessages(
       history.map((message) => {
         const original = recorded.get(message.id);
+        if (nativeHistory && original)
+          projected.set(message.id, {
+            content: original.content,
+            actions: workingActions(original.actions),
+          });
         return original
           ? {
               ...message,
@@ -298,8 +391,15 @@ export async function restoreContext(
           : message;
       }),
       model,
+      history,
+      projected,
     );
-  return conversationMessages(history, model);
+  return conversationMessages(
+    history,
+    model,
+    history,
+    nativeHistory ? recorded : undefined,
+  );
 }
 export function contextManager(options: {
   db: Database;
@@ -355,8 +455,10 @@ export function contextManager(options: {
       await sql`UPDATE chat_runs SET loop_guard=loop_guard || ${JSON.stringify({ compaction: guard })}::jsonb WHERE id=${runId}::uuid AND lease=${lease}::uuid AND status='running'`.execute(
         db,
       );
-    const output = Number(options.reasoning.max_tokens) || 8192;
-    const limits = compactionLimits(options.contextLimit, output);
+    const limits = compactionLimits(
+      options.contextLimit,
+      Number(options.reasoning.max_tokens) || undefined,
+    );
     let size = contextTokens(options.model, messages);
     if (!forced && options.microcompaction && size >= limits.trigger) {
       const ids = new Map<string, string>();
@@ -459,7 +561,7 @@ export function contextManager(options: {
         messages,
         model: options.model,
         contextLimit: options.contextLimit,
-        outputTokens: output,
+        outputTokens: limits.outputTokens,
         force: forced,
         focus: requests.at(-1)?.focus || focus,
         signal,

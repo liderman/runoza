@@ -41,6 +41,7 @@ import {
   type GenerationHooks,
 } from "@runoza/providers";
 import {
+  assistantAnswerText,
   filteredCheckNotice,
   toolAllowedInIntent,
   allBrowserTools,
@@ -2891,6 +2892,7 @@ export class PiAgentRuntime implements AgentRuntime {
               },
               signal,
               finalRetry,
+              isHistoryEcho: (answer) => assistantAnswerText(answer) !== answer,
               deferFinalRetry: async () => {
                 deferredRetry = !!(await roundJournal?.canDeferRetry());
                 return deferredRetry;

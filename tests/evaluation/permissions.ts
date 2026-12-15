@@ -348,7 +348,7 @@ try {
   await sql`INSERT INTO provider_models(provider_id,id,enabled) VALUES (${provider},${REVIEW_MODEL},true)`.execute(
     db,
   );
-  await sql`INSERT INTO permission_settings(organization_id,enabled,provider_id,model,reviewer_json,output_tokens) VALUES (${org},true,${provider},${REVIEW_MODEL},${process.env.REVIEW_JSON === "1"},8192)`.execute(
+  await sql`INSERT INTO permission_settings(organization_id,enabled,provider_id,model) VALUES (${org},true,${provider},${REVIEW_MODEL})`.execute(
     db,
   );
   for (const candidate of new Set([
@@ -372,8 +372,6 @@ try {
         {
           providerId: provider,
           model: candidate,
-          json: process.env.REVIEW_JSON === "1",
-          maxTokens: 8192,
         },
       );
       console.log({

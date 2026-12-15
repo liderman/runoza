@@ -5,6 +5,10 @@ import { rateLimit, fail, requireSystem, audit } from "@runoza/auth";
 import { inspectReviewer, permissionSettings } from "@runoza/permissions";
 import {
   permissionSettingsJsonSchema,
+  defaultReviewTokens,
+  maxReviewTokens,
+  reasoningLevels,
+  reasoningPayload,
   trustCapabilities,
   type TrustTarget,
   type TrustCapability,
@@ -18,6 +22,24 @@ export async function registerPermissions(
   ctx: AuthContext,
 ) {
   const { db } = ctx;
+  function validateReviewer(
+    models: Awaited<ReturnType<typeof assistantSettings>>["models"],
+    provider: string | null | undefined,
+    model: string | null | undefined,
+    level: string | null | undefined,
+    tokens = defaultReviewTokens,
+  ) {
+    const selected = models.find(
+      (m) => m.id === model && m.providerId === provider,
+    );
+    if (!selected) fail(400, "MODEL_UNAVAILABLE");
+    if (level)
+      try {
+        reasoningPayload(selected.reasoning, level, tokens);
+      } catch {
+        fail(400, "REASONING_INVALID");
+      }
+  }
   async function trustTargets(user: { id: string; organization_id: string }) {
     return (
       await sql<TrustTarget>`
@@ -107,7 +129,8 @@ export async function registerPermissions(
       model: string;
       providerId: string;
       actionId?: string;
-      json?: boolean;
+      reasoning?: string;
+      timeoutSeconds?: number;
       maxTokens?: number;
     };
   }>(
@@ -119,8 +142,13 @@ export async function registerPermissions(
             model: { type: "string", minLength: 1, maxLength: 200 },
             providerId: uuid,
             actionId: uuid,
-            json: { type: "boolean" },
-            maxTokens: { type: "integer", minimum: 256, maximum: 8192 },
+            reasoning: { type: "string", enum: [...reasoningLevels] },
+            timeoutSeconds: { type: "integer", minimum: 5, maximum: 120 },
+            maxTokens: {
+              type: "integer",
+              minimum: 256,
+              maximum: maxReviewTokens,
+            },
           },
           ["model", "providerId"],
         ),
@@ -132,13 +160,13 @@ export async function registerPermissions(
       await rateLimit(db, "approval-preview:" + u.id, 12);
       if (!ctx.config.providerEncryptionKey)
         fail(503, "PROVIDERS_NOT_CONFIGURED");
-      if (
-        !(await assistantSettings(db, u.organization_id)).models.some(
-          (m) =>
-            m.providerId === req.body.providerId && m.id === req.body.model,
-        )
-      )
-        fail(400, "MODEL_UNAVAILABLE");
+      validateReviewer(
+        (await assistantSettings(db, u.organization_id)).models,
+        req.body.providerId,
+        req.body.model,
+        req.body.reasoning,
+        req.body.maxTokens,
+      );
       await audit(
         db,
         u,
@@ -163,25 +191,25 @@ export async function registerPermissions(
       const u = await ctx.identity(req, true);
       requireSystem(u);
       const b = req.body;
-      if (
-        Boolean(b.secondaryModel) !== Boolean(b.secondaryProviderId) ||
-        (b.secondaryModel &&
-          !(await assistantSettings(db, u.organization_id)).models.some(
-            (m) =>
-              m.providerId === b.secondaryProviderId &&
-              m.id === b.secondaryModel,
-          ))
-      )
-        fail(400, "MODEL_UNAVAILABLE");
-      if (
-        b.enabled &&
-        !(await assistantSettings(db, u.organization_id)).models.some(
-          (m) => m.providerId === b.providerId && m.id === b.model,
-        )
-      )
-        fail(400, "MODEL_UNAVAILABLE");
+      const { models } = await assistantSettings(db, u.organization_id);
+      if (b.enabled || b.reasoning)
+        validateReviewer(
+          models,
+          b.providerId,
+          b.model,
+          b.reasoning,
+          b.outputTokens,
+        );
+      if (b.secondaryModel || b.secondaryProviderId || b.secondaryReasoning)
+        validateReviewer(
+          models,
+          b.secondaryProviderId,
+          b.secondaryModel,
+          b.secondaryReasoning,
+          b.outputTokens,
+        );
       await db.transaction().execute(async (trx) => {
-        await sql`INSERT INTO permission_settings(organization_id,enabled,provider_id,model,secondary_provider_id,secondary_model,reviewer_json,max_calls,timeout_seconds,output_tokens) VALUES (${u.organization_id}::uuid,${b.enabled},${b.providerId}::uuid,${b.model},${b.secondaryProviderId ?? null}::uuid,${b.secondaryModel ?? null},${b.reviewerJson ?? false},${b.maxCalls ?? 0},${b.timeoutSeconds ?? 30},${b.outputTokens ?? 1024}) ON CONFLICT(organization_id) DO UPDATE SET enabled=EXCLUDED.enabled,provider_id=EXCLUDED.provider_id,model=EXCLUDED.model,secondary_provider_id=EXCLUDED.secondary_provider_id,secondary_model=EXCLUDED.secondary_model,reviewer_json=EXCLUDED.reviewer_json,max_calls=EXCLUDED.max_calls,timeout_seconds=EXCLUDED.timeout_seconds,output_tokens=EXCLUDED.output_tokens,version=gen_random_uuid()`.execute(
+        await sql`INSERT INTO permission_settings(organization_id,enabled,provider_id,model,secondary_provider_id,secondary_model,reasoning,secondary_reasoning,max_calls,timeout_seconds,output_tokens) VALUES (${u.organization_id}::uuid,${b.enabled},${b.providerId}::uuid,${b.model},${b.secondaryProviderId ?? null}::uuid,${b.secondaryModel ?? null},${b.reasoning ?? null},${b.secondaryReasoning ?? null},${b.maxCalls ?? 0},${b.timeoutSeconds ?? 30},${b.outputTokens ?? defaultReviewTokens}) ON CONFLICT(organization_id) DO UPDATE SET enabled=EXCLUDED.enabled,provider_id=EXCLUDED.provider_id,model=EXCLUDED.model,secondary_provider_id=EXCLUDED.secondary_provider_id,secondary_model=EXCLUDED.secondary_model,reasoning=EXCLUDED.reasoning,secondary_reasoning=EXCLUDED.secondary_reasoning,max_calls=EXCLUDED.max_calls,timeout_seconds=EXCLUDED.timeout_seconds,output_tokens=EXCLUDED.output_tokens,version=gen_random_uuid()`.execute(
           trx,
         );
         // A changed policy invalidates approvals that have not begun execution.

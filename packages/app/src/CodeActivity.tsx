@@ -1,3 +1,4 @@
+import { reviewReason } from "./reviewReason.ts";
 import { skippedCheck } from "@runoza/contracts";
 import { approvalClient, renewSession } from "./approval-session.ts";
 import {
@@ -596,7 +597,7 @@ export function CodeActivity({
                             : "Why approval is needed"}
                         </Text>
                         <Text className="agent-wrap">
-                          {pending.review?.reason ??
+                          {reviewReason(pending.review?.reason, locale) ??
                             approvalReason(pending.approval_reason, locale)}
                         </Text>
                         {pending.review && (
@@ -611,8 +612,8 @@ export function CodeActivity({
                               : "Risk · " + pending.review.risk}
                             {pending.review.stage === 2
                               ? locale === "ru"
-                                ? " · повторная проверка"
-                                : " · second review"
+                                ? " · резервный арбитр"
+                                : " · backup reviewer"
                               : ""}
                           </Text>
                         )}

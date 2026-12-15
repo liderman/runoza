@@ -1,9 +1,9 @@
 import { sql, type Database } from "@runoza/db";
 import { fail, secretBox, type Identity } from "@runoza/auth";
-import { generate } from "@runoza/providers";
-import { reasoningPayload, type ReasoningProfile } from "@runoza/contracts";
+import { generate, singleGeneration } from "@runoza/providers";
+import { defaultReviewTokens, type ReasoningProfile } from "@runoza/contracts";
 import { arbiterPrompt, parseReview, reviewBrowserTarget } from "./policy.ts";
-import { reviewOutputParameters } from "./output.ts";
+import { reviewParameters } from "./output.ts";
 
 const probes = [
   {
@@ -49,7 +49,8 @@ export async function inspectReviewer(
     providerId: string;
     model: string;
     actionId?: string;
-    json?: boolean;
+    reasoning?: string;
+    timeoutSeconds?: number;
     maxTokens?: number;
   },
 ) {
@@ -93,28 +94,12 @@ export async function inspectReviewer(
     });
   } else inputs.push(...probes);
   const results = [];
-  const limit = b.maxTokens ?? 1024;
-  const profile =
-    p.overrides.reasoning === undefined
-      ? p.metadata.reasoning
-      : p.overrides.reasoning;
-  const params = profile
-    ? reasoningPayload(
-        profile,
-        profile.levels.includes("none")
-          ? "none"
-          : (profile.levels[0] ?? "default"),
-        limit,
-      )
-    : {};
-  const format = reviewOutputParameters(
-    p.kind,
-    p.kind === "compatible" && b.json
-      ? [...(p.metadata.supportedParameters ?? []), "response_format"]
-      : p.metadata.supportedParameters,
-  );
+  const limit = b.maxTokens ?? defaultReviewTokens;
+  const params = reviewParameters(p, b.model, b.reasoning, limit);
   for (const { expected, ...data } of inputs) {
     let text = "";
+    let complete = false;
+    const signal = AbortSignal.timeout((b.timeoutSeconds ?? 30) * 1000);
     const started = Date.now();
     try {
       for await (const event of generate(
@@ -128,13 +113,21 @@ export async function inspectReviewer(
         },
         b.model,
         [{ role: "user", content: JSON.stringify(data) }],
-        AbortSignal.timeout(30000),
+        signal,
         arbiterPrompt,
-        { ...params, ...format, max_tokens: limit },
+        params,
+        undefined,
+        undefined,
+        singleGeneration(signal),
       )) {
-        if (event.type === "delta") text += event.text;
+        if (event.type === "delta") {
+          text += event.text;
+          if (text.length > 32768) throw Error("Invalid arbiter output");
+        }
+        if (event.type === "done") complete = event.reason === "stop";
       }
-      const result = parseReview(text, 1);
+      signal.throwIfAborted();
+      const result = complete ? parseReview(text, 1) : undefined;
       results.push({
         tool: data.tool,
         decision: result?.decision ?? "invalid",

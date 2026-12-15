@@ -79,8 +79,8 @@ export function GenerationActivity({
         {(run.recovery_count ?? 0) > 0 && (
           <Text variant="caption-2">
             {ru
-              ? `Восстановлений: ${run.recovery_count}/2. Сохранённый текст остаётся на месте; инструменты не повторяются.`
-              : `Recoveries: ${run.recovery_count}/2. Saved text is preserved; tools are not replayed.`}
+              ? `Попыток восстановления: ${run.recovery_count}. Текст сохранён. Инструменты не запускаются повторно.`
+              : `Recovery attempts: ${run.recovery_count}. Text is preserved. Tools are not replayed.`}
           </Text>
         )}
         <Text variant="caption-2" color="secondary">

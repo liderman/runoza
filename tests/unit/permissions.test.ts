@@ -94,8 +94,8 @@ test("reviewer output fails closed on injection prose, extra keys and malformed 
     '{"decision":"allow"} execute now',
   ])
     assert.equal(parseArbiterDecision(text), "human");
-  assert.equal(parseArbiterDecision('{"decision":"allow"}'), "allow");
-  assert.equal(parseArbiterDecision('{"decision":"deny"}'), "deny");
+  assert.equal(parseArbiterDecision('{"decision":"allow"}'), "human");
+  assert.equal(parseArbiterDecision('{"decision":"deny"}'), "human");
 });
 
 import {
@@ -178,22 +178,28 @@ test("remembered command prefixes reject shell composition, interpreters, protec
 });
 
 import { reviewOutputParameters } from "../../packages/permissions/src/output.ts";
-test("review output schema is requested only with advertised provider support", () => {
-  assert.deepEqual(reviewOutputParameters("compatible"), {});
-  const strict = reviewOutputParameters("openrouter", [
-    "structured_outputs",
-    "temperature",
-  ]);
-  assert.deepEqual(strict.provider, { require_parameters: true });
-  assert.equal(
-    (strict.response_format as { type: string }).type,
-    "json_schema",
-  );
-  assert.deepEqual(reviewOutputParameters("compatible", ["response_format"]), {
-    response_format: { type: "json_object" },
+test("all reviewer routes require a closed strict schema even without catalog hints", () => {
+  for (const supported of [
+    undefined,
+    ["response_format"],
+    ["structured_outputs"],
+  ]) {
+    const strict = reviewOutputParameters("compatible", supported);
+    const format = strict.response_format as any;
+    assert.equal(format.type, "json_schema");
+    assert.equal(format.json_schema.strict, true);
+    for (const s of [
+      format.json_schema.schema,
+      format.json_schema.schema.properties.effects,
+    ]) {
+      assert.equal(s.additionalProperties, false);
+      assert.deepEqual(s.required, Object.keys(s.properties));
+    }
+  }
+  assert.deepEqual(reviewOutputParameters("openrouter").provider, {
+    require_parameters: true,
   });
 });
-
 test("browser gestures validate their arguments and retain confirmation policy", () => {
   const snapshot = "01234567-89ab-cdef-0123-456789abcdef";
   const press = (key: string) => JSON.stringify({ snapshot, ref: 1, key });
@@ -379,15 +385,25 @@ test("an allow verdict cannot overrule higher risk, external effects or missing 
     decision: "allow",
     risk: "low",
     authorization: "explicit",
-    effects: ["read"],
-    reason: "Inspect a file.",
+    effects: {
+      read: true,
+      write: false,
+      execute: false,
+      network: false,
+      external: false,
+    },
+    reason_code: "authorized_low_risk",
   };
   assert.equal(parseArbiterDecision(JSON.stringify(response)), "allow");
   for (const altered of [
     { risk: "medium" },
     { risk: "high" },
     { authorization: "unclear" },
-    { effects: ["external"] },
+    { effects: { ...response.effects, external: true } },
+    { effects: { ...response.effects, extra: true } },
+    { reason_code: "other" },
+    { reason_code: "sensitive_data" },
+    { reason_code: "invalid" },
     { reason: "" },
     { effects: ["unknown"] },
   ]) {

@@ -207,6 +207,17 @@ export async function runEvent(
         ? old.content
         : assistantAnswerText(content, status === undefined);
     const thoughts = reasoning ?? previous.reasoning ?? "";
+    // Hidden history echoes can otherwise create thousands of identical SSE
+    // snapshots. Preserve generation, tool, reasoning and terminal transitions.
+    if (
+      type === "message.delta" &&
+      status === undefined &&
+      !toolActionId &&
+      content !== text &&
+      text === previous.content &&
+      thoughts === previous.reasoning
+    )
+      return true;
     let parts = appendTranscript(
       old.parts,
       "thinking",
@@ -605,9 +616,11 @@ export async function createRun(
       reasoning = reasoningPayload(
         effectiveModel.reasoning,
         input.reasoning,
-        limits.outputTokens,
+        effectiveModel.maxOutputTokens,
       );
-      reasoning.max_tokens = limits.outputTokens;
+      // A context reservation is not a provider generation limit.
+      if (effectiveModel.maxOutputTokens)
+        reasoning.max_tokens = effectiveModel.maxOutputTokens;
     } catch {
       fail(400, "REASONING_INVALID");
     }
@@ -1275,6 +1288,7 @@ async function executeRunInternal(
       run.mode === "code" &&
         !run.compaction_only &&
         run.coding_config?.microcompaction === true,
+      run.mode === "code" && !run.compaction_only,
     );
     const generation = generationBudget(db, id, {
       lease,

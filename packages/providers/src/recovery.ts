@@ -36,6 +36,9 @@ export interface GenerationControl {
   signal: AbortSignal;
   kind?: "model" | "summary";
   recover?: boolean;
+  singleAttempt?: boolean;
+  /** Avoid continuing an internal transcript suffix hidden from the user. */
+  isHistoryEcho?: (text: string) => boolean;
   /** A safe, journalled round can dispatch the last retry on a new worker. */
   deferFinalRetry?: () => Promise<boolean>;
   finalRetry?: boolean;
@@ -54,6 +57,7 @@ const stableCodes = new Set([
   "CONTEXT_LIMIT",
   "RUN_CANCELLED",
   "RECOVERY_LIMIT",
+  "MODEL_HISTORY_ECHO",
   "RECOVERY_TOOL_CALL",
   "OUTPUT_LIMIT",
   "STREAM_INTERRUPTED",
@@ -89,6 +93,15 @@ const standaloneHooks: GenerationHooks = {
     return true;
   },
 };
+// The reviewer owns its failover policy and accounts for each model call.
+export function singleGeneration(signal: AbortSignal): GenerationControl {
+  return {
+    hooks: standaloneHooks,
+    signal,
+    recover: false,
+    singleAttempt: true,
+  };
+}
 export function generationError(message = "") {
   for (const code of stableCodes) if (message.includes(code)) return code;
   if (/\b(400|401|403|404|422)\b|authentication|invalid api.key/i.test(message))
@@ -315,6 +328,7 @@ export function managedStream(
         ] as const)
           total[key] += final.usage[key];
         const text = visibleText(final);
+        let noProgress = false;
         const failed =
           final.stopReason === "error" || final.stopReason === "aborted";
         if (
@@ -326,6 +340,7 @@ export function managedStream(
           aggregate = { ...final };
         } else if (textOnly && !turnTool) {
           const suffix = continuationSuffix(visibleText(aggregate), text);
+          noProgress = !suffix.trim();
           if (visibleText(aggregate).length + suffix.length > 2_000_000)
             throw new Error("OUTPUT_LIMIT");
           if (!started) {
@@ -364,7 +379,7 @@ export function managedStream(
             });
           }
         }
-        const code =
+        let code =
           textOnly && turnTool
             ? "RECOVERY_TOOL_CALL"
             : control.retryWithTool &&
@@ -376,6 +391,13 @@ export function managedStream(
                 : final.stopReason === "error" || final.stopReason === "aborted"
                   ? generationError(final.errorMessage)
                   : undefined;
+        if (
+          !turnTool &&
+          code === "OUTPUT_LIMIT" &&
+          control.isHistoryEcho?.(visibleText(aggregate))
+        )
+          code = "MODEL_HISTORY_ECHO";
+        if (code === "OUTPUT_LIMIT" && noProgress) code = "RECOVERY_LIMIT";
         await hooks.finish(attemptId, {
           status: code ? "failed" : "completed",
           errorCode: code,
@@ -475,7 +497,7 @@ export function managedStream(
         }
         // A previous step's tool is already in the transcript. A new HTTP
         // attempt with no exposed answer or tool can safely reuse that input.
-        if (seenTool) throw new Error(code);
+        if (seenTool || control.singleAttempt) throw new Error(code);
         if (transientFailure(code)) {
           if (visibleText(aggregate) && !(await hooks.canRecover()))
             throw new Error(code);

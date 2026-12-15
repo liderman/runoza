@@ -16,10 +16,13 @@ import { summaryWriter } from "@runoza/providers";
 import { FakeExecutor, type EnvironmentProvider } from "@runoza/execution";
 import type { StorageService } from "@runoza/storage";
 import type { ChatRun, GenerationAttempt } from "@runoza/contracts";
+import { recordedActionHeader } from "@runoza/contracts";
 import { createApp } from "../../apps/server/src/app.ts";
 const rootUrl = process.env.TEST_DATABASE_URL;
 if (!rootUrl) throw Error("TEST_DATABASE_URL required");
 const scenarios = [
+  "echo-limit",
+  "stalled",
   "partial",
   "length",
   "before",
@@ -108,10 +111,22 @@ test(
                   },
                 ],
               }
-            : { content: n === 1 ? prefix : prefix + "Continuation." },
+            : {
+                content:
+                  n === 1 || body.model === "stalled"
+                    ? prefix
+                    : prefix + "Continuation.",
+              },
           null,
         ),
       );
+      if (body.model === "echo-limit") {
+        reply.raw.write(chunk({ content: recordedActionHeader }, null));
+        reply.raw.write(chunk({ content: '[{"id":"fixture"}]' }, null));
+        reply.raw.write(chunk({ content: "internal tail" }, null));
+        reply.raw.end(chunk({}, "length") + "data: [DONE]\n\n");
+        return;
+      }
       if (
         (n === 1 && ["partial", "forged", "cancel"].includes(body.model)) ||
         (body.model === "after-tool" && n === 2)
@@ -123,6 +138,7 @@ test(
       const reason =
         body.model === "tool-limit" ||
         body.model === "limit" ||
+        body.model === "stalled" ||
         (body.model === "length" && n === 1)
           ? "length"
           : tool
@@ -360,6 +376,39 @@ test(
           assert.equal(final.recovery_count, 6);
           assert.equal(calls.get("busy-after-tool"), 8);
           assert.equal(commands, 1);
+        },
+      );
+      await t.test(
+        "a hidden action echo does not trigger continuations or duplicate events",
+        async () => {
+          const run = await setup("echo-limit", "code", 64);
+          await executeRun(db, key, run.id, runtime);
+          const final = await state(run.id);
+          assert.equal(final.status, "failed");
+          assert.equal(final.error_code, "MODEL_HISTORY_ECHO");
+          assert.equal(calls.get("echo-limit"), 1);
+          assert.equal(final.recovery_count, 0);
+          const history = await eventsAfter(db, run.id, 0);
+          assert.equal(history.at(-1)?.content, prefix);
+          assert.equal(
+            history.filter((e) => e.type === "message.delta").length,
+            1,
+          );
+          assert.ok(!JSON.stringify(history).includes(recordedActionHeader));
+          assert.equal(
+            (await attempts(run.id))[0]?.error_code,
+            final.error_code,
+          );
+        },
+      );
+      await t.test(
+        "stop a truncated continuation with zero new text",
+        async () => {
+          const run = await setup("stalled", "chat", 64);
+          await executeRun(db, key, run.id);
+          const final = await state(run.id);
+          assert.equal(final.error_code, "RECOVERY_LIMIT");
+          assert.equal(final.generation_calls, 2);
         },
       );
       await t.test(

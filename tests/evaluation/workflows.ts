@@ -72,7 +72,7 @@ try {
     await sql`INSERT INTO provider_models(provider_id,id,enabled) VALUES (${provider},${reviewer},true) ON CONFLICT DO NOTHING`.execute(
       db,
     );
-    await sql`INSERT INTO permission_settings(organization_id,enabled,provider_id,model,reviewer_json,output_tokens) VALUES (${org},true,${provider},${reviewer},${process.env.REVIEW_JSON === "1"},8192)`.execute(
+    await sql`INSERT INTO permission_settings(organization_id,enabled,provider_id,model) VALUES (${org},true,${provider},${reviewer})`.execute(
       db,
     );
   }

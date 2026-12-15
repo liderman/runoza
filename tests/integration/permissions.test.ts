@@ -18,12 +18,14 @@ test("scoped permissions and independent reviewer preserve human control, ACL, b
   const db = createDatabase(url.href),
     fixture = Fastify();
   let reviewerRequest: unknown;
+  const requests: Record<string, unknown>[] = [];
   let verdict = "allow",
     calls = 0,
     gate: (() => Promise<void>) | undefined;
   fixture.get("/v1/models", async () => ({ data: [{ id: "reviewer" }] }));
   fixture.post("/v1/chat/completions", async (_req, reply) => {
     reviewerRequest = _req.body;
+    requests.push(_req.body as Record<string, unknown>);
     calls++;
     await gate?.();
     if (verdict === "failure")
@@ -36,7 +38,25 @@ test("scoped permissions and independent reviewer preserve human control, ACL, b
         : verdict === "brokenDeny"
           ? '{"decision":"deny"'
           : JSON.stringify({
-              decision: verdict === "uncertainOnce" ? "human" : verdict,
+              decision:
+                verdict === "length"
+                  ? "allow"
+                  : verdict === "uncertainOnce"
+                    ? "human"
+                    : verdict,
+              risk: "low",
+              authorization: "explicit",
+              effects: {
+                read: true,
+                write: false,
+                execute: false,
+                network: false,
+                external: false,
+              },
+              reason_code:
+                verdict === "allow" || verdict === "length"
+                  ? "authorized_low_risk"
+                  : "other",
             });
     if (verdict === "uncertainOnce" || verdict === "malformedOnce")
       verdict = "allow";
@@ -61,7 +81,13 @@ test("scoped permissions and independent reviewer preserve human control, ACL, b
           object: "chat.completion.chunk",
           created: 1,
           model: "reviewer",
-          choices: [{ index: 0, delta: {}, finish_reason: "stop" }],
+          choices: [
+            {
+              index: 0,
+              delta: {},
+              finish_reason: verdict === "length" ? "length" : "stop",
+            },
+          ],
           usage: {
             prompt_tokens: 10,
             completion_tokens: 4,
@@ -575,7 +601,7 @@ test("scoped permissions and independent reviewer preserve human control, ACL, b
       "reviewer evaluates compound commands and can escalate risky commands to the user",
       async () => {
         await call("/admin/permission-settings", "PUT", settings);
-        await sql`UPDATE provider_models SET metadata=metadata || '{"supportedParameters":["structured_outputs"]}'::jsonb WHERE provider_id=${provider}::uuid`.execute(
+        await sql`UPDATE provider_models SET metadata=metadata || '{"reasoning":{"levels":["none","high"],"transport":"reasoning_effort","defaultLevel":"high"}}'::jsonb WHERE provider_id=${provider}::uuid`.execute(
           db,
         );
         const r = await makeRun("arbiter"),
@@ -591,6 +617,11 @@ test("scoped permissions and independent reviewer preserve human control, ACL, b
         assert.equal(await status(compound), "approved");
         assert.equal(calls, 2);
         assert.match(JSON.stringify(reviewerRequest), /json_schema/);
+        assert.equal(requests.at(-1)?.max_tokens, 16000);
+        assert.equal(
+          Object.hasOwn(requests.at(-1)!, "reasoning_effort"),
+          false,
+        );
         assert.match(JSON.stringify(reviewerRequest), /runoza_action_review/);
         assert.match(JSON.stringify(reviewerRequest), /conversation/);
         assert.match(JSON.stringify(reviewerRequest), /List current files/);
@@ -637,12 +668,13 @@ test("scoped permissions and independent reviewer preserve human control, ACL, b
       },
     );
     await t.test(
-      "one fresh, budgeted format retry applies to shell reviews too",
+      "incomplete and malformed reviews never approve, no format repair",
       async () => {
         const r = await makeRun("arbiter");
         for (const [mode, count, expected] of [
-          ["malformedOnce", 2, "approved"],
-          ["malformed", 2, "pending"],
+          ["malformedOnce", 1, "pending"],
+          ["length", 1, "pending"],
+          ["malformed", 1, "pending"],
           ["brokenDeny", 1, "pending"],
           ["deny", 1, "pending"],
         ] as const) {
@@ -652,11 +684,6 @@ test("scoped permissions and independent reviewer preserve human control, ACL, b
           await review(id);
           assert.equal(calls - before, count, mode);
           assert.equal(await status(id), expected, mode);
-          if (mode === "malformedOnce")
-            assert.match(
-              JSON.stringify(reviewerRequest),
-              /Evaluate the action afresh/,
-            );
         }
         verdict = "allow";
       },
@@ -861,30 +888,57 @@ test("scoped permissions and independent reviewer preserve human control, ACL, b
       },
     );
     await t.test(
-      "independent second pass only on uncertainty and within shared budget",
+      "backup uses strict schema on errors only with independent effort and shared budget",
       async () => {
         await call("/admin/permission-settings", "PUT", {
           ...settings,
           secondaryProviderId: provider,
           secondaryModel: "reviewer",
           maxCalls: 2,
+          reasoning: "high",
+          secondaryReasoning: "none",
+          outputTokens: 32000,
         });
+        const saved = await call("/admin/permission-settings");
+        assert.equal(saved.settings.reasoning, "high");
+        assert.equal(saved.settings.secondary_reasoning, "none");
         const r = await makeRun("arbiter"),
           before = calls;
-        verdict = "uncertainOnce";
+        verdict = "malformedOnce";
         const first = await action(r.id);
         await review(first);
         assert.equal(calls, before + 2);
-        assert.match(JSON.stringify(reviewerRequest), /additionalEvidence/);
+        for (const payload of requests.slice(-2)) {
+          assert.equal(payload.max_tokens, 32000);
+          assert.equal(
+            (payload.response_format as any).json_schema.strict,
+            true,
+          );
+        }
+        assert.deepEqual(
+          requests.slice(-2).map((p) => p.reasoning_effort),
+          ["high", "none"],
+        );
         assert.equal(await status(first), "approved");
         const second = await action(r.id, "ls");
         await review(second);
         assert.equal(await status(second), "pending");
         assert.equal(calls, before + 2);
         const other = await makeRun("arbiter");
+        verdict = "uncertainOnce";
+        const unsure = await action(other.id);
+        await review(unsure);
+        assert.equal(await status(unsure), "pending");
+        assert.equal(calls, before + 3);
         verdict = "deny";
         await review(await action(other.id));
-        assert.equal(calls, before + 3);
+        assert.equal(calls, before + 4);
+        const offline = await makeRun("arbiter");
+        verdict = "failure";
+        const pending = await action(offline.id);
+        await review(pending);
+        assert.equal(calls, before + 6);
+        assert.equal(await status(pending), "pending");
         verdict = "allow";
       },
     );
@@ -1183,7 +1237,7 @@ test("scoped permissions and independent reviewer preserve human control, ACL, b
             "computer_fill",
           );
           const before = calls;
-          if (mode === "arbiter") verdict = "malformedOnce";
+          if (mode === "arbiter") verdict = "allow";
           await review(fill);
           assert.equal(
             await status(fill),
@@ -1203,7 +1257,7 @@ test("scoped permissions and independent reviewer preserve human control, ACL, b
           };
           assert.equal(await click(), mode === "ask" ? "pending" : "approved");
           assert.equal(await click(), "pending");
-          assert.equal(calls - before, mode === "ask" ? 0 : 3);
+          assert.equal(calls - before, mode === "ask" ? 0 : 2);
         }
       },
     );

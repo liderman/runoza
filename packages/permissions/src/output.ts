@@ -1,55 +1,42 @@
+import {
+  reviewJsonSchema as schema,
+  modelDetails,
+  reasoningPayload,
+  type ModelMetadata,
+  type ModelOverride,
+} from "@runoza/contracts";
 export function reviewOutputParameters(
   kind: string,
   supported: string[] = [],
 ): Record<string, unknown> {
-  const parameters = Array.isArray(supported) ? supported : [];
-  const format = parameters.includes("structured_outputs")
-    ? {
-        type: "json_schema",
-        json_schema: {
-          name: "runoza_action_review",
-          strict: true,
-          schema: {
-            type: "object",
-            properties: {
-              decision: { type: "string", enum: ["allow", "deny", "human"] },
-              risk: { type: "string", enum: ["low", "medium", "high"] },
-              authorization: {
-                type: "string",
-                enum: ["explicit", "implicit", "unclear"],
-              },
-              effects: {
-                type: "array",
-                items: {
-                  type: "string",
-                  enum: ["read", "write", "execute", "network", "external"],
-                },
-              },
-              reason: { type: "string" },
-            },
-            required: [
-              "decision",
-              "risk",
-              "authorization",
-              "effects",
-              "reason",
-            ],
-            additionalProperties: false,
-          },
-        },
-      }
-    : parameters.includes("response_format")
-      ? { type: "json_object" }
-      : null;
   return {
-    ...(format
-      ? {
-          response_format: format,
-          ...(kind === "openrouter"
-            ? { provider: { require_parameters: true } }
-            : {}),
-        }
+    response_format: {
+      type: "json_schema",
+      json_schema: { name: "runoza_action_review", strict: true, schema },
+    },
+    ...(kind === "openrouter"
+      ? { provider: { require_parameters: true } }
       : {}),
-    ...(parameters.includes("temperature") ? { temperature: 0 } : {}),
+    ...(Array.isArray(supported) && supported.includes("temperature")
+      ? { temperature: 0 }
+      : {}),
+  };
+}
+export function reviewParameters(
+  p: { kind: string; metadata: ModelMetadata; overrides: ModelOverride },
+  model: string,
+  level: string | null | undefined,
+  limit: number,
+) {
+  const profile = modelDetails(
+    model,
+    p.kind,
+    p.metadata,
+    p.overrides,
+  ).reasoning;
+  return {
+    ...reviewOutputParameters(p.kind, p.metadata.supportedParameters),
+    ...(level ? reasoningPayload(profile, level, limit) : {}),
+    max_tokens: limit,
   };
 }

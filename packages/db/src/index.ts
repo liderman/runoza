@@ -36,6 +36,7 @@ import { searchMigration } from "./search-migration.ts";
 import { trustMigration } from "./trust-migration.ts";
 import { browserMigration } from "./browser-migration.ts";
 import { conversationWorkspaceMigration } from "./conversation-workspace-migration.ts";
+import { reviewerMigration } from "./reviewer-migration.ts";
 import { visionMigration } from "./vision-migration.ts";
 import { captchaModelMigration } from "./captcha-model-migration.ts";
 import { browserSettingsMigration } from "./browser-settings-migration.ts";
@@ -53,7 +54,7 @@ import { agentFilesMigration } from "./agent-files-migration.ts";
 import { codingFoundationMigration } from "./coding-foundation-migration.ts";
 import { revisionReferencesMigration } from "./revision-references-migration.ts";
 import { featureDefaultsMigration } from "./feature-defaults-migration.ts";
-export const SCHEMA_VERSION = "055_vision";
+export const SCHEMA_VERSION = "056_reviewer";
 export function createDatabase(connectionString: string) {
   const pool = new Pool({
     connectionString,
@@ -145,6 +146,7 @@ export const migrations: Record<string, Migration> = {
   "053_feature_defaults": featureDefaultsMigration,
   "054_captcha_model": captchaModelMigration,
   "055_vision": visionMigration,
+  "056_reviewer": reviewerMigration,
 };
 export function migrator(db: Database) {
   return new Migrator({

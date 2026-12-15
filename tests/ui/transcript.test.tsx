@@ -370,3 +370,111 @@ for (const locale of ["ru", "en"] as const)
       expect(screen.queryByText(JSON.stringify({ command: cmd }))).toBeNull();
     },
   );
+
+for (const locale of ["ru", "en"] as const)
+  test(
+    locale +
+      " text-only runs expose recovery progress and attempts after failure",
+    async () => {
+      const ru = locale === "ru";
+      const run: ChatRun = {
+        id: "run",
+        conversation_id: "chat",
+        user_message_id: "u",
+        assistant_message_id: message.id,
+        status: "running",
+        mode: "code",
+        model: "fixture",
+        provider_id: "p",
+        seq: 1,
+        generation_calls: 3,
+        recovery_count: 2,
+        max_agent_steps: 64,
+        error_code: null,
+        usage: null,
+      };
+      const api = createIdentityClient("http://fixture.test", async (url) =>
+        Response.json(
+          String(url).includes("/attempts")
+            ? {
+                attempts: [
+                  {
+                    id: "attempt",
+                    ordinal: 3,
+                    kind: "continuation",
+                    status: "failed",
+                    error_code: "OUTPUT_LIMIT",
+                    output_limit: 8192,
+                  },
+                ],
+                used: 3,
+                limit: 64,
+                nextOffset: null,
+              }
+            : { actions: [], canApprove: false },
+        ),
+      );
+      function tree(current: ChatRun) {
+        const content = transcriptContent(
+          {
+            ...message,
+            content: "Saved answer",
+            parts: [{ type: "text", text: "Saved answer", id: "answer" }],
+          },
+          current,
+          locale,
+        );
+        return (
+          <ThemeProvider theme={ru ? "dark" : "light"}>
+            <AppDataProvider>
+              <TranscriptProvider api={api} runs={[current]} locale={locale}>
+                <MessageList<ActionPart>
+                  messages={[{ id: message.id, role: "assistant", content }]}
+                  messageRendererRegistry={transcriptRegistry}
+                  scrollMode="external"
+                  status={current.status === "running" ? "streaming" : "ready"}
+                />
+              </TranscriptProvider>
+            </AppDataProvider>
+          </ThemeProvider>
+        );
+      }
+      const view = render(tree(run));
+      expect(
+        screen.getByRole("button", {
+          name: ru
+            ? /Восстановление ответа · попытка 2/
+            : /Recovering response · attempt 2/,
+        }),
+      ).toBeTruthy();
+      view.rerender(
+        tree({ ...run, status: "failed", error_code: "RECOVERY_LIMIT" }),
+      );
+      const user = userEvent.setup();
+      await user.click(
+        screen.getByRole("button", {
+          name: ru ? /Ошибка выполнения/ : /Run error/,
+        }),
+      );
+      await user.click(
+        await screen.findByRole("button", {
+          name: ru ? /Попытки модели: 3/ : /Model attempts: 3/,
+        }),
+      );
+      expect(await screen.findByText(/8192/)).toBeTruthy();
+      expect(screen.getByText("Saved answer")).toBeTruthy();
+      view.rerender(
+        tree({
+          ...run,
+          status: "completed",
+          generation_calls: 1,
+          recovery_count: 0,
+        }),
+      );
+      expect(
+        screen.getByRole("button", {
+          name: ru ? /Ответ без инструментов/ : /Response without tools/,
+        }),
+      ).toBeTruthy();
+    },
+  );

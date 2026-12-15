@@ -63,6 +63,16 @@ for (const theme of ["light", "dark"] as const)
           name: locale === "ru" ? "Сохранить" : "Save",
         });
       expect((save as HTMLButtonElement).disabled).toBe(true);
+      expect(
+        (
+          screen.getByRole("spinbutton", {
+            name:
+              locale === "ru"
+                ? "Выходных токенов на проверку"
+                : "Output tokens per review",
+          }) as HTMLInputElement
+        ).value,
+      ).toBe("16000");
       await user.clear(budget);
       expect((budget as HTMLInputElement).value).toBe("");
       expect((save as HTMLButtonElement).disabled).toBe(true);
@@ -495,6 +505,7 @@ for (const locale of ["en", "ru"] as const) {
               locale={locale}
               model="new"
               providerId="p"
+              timeoutSeconds={30}
               maxTokens={1024}
             />
           </AppDataProvider>
@@ -517,6 +528,7 @@ for (const locale of ["en", "ru"] as const) {
         expect(body).toEqual({
           model: "new",
           providerId: "p",
+          timeoutSeconds: 30,
           maxTokens: 1024,
           actionId: "a",
         }),
@@ -524,3 +536,69 @@ for (const locale of ["en", "ru"] as const) {
     },
   );
 }
+
+test("reviewers save independent reasoning, restore provider default and raise the protective budget", async () => {
+  const providerId = "01234567-89ab-4cde-8123-456789abcdef";
+  const models = ["one", "two"].map((id) => ({
+    id,
+    providerId,
+    name: id,
+    providerName: "Fixture",
+    reasoning: { levels: ["none", "high"], transport: "reasoning_effort" },
+  }));
+  let saved: Record<string, unknown> | undefined;
+  const transport: typeof fetch = async (_url, options) => {
+    if (options?.method === "PUT") {
+      saved = JSON.parse(String(options.body));
+      return Response.json({ ok: true });
+    }
+    return Response.json({
+      models,
+      settings: {
+        enabled: true,
+        provider_id: providerId,
+        model: "one",
+        secondary_provider_id: providerId,
+        secondary_model: "two",
+        secondary_reasoning: "high",
+        max_calls: 0,
+      },
+    });
+  };
+  render(
+    <ThemeProvider theme="dark">
+      <AppDataProvider>
+        <NavigationGuard>
+          <PermissionSettings
+            api={createIdentityClient("http://permissions.test", transport)}
+            locale="en"
+          />
+        </NavigationGuard>
+      </AppDataProvider>
+    </ThemeProvider>,
+  );
+  const user = userEvent.setup();
+  await user.click(
+    await screen.findByRole("combobox", { name: "Primary reasoning effort" }),
+  );
+  await user.click(await screen.findByRole("option", { name: "Off" }));
+  await user.click(
+    screen.getByRole("combobox", { name: "Backup reasoning effort" }),
+  );
+  await user.click(
+    await screen.findByRole("option", { name: "Provider default" }),
+  );
+  const tokens = screen.getByRole("spinbutton", {
+    name: "Output tokens per review",
+  });
+  await user.clear(tokens);
+  await user.type(tokens, "32768");
+  await user.click(screen.getByRole("button", { name: "Save" }));
+  await waitFor(() =>
+    expect(saved).toMatchObject({
+      reasoning: "none",
+      secondaryReasoning: null,
+      outputTokens: 32768,
+    }),
+  );
+});

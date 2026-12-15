@@ -35,7 +35,7 @@ In the chat, the discrete slider contains "Default" and only the allowed levels.
 
 Each model has a "Maximum Response, Tokens" field in its settings. Priority: manual value → directory limit → provider-side default value. Clear the field to remove the override. The catalog value appears under the field when available.
 
-For OpenRouter, `top_provider.max_completion_tokens` is used; for compatible directories, `max_output_tokens` and `max_completion_tokens` are also recognized. Positive integers are accepted. Context size is not used instead of the response limit. If there is no metadata, Runoza does not send `max_tokens` and does not leave a hidden fallback SDK.
+For OpenRouter, `top_provider.max_completion_tokens` is used; for compatible directories, `max_output_tokens` and `max_completion_tokens` are also recognized. Positive integers are accepted. Context size is not used instead of the response limit. With no output limit in the catalog or override, Runóza omits `max_tokens` and clears the SDK default. It still reserves up to 8192 tokens locally for context accounting. The provider may enforce its own limit.
 
 The limit is fixed along with the launch parameters in the existing `reasoning_config` JSON snapshot, applies to both the chat and all model calls in the agent. The change of settings affects the next launches. No additional database migration is required. After updating the old installation, update the directory to fill in new metadata.
 

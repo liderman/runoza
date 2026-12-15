@@ -1,3 +1,5 @@
+import { reviewReason } from "./reviewReason.ts";
+import { maxReviewTokens } from "@runoza/contracts";
 import { useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { Button, Flex, Select, Text, Alert } from "@gravity-ui/uikit";
@@ -26,14 +28,16 @@ export function ReviewerDiagnostics({
   locale,
   model,
   providerId,
-  json,
+  reasoning,
+  timeoutSeconds,
   maxTokens,
 }: {
   api: IdentityClient;
   locale: "ru" | "en";
   model: string | null;
   providerId: string | null;
-  json?: boolean;
+  reasoning?: string;
+  timeoutSeconds: number;
   maxTokens: number;
 }) {
   const s = (a: string, b: string) => (locale === "ru" ? a : b);
@@ -50,7 +54,8 @@ export function ReviewerDiagnostics({
       api.request<Result>("/admin/approval-preview", "POST", {
         model,
         providerId,
-        json,
+        reasoning,
+        timeoutSeconds,
         maxTokens,
         actionId: actionId || undefined,
       }),
@@ -136,7 +141,16 @@ export function ReviewerDiagnostics({
       </Text>
       <Button
         disabled={
-          !model || !providerId || !(maxTokens >= 256 && maxTokens <= 8192)
+          !model ||
+          !providerId ||
+          !(
+            maxTokens >= 256 &&
+            maxTokens <= maxReviewTokens &&
+            Number.isInteger(maxTokens) &&
+            timeoutSeconds >= 5 &&
+            timeoutSeconds <= 120 &&
+            Number.isInteger(timeoutSeconds)
+          )
         }
         loading={preview.isPending}
         onClick={() => preview.mutate()}
@@ -171,7 +185,7 @@ export function ReviewerDiagnostics({
               } as Record<string, string>
             )[r.decision]
           }{" "}
-          · {r.ms} {s("мс", "ms")} {r.reason}
+          · {r.ms} {s("мс", "ms")} {reviewReason(r.reason, locale)}
         </Text>
       ))}
     </Flex>

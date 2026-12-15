@@ -85,3 +85,45 @@ test("Assistant replies do not leak the internal window history summary", () => 
     text + "[Previous Mac]",
   );
 });
+
+import { priorWorkspaceTurns } from "../../packages/chat/src/context.ts";
+test("prior workspace operations are native history only with known outcomes and complete arguments", () => {
+  const read = {
+    id: "test-1",
+    tool: "read_file",
+    input: "a.txt",
+    output: "abc",
+    status: "completed",
+    output_chars: 3,
+  };
+  const turns = priorWorkspaceTurns(
+    [
+      read,
+      { ...read, id: "test-2", tool: "execute", input: "ls", status: "failed" },
+    ],
+    "fixture",
+  );
+  assert.deepEqual(
+    turns?.map((t) => t.role),
+    ["assistant", "toolResult", "assistant", "toolResult"],
+  );
+  const [call, result, , failure] = turns!;
+  assert.ok(
+    call?.role === "assistant" &&
+      call.content[0]?.type === "toolCall" &&
+      result?.role === "toolResult",
+  );
+  assert.equal(result.toolCallId, call.content[0].id);
+  assert.deepEqual(call.content[0].arguments, { path: "a.txt" });
+  assert.ok(failure?.role === "toolResult" && failure.isError);
+  for (const item of [
+    { status: "unknown" },
+    { tool: "computer_click" },
+    { tool: "edit_file", input: "{" },
+    { input: "abc …" },
+  ])
+    assert.equal(
+      priorWorkspaceTurns([read, { ...read, ...item }], "fixture"),
+      undefined,
+    );
+});

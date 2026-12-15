@@ -1,14 +1,49 @@
 import { z } from "zod";
+import { reasoningLevels } from "./models.ts";
+export const defaultReviewTokens = 16000;
+export const maxReviewTokens = 2147483647;
+const effort = z.enum(reasoningLevels).nullable().optional();
+export const reviewVerdictSchema = z.strictObject({
+  decision: z.enum(["allow", "human", "deny"]),
+  risk: z.enum(["low", "medium", "high"]),
+  authorization: z.enum(["explicit", "implicit", "unclear"]),
+  effects: z.strictObject({
+    read: z.boolean(),
+    write: z.boolean(),
+    execute: z.boolean(),
+    network: z.boolean(),
+    external: z.boolean(),
+  }),
+  reason_code: z.enum([
+    "authorized_low_risk",
+    "unclear_scope",
+    "external_effect",
+    "sensitive_data",
+    "destructive_change",
+    "policy_violation",
+    "other",
+  ]),
+});
+const { $schema: _dialect, ...verdictSchema } = z.toJSONSchema(
+  reviewVerdictSchema,
+  { target: "draft-07" },
+);
+export const reviewJsonSchema = verdictSchema;
 export const permissionSettingsSchema = z.strictObject({
   enabled: z.boolean(),
   providerId: z.uuid().nullable(),
   model: z.string().min(1).max(200).nullable(),
   secondaryProviderId: z.uuid().nullable().optional(),
-  reviewerJson: z.boolean().optional(),
+  reasoning: effort,
+  secondaryReasoning: effort,
   secondaryModel: z.string().min(1).max(200).nullable().optional(),
   maxCalls: z.int().nonnegative().default(0),
   timeoutSeconds: z.int().min(5).max(120).default(30),
-  outputTokens: z.int().min(256).max(8192).default(1024),
+  outputTokens: z
+    .int()
+    .min(256)
+    .max(maxReviewTokens)
+    .default(defaultReviewTokens),
 });
 export const permissionSettingsJsonSchema = z.toJSONSchema(
   permissionSettingsSchema,

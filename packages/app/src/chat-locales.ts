@@ -227,6 +227,8 @@ export const chatDictionaries = {
     RUN_ACTIVE: "This conversation already has a response in progress.",
     BROWSER_DEVICE_UNAVAILABLE:
       "The linked desktop device is unavailable. Reconnect Runóza or turn off tab sharing before sending.",
+    MODEL_HISTORY_ECHO:
+      "The model repeated earlier activity until it reached the output limit. Automatic continuation stopped. Check the actions recorded for this turn.",
     RECOVERY_LIMIT:
       "Response recovery reached its attempt limit. Any received text remains in the conversation.",
     RECOVERY_TOOL_CALL:
@@ -522,6 +524,8 @@ export const chatDictionaries = {
     RUN_ACTIVE: "В этой беседе уже генерируется ответ.",
     BROWSER_DEVICE_UNAVAILABLE:
       "Связанное устройство недоступно. Переподключите Runóza или выключите доступ к вкладке перед отправкой.",
+    MODEL_HISTORY_ECHO:
+      "Модель повторяла историю действий и достигла лимита ответа. Автоматическое продолжение остановлено. Проверьте действия в этом запуске.",
     RECOVERY_LIMIT:
       "Исчерпаны попытки восстановления ответа. Полученный текст, если он был, остаётся в беседе.",
     RECOVERY_TOOL_CALL:

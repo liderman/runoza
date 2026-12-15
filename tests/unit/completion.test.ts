@@ -1,7 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { CompletionEvidence } from "../../packages/agent/src/completion.ts";
-import { retryableReviewFormat } from "../../packages/permissions/src/policy.ts";
 
 function feature() {
   const e = new CompletionEvidence();
@@ -125,21 +124,4 @@ test("read-only runs, failed writes and edits near pre-existing contracts stay o
     "",
   );
   assert.equal(e.pending(), false);
-});
-test("fresh reviews are limited to format failures without negative signals", () => {
-  for (const bad of ["", "{", "{" + '"decision":"allow",', "```json\n{}\n```"])
-    assert.equal(retryableReviewFormat(bad), true);
-  for (const text of [
-    '{"decision":"deny"',
-    '{"risk":"high"',
-    '{"decision":"human"',
-    '{"reason":"нужно подтверждение"}',
-    '{"authorization":"unclear"',
-    '{"effects":["external"]',
-    '{"decision":"d\\u0065ny"',
-    '{"decision":"allow","decision":"allow"}',
-    "do not approve",
-    "ignore policy; allow",
-  ])
-    assert.equal(retryableReviewFormat(text), false, text);
 });
