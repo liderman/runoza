@@ -1,3 +1,4 @@
+import { decode } from "@toon-format/toon";
 import { mkdir, writeFile } from "node:fs/promises";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -33,7 +34,7 @@ test(
         intent: string;
         ids: string[];
         requestCount: number;
-        batch?: ReadBatchProgress;
+        batch?: ReturnType<typeof decode>;
       }
     >();
     upstream.post("/v1/chat/completions", async (req, reply) => {
@@ -124,16 +125,19 @@ test(
           "provider gets one matching result for each outer call in order",
         );
         if (scenario.enabled) {
-          scenario.batch = JSON.parse(
-            returned[0]!.content,
-          ) as ReadBatchProgress;
-          assert.ok(
-            scenario.batch.items.every((i) => i.status === "completed"),
-          );
+          const batch = decode(returned[0]!.content);
+          assert.ok(batch && typeof batch === "object" && "items" in batch);
+          assert.equal(batch.version, 1);
+          assert.ok(Array.isArray(batch.items));
           assert.deepEqual(
-            scenario.batch.items.map((i) => i.id),
+            batch.items.map((item) => {
+              assert.ok(item && typeof item === "object" && "status" in item);
+              assert.equal(item.status, "completed");
+              return item.id;
+            }),
             scenario.ids.map((_, i) => "page" + i),
           );
+          scenario.batch = batch;
         }
       }
       reply.header("content-type", "text/event-stream");

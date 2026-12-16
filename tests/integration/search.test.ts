@@ -1,3 +1,4 @@
+import { decode } from "@toon-format/toon";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -61,6 +62,7 @@ test("search settings, organization scope, actual agent calls and revocation", a
       },
     );
     let round = 0;
+    let sourceId: string | undefined;
     let skipSearch = false;
     model.post("/v1/chat/completions", async (req, reply) => {
       const body = req.body as {
@@ -84,11 +86,16 @@ test("search settings, organization scope, actual agent calls and revocation", a
       if (turn === 0 || turn === 4)
         assert.equal(body.tool_choice?.function.name, "web_search");
       const last = body.messages.at(-1)!.content;
+      if (turn === 1) {
+        const search = decode(last) as { results: { sourceId: string }[] };
+        sourceId = search.results[0]!.sourceId;
+        assert.match(sourceId, /^[a-f0-9-]{36}$/);
+      }
       const args =
         turn === 0
           ? { query: "Exa documentation" }
           : turn === 1
-            ? { sourceId: JSON.parse(last).results[0].sourceId }
+            ? { sourceId }
             : null;
       if (turn === 2) assert.match(last, /Full document/);
       const delta = args
@@ -290,6 +297,7 @@ test("search settings, organization scope, actual agent calls and revocation", a
       ],
     );
     assert.equal(round, 4);
+    assert.equal(sourceId, JSON.parse(actions[0]!.output).results[0].sourceId);
     const result = async (id: string) =>
       (
         await sql<{
@@ -322,9 +330,7 @@ test("search settings, organization scope, actual agent calls and revocation", a
     assert.equal(failed.error_code, "SEARCH_TOOL_REQUIRED");
     assert.doesNotMatch(failed.content, /in the future/);
     const current = await tools();
-    const unknown = await current[1]!.execute("read", {
-      sourceId: JSON.parse(actions[0]!.output).results[0].sourceId,
-    });
+    const unknown = await current[1]!.execute("read", { sourceId });
     assert.ok(unknown.isError);
     await call(path + "/" + id, "PUT", {
       ...draft,
