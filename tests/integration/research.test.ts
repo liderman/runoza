@@ -213,6 +213,7 @@ test(
             id: "research-" + s.parentRequests,
             name: "research_readonly",
             args: {
+              outputFormat: "json",
               task: "Find the bug in calc.ts; report facts and evidence.",
               context: "Only investigate; do not change files.",
             },

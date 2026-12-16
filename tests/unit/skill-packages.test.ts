@@ -12,7 +12,8 @@ test("skill frontmatter retains invocation policy without granting foreign permi
   const skill = parseSkillDocument(document);
   assert.equal(skill.name, "render-stl");
   assert.equal(skill.manifest.manualOnly, true);
-  assert.deepEqual(skill.manifest.unsupported, ["allowed-tools"]);
+  assert.deepEqual(skill.manifest.unsupported, []);
+  assert.deepEqual(skill.manifest.allowedTools, ["execute"]);
   assert.equal(skill.content, "Use references/format.md.\n");
   for (const text of [
     "no frontmatter",

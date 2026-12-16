@@ -1,3 +1,4 @@
+import { historyOutput } from "@runoza/agent";
 import { recordMetrics } from "@runoza/telemetry";
 import { sql, type Database } from "@runoza/db";
 import { digest } from "@runoza/auth";
@@ -29,6 +30,7 @@ type RecordedAction = {
   output: string;
   status: string;
   output_chars: number;
+  result_format?: "json" | "toon" | null;
 };
 type RecordedActions = Map<
   string,
@@ -95,7 +97,24 @@ function actionTranscript(actions: RecordedAction[]) {
     );
   }
   return actions.length
-    ? "\n" + recordedActionHeader + "\n" + JSON.stringify(actions)
+    ? "\n" +
+        recordedActionHeader +
+        "\n" +
+        actions
+          .map(
+            (a) =>
+              "[Action " +
+              a.id +
+              " · " +
+              a.tool +
+              " · " +
+              a.status +
+              "]\n" +
+              a.input +
+              "\n" +
+              historyOutput(a.tool, a.output, a.result_format ?? "toon"),
+          )
+          .join("\n")
     : "";
 }
 function historicalBrowserAction(action: RecordedAction): RecordedAction {
@@ -140,7 +159,7 @@ export async function addActionHistory(db: Database, history: ChatMessage[]) {
       output: string;
       status: string;
       output_chars: number;
-    }>`SELECT r.assistant_message_id,a.id,a.tool,CASE WHEN length(a.input)>2000 THEN left(a.input,2000) || E'\n[Remaining tool arguments omitted from working context.]' ELSE a.input END AS input,CASE WHEN a.context_output IS NOT NULL THEN a.context_output WHEN length(a.output)>30000 THEN left(a.output,12000) || E'\n[Middle omitted from working context; use history_read with this action ID for the saved result.]\n' || right(a.output,12000) ELSE a.output END AS output,a.status,length(a.output)::integer AS output_chars FROM code_actions a JOIN chat_runs r ON r.id=a.run_id WHERE r.assistant_message_id IN (${sql.join(history.map((m) => sql`${m.id}::uuid`))}) ORDER BY a.created_at,a.id`.execute(
+    }>`SELECT r.assistant_message_id,a.id,a.tool,a.result_format,CASE WHEN length(a.input)>2000 THEN left(a.input,2000) || E'\n[Remaining tool arguments omitted from working context.]' ELSE a.input END AS input,CASE WHEN a.context_output IS NOT NULL THEN a.context_output WHEN length(a.output)>30000 THEN left(a.output,12000) || E'\n[Middle omitted from working context; use history_read with this action ID for the saved result.]\n' || right(a.output,12000) ELSE a.output END AS output,a.status,length(a.output)::integer AS output_chars FROM code_actions a JOIN chat_runs r ON r.id=a.run_id WHERE a.agent_name IS NULL AND r.assistant_message_id IN (${sql.join(history.map((m) => sql`${m.id}::uuid`))}) ORDER BY a.created_at,a.id`.execute(
       db,
     )
   ).rows;
@@ -246,12 +265,7 @@ export function priorWorkspaceTurns(
         content: [
           {
             type: "text",
-            text: JSON.stringify({
-              actionId: a.id,
-              status: a.status,
-              output: a.output,
-              output_chars: a.output_chars,
-            }),
+            text: historyOutput(a.tool, a.output, a.result_format ?? "toon"),
           },
         ],
       },
@@ -429,6 +443,7 @@ export function contextManager(options: {
     manual = false,
     focus = "",
     onlyPending = false,
+    inspectionPressure = false,
   ) => {
     await options.authorize();
     signal.throwIfAborted();
@@ -460,7 +475,12 @@ export function contextManager(options: {
       Number(options.reasoning.max_tokens) || undefined,
     );
     let size = contextTokens(options.model, messages);
-    if (!forced && options.microcompaction && size >= limits.trigger) {
+    // A long, stalled repository investigation can exhaust a model's
+    // attention well before its context window fills. Reuse the saved-result
+    // projection only, never trigger a summarization call or drop an error.
+    const early = inspectionPressure && size < limits.trigger;
+    const microTrigger = early ? 32768 : limits.trigger;
+    if (!forced && options.microcompaction && size >= microTrigger) {
       const ids = new Map<string, string>();
       for (const message of messages) {
         if (message.role !== "toolResult") continue;
@@ -497,7 +517,8 @@ export function contextManager(options: {
       const micro = microcompact({
         messages,
         model: options.model,
-        trigger: limits.trigger,
+        trigger: microTrigger,
+        keep: early ? 8 : undefined,
         saved,
       });
       if (micro.cleared) {

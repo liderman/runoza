@@ -19,6 +19,42 @@ Each run stores a snapshot of the versions and manifest it used. In **Skills →
 compare instructions and select an older version for your account. Runóza rechecks access on
 each resource read and tool call, so revocation also applies to conversations already in progress.
 
+## Delegating work
+
+`run_subagent({task})` starts an independent conversation on the same model.
+`run_skill({versionId,input})` loads the selected version into a new agent’s system
+instructions before passing the input. A launch returns the assigned name and
+`in-progress`. Children share the execution target, access checks, cancellation
+signal and run budget. Give each child its constraints and the paths it owns.
+Shared workspace and device operations are serialized. Model calls may overlap.
+
+Use `send_to_parent({message})` for an interim report. A parent can send
+`send_message({name,message})` to a direct child, including a finished one, to
+continue its conversation during the run. The parent receives final text
+automatically. `wait_for_agent({})` waits for a message or completion. A parent
+with outstanding work cannot finish. The live roster is appended at dispatch.
+The activity panel shows each name, status, model call count, available reasoning
+and answer. Child actions are attributed to the child in the journal and excluded
+from the main conversation’s historical tool output.
+
+The main agent starts at depth zero. Set `RUNOZA_MAX_SUBAGENT_DEPTH` to 0–16
+(default 4). At the final level, launch controls are absent. A run can create
+up to 32 named agents. Names and resumable conversations belong to one live run.
+The optional read-only research tool keeps its existing narrower policy.
+
+Use `tools_search` for the current tool menu, `mcp_search` and `mcp_schema` for
+enabled external tools, and `skills_search` for enabled skills. In a skill manifest
+`allowed-tools` accepts a YAML list or names separated by spaces or commas.
+Matching tools are highlighted in the skill context. For MCP, prefer
+`mcp__connection__tool` or `connectionId:tool`. Pinning supplies available schemas
+for `mcp_call` and grants no additional access. Manual-only versions require
+explicit user invocation. See [tool output formats](tool-result-files.md).
+
+Migration `057_agent_team` adds nullable action owner and output format columns.
+Stop writers before upgrading. To roll back, restore the matching pre-upgrade
+backup or run the down migration before starting the previous server. Dropping
+these columns loses attribution and output preferences for existing actions.
+
 ## Skill packages
 
 The package contains the root `SKILL.md` and, if necessary, `references/`, `assets/`,

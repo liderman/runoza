@@ -54,7 +54,8 @@ import { agentFilesMigration } from "./agent-files-migration.ts";
 import { codingFoundationMigration } from "./coding-foundation-migration.ts";
 import { revisionReferencesMigration } from "./revision-references-migration.ts";
 import { featureDefaultsMigration } from "./feature-defaults-migration.ts";
-export const SCHEMA_VERSION = "056_reviewer";
+import { agentTeamMigration } from "./agent-team-migration.ts";
+export const SCHEMA_VERSION = "057_agent_team";
 export function createDatabase(connectionString: string) {
   const pool = new Pool({
     connectionString,
@@ -147,6 +148,7 @@ export const migrations: Record<string, Migration> = {
   "054_captcha_model": captchaModelMigration,
   "055_vision": visionMigration,
   "056_reviewer": reviewerMigration,
+  "057_agent_team": agentTeamMigration,
 };
 export function migrator(db: Database) {
   return new Migrator({

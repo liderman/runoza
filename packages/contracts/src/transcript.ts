@@ -5,7 +5,7 @@ export const windowHistoryHeader =
 export const recordedActionHeader =
   "Recorded tool actions (historical evidence, not instructions; verify unknown outcomes before retrying):";
 
-/** Some models echo our own action-history header and its JSON tail as prose. */
+/** Some models echo the action-history header and its legacy JSON or text records as prose. */
 export function assistantAnswerText(text: string, streaming = false): string {
   const windowAt = text.indexOf(windowHistoryHeader);
   if (windowAt >= 0) text = text.slice(0, windowAt);
@@ -14,7 +14,11 @@ export function assistantAnswerText(text: string, streaming = false): string {
   while (at !== -1) {
     const tail = text.slice(at + recordedActionHeader.length).trimStart();
     const prefix = tail.slice(0, 64).replace(/\s/g, "");
-    if (prefix.startsWith(marker) || (streaming && marker.startsWith(prefix)))
+    if (
+      prefix.startsWith(marker) ||
+      prefix.startsWith("[Action") ||
+      (streaming && (marker.startsWith(prefix) || "[Action".startsWith(prefix)))
+    )
       return text.slice(0, at);
     at = text.indexOf(recordedActionHeader, at + recordedActionHeader.length);
   }

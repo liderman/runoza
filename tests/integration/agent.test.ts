@@ -671,6 +671,158 @@ test(
         },
       );
       await t.test(
+        "out-of-scope attachments return control to the model before approval, without dispatch",
+        async () => {
+          const r = await run(
+            "ask",
+            "LOCAL_DELIVERY Only local work inside the selected project is authorized.",
+          );
+          const index = modelPayloads.length;
+          await executeRun(db, key, r.id, runtime);
+          const snapshot = await call("/conversations/" + r.conversation_id);
+          assert.equal(snapshot.runs[0].status, "completed");
+          assert.equal(
+            snapshot.messages
+              .find((m: { role: string }) => m.role === "assistant")
+              .content.trim(),
+            "LOCAL_DONE",
+          );
+          const actions = (await call("/runs/" + r.id + "/activity")).actions;
+          assert.equal(actions.length, 2);
+          for (const a of actions) {
+            assert.equal(a.tool, "publish_file");
+            assert.equal(a.status, "failed");
+            assert.equal(a.file_id, null);
+            assert.equal(a.approval_source, null);
+            assert.match(a.output, /No attachment/);
+          }
+          assert.equal(modelPayloads.length - index, 3);
+        },
+      );
+      await t.test(
+        "named agents start together, run skills in isolation, report, resume and join across the depth boundary",
+        async () => {
+          await sql`UPDATE feature_flags SET flags=flags || '{"skills":true}'::jsonb WHERE organization_id=${org}::uuid`.execute(
+            db,
+          );
+          const skill = randomUUID(),
+            version = randomUUID();
+          try {
+            await sql`INSERT INTO skills(id,organization_id,owner_id,visibility,name) VALUES (${skill}::uuid,${org}::uuid,${alice.id}::uuid,'personal','Delegation')`.execute(
+              db,
+            );
+            await sql`INSERT INTO skill_versions(id,skill_id,version,content,manifest) VALUES (${version}::uuid,${skill}::uuid,1,'SKILL_SYSTEM_MARKER','{"allowedTools":["files_list"]}'::jsonb)`.execute(
+              db,
+            );
+            const r = await run(
+              "ask",
+              "TEAM_MAIN " + version + " PRIVATE_PARENT",
+            );
+            await sql`UPDATE chat_runs SET coding_config=coding_config || '{"maxSubagentDepth":2,"modelJournal":true}',max_agent_steps=24 WHERE id=${r.id}::uuid`.execute(
+              db,
+            );
+            const index = modelPayloads.length;
+            await executeRun(db, key, r.id, runtime);
+            const snapshot = await call("/conversations/" + r.conversation_id);
+            const actions = (await call("/runs/" + r.id + "/activity"))
+              .actions as {
+              status: string;
+              tool: string;
+              input: string;
+              output: string;
+              agent_name?: string;
+            }[];
+            const requests = modelPayloads.slice(index) as {
+              messages: { role: string; content: string }[];
+              tools: {
+                function: {
+                  name: string;
+                  parameters: { properties: Record<string, unknown> };
+                };
+              }[];
+            }[];
+            const forAgent = (id: string) =>
+              requests.filter((p) =>
+                String(
+                  p.messages.find((m) => m.role === "user")?.content,
+                ).startsWith(id),
+              );
+            assert.equal(
+              snapshot.runs[0].status,
+              "completed",
+              JSON.stringify(snapshot.runs[0].error_code) +
+                " " +
+                JSON.stringify(actions.map((a) => [a.tool, a.status])),
+            );
+            assert.equal(
+              snapshot.messages
+                .find((m: { role: string }) => m.role === "assistant")
+                .content.trim(),
+              "TEAM_FINISHED",
+            );
+            const children = actions.filter((a) =>
+              ["run_skill", "run_subagent"].includes(a.tool),
+            );
+            assert.deepEqual(
+              children.map((c) => JSON.parse(c.input).name),
+              ["Bob", "Ada", "Lin"],
+            );
+            assert.ok(children.every((c) => c.status === "completed"));
+            assert.ok(
+              actions.some(
+                (a) => a.tool === "files_list" && a.agent_name === "Lin",
+              ),
+            );
+            assert.ok(
+              forAgent("TEAM_LEAF").every(
+                (p) =>
+                  !p.tools.some((t) =>
+                    ["run_skill", "run_subagent"].includes(t.function.name),
+                  ),
+              ),
+            );
+            assert.deepEqual(
+              JSON.parse(
+                forAgent("TEAM_LEAF")
+                  .at(-1)!
+                  .messages.find((m) => m.role === "tool")!.content,
+              ).files,
+              [],
+            );
+            const main = forAgent("TEAM_MAIN").at(-1)!;
+            assert.match(JSON.stringify(main.messages), /INTERIM_OK/);
+            assert.match(JSON.stringify(main.messages), /RESUMED_OK/);
+            assert.doesNotMatch(
+              JSON.stringify(main.messages),
+              /LEAF_OK|SKILL_SYSTEM_MARKER|Visible trace for TEAM_BOB/,
+            );
+            assert.match(
+              main.messages.at(-1)!.content,
+              /Bob=completed.*Ada=completed/,
+            );
+            const ada = forAgent("TEAM_ADA")[0]!;
+            assert.match(ada.messages[0]!.content, /SKILL_SYSTEM_MARKER/);
+            assert.match(ada.messages[0]!.content, /Skill tools/);
+            assert.doesNotMatch(JSON.stringify(ada.messages), /PRIVATE_PARENT/);
+            assert.match(
+              JSON.stringify(forAgent("TEAM_BOB").at(-1)!.messages),
+              /FIRST_OK.*FOLLOW_UP/,
+            );
+            assert.ok(
+              requests.every((p) =>
+                p.tools.every(
+                  (t) => t.function.parameters.properties.outputFormat,
+                ),
+              ),
+            );
+          } finally {
+            await sql`UPDATE feature_flags SET flags=flags-'skills' WHERE organization_id=${org}::uuid`.execute(
+              db,
+            );
+          }
+        },
+      );
+      await t.test(
         "missing adapter evidence reaches the model and prevents unqualified completion in the transcript",
         async () => {
           await replenish();

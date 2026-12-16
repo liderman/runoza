@@ -203,7 +203,7 @@ export async function registerChat(
                   const action = (
                     await sql<
                       import("@runoza/contracts").CodeAction
-                    >`SELECT a.id,a.tool,a.input,a.status,a.output,a.exit_code,a.file_id,a.check_label FROM code_actions a JOIN chat_runs r ON r.id=a.run_id WHERE a.id=${part.actionId}::uuid AND r.conversation_id=${source.id}::uuid`.execute(
+                    >`SELECT a.id,a.agent_name,a.tool,a.input,a.status,a.output,a.exit_code,a.file_id,a.check_label FROM code_actions a JOIN chat_runs r ON r.id=a.run_id WHERE a.id=${part.actionId}::uuid AND r.conversation_id=${source.id}::uuid`.execute(
                       trx,
                     )
                   ).rows[0];
@@ -1150,7 +1150,7 @@ export async function registerChat(
           ).rows.length,
         ),
         actions: (
-          await sql`SELECT a.id,a.tool,a.input,a.status,a.output,a.exit_code,a.file_id,a.check_label,a.review_state,d.source AS approval_source,d.review,d.reason_code AS approval_reason,d.usage AS reviewer_usage,d.elapsed_ms AS reviewer_elapsed_ms FROM code_actions a LEFT JOIN permission_decisions d ON d.action_id=a.id WHERE run_id=${r.id}::uuid ORDER BY a.created_at,a.id`.execute(
+          await sql`SELECT a.id,a.agent_name,a.tool,a.input,a.status,a.output,a.exit_code,a.file_id,a.check_label,a.review_state,d.source AS approval_source,d.review,d.reason_code AS approval_reason,d.usage AS reviewer_usage,d.elapsed_ms AS reviewer_elapsed_ms FROM code_actions a LEFT JOIN permission_decisions d ON d.action_id=a.id WHERE run_id=${r.id}::uuid ORDER BY a.created_at,a.id`.execute(
             db,
           )
         ).rows,

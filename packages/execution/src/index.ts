@@ -14,6 +14,8 @@ export {
 import { secretBox } from "@runoza/auth";
 import {
   fileOperation,
+  observeFileHashes,
+  readSearchFiles,
   type WorkspaceEntry,
   type WorkspaceFile,
 } from "./files.ts";
@@ -53,6 +55,11 @@ export interface Executor {
   ): Promise<any>;
   listFiles(path: string, signal: AbortSignal): Promise<WorkspaceEntry[]>;
   observeWorkspace?(signal: AbortSignal): Promise<Map<string, string> | null>;
+  readSearchFiles?(
+    paths: string[],
+    bytes: number,
+    signal: AbortSignal,
+  ): Promise<Map<string, WorkspaceFile> | null>;
   observeHashes?(
     paths: string[],
     signal: AbortSignal,
@@ -188,6 +195,12 @@ export class OpenTerminalAdapter implements Executor {
       next_offset: number;
       exit_code: number | null;
     };
+  }
+  readSearchFiles(paths: string[], bytes: number, signal: AbortSignal) {
+    return readSearchFiles(this, paths, bytes, signal);
+  }
+  observeHashes(paths: string[], signal: AbortSignal) {
+    return observeFileHashes(this, paths, signal);
   }
   listFiles(path: string, signal: AbortSignal) {
     return fileOperation<WorkspaceEntry[]>(this, "list", path, {}, signal);

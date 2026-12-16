@@ -1,3 +1,4 @@
+import { decode } from "@toon-format/toon";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -389,7 +390,7 @@ test("desktop linking, ownership, queue fencing, offline and revocation", async 
                 ({ role }) => role === "tool",
               );
               assert.equal(results.length, 2);
-              assert.deepEqual(JSON.parse(results[0]!.content), {
+              assert.deepEqual(decode(results[0]!.content), {
                 tab: {
                   title: "Verification",
                   url: "https://shop.example/check",

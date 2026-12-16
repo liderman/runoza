@@ -86,6 +86,106 @@ export function codeFixture(app: FastifyInstance) {
         choices: [{ index: 0, delta, finish_reason: reason }],
       }) +
       "\n\n";
+    const assignment = String(
+      body.messages.find((m) => m.role === "user")?.content,
+    );
+    if (assignment.startsWith("LOCAL_DELIVERY")) {
+      const call = step < 2;
+      reply.raw.end(
+        chunk(
+          call
+            ? {
+                tool_calls: [
+                  {
+                    type: "function",
+                    index: 0,
+                    id: "artifact_" + step,
+                    function: {
+                      name: "publish_file",
+                      arguments: JSON.stringify({
+                        path: step ? "out.txt" : ".git/COMMIT_EDITMSG",
+                      }),
+                    },
+                  },
+                ],
+              }
+            : { content: "LOCAL_DONE" },
+          null,
+        ) +
+          chunk({}, call ? "tool_calls" : "stop") +
+          "data: [DONE]\n\n",
+      );
+      return;
+    }
+    if (assignment.startsWith("TEAM_")) {
+      const wire = JSON.stringify(body.messages);
+      const invoke = (name: string, args: object) => ({
+        name,
+        arguments: JSON.stringify(args),
+      });
+      const next = [];
+      let answer = "EARLY";
+      if (assignment.startsWith("TEAM_MAIN")) {
+        if (!step)
+          next.push(
+            invoke("run_subagent", { task: "TEAM_BOB" }),
+            invoke("run_skill", {
+              versionId: assignment.split(" ")[1],
+              input: "TEAM_ADA",
+            }),
+          );
+        else if (wire.includes("RESUMED_OK") && wire.includes("SKILL_OK"))
+          answer = "TEAM_FINISHED";
+        else if (wire.includes("FIRST_OK") && !wire.includes("FOLLOW_UP"))
+          next.push(
+            invoke("send_message", { name: "Bob", message: "FOLLOW_UP" }),
+          );
+      } else if (assignment === "TEAM_BOB") {
+        if (wire.includes("FOLLOW_UP")) answer = "RESUMED_OK";
+        else if (!step)
+          next.push(invoke("send_to_parent", { message: "INTERIM_OK" }));
+        else answer = "FIRST_OK";
+      } else if (assignment === "TEAM_ADA") {
+        if (!step) next.push(invoke("run_subagent", { task: "TEAM_LEAF" }));
+        else if (wire.includes("LEAF_OK")) answer = "SKILL_OK";
+      } else if (assignment === "TEAM_LEAF") {
+        if (!step) next.push(invoke("files_list", { outputFormat: "json" }));
+        else {
+          await new Promise((resolve) => setTimeout(resolve, 200));
+          answer = "LEAF_OK";
+        }
+      }
+      reply.raw.end(
+        chunk(
+          {
+            reasoning_content: "Visible trace for " + assignment.split(" ")[0],
+          },
+          null,
+        ) +
+          (assignment.startsWith("TEAM_MAIN") &&
+          step &&
+          next.length &&
+          !wire.includes("SKILL_OK")
+            ? chunk({ content: "PREMATURE_REPORT" }, null)
+            : "") +
+          chunk(
+            next.length
+              ? {
+                  tool_calls: next.map((fn, index) => ({
+                    type: "function",
+                    index,
+                    id: "call_" + step + "_" + index,
+                    function: fn,
+                  })),
+                }
+              : { content: answer },
+            null,
+          ) +
+          chunk({}, next.length ? "tool_calls" : "stop") +
+          "data: [DONE]\n\n",
+      );
+      return;
+    }
     if (
       body.model === "vision-test" ||
       body.messages.some(

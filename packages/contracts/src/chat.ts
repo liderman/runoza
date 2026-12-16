@@ -38,6 +38,7 @@ export interface ContextEstimate {
   method: "estimated";
 }
 export interface CodingConfig {
+  maxSubagentDepth?: number;
   timeZone?: string;
   browserTabs?: boolean;
   browserInteractions?: boolean;
@@ -202,6 +203,7 @@ export interface ProjectView {
 }
 
 export interface CodeAction {
+  agent_name?: string | null;
   check_label?: string | null;
   review_state?: "reviewing" | "completed" | null;
   approval_source?: "human" | "rule" | "arbiter" | "full" | null;

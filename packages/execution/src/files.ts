@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { ExecutionError, type Executor } from "./index.ts";
 export interface WorkspaceEntry {
   name: string;
@@ -154,20 +155,134 @@ export async function fileOperation<T>(
     );
   try {
     const value = JSON.parse(r.output);
-    if (op === "read") {
-      try {
-        const content = new TextDecoder("utf-8", { fatal: true }).decode(
-          Buffer.from(value.base64, "base64"),
-        );
-        value.content = content.includes("\0") ? null : content;
-      } catch {
-        value.content = null;
-      }
-    }
+    if (op === "read")
+      value.content = decodeContent(Buffer.from(value.base64, "base64"));
     return value;
   } catch {
     throw new ExecutionError(
       op === "write" ? "EXECUTION_UNKNOWN" : "FILE_UNAVAILABLE",
     );
+  }
+}
+
+// The caller has already checked each path against the permission scope.
+// Journal observations return hashes only. Search may read data under a
+// separate explicit budget, rechecked after opening every file.
+const sampleScript = String.raw`import os,sys,stat,hashlib,base64,json
+p=json.loads(base64.b64decode(sys.argv[1]))
+remaining=p['bytes']
+samples=[]
+root=os.open(p['root'],os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW)
+try:
+ for i,path in enumerate(p['paths']):
+  fd=os.dup(root)
+  try:
+   parts=path.split('/')
+   for part in parts[:-1]:
+    child=os.open(part,os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW,dir_fd=fd)
+    os.close(fd);fd=child
+   child=os.open(parts[-1],os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK,dir_fd=fd)
+   os.close(fd);fd=child
+   info=os.fstat(fd)
+   if not stat.S_ISREG(info.st_mode) or info.st_size>remaining: continue
+   data=os.read(fd,info.st_size)
+   remaining-=len(data)
+   if len(data)==info.st_size and os.fstat(fd).st_size==info.st_size:
+    samples.append([i,base64.b64encode(data).decode('ascii') if p['read'] else hashlib.sha256(data).hexdigest()])
+  except OSError: pass
+  finally: os.close(fd)
+finally: os.close(root)
+print(json.dumps(samples))
+`;
+
+async function sampleFiles(
+  executor: Executor,
+  paths: string[],
+  signal: AbortSignal,
+  bytes: number,
+  read: boolean,
+) {
+  signal.throwIfAborted();
+  if (paths.length > 20) throw new ExecutionError("FILE_LIST_LIMIT");
+  if (!Number.isSafeInteger(bytes) || bytes < 0 || bytes > 1048576)
+    throw new ExecutionError("FILE_SIZE");
+  const valid = paths
+    .filter((path) => path.length <= 512)
+    .map((path) => workspacePath(path));
+  const payload = Buffer.from(
+    JSON.stringify({
+      root: executor.workspaceRoot ?? "/tmp/workspace",
+      paths: valid,
+      bytes,
+      read,
+    }),
+  ).toString("base64");
+  const code = Buffer.from(sampleScript).toString("base64");
+  const result = await executor.execute(
+    `python3 -c 'import base64;exec(base64.b64decode("${code}"))' ${payload}`,
+    signal,
+    async () => {},
+  );
+  if (result.exitCode !== 0) return null;
+  try {
+    const samples: unknown = JSON.parse(result.output);
+    if (!Array.isArray(samples) || samples.length > valid.length) return null;
+    const samplesByPath = new Map<string, string>();
+    for (const sample of samples) {
+      if (
+        !Array.isArray(sample) ||
+        sample.length !== 2 ||
+        !Number.isInteger(sample[0]) ||
+        !valid[sample[0]] ||
+        typeof sample[1] !== "string" ||
+        samplesByPath.has(valid[sample[0]]!) ||
+        (!read && !/^[a-f0-9]{64}$/.test(sample[1]))
+      )
+        return null;
+      samplesByPath.set(valid[sample[0]]!, sample[1]);
+    }
+    return samplesByPath;
+  } catch {
+    return null;
+  }
+}
+
+export function observeFileHashes(
+  executor: Executor,
+  paths: string[],
+  signal: AbortSignal,
+) {
+  return sampleFiles(executor, paths, signal, 262144, false);
+}
+
+export async function readSearchFiles(
+  executor: Executor,
+  paths: string[],
+  bytes: number,
+  signal: AbortSignal,
+) {
+  const samples = await sampleFiles(executor, paths, signal, bytes, true);
+  if (!samples) return null;
+  const files = new Map<string, WorkspaceFile>();
+  for (const [path, base64] of samples) {
+    signal.throwIfAborted();
+    const data = Buffer.from(base64, "base64");
+    if (data.length > bytes || data.toString("base64") !== base64) return null;
+    bytes -= data.length;
+    files.set(path, {
+      base64,
+      content: decodeContent(data),
+      sha256: createHash("sha256").update(data).digest("hex"),
+    });
+  }
+  return files;
+}
+
+function decodeContent(data: Buffer) {
+  try {
+    const content = new TextDecoder("utf-8", { fatal: true }).decode(data);
+    return content.includes("\0") ? null : content;
+  } catch {
+    return null;
   }
 }

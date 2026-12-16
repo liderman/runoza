@@ -7,7 +7,10 @@ import { createHash } from "node:crypto";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileOperation } from "../../packages/execution/src/files.ts";
+import {
+  fileOperation,
+  observeFileHashes,
+} from "../../packages/execution/src/files.ts";
 import { installResource } from "../../packages/execution/src/install-resource.ts";
 import type { Executor } from "@runoza/execution";
 const require = createRequire(import.meta.url);
@@ -358,6 +361,117 @@ test("server interrupted writer does not turn an unconfirmed outcome into a retr
     const e = executor(root, "import os\nos.fsync=lambda fd: os._exit(137)\n");
     await assert.rejects(write(e, "after", sha("before")), /EXECUTION_UNKNOWN/);
     assert.equal(await fs.readFile(join(root, "file.txt"), "utf8"), "before");
+  } finally {
+    await fs.rm(root, { recursive: true, force: true });
+  }
+});
+
+test("server journal batches only selected hashes with a shared size limit", async () => {
+  const root = await fs.mkdtemp(join(tmpdir(), "runoza-journal-"));
+  try {
+    await fs.mkdir(join(root, "dir"));
+    await fs.writeFile(join(root, "dir", "a.txt"), "not for transport");
+    await fs.writeFile(join(root, "b.bin"), Buffer.alloc(262144));
+    await fs.writeFile(join(root, "empty"), "");
+    await fs.symlink(join(root, "empty"), join(root, "link"));
+    await fs.symlink(join(root, "dir"), join(root, "alias"));
+    const e = executor(root);
+    const execute = e.execute;
+    let calls = 0;
+    e.execute = async (...args) => {
+      calls++;
+      const result = await execute(...args);
+      assert.doesNotMatch(result.output, /not for transport|a\.txt/);
+      return result;
+    };
+    const paths = [
+      "link",
+      "alias/a.txt",
+      "missing",
+      "dir/a.txt",
+      "b.bin",
+      "empty",
+    ];
+    assert.deepEqual(
+      await observeFileHashes(e, paths, signal()),
+      new Map([
+        ["dir/a.txt", sha("not for transport")],
+        ["empty", sha("")],
+      ]),
+    );
+    assert.equal(calls, 1);
+    await assert.rejects(
+      observeFileHashes(e, ["../file"], signal()),
+      /FILE_PATH/,
+    );
+    await assert.rejects(
+      observeFileHashes(e, Array(21).fill("a"), signal()),
+      /FILE_LIST_LIMIT/,
+    );
+    await assert.rejects(observeFileHashes(e, paths, AbortSignal.abort()));
+    assert.equal(calls, 1);
+    assert.equal(
+      await observeFileHashes(executor(root, "", true), paths, signal()),
+      null,
+    );
+  } finally {
+    await fs.rm(root, { recursive: true, force: true });
+  }
+});
+
+import { readSearchFiles } from "../../packages/execution/src/files.ts";
+import { workspaceSearch } from "../../packages/agent/src/workspace-tools.ts";
+test("search batches shortlisted UTF-8 files with the same hashes, byte cap and link exclusions as single reads", async () => {
+  const root = await fs.mkdtemp(join(tmpdir(), "runoza-search-"));
+  try {
+    await fs.mkdir(join(root, "src"));
+    for (let i = 0; i < 25; i++)
+      await fs.writeFile(
+        join(root, "src", "f" + i + ".ts"),
+        "first\nПример " + i + "\n",
+      );
+    await fs.writeFile(join(root, "src", "big.ts"), Buffer.alloc(5000, 65));
+    await fs.writeFile(join(root, "src", "byte.ts"), Buffer.from([0xff, 0]));
+    await fs.writeFile(join(root, ".env"), "Пример");
+    await fs.symlink(join(root, "src"), join(root, "link"));
+    const e = executor(root);
+    e.listFiles = (path, signal) => fileOperation(e, "list", path, {}, signal);
+    e.readFile = (path, signal) => fileOperation(e, "read", path, {}, signal);
+    const search = () =>
+      workspaceSearch(
+        e,
+        { path: "", query: "Пример", maxBytes: 1024 },
+        signal(),
+      );
+    const reference = await search();
+    assert.equal(reference.matches.length, 25);
+    assert.equal(reference.truncated, true);
+    let calls = 0;
+    e.readSearchFiles = (paths, limit, sig) => {
+      calls++;
+      assert.ok(paths.every((p) => p.startsWith("src/") && !p.includes("big")));
+      return readSearchFiles(e, paths, limit, sig);
+    };
+    assert.deepEqual(await search(), reference);
+    assert.equal(calls, 2);
+    const batch = await readSearchFiles(
+      e,
+      ["link/f1.ts", "src/big.ts", "src/f1.ts", "src/byte.ts"],
+      80,
+      signal(),
+    );
+    assert.deepEqual([...batch!.keys()], ["src/f1.ts", "src/byte.ts"]);
+    assert.equal(batch!.get("src/byte.ts")!.content, null);
+    assert.equal(batch!.get("src/f1.ts")!.sha256, sha("first\nПример 1\n"));
+    await assert.rejects(
+      readSearchFiles(e, ["../x"], 42, signal()),
+      /FILE_PATH/,
+    );
+    await assert.rejects(
+      readSearchFiles(e, ["x"], 1048577, signal()),
+      /FILE_SIZE/,
+    );
+    await assert.rejects(readSearchFiles(e, ["x"], 42, AbortSignal.abort()));
   } finally {
     await fs.rm(root, { recursive: true, force: true });
   }

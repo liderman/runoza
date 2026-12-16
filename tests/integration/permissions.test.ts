@@ -644,6 +644,29 @@ test("scoped permissions and independent reviewer preserve human control, ACL, b
       },
     );
     await t.test(
+      "project-only work leaves unscoped shell destinations pending without a reviewer call",
+      async () => {
+        const r = await makeRun(
+          "arbiter",
+          bob,
+          "Only work inside this project.",
+        );
+        const before = calls;
+        for (const command of ["cat > /tmp/notes.txt", "cd ../other && pwd"]) {
+          const id = await action(r.id, command);
+          await review(id);
+          assert.equal(await status(id), "pending");
+          const result = await sql<{
+            reason_code: string;
+          }>`SELECT reason_code FROM permission_decisions WHERE action_id=${id}::uuid`.execute(
+            db,
+          );
+          assert.equal(result.rows[0]?.reason_code, "OUTSIDE_REQUEST");
+        }
+        assert.equal(calls, before);
+      },
+    );
+    await t.test(
       "review context follows the current branch and includes earlier user boundaries",
       async () => {
         const r = await makeRun("arbiter");

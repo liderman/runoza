@@ -1,7 +1,16 @@
 # Bounded tool results and conversation files
 
-Every agent tool crosses the same response boundary. Results up to 50,000 JavaScript
-UTF-16 characters are returned normally; larger results are saved completely in a
+Every tool accepts an optional `outputFormat`. By default, text stays plain and
+structured results use [TOON](https://github.com/toon-format/toon). A source page
+contains its checksum, range and continuation metadata followed by the original text,
+including literal quotes and line endings. Use `outputFormat: "json"` for scripts.
+Text-only tools then return an object with a `text` field. Additional runtime notices
+can wrap the data in `result` and `notes`. The selector is removed before permission
+checks and dispatch. Arguments inside `mcp_call.arguments` belong to the server.
+
+The result limit in UTF-16 code units is 30,000 for the main agent, 60,000 for its
+children and 100,000 from the second level down. A smaller model context can impose
+a lower token budget. Larger results are saved in the selected format in a
 persistent conversation file. The model receives its virtual path, UTF-8 byte size,
 character count and SHA-256 instead of the body. The result's error/termination flags
 are preserved. This includes MCP calls and discovery, command output, skill metadata
@@ -23,8 +32,9 @@ Their paths begin with `runoza-files/`; they are virtual names, not host filesys
 paths. Parent directories are implicit.
 
 - `files_list`: bounded listing with prefix, offset and limit.
-- `files_read`: text pages (12,000 characters by default, at most 20,000), total size,
-  hash and `nextOffset`. JSON escaping can shorten the returned page further.
+- `files_read`: text pages with size, hash and `nextOffset`. Omitting `limit` reserves
+  1,024 characters for metadata within the current agent’s limit. A specified
+  limit accepts up to 20,000 characters.
 - `files_search`: literal, case-sensitive search with bounded excerpts and offsets.
   A single huge JSON line does not produce a huge search response.
 - `files_create`: create UTF-8 text without overwriting an existing file.
@@ -68,7 +78,7 @@ action IDs for subsequent retrieval.
 
 ## Verification
 
-Tests cover the exact 50,000-character boundary, multiple content blocks, preserved
+Tests cover all three character boundaries, multiple content blocks, preserved
 error/termination flags, complete Unicode pagination, escaping, huge single-line
 search, hashes, traversal rejection, cross-conversation/actor access, cancellation
 and persistence. A real Pi agent loop against a synthetic MCP/provider fixture reads

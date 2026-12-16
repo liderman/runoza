@@ -1,5 +1,10 @@
 export { inspectReviewer } from "./diagnostics.ts";
-export { searchQueryAllowed, excludesShell } from "./risk.ts";
+export {
+  searchQueryAllowed,
+  excludesShell,
+  unscopedShellPath,
+  unrequestedStash,
+} from "./risk.ts";
 export { simpleInspection } from "./shell.ts";
 import {
   hardBoundary,
@@ -44,6 +49,7 @@ export {
   eligibleForArbiter,
   parseArbiterDecision,
   safeRelativePath,
+  unrequestedAttachment,
 } from "./policy.ts";
 export type GrantScope = "once" | "conversation" | "workspace";
 export async function permissionSettings(db: Database, org: string) {

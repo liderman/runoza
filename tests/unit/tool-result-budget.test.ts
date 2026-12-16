@@ -41,8 +41,8 @@ test("export follows the configured reviewer/full-access eligibility and rejects
   }
 });
 
-test("every tool result crosses the same 50000-character boundary without losing errors or repeating actions", async () => {
-  for (const size of [49999, 50000, 50001, 200000]) {
+test("every tool result crosses the same 30000-character boundary without losing errors or repeating actions", async () => {
+  for (const size of [29999, 30000, 30001, 200000]) {
     let calls = 0,
       saves = 0;
     const text = "я".repeat(size);
@@ -76,11 +76,11 @@ test("every tool result crosses the same 50000-character boundary without losing
       new AbortController().signal,
     );
     assert.equal(calls, 1);
-    assert.equal(saves, Number(size > 50000));
+    assert.equal(saves, Number(size > 30000));
     assert.equal(result.isError, true);
     assert.equal(result.terminate, true);
     assert.deepEqual(result.details, { actionId: "fixture" });
-    assert.ok(resultText(result).length <= 50000);
+    assert.ok(resultText(result).length <= 30000);
   }
 });
 test("multiblock and non-text results are archived completely", async () => {
@@ -166,4 +166,146 @@ test("window image stays in the vision result, independent of base64 text length
     assert.fail("Unexpected file fallback"),
   ).execute("id", {});
   assert.equal(result.content[1]?.type, "image");
+});
+
+test("oversized command output keeps failure diagnostics with the archive handle", async () => {
+  const output =
+    "x".repeat(51000) +
+    "🔎".repeat(2000) +
+    "\nFAILED: old behavior\nExit code: 1";
+  let calls = 0;
+  const tool: AgentTool = {
+    name: "execute",
+    label: "command",
+    description: "",
+    parameters: { type: "object", properties: {} },
+    execute: async () => ({
+      content: [{ type: "text", text: output }],
+      details: {},
+      isError: true,
+    }),
+  };
+  const wrapped = limitToolResult(
+    tool,
+    async (text) => {
+      assert.equal(text, output);
+      calls++;
+      return "saved result";
+    },
+    { model: "local", maxTokens: 512 },
+  );
+  const result = await wrapped.execute("id", {});
+  assert.equal(calls, 1);
+  assert.equal(result.isError, true);
+  assert.equal(result.content.length, 2);
+  assert.match(
+    resultText(result),
+    /^saved result[\s\S]*FAILED: old behavior\nExit code: 1$/,
+  );
+  assert.equal(resultText(result).includes("�"), false);
+  assert.ok(resultText(result).length < 1200);
+});
+
+import { sourcePages } from "../../packages/agent/src/result-budget.ts";
+test("render actual source and retain only the latest identical page without altering the journal or crossing user turns", () => {
+  const page = (id: string, text: string, path = "src/a.ts") => [
+    {
+      role: "assistant",
+      tool_calls: [
+        {
+          id,
+          function: { name: "read_file", arguments: JSON.stringify({ path }) },
+        },
+      ],
+    },
+    {
+      role: "tool",
+      tool_call_id: id,
+      content:
+        JSON.stringify({
+          sha256: "f".repeat(64),
+          offset: 0,
+          nextOffset: null,
+          content: text,
+        }) + "\nExit code: 0\nNotice",
+    },
+  ];
+  const body = 'const a = "quote";\n\t' + "abc".repeat(200);
+  const old = page("old", body);
+  const other = {
+    role: "tool",
+    tool_call_id: "other",
+    content: old[1]!.content,
+  };
+  const messages = [
+    ...old,
+    { role: "user", content: "again" },
+    ...page("a", body),
+    ...page("b", body, "src/b.ts"),
+    ...page("c", "changed"),
+    ...page("d", body),
+    other,
+  ];
+  const before = JSON.stringify(messages);
+  const shown = sourcePages(messages);
+  assert.equal(JSON.stringify(messages), before);
+  assert.equal(shown[1], old[1]);
+  assert.match(String(shown[4]!.content), /Identical page/);
+  assert.ok(String(shown[6]!.content).includes(body));
+  assert.ok(String(shown[8]!.content).includes("changed"));
+  assert.ok(
+    String(shown[10]!.content).includes(body + "\nExit code: 0\nNotice"),
+  );
+  assert.equal(shown.at(-1), other);
+});
+
+import { sourcePage } from "../../packages/agent/src/result-budget.ts";
+test("line reads use inclusive search coordinates, preserve CRLF and keep legacy offsets distinct", () => {
+  const file = "first\r\n😀 two\r\nthree\nlast";
+  assert.deepEqual(sourcePage(file, { startLine: 2, endLine: 3 }), {
+    content: "😀 two\r\nthree\n",
+    startLine: 2,
+    endLine: 3,
+    totalLines: 4,
+    offset: 7,
+    nextOffset: null,
+  });
+  assert.equal(
+    sourcePage(file, { startLine: 4, endLine: 100 }).content,
+    "last",
+  );
+  assert.equal(sourcePage(file, { endLine: 1 }).content, "first\r\n");
+  assert.deepEqual(
+    sourcePage(file, { offset: 7, limit: 2 }),
+    textPage(file, 7, 2),
+  );
+  assert.equal(sourcePage("", {}).content, "");
+  assert.equal(sourcePage("one\n", { startLine: 1 }).content, "one\n");
+  for (const range of [
+    { startLine: 0 },
+    { startLine: 2, endLine: 1 },
+    { startLine: 5 },
+    { continueAt: 8 },
+    { continueAt: 3, startLine: 1 },
+    { startLine: 2, limit: 20 },
+    { endLine: 0 },
+    { continueAt: 7, endLine: 1 },
+  ])
+    assert.throws(() => sourcePage(file, range), /FILE_RANGE/);
+});
+test("source cursor guarantees progress across long lines, page boundaries and escaped text", () => {
+  const text =
+    "line 1\n" + "😀".repeat(14500) + "\r\n" + "\t".repeat(26000) + "\nend";
+  let continueAt = 0,
+    all = "";
+  for (let n = 0; n < 12; n++) {
+    const page = sourcePage(text, { continueAt });
+    assert.ok(page.content.length > 0 && page.content.length <= 20000);
+    assert.ok(JSON.stringify(page).length < 50000);
+    all += page.content;
+    if (page.nextOffset === null) break;
+    assert.ok(page.nextOffset > continueAt);
+    continueAt = page.nextOffset;
+  }
+  assert.equal(all, text);
 });

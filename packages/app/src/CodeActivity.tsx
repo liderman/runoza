@@ -1,3 +1,4 @@
+import { AgentActivity, agentInfo, isAgent } from "./AgentActivity.tsx";
 import { reviewReason } from "./reviewReason.ts";
 import { skippedCheck } from "@runoza/contracts";
 import { approvalClient, renewSession } from "./approval-session.ts";
@@ -73,6 +74,12 @@ const labels = {
     queued: "В очереди",
     read_batch: "Параллельные чтения",
     research_readonly: "Субагент",
+    run_subagent: "Субагент",
+    run_skill: "Навык",
+    send_message: "Сообщение субагенту",
+    send_to_parent: "Сообщение родителю",
+    wait_for_agent: "Ожидание субагента",
+    tools_search: "Поиск инструментов",
     history_read: "Сохранённый результат",
     skills_search: "Поиск скиллов",
     skills_read: "Чтение скилла",
@@ -156,6 +163,12 @@ const labels = {
     queued: "Queued",
     read_batch: "Parallel reads",
     research_readonly: "Subagent",
+    run_subagent: "Subagent",
+    run_skill: "Skill",
+    send_message: "Message to subagent",
+    send_to_parent: "Message to parent",
+    wait_for_agent: "Waiting for subagent",
+    tools_search: "Tool search",
     history_read: "Saved result",
     skills_search: "Search skills",
     skills_read: "Read skill",
@@ -437,9 +450,13 @@ export function CodeActivity({
         : null;
   const detail = (a: CodeAction) => (
     <Flex direction="column" gap="spacing-2" paddingBlockStart="spacing-2">
-      <pre className="code-output" tabIndex={0} aria-label={t(a.tool)}>
-        {actionInput(a)}
-      </pre>
+      {isAgent(a.tool) ? (
+        <AgentActivity action={a} locale={locale} />
+      ) : (
+        <pre className="code-output" tabIndex={0} aria-label={t(a.tool)}>
+          {actionInput(a)}
+        </pre>
+      )}
       {a.tool === "read_batch" && (
         <ReadBatchActivity
           output={a.output}
@@ -448,7 +465,7 @@ export function CodeActivity({
           label={t}
         />
       )}
-      {a.output && a.tool !== "read_batch" && (
+      {a.output && !isAgent(a.tool) && a.tool !== "read_batch" && (
         <pre className="code-output" tabIndex={0} aria-label={t("title")}>
           {a.tool === "publish_file" ? t(a.status) : actionOutput(a, locale)}
         </pre>
@@ -1115,7 +1132,17 @@ export function actionKind(tool?: string) {
   if (tool?.startsWith("mcp_")) return "mcp";
   if (tool?.startsWith("computer_")) return "computer";
   if (tool?.startsWith("browser_")) return "browser";
-  if (tool === "research_readonly") return "agent";
+  if (
+    tool &&
+    (isAgent(tool) ||
+      [
+        "research_readonly",
+        "send_message",
+        "send_to_parent",
+        "wait_for_agent",
+      ].includes(tool))
+  )
+    return "agent";
   if (tool === "write_file" || tool === "edit_file" || tool === "skills_copy")
     return "write";
   if (
@@ -1192,6 +1219,15 @@ export function unconfirmedInput(action?: CodeAction) {
 export function codeActionTitle(action: CodeAction, locale: "ru" | "en") {
   const ru = locale === "ru";
   let label = codeActionLabel(action.tool, locale);
+  const info = agentInfo(action);
+  if (info)
+    return (
+      label +
+      " · " +
+      (info.parent === "main" ? "" : info.parent + " → ") +
+      info.name
+    );
+  if (action.agent_name) label = action.agent_name + " · " + label;
   if (action.tool.startsWith("computer_")) {
     if (
       action.status === "running" &&

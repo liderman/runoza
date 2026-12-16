@@ -1,8 +1,14 @@
+import { dataBlock } from "./tool-output.ts";
 import { createHash, randomUUID } from "node:crypto";
 import type { AgentTool } from "@earendil-works/pi-agent-core";
 import { sql, type Database } from "@runoza/db";
 import { ExecutionError } from "@runoza/execution";
-import { FILE_PAGE_CHARS, textPage, textEnd } from "./result-budget.ts";
+import {
+  pageSize,
+  FILE_PAGE_CHARS,
+  textPage,
+  textEnd,
+} from "./result-budget.ts";
 
 export const AGENT_FILE_BYTES = 10 * 1024 * 1024;
 const PREFIX = "runoza-files/";
@@ -302,14 +308,22 @@ export function createFileTools(files: AgentFiles): AgentTool[] {
             text = f.content.toString("utf8");
           result =
             name === "files_read"
-              ? { ...metadata(f), ...textPage(text, a.offset, a.limit) }
+              ? {
+                  ...metadata(f),
+                  ...textPage(
+                    text,
+                    a.offset,
+                    a.limit ?? pageSize(),
+                    pageSize(),
+                  ),
+                }
               : {
                   ...metadata(f),
                   ...searchFile(text, a.query, a.offset, a.limit),
                 };
         }
         return {
-          content: [{ type: "text", text: JSON.stringify(result) }],
+          content: [dataBlock(result)],
           details: {},
         };
       } catch (e) {

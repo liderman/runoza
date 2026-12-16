@@ -299,6 +299,7 @@ type WireMessage = {
   tool_call_id?: string;
   content?: unknown;
 };
+import { decodeObservation } from "./tool-output.ts";
 export function compactWindowMessages(messages: WireMessage[]) {
   const calls = new Set<string>();
   for (const m of messages) {
@@ -318,7 +319,7 @@ export function compactWindowMessages(messages: WireMessage[]) {
     let historical: string | undefined;
     if (typeof m.content === "string") {
       try {
-        const data = JSON.parse(m.content);
+        const data = decodeObservation(m.content);
         if (!data?.snapshot) continue;
         // A later read can contain our own result. Keep the numerical inputs
         // preceding the last verified edit, never its expired IDs or refs.

@@ -1,3 +1,4 @@
+import { encode } from "@toon-format/toon";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import test from "node:test";
@@ -285,7 +286,7 @@ test("verification subagent sees only the active tab, without query or fragment"
       "Verification cleared - you can continue.",
     );
     assert.deepEqual(toolResults, [
-      JSON.stringify({
+      encode({
         tab: { title: "Verification", url: "https://shop.example/check" },
       }),
     ]);

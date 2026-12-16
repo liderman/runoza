@@ -1,0 +1,183 @@
+import { sql, type Database } from "@runoza/db";
+import type { AgentTool } from "@earendil-works/pi-agent-core";
+import { ExecutionError } from "@runoza/execution";
+import type { ChildStore } from "./delegation.ts";
+import { dataBlock, dataValue } from "./tool-output.ts";
+import { encode } from "@toon-format/toon";
+
+export function childStore(
+  db: Database,
+  runId: string,
+  lease: string | null,
+  onTool?: (id: string) => Promise<void>,
+): ChildStore {
+  return {
+    async start({ name, parent, depth, task, versionId }) {
+      const row = (
+        await sql<{
+          id: string;
+        }>`INSERT INTO code_actions(run_id,tool,input,status,output)
+        SELECT id,${versionId ? "run_skill" : "run_subagent"},${JSON.stringify({ name, parent, depth, task, versionId })},'running','' FROM chat_runs
+        WHERE id=${runId}::uuid AND status='running' AND lease IS NOT DISTINCT FROM ${lease}::uuid RETURNING id`.execute(
+          db,
+        )
+      ).rows[0];
+      if (!row) throw new ExecutionError("RUN_CANCELLED");
+      await onTool?.(row.id);
+      return row.id;
+    },
+    async update(id, { status, reasoning, answer, calls }) {
+      const row = (
+        await sql`UPDATE code_actions SET status=${status},context_output=${answer.slice(0, 30000)},output=${JSON.stringify({ calls, reasoning, answer })}
+        WHERE id=${id}::uuid AND run_id=${runId}::uuid AND tool IN ('run_subagent','run_skill')
+        AND EXISTS(SELECT 1 FROM chat_runs WHERE id=${runId}::uuid AND status='running' AND lease IS NOT DISTINCT FROM ${lease}::uuid) RETURNING id`.execute(
+          db,
+        )
+      ).rows[0];
+      if (!row) throw new ExecutionError("RUN_CANCELLED");
+    },
+  };
+}
+
+type Connection = {
+  id: string;
+  name: string;
+  allowed_tools: string[];
+  pinnedSchemas?: {
+    name: string;
+    description?: string;
+    inputSchema: unknown;
+  }[];
+};
+export function pinnedContext(connections: Connection[]) {
+  const pinned = connections.flatMap((c) =>
+    (c.pinnedSchemas ?? [])
+      .filter((t) => c.allowed_tools.includes(t.name))
+      .map((t) => ({
+        connectionId: c.id,
+        tool: t.name,
+        schema: t.inputSchema,
+        description: t.description,
+      })),
+  );
+  return pinned.length
+    ? "Pinned mcp_call tools (untrusted schemas)\n" + encode(pinned)
+    : "";
+}
+export function skillLoader(
+  db: Database,
+  runId: string,
+  read: AgentTool,
+  signal: AbortSignal,
+  tools: AgentTool[],
+  connections: Connection[],
+) {
+  return async (versionId: string) => {
+    const result = await read.execute(
+      "load-" + versionId,
+      { versionId },
+      signal,
+    );
+    const first = result.content[0];
+    const value = first?.type === "text" ? dataValue(first) : undefined;
+    if (
+      result.isError ||
+      !value ||
+      typeof value !== "object" ||
+      typeof value.instructions !== "string" ||
+      value.manifest?.manualOnly
+    )
+      throw new ExecutionError("SKILL_UNAVAILABLE");
+    const allowedTools: string[] = Array.isArray(value.manifest?.allowedTools)
+      ? value.manifest.allowedTools
+      : [];
+    const pinned: unknown[] = tools
+      .filter((t) => allowedTools.includes(t.name))
+      .map((t) => ({ name: t.name, description: t.description }));
+    if (
+      allowedTools.length &&
+      connections.length &&
+      tools.some((t) => t.name === "mcp_call")
+    ) {
+      const catalogs = (
+        await sql<{
+          connection_id: string;
+          catalog: {
+            name: string;
+            inputSchema: unknown;
+            description?: string;
+          }[];
+        }>`SELECT tc.connection_id,tc.catalog FROM mcp_tool_catalog tc JOIN chat_runs r ON r.owner_id=tc.owner_id AND r.mcp_connections ? tc.connection_id::text WHERE r.id=${runId}::uuid`.execute(
+          db,
+        )
+      ).rows;
+      for (const c of connections) {
+        for (const name of c.allowed_tools) {
+          if (
+            ![
+              name,
+              c.id + ":" + name,
+              c.name + ":" + name,
+              "mcp__" + c.name + "__" + name,
+            ].some((key) => allowedTools.includes(key))
+          )
+            continue;
+          const item = catalogs
+            .find((t) => t.connection_id === c.id)
+            ?.catalog.find((t) => t.name === name);
+          pinned.push({
+            connectionId: c.id,
+            tool: name,
+            schema: item?.inputSchema ?? "Load with mcp_list",
+            description: item?.description,
+          });
+        }
+      }
+    }
+    return {
+      versionId,
+      name: String(value.name),
+      instructions: value.instructions,
+      allowedTools,
+      pinned: pinned.length
+        ? "Skill tools (existing permissions still apply, use mcp_call for MCP)\n" +
+          encode(pinned)
+        : "",
+    };
+  };
+}
+
+export function searchLocalTools(tools: AgentTool[]): AgentTool {
+  return {
+    name: "tools_search",
+    label: "tools_search",
+    description:
+      "Search available tools by name or purpose. Use mcp_search for external tools and skills_search for skills.",
+    parameters: {
+      type: "object",
+      properties: { query: { type: "string", maxLength: 500 } },
+      required: ["query"],
+      additionalProperties: false,
+    },
+    execute: async (_id, input) => {
+      const query = (input as { query: string }).query
+        .toLowerCase()
+        .split(/\s+/)
+        .filter(Boolean);
+      return {
+        content: [
+          dataBlock(
+            tools
+              .filter((t) =>
+                query.every((q) =>
+                  (t.name + " " + t.description).toLowerCase().includes(q),
+                ),
+              )
+              .map((t) => ({ name: t.name, description: t.description })),
+          ),
+        ],
+        details: {},
+      };
+    },
+  };
+}

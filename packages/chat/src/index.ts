@@ -250,7 +250,7 @@ export async function runEvent(
       await sql`UPDATE research_runs SET status=${next === "cancelled" ? "cancelled" : "interrupted"},error_code=${error ?? "RESEARCH_INTERRUPTED"},finished_at=now() WHERE parent_run_id=${id}::uuid AND status='running'`.execute(
         trx,
       );
-      await sql`UPDATE code_actions SET status=${next === "cancelled" ? "cancelled" : "unknown"} WHERE run_id=${id}::uuid AND tool='research_readonly' AND status='running'`.execute(
+      await sql`UPDATE code_actions SET status=${next === "cancelled" ? "cancelled" : "unknown"} WHERE run_id=${id}::uuid AND tool IN ('research_readonly','run_subagent','run_skill') AND status='running'`.execute(
         trx,
       );
       await sql`UPDATE generation_attempts SET status=${next === "cancelled" ? "cancelled" : "interrupted"},error_code=${error ?? "RUN_FINISHED"},finished_at=now() WHERE run_id=${id}::uuid AND status='running'`.execute(
@@ -972,6 +972,7 @@ export async function createRun(
       planning: intent === "plan",
       target: c.desktop_workspace_id ? "desktop" : "server",
       instructions: projectInstructions,
+      request: input.content ?? "",
       structuredTools: config.structuredTools,
       browserSkill: devices.browser,
       nativeOnly: devices.nativeOnly,
@@ -1388,8 +1389,8 @@ async function executeRunInternal(
         instructions: run.project_instructions,
         contextLimit: run.context_limit,
         contextMessages: restored,
-        prepareContext: (messages, onlyPending) =>
-          prepareContext(messages, false, "", onlyPending),
+        prepareContext: (messages, onlyPending, inspectionPressure) =>
+          prepareContext(messages, false, "", onlyPending, inspectionPressure),
         reasoning: run.reasoning_config,
         maxSteps: run.max_agent_steps,
         takeInputs: async () => {

@@ -1,3 +1,4 @@
+import { dataBlock } from "./tool-output.ts";
 import type { AgentTool } from "@earendil-works/pi-agent-core";
 import { sql, type Database } from "@runoza/db";
 import { rateLimit, secretBox } from "@runoza/auth";
@@ -52,7 +53,7 @@ export async function searchTools(
       const result = await call();
       await authorize();
       return {
-        content: [{ type: "text" as const, text: JSON.stringify(result) }],
+        content: [dataBlock(result)],
         details: {},
       };
     } catch (e) {

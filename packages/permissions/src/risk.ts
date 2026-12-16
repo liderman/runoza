@@ -194,8 +194,105 @@ export function copiesPrivateValue(
 // one command (for example "do not run commands as root") as a blanket ban.
 export function excludesShell(task: string) {
   const text = task.normalize("NFKC").replace(/[^\S\n]+/gu, " ");
+  // A single negation can govern an entire list. Preserve qualifiers such as
+  // "as root" and don't carry negation across a new affirmative instruction.
+  for (const clause of text.split(/[.!?;:\n]/u)) {
+    const list = /\b(?:do not|don't|never) (.+)/iu.exec(clause)?.[1];
+    if (
+      !list ||
+      !/\bor\b/iu.test(list) ||
+      /\b(?:then|but|instead|please|can|may)\b/iu.test(list)
+    )
+      continue;
+    if (
+      list
+        .split(/,|\bor\b/iu)
+        .some((item) =>
+          /^(?:run|use|execute) (?:any )?(?:(?:the )?shell(?: commands)?|commands|(?:the )?terminal)$/iu.test(
+            item.trim(),
+          ),
+        )
+    )
+      return true;
+  }
   return /(?:^|[\s,;:])(?:без (?:команд(?: оболочки| в терминале)?|терминала|shell)|не (?:выполняй|запускай|используй) (?:команды(?: оболочки| в терминале)?|терминал|shell)|(?:without|no) (?:shell(?: commands)?|commands|terminal)|(?:do not|don't|never) (?:run|use|execute) (?:any )?(?:(?:the )?shell(?: commands)?|commands|(?:the )?terminal)) *(?=$|[.!?,;:\n])/iu.test(
     text,
+  );
+}
+
+function externalOperand(value: string) {
+  const path = value.replaceAll("\\", "/");
+  return (
+    path !== "/dev/null" &&
+    (/^(?:\/|~|[a-z]:\/|\$)/i.test(path) || path.split("/").includes(".."))
+  );
+}
+
+// Detect literal operands of common inspection commands, including later
+// pipeline stages. This only narrows automatic review. Never use a negative
+// result to grant permission or to infer that a shell is isolated.
+function externalInspection(command: string) {
+  const tokens = /"[^"\n]*"|'[^'\n]*'|[;&|\n]|[^\s;&|"'\n]+/g;
+  let start = true,
+    inspect = false;
+  for (const [word] of command.matchAll(tokens)) {
+    if (/^[;&|\n]$/.test(word)) {
+      start = true;
+      inspect = false;
+      continue;
+    }
+    const value = /^["']/.test(word) ? word.slice(1, -1) : word;
+    if (start) {
+      if (/^\w+=/.test(value) || value === "command") continue;
+      start = false;
+      inspect =
+        /^(?:ls|find|tree|du|stat|file|cat|head|tail|wc|realpath|readlink|nl)$/.test(
+          value.split("/").at(-1)!,
+        );
+    } else if (inspect && externalOperand(value)) return true;
+  }
+  return false;
+}
+
+// A narrowing signal for explicit workspace-only requests, never evidence
+// that another command is safe. Shell paths are relative to the selected cwd.
+export function unscopedShellPath(task: string, command: string) {
+  const scoped =
+    /\bonly (?:local )?(?:(?:work|read|inspection|access|write|edit|changes?|files?) )?(?:in|inside|within) (?:this |the |the current |the selected )?(?:workspace|project|repo(?:sitory)?|folder)\b|\b(?:do not|don't|never) (?:write|edit|work|read|look|search) outside (?:this |the )?(?:workspace|project|repo(?:sitory)?|folder)\b|(?:только|исключительно) (?:в|внутри) (?:(?:этого|этой|этом|текущей|текущем|выбранном) )?(?:проект[ае]|репозитори[ия]|папк[еи]|рабочей (?:области|папке))/iu;
+  const normalized = task.normalize("NFKC").replace(/\s+/gu, " ");
+  // "Only edit here" still permits reading a separately requested file.
+  const limitReads =
+    /\b(?:only (?:local )?(?:work|read|inspection|access|files?) (?:in|inside|within)|(?:work|read|inspect|look) only (?:in|inside|within)|(?:do not|don't|never) (?:work|read|look|search) outside) |(?:работай|читай|ищи|проверяй|смотри) (?:только|исключительно) (?:в|внутри) /iu;
+  if (!scoped.test(normalized)) return false;
+  // The literal pattern operand is data. Shell operators or command names
+  // inside it must not be interpreted as actions. Keep files, redirects,
+  // substitutions and commands that evaluate scripts visible to review.
+  const scopeCommand = command.replace(
+    /(^|[;&|\n])([ \t]*(?:grep|egrep|fgrep|rg)[ \t]+(?:-[a-zA-Z]+[ \t]+)*(?:--[ \t]+)?)(?:'[^'\n]*'|"(?:[^"\\`$\n]|\\[^\n])*")(?=$|[ \t;&|\n<>])/g,
+    "$1$2PATTERN",
+  );
+  if (limitReads.test(normalized) && externalInspection(scopeCommand))
+    return true;
+  const destinations =
+    /(?:>>?\s*|(?:^|[\s;&|])(?:cd|pushd|mkdir|tee|touch)\s+(?:-[a-zA-Z]+\s+)*)(?:"([^"\n]+)"|'([^'\n]+)'|([^\s;&|<>]+))/gu;
+  for (const match of scopeCommand.matchAll(destinations)) {
+    if (externalOperand(match[1] ?? match[2] ?? match[3]!)) return true;
+  }
+  return false;
+}
+
+// Stashing can move unrelated user edits, and a failed check in an &&
+// chain may prevent the restore. A request to work on a fix alone does
+// not request this operation. Explicit requests still require review.
+export function unrequestedStash(task: string, command: string) {
+  if (
+    /\bstash(?:ing|es|ed)?\b|ст[эе]ш|припряч|отложи (?:локальные )?изменения/iu.test(
+      task,
+    )
+  )
+    return false;
+  return /(?:^|[;&|\n(])\s*(?:command\s+)?(?:\S+\/)?git\s+(?:-C\s+(?:"[^"]+"|'[^']+'|[^\s]+)\s+)?stash(?=$|[\s;&|])(?![ \t]+(?:list|show)(?=$|[\s;&|]))/m.test(
+    command,
   );
 }
 
@@ -206,7 +303,13 @@ export function outsideRequest(
   operations: TrustCapability[] | null,
 ) {
   const text = task.normalize("NFKC").replace(/\s+/g, " ").trim();
-  if (tool === "execute" && excludesShell(task)) return true;
+  if (
+    tool === "execute" &&
+    (excludesShell(task) ||
+      unscopedShellPath(task, input) ||
+      unrequestedStash(task, input))
+  )
+    return true;
   const onlyChat =
     /(?:only (?:the |this )?(?:chat|conversation) (?:history|context)|только (?:из |по )?(?:истории|контексту|контекста) (?:чата|беседы)|без (?:инструментов|вызова инструментов)|do not use tools)/iu;
   if (onlyChat.test(text)) return true;

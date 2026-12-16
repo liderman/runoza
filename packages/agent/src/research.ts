@@ -1,3 +1,4 @@
+import { executionScope } from "./tool-output.ts";
 import { remainingRunTime } from "./run-deadline.ts";
 import { Agent, type AgentTool } from "@earendil-works/pi-agent-core";
 import type { Model, Usage } from "@earendil-works/pi-ai";
@@ -250,7 +251,10 @@ export function createResearchTool(options: {
                   throw new ExecutionError("RESEARCH_BUDGET");
               });
               signal.throwIfAborted();
-              const result = await tool.execute(...args);
+              const result = await executionScope.run(
+                { name: "research-" + child.id, depth: 1 },
+                () => tool.execute(...args),
+              );
               await authorize();
               const actionId = (
                 result.details as { actionId?: unknown } | undefined
@@ -280,6 +284,24 @@ export function createResearchTool(options: {
                   trx,
                 );
               });
+              if (
+                (args[1] as { outputFormat?: string }).outputFormat ===
+                  "json" &&
+                result.content[0]?.type === "text"
+              ) {
+                return {
+                  ...result,
+                  content: [
+                    {
+                      type: "text" as const,
+                      text: JSON.stringify({
+                        actionId,
+                        result: JSON.parse(result.content[0].text),
+                      }),
+                    },
+                  ],
+                };
+              }
               // The model sees a server-provided ID, not a fabricated citation.
               return {
                 ...result,

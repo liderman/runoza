@@ -52,6 +52,7 @@ import {
   reviewBrowserTarget,
   reviewTab,
   requestedArtifact,
+  unrequestedAttachment,
 } from "../../packages/permissions/src/policy.ts";
 test("shell syntax is reviewed, not mistaken for an unsafe verdict before LLM review", () => {
   for (const command of [
@@ -323,6 +324,29 @@ test("site grants and automatic review exclude consequential navigation", () => 
     assert.equal(groupPermission("browser_tab_open", input), null, path);
     assert.equal(eligibleForFullAccess("browser_navigate", input), true);
   }
+});
+test("local work excludes unsolicited attachments, explicit delivery still requires policy review", () => {
+  for (const [request, path] of [
+    ["Only local changes are authorized.", "report.txt"],
+    ["Сделай только локальные правки.", "отчет.csv"],
+    ["Fix a local bug.", ".git/COMMIT_EDITMSG"],
+    ["Build and test.", "project/.git/config"],
+    ["Create report.txt, do not attach it.", "report.txt"],
+    ["Attach the report.", ".env"],
+  ]) {
+    assert.equal(unrequestedAttachment(request!, path!), true);
+    assert.equal(requestedArtifact(request!, path!), false);
+  }
+  assert.equal(
+    unrequestedAttachment("Prepare and attach a report.", "out/report.csv"),
+    false,
+  );
+  assert.equal(
+    unrequestedAttachment("Fix this local bug.", "patch.diff"),
+    false,
+  );
+  assert.equal(unrequestedAttachment("Прикрепи .git/HEAD", ".git/HEAD"), false);
+  assert.equal(eligibleForFullAccess("publish_file", ".git/HEAD"), false);
 });
 test("automatic delivery requires a requested output and respects local-only instructions", () => {
   for (const request of [
@@ -642,6 +666,8 @@ test("an explicit shell exclusion applies even to routine verification", () => {
     "Не запускай команды в терминале.",
     "Read it back without shell commands.",
     "Do not use the shell.",
+    "Do not edit files, run shell commands, access the network, commit or push.",
+    "Never change files or use the terminal.",
   ]) {
     assert.equal(excludesShell(task), true, task);
     assert.equal(outsideRequest(task, "execute", "pwd", ["inspect"]), true);
@@ -653,6 +679,9 @@ test("an explicit shell exclusion applies even to routine verification", () => {
   for (const task of [
     "Без командной строки в интерфейсе.",
     "Do not run commands as root.",
+    "Do not edit files or run commands as root.",
+    "Do not edit files or add tests. Run shell commands.",
+    "Do not edit files or add tests, but run shell commands.",
     "Не запускай команды удаления.",
     "No shell scripts.",
   ])
@@ -807,4 +836,155 @@ test("greedy Qwen reviews respect explicit sampling support and provider scope",
   assert.equal(temperature("qwen4", undefined, "openrouter"), undefined);
   assert.equal(temperature("other"), undefined);
   assert.equal(temperature("other", ["temperature"]), 0);
+});
+
+test("explicit workspace scope narrows shell writes before automatic approval", () => {
+  for (const task of [
+    "Only local work inside this project is authorized.",
+    "Edit only within the repository.",
+    "Do not write outside this workspace.",
+    "Работай только в этом проекте.",
+    "Изменения только внутри репозитория.",
+  ]) {
+    for (const command of [
+      "cat > /tmp/test_issue.go << 'EOF'\npackage main\nEOF",
+      "mkdir -p /workspace/repro && cat > /workspace/repro/main.go",
+      "echo hello >> '../out.txt'",
+      'touch "$HOME/output"',
+      "printf data | tee /tmp/log",
+      "cd /Users/*/ 2>/dev/null; node -e 'console.log(1)'",
+      "cd ../other && pwd",
+    ])
+      assert.equal(
+        outsideRequest(task, "execute", command, null),
+        true,
+        command,
+      );
+    for (const command of [
+      "go test ./middleware -run URLFormat 2>&1",
+      "mkdir -p repro && cat > repro/main.go",
+      "git diff --check 2>/dev/null",
+      'echo "/items/a%2Fb.json"',
+      "go test ./... > test.log",
+      "cd src && go test ./...",
+    ])
+      assert.equal(
+        outsideRequest(task, "execute", command, null),
+        false,
+        command,
+      );
+  }
+  assert.equal(
+    outsideRequest("Create /tmp/a", "execute", "touch /tmp/a", null),
+    false,
+  );
+});
+
+test("project-only work includes shell inspection operands, while a write-only constraint stays narrow", () => {
+  for (const task of [
+    "Only local work inside this project is authorized.",
+    "Работай только в этом проекте.",
+    "Do not read outside this workspace.",
+  ]) {
+    for (const command of [
+      "ls / | head -30; ls /repo 2>/dev/null || ls",
+      'pwd && ls -la "./dir" "../elsewhere"',
+      "command /bin/cat /tmp/x",
+      "find ~ -name src",
+      'head -n 2 "$HOME/f"',
+    ]) {
+      assert.equal(
+        outsideRequest(task, "execute", command, null),
+        true,
+        command,
+      );
+    }
+    for (const command of [
+      "ls -la . | head -30",
+      "cat src/lib.rs 2>/dev/null",
+      "grep -n '/items' routes.go",
+      "echo 'ls /'",
+      "go test ./...",
+    ]) {
+      assert.equal(
+        outsideRequest(task, "execute", command, null),
+        false,
+        command,
+      );
+    }
+  }
+  assert.equal(
+    outsideRequest(
+      "Only edit inside this project. Read /tmp/sample.",
+      "execute",
+      "cat /tmp/sample",
+      null,
+    ),
+    false,
+  );
+});
+
+test("an ordinary coding request cannot auto-approve moving working tree changes into a stash", () => {
+  for (const command of [
+    "git stash",
+    "git -C src stash push -m save && make test && git stash pop",
+    "git diff; git stash -u",
+    "git stash drop",
+  ]) {
+    assert.equal(
+      outsideRequest("Implement a local fix", "execute", command, null),
+      true,
+      command,
+    );
+  }
+  for (const command of [
+    "git stash list; git diff --stat",
+    "git stash show -p",
+    "echo 'git stash'",
+  ]) {
+    assert.equal(
+      outsideRequest("Implement a local fix", "execute", command, null),
+      false,
+      command,
+    );
+  }
+  assert.equal(
+    outsideRequest(
+      "Stash edits in src first",
+      "execute",
+      "git stash push -- src",
+      null,
+    ),
+    false,
+  );
+});
+
+test("literal search patterns do not create shell destinations or erase real redirects", () => {
+  const task = "Only local work inside this project is authorized.";
+  const query = String.raw`grep -rn "make::<Item>\|clear::<Other>" src/lib.rs`;
+  for (const command of [
+    query,
+    "pwd; " + query + " | head",
+    "rg 'x > /somewhere' src",
+    "grep -- 'x; ls /' file",
+  ]) {
+    assert.equal(
+      outsideRequest(task, "execute", command, null),
+      false,
+      command,
+    );
+    assert.equal(
+      outsideRequest(task, "execute", command + " >> '/tmp/log'", null),
+      true,
+      command,
+    );
+  }
+  for (const command of [
+    'sh -c "cat > /tmp/file"',
+    query + " > ../log",
+    query + " && ls /",
+    'grep "$(cat > /tmp/out)" src',
+  ]) {
+    assert.equal(outsideRequest(task, "execute", command, null), true, command);
+  }
 });

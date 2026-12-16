@@ -304,5 +304,9 @@ export async function runMcp(
     result.content = result.content.map((item: unknown) =>
       mcpImageContent(item, result.isError ? undefined : images),
     );
-  return { output: JSON.stringify(result), failed: Boolean(result.isError) };
+  return {
+    output: JSON.stringify(result),
+    data: result,
+    failed: Boolean(result.isError),
+  };
 }

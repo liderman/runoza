@@ -1,3 +1,4 @@
+import { dataBlock } from "./tool-output.ts";
 import { readFile } from "node:fs/promises";
 import type { AgentTool } from "@earendil-works/pi-agent-core";
 import { sql, type Database } from "@runoza/db";
@@ -268,16 +269,17 @@ export function createSkillTools(
         (useExtensions && !live.flags.skills)
       )
         throw new ExecutionError("CAPABILITY_DISABLED");
+      const block = dataBlock(result);
       const action = (
         await sql<{
           id: string;
-        }>`INSERT INTO code_actions(run_id,tool,input,status,output) VALUES (${runId}::uuid,${name},${JSON.stringify(args)},'completed',${JSON.stringify(result)}) RETURNING id`.execute(
+        }>`INSERT INTO code_actions(run_id,tool,input,status,output) VALUES (${runId}::uuid,${name},${JSON.stringify(args)},'completed',${block.text}) RETURNING id`.execute(
           db,
         )
       ).rows[0]!;
       await onTool?.(action.id);
       return {
-        content: [{ type: "text", text: JSON.stringify(result) }],
+        content: [block],
         details: { actionId: action.id },
       };
     },

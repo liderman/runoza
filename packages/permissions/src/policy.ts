@@ -324,9 +324,35 @@ export function reviewBrowserTarget(
     return;
   }
 }
+// Delivering a workspace file to chat is a separate operation. A local
+// coding request does not imply a request to attach repository metadata.
+// Explicit requests still go through the full, existing approval policy.
+export function unrequestedAttachment(request: string, path: string) {
+  const text = request.normalize("NFKC").toLowerCase().replace(/\s+/gu, " ");
+  const localOnly =
+    /(?:\bonly local (?:work|changes|edits|operations)\b|\blocal only\b|\blocal work only\b|только локально|только локальные (?:изменения|правки))/u.test(
+      text,
+    );
+  const delivery =
+    /(?:прикрепи|приложи|пришли|для скачивания|\b(?:attach|deliver|downloadable)\b)/u.test(
+      text,
+    );
+  if (
+    !safeRelativePath(path) &&
+    !(delivery && text.includes(path.normalize("NFKC").toLowerCase()))
+  )
+    return true;
+  return (
+    (localOnly && !delivery) ||
+    /(?:не прикрепляй|без вложений|\b(?:do not|don't|never) attach\b)/u.test(
+      text,
+    )
+  );
+}
 // A generated file can also be scratch work. Only consider delivery
 // if the user requested an artifact or explicitly asked for an attachment.
 export function requestedArtifact(request: string, path: string) {
+  if (unrequestedAttachment(request, path)) return false;
   const text = request.toLowerCase().normalize("NFKC");
   if (
     /(?:не|нельзя|без)\s+(?:надо\s+|нужно\s+)?(?:прикреп|приклад|прилож|отправ|публи|выклад|загруж|влож)|(?:do not|don't|never|without|no)\s+(?:attach|send|publish|upload|share)|только локально|local only/u.test(

@@ -1,3 +1,4 @@
+import { AgentActivity, AgentRoster, isAgent } from "./AgentActivity.tsx";
 import { skippedCheck } from "@runoza/contracts";
 import { Disclosure, Icon, Text } from "@gravity-ui/uikit";
 import {
@@ -157,7 +158,11 @@ const ToolPartBody = memo(function ToolPartBody({
           }
           bodyContent={
             <div className="stack">
-              <pre className="code-output">{actionInput(data.snapshot)}</pre>
+              {isAgent(data.snapshot.tool) ? (
+                <AgentActivity action={data.snapshot} locale={locale} />
+              ) : (
+                <pre className="code-output">{actionInput(data.snapshot)}</pre>
+              )}
               {data.snapshot.tool === "read_batch" && (
                 <ReadBatchActivity
                   output={data.snapshot.output}
@@ -166,11 +171,13 @@ const ToolPartBody = memo(function ToolPartBody({
                   label={(name) => codeActionLabel(name, locale)}
                 />
               )}
-              {data.snapshot.output && data.snapshot.tool !== "read_batch" && (
-                <pre className="code-output">
-                  {actionOutput(data.snapshot, locale)}
-                </pre>
-              )}
+              {data.snapshot.output &&
+                !isAgent(data.snapshot.tool) &&
+                data.snapshot.tool !== "read_batch" && (
+                  <pre className="code-output">
+                    {actionOutput(data.snapshot, locale)}
+                  </pre>
+                )}
             </div>
           }
         />
@@ -356,6 +363,10 @@ function LiveToolGroup({
       className="run-history-anchor transcript-work-group"
       ref={root}
     >
+      <AgentRoster
+        actions={activity.data?.actions ?? []}
+        label={(status) => codeActionLabel(status, locale)}
+      />
       <Activity
         id={run.id}
         steps={

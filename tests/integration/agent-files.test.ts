@@ -1,3 +1,4 @@
+import { decode } from "@toon-format/toon";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -63,28 +64,31 @@ test(
       const results = b.messages.filter((m: any) => m.role === "tool");
       assert.ok(b.tools.some((t: any) => t.function.name === "files_create"));
       assert.ok(!b.tools.some((t: any) => t.function.name === "execute"));
-      for (const r of results) assert.ok(r.content.length <= 50000);
+      for (const r of results) assert.ok(r.content.length <= 30000);
       let tool = "",
         args: any = {};
       if (results.length === 0) {
         tool = "mcp_call";
         args = { connectionId: selectedMcp, tool: "large", arguments: {} };
       } else if (results.length === 1) {
-        const notice = JSON.parse(results[0].content);
+        const notice = decode(results[0].content) as {
+          path: string;
+          chars: number;
+        };
         savedPath = notice.path;
         assert.ok(notice.chars > 50000);
         assert.ok(!results[0].content.includes("NEEDLE_FINAL_42"));
         tool = "files_search";
         args = { path: savedPath, query: "NEEDLE_FINAL_42", limit: 1 };
       } else if (results.length === 2) {
-        const found = JSON.parse(results[1].content);
+        const found = decode(results[1].content) as {
+          matches: { offset: number }[];
+        };
         assert.equal(found.matches.length, 1);
         tool = "files_read";
-        args = { path: savedPath, offset: found.matches[0].offset, limit: 50 };
+        args = { path: savedPath, offset: found.matches[0]!.offset, limit: 50 };
       } else if (results.length === 3) {
-        assert.ok(
-          JSON.parse(results[2].content).content.startsWith("NEEDLE_FINAL_42"),
-        );
+        assert.ok(results[2].content.includes("\nNEEDLE_FINAL_42"));
         tool = "files_create";
         args = { path: "runoza-files/notes.txt", content: "verified" };
       } else if (results.length === 4) {
@@ -123,7 +127,15 @@ test(
                     index: 0,
                     id: "call_" + results.length,
                     type: "function",
-                    function: { name: tool, arguments: JSON.stringify(args) },
+                    function: {
+                      name: tool,
+                      arguments: JSON.stringify({
+                        ...args,
+                        ...(["files_create", "files_write"].includes(tool)
+                          ? { outputFormat: "json" }
+                          : {}),
+                      }),
+                    },
                   },
                 ],
               }
@@ -137,11 +149,13 @@ test(
     fixture.post("/export/v1/chat/completions", async (req, reply) => {
       const b = req.body as any,
         results = b.messages.filter((m: any) => m.role === "tool");
-      for (const result of results) assert.ok(result.content.length <= 50000);
+      for (const result of results) assert.ok(result.content.length <= 30000);
       const step = results.length;
       if (step === 2) assert.ok(results[1].content.includes("NEEDLE_FINAL_42"));
       if (step === 3) {
-        const notice = JSON.parse(results[2].content);
+        const notice = decode(
+          results[2].content.split("\nEnd of command output")[0],
+        ) as { path: string; chars: number };
         assert.ok(notice.chars > 50000);
         assert.ok(notice.path.startsWith("runoza-files/results/"));
       }
@@ -307,10 +321,7 @@ test(
       assert.equal(modelCalls, 7);
       const files = agentFiles(db, r.id, async () => {}),
         full = await files.read(savedPath);
-      assert.equal(
-        JSON.parse(full.content.toString()).content[0].text,
-        original,
-      );
+      assert.equal(full.content.toString(), original);
       assert.equal(full.size, full.content.length);
       const actions = (
         await sql<{
@@ -322,7 +333,10 @@ test(
         )
       ).rows;
       assert.equal(actions.length, 6);
-      assert.equal(actions[0]!.output, full.content.toString());
+      assert.equal(
+        JSON.parse(actions[0]!.output).content[0].text,
+        full.content.toString(),
+      );
       assert.ok(actions[0]!.context_output.length < 2000);
       const history = [
         { id: r.assistant, content: "", role: "assistant" as const },

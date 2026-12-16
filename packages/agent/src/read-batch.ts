@@ -3,6 +3,7 @@ import {
   type AgentTool,
   type AgentToolCall,
 } from "@earendil-works/pi-agent-core";
+import { dataBlock } from "./tool-output.ts";
 import type { AssistantMessage } from "@earendil-works/pi-ai";
 import type { ReadBatchProgress, ReadBatchItem } from "@runoza/contracts";
 
@@ -276,7 +277,7 @@ export function createReadBatchTool(options: {
             : "completed",
       );
       return {
-        content: [{ type: "text", text: JSON.stringify(progress) }],
+        content: [dataBlock(progress)],
         details: journal ? { actionId: journal.id } : {},
         isError,
       };

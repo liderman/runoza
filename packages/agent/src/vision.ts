@@ -1,3 +1,4 @@
+import { dataBlock } from "./tool-output.ts";
 import { randomUUID, createHash } from "node:crypto";
 import type { AgentTool } from "@earendil-works/pi-agent-core";
 import { secretBox } from "@runoza/auth";
@@ -331,7 +332,7 @@ export function imageTool(options: {
         );
         await recheck();
         return {
-          content: [{ type: "text", text: JSON.stringify(result) }],
+          content: [dataBlock(result)],
           details: {},
         };
       } catch (error) {

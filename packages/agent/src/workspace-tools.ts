@@ -20,6 +20,21 @@ export function editContent(content: string, oldText: string, newText: string) {
 }
 export const contentHash = (content: string) =>
   createHash("sha256").update(content).digest("hex");
+// Normalize the two conventional root aliases before constructing the
+// approval record. The reviewer and executor must see the same destination.
+// Do not resolve path components, parent segments, absolute or file paths.
+export function workspaceDirectoryArgs<T>(tool: string, args: T): T {
+  if (
+    (tool === "workspace_list" || tool === "workspace_search") &&
+    args &&
+    typeof args === "object" &&
+    "path" in args &&
+    (args.path === "." || args.path === "./")
+  )
+    return { ...args, path: "" };
+  return args;
+}
+
 export interface SearchInput {
   path: string;
   query: string;
@@ -91,60 +106,108 @@ export async function workspaceSearch(
     visited = 0,
     scannedFiles = 0,
     truncated = false;
-  traversal: while (queue.length) {
-    signal.throwIfAborted();
-    if (visited >= 200) {
-      truncated = true;
-      break;
-    }
-    visited++;
-    const dir = queue.shift()!;
-    let entries;
-    try {
-      entries = await executor.listFiles(dir, signal);
-    } catch (error) {
+  async function* candidates() {
+    traversal: while (queue.length) {
       signal.throwIfAborted();
-      if (!(error instanceof ExecutionError)) throw error;
-      truncated = true;
-      continue;
-    }
-    for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
-      if (
-        [".git", "node_modules", ".runoza", "dist", "build"].includes(
-          entry.name,
-        ) ||
-        entry.name.startsWith(".runoza-")
-      )
-        continue;
-      const path = dir ? `${dir}/${entry.name}` : entry.name;
-      if (
-        trustedOnly
-          ? !groupPermission("read_file", path)
-          : !permissionPattern("read_file", path)
-      )
-        continue;
-      if (entry.kind === "directory") {
-        if (path.split("/").length < 20 && queue.length < 200) queue.push(path);
-        else truncated = true;
+      if (visited >= 200) {
+        truncated = true;
+        break;
+      }
+      visited++;
+      const dir = queue.shift()!;
+      let entries;
+      try {
+        entries = await executor.listFiles(dir, signal);
+      } catch (error) {
+        signal.throwIfAborted();
+        if (!(error instanceof ExecutionError)) throw error;
+        truncated = true;
         continue;
       }
-      if (
-        entry.kind !== "file" ||
-        !matchesPath(path.slice(root ? root.length + 1 : 0))
-      )
+      for (const entry of entries.sort((a, b) =>
+        a.name.localeCompare(b.name),
+      )) {
+        if (
+          [".git", "node_modules", ".runoza", "dist", "build"].includes(
+            entry.name,
+          ) ||
+          entry.name.startsWith(".runoza-")
+        )
+          continue;
+        const path = dir ? `${dir}/${entry.name}` : entry.name;
+        if (
+          trustedOnly
+            ? !groupPermission("read_file", path)
+            : !permissionPattern("read_file", path)
+        )
+          continue;
+        if (entry.kind === "directory") {
+          if (path.split("/").length < 20 && queue.length < 200)
+            queue.push(path);
+          else truncated = true;
+          continue;
+        }
+        if (
+          entry.kind !== "file" ||
+          !matchesPath(path.slice(root ? root.length + 1 : 0))
+        )
+          continue;
+        if (visited >= 200 || matches.length >= limit) {
+          truncated = true;
+          break traversal;
+        }
+        visited++;
+        if (entry.size > maxBytes - bytes) {
+          truncated = true;
+          continue;
+        }
+        yield { path, size: entry.size };
+      }
+    }
+  }
+  // Preserve sorted breadth-first order. Only already-filtered candidate
+  // paths go to the server. Desktop and older executors keep single reads.
+  const entries = candidates();
+  traversal: while (true) {
+    const paths: { path: string; size: number }[] = [];
+    const width = executor.readSearchFiles ? 20 : 1;
+    while (paths.length < width) {
+      signal.throwIfAborted();
+      const entry = await entries.next();
+      if (entry.done) break;
+      paths.push(entry.value);
+    }
+    if (!paths.length) break;
+    let batch;
+    if (executor.readSearchFiles) {
+      try {
+        batch = await executor.readSearchFiles(
+          paths.map((p) => p.path),
+          maxBytes - bytes,
+          signal,
+        );
+      } catch (error) {
+        signal.throwIfAborted();
+        if (!(error instanceof ExecutionError)) throw error;
+      }
+    }
+    for (const { path, size } of paths) {
+      signal.throwIfAborted();
+      if (!batch && size > maxBytes - bytes) {
+        truncated = true;
         continue;
-      if (visited >= 200 || matches.length >= limit) {
+      }
+      if (matches.length >= limit) {
         truncated = true;
         break traversal;
       }
-      visited++;
-      if (entry.size > maxBytes - bytes) {
-        truncated = true;
-        continue;
-      }
       let file;
       try {
-        file = await executor.readFile(path, signal);
+        file = batch ? batch.get(path) : await executor.readFile(path, signal);
+        if (!file) {
+          truncated = true;
+          continue;
+        }
       } catch (error) {
         signal.throwIfAborted();
         if (!(error instanceof ExecutionError)) throw error;
@@ -186,4 +249,37 @@ export async function workspaceSearch(
     scannedFiles,
     excluded: ["symlinks", ".git", "node_modules", ".runoza", "dist"],
   };
+}
+
+// A replacement can join two JS statements even when the file still parses.
+export function editWarning(path: string, before: string, after: string) {
+  if (!/\.[cm]?[jt]sx?$/i.test(path)) return;
+  const boundaries = (text: string, terminated: boolean) =>
+    Array.from(
+      text.matchAll(
+        terminated
+          ? /[\w$)\]];[ \t]*\r?\n[ \t]*([[(`])/g
+          : /[\w$)\]][ \t]*\r?\n[ \t]*([[(`])/g,
+      ),
+      (m) => m[1],
+    );
+  if (!before.includes(";")) return;
+  const old = boundaries(before, true);
+  if (!old.length) return;
+  const kept = boundaries(after, true);
+  const added = boundaries(after, false);
+  const previous = boundaries(before, false);
+  const count = (items: (string | undefined)[], ch: string) =>
+    items.filter((x) => x === ch).length;
+  for (const ch of ["[", "(", "`"]) {
+    if (
+      count(old, ch) > count(kept, ch) &&
+      count(added, ch) > count(previous, ch)
+    )
+      return (
+        "Check the removed semicolon before a line starting with " +
+        ch +
+        ". JavaScript may parse it as a continuation of the previous expression. Verify the statement boundary and run the relevant tests."
+      );
+  }
 }

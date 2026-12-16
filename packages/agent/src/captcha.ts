@@ -51,9 +51,11 @@ export function verificationContext(args: unknown): string {
 
 // The helper clears one page, so it sees only the active tab and never the
 // query or fragment where session tokens live. Other tabs stay out of scope.
-function activeTabObservation(text: string) {
+import { decodeObservation } from "./tool-output.ts";
+import { encode } from "@toon-format/toon";
+function activeTabObservation(text: string, json: boolean) {
   try {
-    const inventory = JSON.parse(text) as {
+    const inventory = decodeObservation(text) as {
       activeTabId?: string | null;
       tabs?: { id: string; title: string; url: string }[];
     };
@@ -62,7 +64,7 @@ function activeTabObservation(text: string) {
     );
     if (!active) return text;
     const cut = active.url.search(/[?#]/);
-    return JSON.stringify({
+    return (json ? JSON.stringify : encode)({
       tab: {
         title: active.title,
         url: cut < 0 ? active.url : active.url.slice(0, cut),
@@ -87,7 +89,14 @@ function verificationObservations(
               ...result,
               content: result.content.map((part) =>
                 part.type === "text"
-                  ? { ...part, text: activeTabObservation(part.text) }
+                  ? {
+                      ...part,
+                      text: activeTabObservation(
+                        part.text,
+                        (args[1] as { outputFormat?: string }).outputFormat ===
+                          "json",
+                      ),
+                    }
                   : part,
               ),
             };

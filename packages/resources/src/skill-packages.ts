@@ -22,7 +22,22 @@ export function parseSkillDocument(text: string) {
     meta.description.length > 1024
   )
     throw Error("SKILL_MANIFEST_INVALID");
-  const unsupported = ["hooks", "context", "agent", "allowed-tools"].filter(
+  const value = meta["allowed-tools"];
+  const allowedTools =
+    value === undefined
+      ? []
+      : typeof value === "string"
+        ? value.split(/[\s,]+/).filter(Boolean)
+        : value;
+  if (
+    !Array.isArray(allowedTools) ||
+    allowedTools.length > 128 ||
+    allowedTools.some(
+      (t) => typeof t !== "string" || !t.trim() || t.length > 256,
+    )
+  )
+    throw Error("SKILL_MANIFEST_INVALID");
+  const unsupported = ["hooks", "context", "agent"].filter(
     (key) => meta[key] !== undefined,
   );
   return {
@@ -40,6 +55,7 @@ export function parseSkillDocument(text: string) {
       userInvocable: meta["user-invocable"] !== false,
       argumentHint:
         typeof meta["argument-hint"] === "string" ? meta["argument-hint"] : "",
+      allowedTools: [...new Set<string>(allowedTools)],
       unsupported,
     },
   };
