@@ -229,7 +229,10 @@ test("a task can create a project chat with full access without an existing chat
     expect((create as HTMLButtonElement).disabled).toBe(false),
   );
   await user.click(create);
-  await user.type(screen.getByRole("textbox", { name: "Name" }), "Fresh chat");
+  const name = await screen.findByRole("textbox", { name: "Name" });
+  // Let the modal take initial focus before interacting with its popups.
+  await waitFor(() => expect(document.activeElement).toBe(name));
+  await user.type(name, "Fresh chat");
   await user.type(
     screen.getByRole("textbox", { name: "Task instructions" }),
     "Read a fixture",
@@ -246,7 +249,7 @@ test("a task can create a project chat with full access without an existing chat
     screen.getByRole("combobox", { name: "Result conversation" }),
   );
   await user.click(
-    screen.getByRole("option", { name: "New chat · Fixture project" }),
+    await screen.findByRole("option", { name: "New chat · Fixture project" }),
   );
   await user.click(
     screen.getByRole("menuitem", { name: "Task action approval: Ask me" }),
@@ -267,6 +270,7 @@ test("a task can create a project chat with full access without an existing chat
   expect(configWrites[0]).toMatchObject({
     conversationId: null,
     projectId,
+    mode: "code",
     approvalMode: "full",
     desktopWorkspaceId: null,
   });

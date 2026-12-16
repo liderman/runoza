@@ -1,3 +1,4 @@
+import { decode } from "@toon-format/toon";
 import { randomUUID, createHash } from "node:crypto";
 import {
   mkdir,
@@ -242,9 +243,18 @@ function scripted(
       const result = body.messages
         .filter((m) => m.role === "tool")
         .at(-1)?.content;
-      const id = String(result).match(
-        /"actionId"\s*:\s*"([a-f0-9-]{36})"/,
-      )?.[1];
+      // Only the saved-result notice is structured. The command excerpt
+      // following it is arbitrary text and cannot supply an action ID.
+      const [notice] = String(result).split(
+        "\nEnd of command output (excerpt):\n",
+        1,
+      );
+      const data = decode(notice!) as { actionId?: unknown } | null;
+      const id =
+        typeof data?.actionId === "string" &&
+        /^[a-f0-9-]{36}$/.test(data.actionId)
+          ? data.actionId
+          : undefined;
       return id
         ? {
             name: "history_read",
@@ -823,7 +833,12 @@ export async function runCodingEvaluation(options: {
                       approvals >= 1
                     : scenario === "large-output"
                       ? actions.some((a: any) => a.output.length > 150000) &&
-                        actions.some((a: any) => a.tool === "history_read") &&
+                        actions.some(
+                          (a: any) =>
+                            a.tool === "history_read" &&
+                            a.status === "completed" &&
+                            a.output.includes("saved-evidence"),
+                        ) &&
                         executor.shellCalls.length === 1
                       : actions.some((a: any) => a.status === "denied") &&
                         executor.shellCalls.length === 0;
