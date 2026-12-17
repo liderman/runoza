@@ -1048,6 +1048,7 @@ test("desktop linking, ownership, queue fencing, offline and revocation", async 
       "write_file",
       "files_export",
       "workspace_search",
+      "temp_files",
       "edit_file",
       "browser_navigate",
       "browser_snapshot",
