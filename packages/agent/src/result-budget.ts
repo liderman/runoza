@@ -117,8 +117,7 @@ export function limitToolResult(
 }
 
 // Render source as text on the provider wire only. Keep the durable JSON
-// for auditing, paging, replay and permission checks. Deduplicate identical
-// ranges already visible this turn. Never rewrite a previously sent prefix.
+// for auditing, paging, replay and permission checks. Every explicit read keeps its requested text.
 type WireMessage = {
   role?: string;
   tool_calls?: {
@@ -129,7 +128,7 @@ type WireMessage = {
   content?: unknown;
 };
 export function sourcePages(messages: WireMessage[]) {
-  const calls = new Map<string, { path: string; refresh: boolean }>();
+  const calls = new Set<string>();
   const result = messages.slice();
   let start = 0;
   for (let i = messages.length - 1; i >= 0; i--) {
@@ -148,94 +147,47 @@ export function sourcePages(messages: WireMessage[]) {
       )
         continue;
       try {
-        const { path, outputFormat, refresh } = JSON.parse(
-          call.function.arguments,
-        );
+        const { path, outputFormat } = JSON.parse(call.function.arguments);
         if (outputFormat === "json") continue;
-        if (typeof path === "string")
-          calls.set(call.id, { path, refresh: refresh === true });
+        if (typeof path === "string") calls.add(call.id);
       } catch {
         // Leave malformed and nonstandard provider messages unchanged.
       }
     }
   }
-  const visible = new Map<string, { start: number; text: string }[]>();
   for (let i = start; i < messages.length; i++) {
     const m = messages[i]!;
-    if (m.role !== "tool" || !m.tool_call_id || typeof m.content !== "string")
+    if (
+      m.role !== "tool" ||
+      !m.tool_call_id ||
+      !calls.has(m.tool_call_id) ||
+      typeof m.content !== "string" ||
+      !m.content.startsWith("{")
+    )
       continue;
-    const call = calls.get(m.tool_call_id);
-    if (!call) continue;
-    const page =
-      /^sha256: "?([a-f0-9]{64})"?\n(?:[a-zA-Z]+: (?:null|\d+)\n)*?offset: (\d+)\n(?:[a-zA-Z]+: (?:null|\d+)\n)*?endOffset: (\d+)\n/.exec(
-        m.content,
-      );
-    let header: string,
-      body: string,
-      suffix: string,
-      sha: string,
-      startAt: number;
-    if (page) {
-      header = page[0];
-      sha = page[1]!;
-      startAt = Number(page[2]);
-      const n = Number(page[3]) - startAt;
-      if (n < 0 || m.content.length < header.length + n) continue;
-      body = m.content.slice(header.length, header.length + n);
-      suffix = m.content.slice(header.length + n);
-    } else {
-      const parts = /^(\{[^\n]+\})\nExit code: 0(\n[\s\S]*)?$/.exec(m.content);
-      if (!parts) continue;
-      try {
-        const { content, ...meta } = JSON.parse(parts[1]!);
-        if (
-          typeof content !== "string" ||
-          !/^[a-f0-9]{64}$/.test(meta.sha256) ||
-          !Number.isSafeInteger(meta.offset) ||
-          !(meta.nextOffset === null || Number.isSafeInteger(meta.nextOffset))
-        )
-          continue;
-        header = JSON.stringify(meta) + "\n";
-        body = content;
-        sha = meta.sha256;
-        startAt = meta.offset;
-        suffix = "\nExit code: 0" + (parts[2] ?? "");
-        result[i] = { ...m, content: header + body + suffix };
-      } catch {
-        continue;
-      }
-    }
-    const key = call.path + "\0" + sha;
-    const spans = visible.get(key) ?? [];
-    let pos = startAt;
-    const end = startAt + body.length;
-    // Compare the actual visible text as well as coordinates, so a shortened
-    // or compacted message can never suppress missing source.
-    for (const span of spans) {
-      if (span.start > pos) break;
-      const until = Math.min(end, span.start + span.text.length);
+    // Legacy JSON journal rows still need decoding. Modern text pages pass through.
+    const parts = /^(\{[^\n]+\})\nExit code: 0(\n[\s\S]*)?$/.exec(m.content);
+    if (!parts) continue;
+    try {
+      const { content, ...meta } = JSON.parse(parts[1]!);
       if (
-        until > pos &&
-        span.text.slice(pos - span.start, until - span.start) ===
-          body.slice(pos - startAt, until - startAt)
+        typeof content !== "string" ||
+        !/^[a-f0-9]{64}$/.test(meta.sha256) ||
+        !Number.isSafeInteger(meta.offset) ||
+        !(meta.nextOffset === null || Number.isSafeInteger(meta.nextOffset))
       )
-        pos = until;
-      if (pos === end) break;
-    }
-    if (pos === end && !call.refresh && body.length > 150) {
+        continue;
       result[i] = {
         ...m,
         content:
-          header +
-          "[Identical page or range already visible above. Use the existing source to test a hypothesis, edit or answer. Set refresh=true if you need the exact text again.]" +
-          suffix,
+          JSON.stringify(meta) +
+          "\n" +
+          content +
+          "\nExit code: 0" +
+          (parts[2] ?? ""),
       };
-    } else if (pos !== end) {
-      spans.push({ start: startAt, text: body });
-      visible.set(
-        key,
-        spans.sort((a, b) => a.start - b.start),
-      );
+    } catch {
+      continue;
     }
   }
   return result;

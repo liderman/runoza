@@ -67,6 +67,11 @@ export type SearchPage = {
 };
 export interface Executor {
   fileSession?: FileSession;
+  removeCreated?(
+    path: string,
+    expectedHash: string,
+    signal: AbortSignal,
+  ): Promise<void>;
 
   searchPage?(
     request: LiteralSearch,
@@ -125,6 +130,7 @@ export interface Executor {
     signal: AbortSignal,
     append?: boolean,
     splice?: { offset: number; deleteCount: number },
+    disposable?: boolean,
   ): Promise<void | string>;
   mkdir(path: string, signal: AbortSignal): Promise<void>;
   openTerminal(signal: AbortSignal): Promise<string>;
@@ -344,6 +350,9 @@ export class OpenTerminalAdapter implements Executor {
         signal,
       )
     ).sha256;
+  }
+  async removeCreated(path: string, expectedHash: string, signal: AbortSignal) {
+    await fileOperation(this, "cleanup", path, { expectedHash }, signal);
   }
   async mkdir(path: string, signal: AbortSignal) {
     await fileOperation(this, "mkdir", path, {}, signal);

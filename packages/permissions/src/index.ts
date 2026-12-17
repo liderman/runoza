@@ -1,3 +1,6 @@
+import { evaluateOperation } from "./operation.ts";
+import { analyzeShell } from "./command-effects.ts";
+export { analyzeShell };
 export { inspectReviewer } from "./diagnostics.ts";
 export {
   searchQueryAllowed,
@@ -10,9 +13,6 @@ import {
   hardBoundary,
   copiesPrivateValue,
   isPrivateObservation,
-  outsideRequest,
-  restrictedChange,
-  excludesControl,
   injectionSignal,
   trustedOperations,
   observationOrigin,
@@ -151,7 +151,11 @@ export async function suggestionFor(db: Database, id: string) {
   if (
     !a ||
     a.tool.startsWith("computer_") ||
-    hardBoundary(a.tool, a.input) ||
+    hardBoundary(
+      a.tool,
+      a.input,
+      a.tool === "execute" ? await analyzeShell(a.input) : undefined,
+    ) ||
     (a.tool.startsWith("browser_") && !groupPermission(a.tool, a.input))
   )
     return;
@@ -217,7 +221,13 @@ export async function rememberDecision(
   const duration = blocked ? "always" : (options.duration ?? "month");
   if (
     (scope !== "once" && a.tool.startsWith("computer_")) ||
-    (allow && scope !== "once" && !!hardBoundary(a.tool, a.input)) ||
+    (allow &&
+      scope !== "once" &&
+      !!hardBoundary(
+        a.tool,
+        a.input,
+        a.tool === "execute" ? await analyzeShell(a.input) : undefined,
+      )) ||
     (blocked && (allow || scope === "once" || match !== "exact")) ||
     (!allow && !blocked && scope !== "once") ||
     (scope !== "once" && duration === "session" && !options.clientId) ||
@@ -516,45 +526,25 @@ export async function attemptAutomaticApproval(
     : a.project_id
       ? "project:" + a.project_id
       : null;
-  let boundary = unresolvedControl
-    ? "POLICY_REQUIRES_HUMAN"
-    : hardBoundary(a.tool, a.input);
-  let requireReview = false;
-  let projectInspection = false;
-  if (!boundary) {
-    const task =
-      (
-        await sql<{
-          content: string;
-        }>`SELECT content FROM messages WHERE id=${a.user_message_id}::uuid`.execute(
-          db,
-        )
-      ).rows[0]?.content ?? "";
-    // Only the independent reviewer can offer broader inspection. A local
-    // restriction, ineligible path or unclear scope falls back to one action.
-    projectInspection =
-      ["read_file", "workspace_list", "workspace_search"].includes(a.tool) &&
-      operations?.length === 1 &&
-      operations[0] === "read" &&
-      /(?:\b(?:project|repository|repo|codebase|workspace)\b|проект|репозитор|рабоч(?:ей|ую) папк)/iu.test(
-        task,
-      ) &&
-      !/(?:\b(?:except|exclude|forbidden|(?:do not|don.t|never|avoid|without) (?:open|read|view|inspect|touch|search|list|explore|use|look)\w*|only (?:read|inspect|search|open|list|these|this|files?|folders?)|limited to|restricted to)\b|кроме|исключи|не (?:читай|смотри|открывай|используй|трогай|проверяй)|только|огранич|запрещ)/iu.test(
-        task,
-      );
-    if (outsideRequest(task, a.tool, a.input, operations, scratch))
-      boundary = "OUTSIDE_REQUEST";
-    else if (
-      evidence.computerTarget &&
-      excludesControl(task, evidence.computerTarget.label)
-    )
-      boundary = "READ_ONLY_REQUEST";
-    else {
-      const restriction = restrictedChange(task, a.tool, a.input, operations);
-      if (restriction === "human") boundary = "READ_ONLY_REQUEST";
-      requireReview = restriction === "review";
-    }
-  }
+  const task =
+    (
+      await sql<{
+        content: string;
+      }>`SELECT content FROM messages WHERE id=${a.user_message_id}::uuid AND conversation_id=${a.conversation_id}::uuid AND role='user'`.execute(
+        db,
+      )
+    ).rows[0]?.content ?? "";
+  const policy = await evaluateOperation({
+    tool: a.tool,
+    input: a.input,
+    operations,
+    task,
+    scratch,
+    unresolvedControl,
+    control: evidence.computerTarget?.label,
+  });
+  let { boundary } = policy;
+  const { projectInspection, requireReview } = policy;
   const recent = (
     await sql<{
       tool: string;
@@ -787,6 +777,7 @@ export async function attemptAutomaticApproval(
   if (boundary) reason = boundary;
   if (escalated) reason = "UNTRUSTED_INSTRUCTIONS";
   let summary: ReviewSummary | undefined;
+  let scopeChoice: string | undefined;
   let reviewCalls = 0;
   let providerId = cfg.provider_id,
     model = cfg.model;
@@ -899,6 +890,26 @@ export async function attemptAutomaticApproval(
                       ),
                       recentActions,
                       requiredCapabilities: operations,
+                      shellAnalysis: policy.shell,
+                      ...(scoped
+                        ? {
+                            requestedScope: {
+                              operation: "workspace_inspection",
+                              includes: [
+                                "read_file",
+                                "workspace_search",
+                                "workspace_list",
+                              ],
+                              excludes: [
+                                "protected paths",
+                                "shell",
+                                "writes",
+                                "network",
+                              ],
+                              duration: "this user request",
+                            },
+                          }
+                        : {}),
                       untrustedSignals: suspicious,
                       priorSources: provenance,
                       possibleTransfer: transfer,
@@ -973,6 +984,7 @@ export async function attemptAutomaticApproval(
             continue;
           }
           summary = result.summary;
+          scopeChoice = scoped ? result.scopeChoice : undefined;
           decision = result.decision;
           reason =
             decision === "allow"
@@ -1054,7 +1066,7 @@ export async function attemptAutomaticApproval(
     await sql`UPDATE code_actions SET review_state='completed' WHERE id=${a.id}::uuid`.execute(
       trx,
     );
-    await sql`INSERT INTO permission_decisions(action_id,action_hash,source,decision,reason_code,provider_id,model,usage,elapsed_ms,review,review_calls) VALUES (${a.id}::uuid,${hash(a)},'arbiter',${decision},${reason},${providerId}::uuid,${model},${JSON.stringify(reviewerUsage)}::jsonb,${Date.now() - started},${JSON.stringify(summary?.scope ? { ...summary, settingsVersion: cfg.version } : (summary ?? null))}::jsonb,${reviewCalls}) ON CONFLICT DO NOTHING`.execute(
+    await sql`INSERT INTO permission_decisions(action_id,action_hash,source,decision,reason_code,provider_id,model,usage,elapsed_ms,review,review_calls) VALUES (${a.id}::uuid,${hash(a)},'arbiter',${decision},${reason},${providerId}::uuid,${model},${JSON.stringify(reviewerUsage)}::jsonb,${Date.now() - started},${JSON.stringify(summary && scopeChoice ? { ...summary, scopeChoice, settingsVersion: cfg.version } : (summary ?? null))}::jsonb,${reviewCalls}) ON CONFLICT DO NOTHING`.execute(
       trx,
     );
     await sql`INSERT INTO audit_events(organization_id,actor_id,event,target_id) VALUES (${a.organization_id}::uuid,${a.owner_id}::uuid,${decision === "allow" ? "permission.arbiter.approved" : "permission.arbiter.human"},${a.id})`.execute(

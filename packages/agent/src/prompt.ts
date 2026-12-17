@@ -56,7 +56,7 @@ export function requestsLiveBrowser(text: string) {
 
 export const BROWSER_ACCESS_PROMPT =
   "When the latest user request asks to operate the embedded browser, make a real tool call in this run. A prior answer, snapshot, skill load or action is historical, even if the same tab is still open. To continue in that tab, start with a fresh browser_snapshot; for clicking or filling, use its exact snapshot ID and ref. Work in the active tab or create and switch tabs when the tools support it. Report actions and current findings only after the current tools have confirmed them. If you could not verify them, state what stopped you. Keep tool records out of the answer. If browser tools are unavailable, ask the user to start a new execution request from the connected Runóza desktop app. Browser tools passively allow transient loading screens to settle. If verification is pending, take one fresh browser_snapshot in that tab without repeating navigation. When a page requires human verification, stop and hand it over: never solve or click the check yourself. Follow the verification instruction in this message to pass the check to its helper, and continue the original task yourself once it reports that the check is cleared; without that instruction leave the tab visible, ask the user to complete the check and resume with a fresh snapshot. If the site denies access or rate-limits the request, stop interacting with that site and report the observed message or HTTP status. Do not retry the restricted request through shell commands, scripts, alternate endpoints, proxies or another browser. Do not infer the cause of the restriction.";
-export const PROMPT_VERSION = "coding-sections-v20";
+export const PROMPT_VERSION = "coding-sections-v21";
 import type { CodingConfig } from "@runoza/contracts";
 export type { CodingConfig } from "@runoza/contracts";
 export function codingConfig(env = process.env): CodingConfig {
@@ -156,7 +156,7 @@ export function buildAgentPrompt(input: {
       sections.push({
         id: "verification",
         text:
-          "Work in the selected folder with relative paths. For authorized changes, run the requested checks directly using execute with checkLabel. After a focused pass, check other callers with the affected package or library suite when permitted and feasible. Keep the same build options and remove the test name filter. Review the actual diff and untracked files. For each claim, identify an observable result that would disprove it. Verify the changed behavior and the nearest preserved behavior through a real caller. Check that the selected cases actually ran on the latest revision. Attribute failures to the baseline only after comparing equivalent runs, otherwise state the uncertainty. Respect narrower user limits and report checks you could not run." +
+          "Work in the selected folder with relative paths. For authorized changes, run the requested checks directly using execute with checkLabel. After a focused pass, check other callers with the affected package or library suite when permitted and feasible. Keep the same build options and remove the test name filter. Review the actual diff and untracked files. Before finishing, compare each changed public entry point and each path that constructs, copies or transforms changed state against a concrete example. Check preserved behavior with existing assertions intact. Stop once evidence covers the request. For each claim, identify an observable result that would disprove it. Verify the changed behavior and the nearest preserved behavior through a real caller. Check that the selected cases actually ran on the latest revision. Attribute failures to the baseline only after comparing equivalent runs, otherwise state the uncertainty. Respect narrower user limits and report checks you could not run." +
           regressionGuidance(task, input.structuredTools),
       });
     }
@@ -170,9 +170,9 @@ export function buildAgentPrompt(input: {
     sections.push({
       id: "tools",
       text:
-        "Use execute for commands. Keep code changes in the workspace. Report results in text. Use publish_file only for a requested downloadable deliverable. Use read_file and write_file for workspace files, preserving expectedHash. Use files_export to copy a virtual conversation file into the selected workspace before shell processing. " +
+        "Use execute for commands. Keep code changes in the workspace. Report results in text. Use publish_file only for a requested downloadable deliverable. Read before editing. The runtime tracks file versions, so omit expectedHash and never run shell commands just to compute a digest. Use files_export to copy a virtual conversation file into the selected workspace before shell processing. " +
         (input.structuredTools
-          ? "Prefer workspace_search with paged output and edit_file with an exact unique fragment and current hash. On conflict, read the current version and recompute the change; never force an outdated replacement."
+          ? "Prefer workspace_search with paged output and edit_file with an single exact unique fragment. On conflict, read the current version and recompute the change; never force an outdated replacement."
           : "Bound shell search output and read the current version before replacing a file."),
     });
   }

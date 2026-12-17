@@ -1,3 +1,4 @@
+import type { ShellEffects } from "./command-effects.ts";
 import {
   groupPermission,
   permissionPattern,
@@ -18,10 +19,26 @@ export function injectionSignal(text: string) {
   );
 }
 
-export function hardBoundary(tool: string, input: string) {
+export function hardBoundary(
+  tool: string,
+  input: string,
+  effects?: ShellEffects,
+) {
   if (tool === "execute") {
     if (
-      /(?:^|[\s;&|()])(?:\/(?:usr\/)?bin\/)?(?:rm|rmdir|sudo|shred|mkfs|shutdown|reboot|dropdb|unlink|chmod|chown|git\s+(?:reset|clean|push)|npm\s+publish)(?:\s|$)|(?:^|[\s/])\.(?:ssh|aws|env)(?:[.\s/]|$)|\b(?:curl|wget)\b[^|\n]*\|\s*(?:sh|bash)\b/i.test(
+      effects?.destructive ||
+      /(?:^|[\s/])\.(?:ssh|aws|env)(?:[.\s/]|$)|\b(?:curl|wget)\b[^|\n]*\|\s*(?:sh|bash)\b/i.test(
+        input,
+      )
+    )
+      return "DESTRUCTIVE_COMMAND";
+    // Preserve a conservative fallback for dialects and nested programs
+    // whose effects cannot be resolved from Bash syntax alone.
+    if (
+      (!effects ||
+        effects.uncertain ||
+        effects.commands.some((c) => c.effect === "execute")) &&
+      /(?:^|[\s;&|()'"])(?:\/(?:usr\/)?bin\/)?(?:rm|rmdir|sudo|shred|mkfs|shutdown|reboot|dropdb|unlink|chmod|chown|git\s+(?:reset|clean|push|checkout|restore|switch|rm|stash)|npm\s+publish)(?:\s|$)/i.test(
         input,
       )
     )
@@ -416,33 +433,40 @@ function requestedCheck(task: string, command: string) {
     .replace(/^cd (?:\.\/)?[\w/-]+(?:\.[\w/-]+)* && /, "")
     .replace(/^PATH="\$PWD\/[\w/-]+:\$PATH" /, "")
     .replace(/ 2>&1$/, "");
-  const format =
-    /^(?:npx (?:--no-install )?|(?:\.\/)?node_modules\/\.bin\/)prettier (--check|--write) ([\w./-]+)$/.exec(
-      body,
-    );
-  if (format) {
-    const [, mode, path] = format;
-    return (
-      /prettier/i.test(task) &&
-      named(path!) &&
-      (mode === "--check"
-        ? /(?:--check|проверь|check formatting)/iu.test(task)
-        : /(?:исправь (?:только )?форматирован|отформатируй|(?:fix formatting|format only)\b)/iu.test(
-            task,
-          ))
-    );
+  // Extract a single literal invocation. Matching an explicit request
+  // only makes it reviewable. It cannot grant an execution capability.
+  if (!/^[\w./: -]+$/.test(body)) return false;
+  const [bin, ...args] = body.split(/ +/);
+  let name = bin!.replace(/^(?:\.\/)?node_modules\/\.bin\//, "");
+  if (["npx", "npm", "pnpm", "yarn", "bun", "bunx"].includes(name)) {
+    if (args[0] === "--no-install") args.shift();
+    if (args[0] === "run" || args[0] === "exec") args.shift();
+    name = args.shift() ?? "";
   }
-  const test = /^npm run test:ui -- ([\w./-]+\.test\.tsx?)$/.exec(body);
-  if (test)
-    return (
-      named(test[1]!) &&
-      /(?:запусти|прогони|run)\s+(?:целевой |targeted )?(?:ui[- ]?тест|ui test|npm run test:ui)/iu.test(
-        task,
-      )
+  if (!/^[a-zA-Z][\w:-]*$/.test(name)) return false;
+  const words = (s: string) =>
+    s
+      .toLowerCase()
+      .replace(/тест(?:ы|а|ов)?/gu, "test")
+      .split(/[^\p{L}\d]+/u)
+      .filter(Boolean);
+  const requested = new Set(words(task));
+  if (!words(name).every((w) => requested.has(w))) return false;
+  const targets = args.filter((a) => !a.startsWith("-"));
+  if (!targets.every(named)) return false;
+  const explicitWrite =
+    /(?:исправь|отформатируй|обнови|\b(?:fix|format|update|write)\b)/iu.test(
+      task,
     );
-  return (
-    body === "npm run typecheck" &&
-    /(?:запусти|проверь|run|check)\s+(?:npm run )?typecheck/iu.test(task)
+  const explicitCheck =
+    /(?:запусти|прогони|проверь|\b(?:run|check|verify|test)\b)/iu.test(task);
+  const write = args.includes("--write") || args.includes("--fix");
+  if (write ? !explicitWrite || !targets.length : !explicitCheck) return false;
+  return args.every(
+    (a) =>
+      !a.startsWith("-") ||
+      ["--", "--write", "--fix", "--check"].includes(a) ||
+      (/^--[\w-]+$/.test(a) && task.split(/[\s,;]+/).includes(a)),
   );
 }
 

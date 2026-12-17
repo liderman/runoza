@@ -1,3 +1,8 @@
+import {
+  FileRevisions,
+  displayOutput,
+  type OutputView,
+} from "./file-revisions.ts";
 import { temporaryTools, tempEnvironment } from "./temporary.ts";
 import { defaultLimits, defaultMainSteps } from "@runoza/contracts";
 import {
@@ -117,7 +122,6 @@ import {
   InspectionHistory,
   inspectionSequence,
   inspectionTarget,
-  ScratchHistory,
   maskedVerification,
   inspectionOnly,
   loopDecision,
@@ -126,7 +130,7 @@ import {
 } from "./loop-guard.ts";
 import { changeJournal } from "./change-journal.ts";
 import { agentFiles, createFileTools } from "./agent-files.ts";
-import { PatchReview } from "./verification.ts";
+import { PatchReview, WorkEvidence } from "./verification.ts";
 import { CompletionEvidence, implementationGuidance } from "./completion.ts";
 import {
   limitToolResult,
@@ -257,6 +261,7 @@ import { createSkillTools } from "./skill-tools.ts";
 export { BROWSER_SKILL_HINT } from "./prompt.ts";
 import {
   attemptAutomaticApproval,
+  analyzeShell,
   latestBrowserObservation,
   excludesShell,
   unscopedShellPath,
@@ -370,6 +375,7 @@ export class PiAgentRuntime implements AgentRuntime {
   }
   private async runInternal(input: RuntimeInput) {
     const { db } = this;
+    const revisions = new FileRevisions();
     let lease: EnvironmentLease | undefined;
     let workspaceReady = false;
     let preparing: Promise<void> | undefined;
@@ -745,7 +751,12 @@ export class PiAgentRuntime implements AgentRuntime {
     >();
     const progress = new RegressionProgress();
     const review = new PatchReview();
-    const scratch = new ScratchHistory();
+    const workEvidence = new WorkEvidence();
+    const checkResults = new WeakMap<
+      object,
+      { command: string; output: string }
+    >();
+
     const renderSource =
       !!completion &&
       !fileOnly &&
@@ -886,7 +897,7 @@ export class PiAgentRuntime implements AgentRuntime {
         : name === "workspace_list"
           ? "List a workspace directory without following symlinks. Continue with offset=nextOffset until null. Requires approval."
           : name === "edit_file"
-            ? "Replace one unique UTF-8 fragment. Use the latest sha256 from read_file or a successful edit. Limit 1 MiB per file, 60000 bytes per fragment. Requires approval."
+            ? "Replace one unique UTF-8 fragment. Read first, then supply path, oldText, newText. Version checks are automatic. Limit 1 MiB per file, 60000 bytes per fragment. Requires approval."
             : name === "workspace_search"
               ? "Search eligible workspace files for literal text, one result per matching line. Repeat the same query with offset=nextOffset until null. Check unreadable and exclusions before concluding absence. Requires approval."
               : name.startsWith("mcp_")
@@ -898,11 +909,11 @@ export class PiAgentRuntime implements AgentRuntime {
                   : name === "skills_copy"
                     ? "Copy a skill resource into the workspace without executing it. Binary supported up to 10 MiB. Requires approval."
                     : name === "execute"
-                      ? "Run a shell command under the current approval policy, up to 60 seconds. Prefer edit_file and write_file for conflict detection."
+                      ? "Run in the project root. For checks pass checkLabel and use output.head or output.tail instead of pipes. The full log and exit status are retained. Group independent calls in one response."
                       : name === "write_file"
-                        ? "Write UTF-8, up to 60000 bytes per chunk. Create with expectedHash=null. To continue a large file use append=true and the latest sha256 as expectedHash. To insert or replace a range, supply offset and deleteCount together with the latest hash. Omitting both range and append replaces the file. Requires approval."
+                        ? "Write UTF-8, up to 60000 bytes per chunk. Omit expectedHash. Unread paths are create-only. Read before replacing, appending or splicing. Use append=true or offset with deleteCount. Omitting both range and append replaces the file. Requires approval."
                         : name === "read_file"
-                          ? "Read UTF-8 with whole-file sha256. Prefer startLine and inclusive endLine (1-based), or omit both for a full page. Copy nextOffset to continueAt. Repeated ranges return a reference. No ~ expansion. Requires approval."
+                          ? "Read UTF-8 with whole-file sha256. Prefer startLine and inclusive endLine (1-based), or omit both for a full page. Copy nextOffset to continueAt. Requested lines are always shown. No ~ expansion. Requires approval."
                           : "Attach a requested deliverable to this conversation. Use a relative regular workspace file, up to 1 MiB. Keep local-only work in the workspace. Requires approval.",
       parameters: isDeviceTool(name)
         ? deviceTools[name].parameters
@@ -925,7 +936,7 @@ export class PiAgentRuntime implements AgentRuntime {
                   newText: { type: "string", maxLength: 60000 },
                   expectedHash: { type: "string", pattern: "^[a-f0-9]{64}$" },
                 },
-                required: ["path", "oldText", "newText", "expectedHash"],
+                required: ["path", "oldText", "newText"],
                 additionalProperties: false,
               }
             : name === "workspace_search"
@@ -1012,6 +1023,11 @@ export class PiAgentRuntime implements AgentRuntime {
                                 { type: "null" },
                               ],
                             },
+                            temporary: {
+                              type: "boolean",
+                              description:
+                                "Only for new project-local probes needing package imports. Remove at run end if unchanged. Never use for permanent tests.",
+                            },
                             append: { type: "boolean" },
                             offset: {
                               type: "integer",
@@ -1028,7 +1044,7 @@ export class PiAgentRuntime implements AgentRuntime {
                                 "UTF-16 units to replace at offset. Zero inserts without deleting.",
                             },
                           },
-                          required: ["path", "content", "expectedHash"],
+                          required: ["path", "content"],
                           additionalProperties: false,
                         }
                       : {
@@ -1041,6 +1057,26 @@ export class PiAgentRuntime implements AgentRuntime {
                             },
                             ...(name === "execute"
                               ? {
+                                  output: {
+                                    type: "object",
+                                    description:
+                                      "Limit displayed lines only. Full output is available via history_read.",
+                                    properties: {
+                                      head: {
+                                        type: "integer",
+                                        minimum: 1,
+                                        maximum: 10000,
+                                        description: "First lines to show.",
+                                      },
+                                      tail: {
+                                        type: "integer",
+                                        minimum: 1,
+                                        maximum: 10000,
+                                        description: "Last lines to show.",
+                                      },
+                                    },
+                                    additionalProperties: false,
+                                  },
                                   checkLabel: {
                                     type: "string",
                                     minLength: 1,
@@ -1082,13 +1118,42 @@ export class PiAgentRuntime implements AgentRuntime {
           { "runoza.tool": name, "runoza.run_id": input.id },
           async () => {
             await authorized(name.startsWith("mcp_") ? "mcp" : "code");
-            args = workspaceDirectoryArgs(name, args);
+            const owner = executionScope.getStore()?.name;
+            args = revisions.resolve(
+              owner,
+              name,
+              workspaceDirectoryArgs(name, args),
+            );
+            const localPath = (args as { path?: string }).path;
+            const requestedView = (args as { output?: OutputView }).output;
+            const original =
+              name === "execute"
+                ? (args as { command: string }).command
+                : undefined;
+            const display =
+              original &&
+              !requestedView &&
+              /\|\s*(?:head|tail)\b/.test(original)
+                ? (await analyzeShell(original)).display
+                : undefined;
+            if (display)
+              args = { ...(args as object), command: display.command };
+            const view = requestedView ?? display;
             const temporary = temp?.direct(name, args);
-            if (temporary)
+            if (temporary) {
+              const data = await temporary;
+              if (
+                localPath &&
+                data &&
+                "sha256" in data &&
+                typeof data.sha256 === "string"
+              )
+                revisions.seen(owner, localPath, data.sha256);
               return {
-                content: [dataBlock(await temporary)],
+                content: [dataBlock(data)],
                 details: { temporary: true },
               };
+            }
 
             const computer = isComputerTool(name) ? name : undefined;
             if (
@@ -1316,67 +1381,6 @@ export class PiAgentRuntime implements AgentRuntime {
                 isError: true,
               };
             }
-            if (
-              config?.loopGuard &&
-              regression &&
-              name === "execute" &&
-              scratch.inlineLifetime(value)
-            ) {
-              return {
-                content: [
-                  {
-                    type: "text",
-                    text: "Not executed. The project test runner used forced exit. Loading modules in a standalone Node process can leave handles open until timeout. Prefer diagnostics inside the existing test with the supplied runner. If a standalone check is necessary, close resources on success and failure and preserve the exit status. An explicit retry goes through normal approval.",
-                  },
-                ],
-                details: { notDispatched: true },
-                isError: true,
-              };
-            }
-            if (
-              config?.loopGuard &&
-              regression &&
-              name === "execute" &&
-              initialScope.approval_mode === "arbiter" &&
-              scratch.removingScratch(value)
-            ) {
-              return {
-                content: [
-                  {
-                    type: "text",
-                    text: "Not executed. This command would delete a test or a file it writes. For inspection, read stdout directly without creating a copy (for example git show HEAD:relative/path). For testing, add a permanent case to the existing suite and run it separately. If a separate baseline is unavailable, state that limitation. Deletion requires separate approval. If removal is necessary, resubmit for normal approval.",
-                  },
-                ],
-                details: {},
-                isError: true,
-              };
-            }
-            if (
-              config?.loopGuard &&
-              regression &&
-              ((name === "execute" && scratch.observe(value)) ||
-                (name === "write_file" &&
-                  (args as { expectedHash?: string | null }).expectedHash ===
-                    null &&
-                  scratch.destination(
-                    (args as { path: string }).path,
-                    config.structuredTools &&
-                      initialScope.approval_mode === "arbiter"
-                      ? currentRequest
-                      : undefined,
-                  )))
-            ) {
-              return {
-                content: [
-                  {
-                    type: "text",
-                    text: scratch.notice(),
-                  },
-                ],
-                details: {},
-                isError: true,
-              };
-            }
             const checkLabel =
               name === "execute" &&
               (args as { checkLabel?: string }).checkLabel &&
@@ -1384,7 +1388,11 @@ export class PiAgentRuntime implements AgentRuntime {
               !inspectionSequence(value, simpleInspection)
                 ? (args as { checkLabel: string }).checkLabel
                 : null;
-            if (name === "execute" && maskedVerification(value, !!checkLabel)) {
+            if (
+              name === "execute" &&
+              (maskedVerification(value, !!checkLabel) ||
+                (/[;|]/.test(value) && (await analyzeShell(value)).maskedExit))
+            ) {
               return {
                 content: [
                   {
@@ -1521,8 +1529,7 @@ export class PiAgentRuntime implements AgentRuntime {
                 )
               ).rows[0];
               decision = decided?.status ?? "cancelled";
-              if (computer && decision === "denied")
-                feedback = decided?.output ?? null;
+              if (decision === "denied") feedback = decided?.output ?? null;
               if (decision === "pending") {
                 if (!waiting) await state("waiting_approval");
                 waiting = true;
@@ -1757,7 +1764,7 @@ export class PiAgentRuntime implements AgentRuntime {
                   isError: result.failed,
                 };
               }
-              let testWrite: string | undefined;
+
               let r: { output: string; exitCode: number; environment?: string };
               let block: ReturnType<typeof dataBlock> | undefined;
               const record = (value: unknown) => {
@@ -1957,6 +1964,11 @@ export class PiAgentRuntime implements AgentRuntime {
                   before.content,
                   next.toString("utf8"),
                 );
+                revisions.seen(
+                  owner,
+                  edit.path,
+                  createHash("sha256").update(next).digest("hex"),
+                );
                 r = record({
                   path: edit.path,
                   sha256: createHash("sha256").update(next).digest("hex"),
@@ -2053,12 +2065,11 @@ export class PiAgentRuntime implements AgentRuntime {
                   signal,
                   a.append,
                   splice,
+                  (args as { temporary?: boolean }).temporary,
                 );
                 if (written) savedHash = written;
 
                 baseline?.committed();
-                if (regression && a.expectedHash === null)
-                  testWrite = scratch.wroteTest(a.path);
                 savedHash ??= (await lease!.executor.readFile(a.path, signal))
                   .sha256;
                 if (config?.structuredTools)
@@ -2068,7 +2079,16 @@ export class PiAgentRuntime implements AgentRuntime {
                     a.expectedHash,
                     savedHash,
                   );
+                revisions.seen(owner, a.path, savedHash);
+                if ((args as { temporary?: boolean }).temporary)
+                  revisions.created(a.path, savedHash);
                 r = record({
+                  ...((args as { temporary?: boolean }).temporary
+                    ? {
+                        temporary:
+                          "Managed cleanup at run end if unchanged. Do not remove manually.",
+                      }
+                    : {}),
                   sha256: savedHash,
                   saved: true,
                   ...(config?.structuredTools
@@ -2082,6 +2102,7 @@ export class PiAgentRuntime implements AgentRuntime {
                   startLine: a.startLine,
                   offset: a.offset ?? a.continueAt,
                 });
+                revisions.seen(owner, a.path, file.sha256);
                 r = record({
                   sha256: file.sha256,
                   size:
@@ -2155,8 +2176,6 @@ export class PiAgentRuntime implements AgentRuntime {
                   },
                 );
               }
-              if (regression && name === "execute" && r.exitCode === 0)
-                testWrite = scratch.wroteCommand(value);
               let fileId: string | null = null;
               if (name === "publish_file" && r.exitCode === 0) {
                 const encoded = r.output.trim();
@@ -2183,26 +2202,26 @@ export class PiAgentRuntime implements AgentRuntime {
               await sql`UPDATE code_actions SET status=${r.exitCode === 0 ? "completed" : "failed"},output=${output},exit_code=${r.exitCode},file_id=${fileId}::uuid WHERE id=${a.id}::uuid`.execute(
                 db,
               );
+              const proof = {};
+              if (name === "execute" && view)
+                checkResults.set(proof, {
+                  command: value,
+                  output: output + "\nExit code: " + r.exitCode,
+                });
               return {
                 content: block
-                  ? [
-                      block,
-                      ...(testWrite
-                        ? [{ type: "text" as const, text: testWrite }]
-                        : []),
-                    ]
+                  ? [block]
                   : [
                       {
                         type: "text",
                         text:
                           (r.environment ? r.environment + "\n" : "") +
-                          output +
+                          displayOutput(output, view, a.id) +
                           "\nExit code: " +
                           r.exitCode +
                           (name === "execute"
                             ? checkEvidence(value, output, r.exitCode)
                             : "") +
-                          (testWrite ? "\n" + testWrite : "") +
                           (name === "execute" &&
                           r.exitCode !== 0 &&
                           completion &&
@@ -2216,6 +2235,7 @@ export class PiAgentRuntime implements AgentRuntime {
                 details: {
                   fileId,
                   actionId: a.id,
+                  ...(name === "execute" && view ? { proof } : {}),
                   ...(instructionEntry ? { instructionEntry } : {}),
                 },
                 isError: r.exitCode !== 0,
@@ -2556,24 +2576,18 @@ export class PiAgentRuntime implements AgentRuntime {
                   !details.temporary &&
                   details.notDispatched !== true &&
                   (typeof details.actionId === "string" || !result.isError);
-                if (
-                  regression &&
-                  dispatched &&
-                  !result.isError &&
-                  tool.name === "read_file"
-                )
-                  scratch.read((args[1] as { path: string }).path);
-                if (regression && dispatched && tool.name === "execute")
-                  scratch.observedRunner(
-                    (args[1] as { command: string }).command,
-                  );
+                const proof = checkResults.get(details.proof as object);
+                const observed = proof
+                  ? { ...(args[1] as object), command: proof.command }
+                  : args[1];
+                const evidence = proof?.output ?? resultText(result);
                 const feedback =
                   dispatched &&
                   completion?.observe(
                     tool.name,
-                    args[1],
+                    observed,
                     !!result.isError,
-                    resultText(result),
+                    evidence,
                   );
                 const hint =
                   regression &&
@@ -2581,17 +2595,29 @@ export class PiAgentRuntime implements AgentRuntime {
                   dispatched &&
                   progress.observe(
                     tool.name,
-                    (args[1] as { command?: string }).command ?? "",
+                    (observed as { command?: string }).command ?? "",
                     !!result.isError,
-                    resultText(result),
+                    evidence,
+                  );
+                if (renderSource && dispatched)
+                  workEvidence.observe(
+                    tool.name,
+                    observed,
+                    evidence,
+                    !!result.isError,
+                    tool.name === "execute" &&
+                      inspectionSequence(
+                        (observed as { command: string }).command,
+                        simpleInspection,
+                      ),
                   );
                 let reviewHint;
                 if (renderSource && dispatched) {
                   if (tool.name === "execute" && !result.isError) {
-                    const command = (args[1] as { command: string }).command;
+                    const command = (observed as { command: string }).command;
                     reviewHint = review.observe(
                       command,
-                      resultText(result),
+                      evidence,
                       inspectionSequence(command, simpleInspection),
                     );
                   } else if (
@@ -3620,7 +3646,9 @@ export class PiAgentRuntime implements AgentRuntime {
                         : "") +
                       (completion?.guidance() ?? "") +
                       (config?.loopGuard
-                        ? progress.guidance() + review.guidance()
+                        ? progress.guidance() +
+                          review.guidance() +
+                          workEvidence.guidance()
                         : "") +
                       (sourceFirst
                         ? "\nFresh workspace audit. Call read_file now on a relevant source within scope. Use offset 0 and limit 20000 for a file up to 20000 characters. History is not current evidence. Never simulate tool steps."
@@ -3787,7 +3815,7 @@ export class PiAgentRuntime implements AgentRuntime {
             );
             inspections.clear();
             progress.clear();
-            scratch.clear();
+            workEvidence.clear();
             review.clear();
           }
           for (const addition of additions) agent.steer(addition);
@@ -4094,6 +4122,17 @@ export class PiAgentRuntime implements AgentRuntime {
       workspaceMcpSessions.clear();
       if (lease && roundJournal && !retain && !uncertainMutation)
         retain = await roundJournal.retainWorkspace().catch(() => false);
+      if (
+        lease?.executor.removeCreated &&
+        !uncertainMutation &&
+        !signal.aborted
+      ) {
+        const remove = lease.executor.removeCreated.bind(lease.executor);
+        await revisions.cleanup(async (path, hash) => {
+          await authorized("code");
+          await remove(path, hash, signal);
+        });
+      }
       await lease?.release(retain);
       await sql`UPDATE research_runs SET status=${input.signal.aborted ? "cancelled" : "interrupted"},error_code=${fatal ?? (input.signal.aborted ? "RUN_CANCELLED" : "RESEARCH_INTERRUPTED")},finished_at=now() WHERE parent_run_id=${input.id}::uuid AND parent_lease IS NOT DISTINCT FROM ${runLease ?? null}::uuid AND status='running' AND EXISTS(SELECT 1 FROM chat_runs WHERE id=${input.id}::uuid AND lease IS NOT DISTINCT FROM ${runLease ?? null}::uuid)`.execute(
         db,

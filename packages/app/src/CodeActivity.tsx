@@ -302,7 +302,7 @@ export function CodeActivity({
         actionId: a.id,
         allow,
         ...(navigation ? { navigation: true } : {}),
-        ...(!allow && computer && current?.feedback?.trim()
+        ...(!allow && current?.feedback?.trim()
           ? { feedback: current.feedback.trim() }
           : {}),
         ...(block ? { block: true } : {}),
@@ -873,23 +873,21 @@ export function CodeActivity({
                                 } as Record<string, string>))[duration]}
                         </Text>
                       )}
-                      {computer && (
-                        <Disclosure
-                          summary={ru ? "Объяснить отказ" : "Explain a refusal"}
-                        >
-                          <TextInput
-                            value={current?.feedback ?? ""}
-                            onUpdate={(feedback) =>
-                              update({ feedback: feedback.slice(0, 320) })
-                            }
-                            placeholder={
-                              ru
-                                ? "Почему не выполнять это действие?"
-                                : "Why should the agent skip this?"
-                            }
-                          />
-                        </Disclosure>
-                      )}
+                      <Disclosure
+                        summary={ru ? "Объяснить отказ" : "Explain a refusal"}
+                      >
+                        <TextInput
+                          value={current?.feedback ?? ""}
+                          onUpdate={(feedback) =>
+                            update({ feedback: feedback.slice(0, 320) })
+                          }
+                          placeholder={
+                            ru
+                              ? "Почему не выполнять это действие?"
+                              : "Why should the agent skip this?"
+                          }
+                        />
+                      </Disclosure>
                       {current?.block ? (
                         <Flex direction="column" gap="spacing-2">
                           <Text>

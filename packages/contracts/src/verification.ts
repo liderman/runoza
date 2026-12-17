@@ -1,6 +1,6 @@
 import type { CodeAction } from "./chat.ts";
 export const filteredCheckNotice =
-  "Not executed: filtering or ignoring verification failures can hide the real exit status. Run the check directly without an output filter (no grep, head, tail or tee). Inspect the exit code and actual test counts before reporting success.";
+  "Not executed: filtering or ignoring verification failures can hide the real exit status. Run the check separately. Use output.tail or output.head to limit displayed lines. Inspect the exit code and actual test counts before reporting success.";
 export function skippedCheck(action?: CodeAction) {
   return (
     action?.tool === "execute" &&

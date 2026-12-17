@@ -207,7 +207,7 @@ test("oversized command output keeps failure diagnostics with the archive handle
 });
 
 import { sourcePages } from "../../packages/agent/src/result-budget.ts";
-test("render actual source and retain the first identical page without altering the journal or crossing user turns", () => {
+test("render actual source and retain every requested page without altering the journal or crossing user turns", () => {
   const page = (id: string, text: string, path = "src/a.ts") => [
     {
       role: "assistant",
@@ -254,7 +254,7 @@ test("render actual source and retain the first identical page without altering 
   assert.ok(String(shown[6]!.content).includes(body));
   assert.ok(String(shown[8]!.content).includes("changed"));
   assert.ok(
-    String(shown[10]!.content).includes("Identical page") &&
+    String(shown[10]!.content).includes(body) &&
       String(shown[10]!.content).endsWith("Exit code: 0\nNotice"),
   );
   assert.equal(shown.at(-1), other);
@@ -315,7 +315,7 @@ import {
   renderResult,
   dataBlock,
 } from "../../packages/agent/src/tool-output.ts";
-test("reuse only fully visible ranges of the same revision, keeping the prefix and explicit refresh", () => {
+test("return overlapping ranges in full without altering earlier pages", () => {
   const text = "line 1\n" + "x".repeat(400) + "\n" + "y".repeat(400) + "\nend";
   const read = (id: string, range: object, revision = "a") => {
     const result = renderResult(
@@ -362,7 +362,7 @@ test("reuse only fully visible ranges of the same revision, keeping the prefix a
     ...read("5", { startLine: 2 }, "b"),
   ]);
   assert.equal(wire[1], first[1]);
-  assert.match(String(wire[5]!.content), /Identical page/);
+  assert.ok(String(wire[5]!.content).includes("x".repeat(400)));
   assert.ok(String(wire[7]!.content).includes("x".repeat(400)));
   assert.ok(String(wire[9]!.content).includes("x".repeat(400)));
 });

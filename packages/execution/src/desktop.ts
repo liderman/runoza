@@ -229,11 +229,35 @@ export async function desktopLease(
       const content = decodeContent(Buffer.from(file.base64, "base64"));
       return { ...file, content };
     },
-    async writeFile(path, content, expectedHash, signal, append, splice) {
+    async removeCreated(path, expectedHash, signal) {
+      await rpc(
+        "files.cleanup",
+        { path, expectedHash, conversation: conversationId },
+        signal,
+      );
+    },
+    async writeFile(
+      path,
+      content,
+      expectedHash,
+      signal,
+      append,
+      splice,
+      disposable,
+    ) {
       return (
         await rpc(
           splice ? "files.splice" : "files.write",
-          { path, content, expectedHash, append, splice },
+          {
+            path,
+            content,
+            expectedHash,
+            append,
+            splice,
+            ...(disposable
+              ? { disposable: true, conversation: conversationId }
+              : {}),
+          },
           signal,
         )
       )?.sha256;

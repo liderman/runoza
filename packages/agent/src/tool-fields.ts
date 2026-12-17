@@ -37,7 +37,9 @@ const fields: Record<string, string> = {
   x: "Pixel column from the left.",
   y: "Pixel row from the top.",
   "edit_file.expectedHash":
-    "Latest sha256 for this file. Required for every edit.",
+    "Optional explicit revision. Normally omit after reading the file.",
+  "write_file.expectedHash":
+    "Optional revision. Omit for automatic version checks. Null forces exclusive creation.",
   "workspace_list.path": "Relative directory. Use . for the root.",
   "workspace_search.path": "Relative directory. Use . for the root.",
   "workspace_search.query": "Literal case-sensitive text.",

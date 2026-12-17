@@ -679,8 +679,13 @@ test(
           await call("/runs/" + r.id + "/approval", "POST", {
             actionId: a.id,
             allow: false,
+            feedback: "Keep the workspace untouched.",
           });
           await done;
+          assert.equal(
+            (await call("/runs/" + r.id + "/activity")).actions[0].output,
+            "Keep the workspace untouched.",
+          );
           assert.equal(fake.commands.length, before);
 
           await replenish();

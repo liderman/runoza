@@ -21,7 +21,7 @@ export function tempEnvironment(id: string) {
   return (
     "Environment: conversation scratch path $RUNOZA_TMPDIR (PowerShell $env:RUNOZA_TMPDIR). The host assigns the directory named runoza-" +
     id +
-    ". Shared with this chat's subagents and later turns on this host. Use this directory for disposable files with read_file, write_file, edit_file, workspace_list, workspace_search or execute. For scratch files pass the literal path $RUNOZA_TMPDIR/example.txt to write_file with expectedHash=null. This creates missing parent directories without approval. Use that variable in commands too. Do not guess /tmp or ../tmp paths. Keep permanent changes and regression tests in the workspace. Other shell effects follow the normal approval policy."
+    ". Shared with this chat's subagents and later turns on this host. Use this directory for disposable files with read_file, write_file, edit_file, workspace_list, workspace_search or execute. For scratch files pass the literal path $RUNOZA_TMPDIR/example.txt to write_file to create a new file. This creates missing parent directories without approval. Use that variable in commands too. Do not guess /tmp or ../tmp paths. Keep permanent changes and regression tests in the workspace. No manual cleanup is needed. Scripts resolve modules relative to their file. If project-local imports are required, use write_file with temporary=true and a fresh project path. Other shell effects follow the normal approval policy."
   );
 }
 
@@ -215,7 +215,7 @@ export function temporaryTools(
       // Translate only entire, literal commands into scoped file operations.
       // No shell code is executed through this path.
       const m =
-        /^\s*(rm|rmdir|mkdir(?:[ \t]+-p)?|cat|ls)\s+(?:--\s+)?("?)([^\r\n";&|<>]+)\2\s*$/.exec(
+        /^\s*(rm(?:[ \t]+-f)?|rmdir|mkdir(?:[ \t]+-p)?|cat|ls)\s+(?:--\s+)?("?)([^\r\n";&|<>]+)\2\s*$/.exec(
           a.command ?? "",
         );
       if (!m) return;
@@ -225,7 +225,7 @@ export function temporaryTools(
         action:
           m[1] === "ls"
             ? "list"
-            : m[1] === "rm" || m[1] === "rmdir"
+            : m[1]!.split(/\s/)[0] === "rm" || m[1] === "rmdir"
               ? "delete"
               : m[1] === "cat"
                 ? "read"

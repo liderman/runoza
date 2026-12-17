@@ -1289,7 +1289,7 @@ export async function registerChat(
           req.body,
         );
         const a = (
-          await sql`UPDATE code_actions SET status=${req.body.allow ? "approved" : "denied"},output=CASE WHEN left(tool,9)='computer_' AND NOT ${req.body.allow} THEN ${req.body.feedback?.trim() ?? ""} ELSE output END,decided_at=now() WHERE id=${req.body.actionId}::uuid AND run_id=${r.id}::uuid AND status='pending' RETURNING id`.execute(
+          await sql`UPDATE code_actions SET status=${req.body.allow ? "approved" : "denied"},output=CASE WHEN NOT ${req.body.allow} THEN ${req.body.feedback?.trim() ?? ""} ELSE output END,decided_at=now() WHERE id=${req.body.actionId}::uuid AND run_id=${r.id}::uuid AND status='pending' RETURNING id`.execute(
             trx,
           )
         ).rows[0];

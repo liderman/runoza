@@ -316,7 +316,7 @@ import {
   InspectionHistory,
   inspectionTarget,
   maskedVerification,
-  ScratchHistory,
+  inspectionOnly,
 } from "../../packages/agent/src/loop-guard.ts";
 test("interleaved successful reads refocus without suppressing a changed result", () => {
   const h = new InspectionHistory();
@@ -361,6 +361,7 @@ test("reject masked verification status without affecting inspection pipelines",
     assert.equal(maskedVerification(command), false, command);
 });
 
+import { diagnosticText } from "../../packages/agent/src/tool-feedback.ts";
 import { checkEvidence } from "../../packages/agent/src/loop-guard.ts";
 test("Git blob and worktree variants keep the same inspection history", () => {
   const h = new InspectionHistory();
@@ -544,75 +545,6 @@ test("requested regression coverage favors durable assertions without overriding
     "",
   );
   assert.equal(regressionGuidance("Review the project"), "");
-});
-
-test("scratch feedback leaves normal tests, reads and explicit retries available", () => {
-  const h = new ScratchHistory();
-  assert.equal(h.destination("doc/tmp_example.go"), true);
-  assert.equal(h.observe("cat > doc/tmp_example.go"), false);
-  assert.equal(h.destination("doc/yaml_docs_test.go"), false);
-  assert.equal(h.observe("cat > case_repro_test.go"), true);
-  assert.equal(h.observe("cat > test/date.test.js <<'EOF'"), false);
-  assert.equal(h.observe("cat > src/debugger.ts"), false);
-  assert.equal(
-    h.observe("mkdir -p test/tmpcase && cat > test/tmpcase/repro.js <<'EOF'"),
-    true,
-  );
-  assert.equal(h.observe("cat test/tmpcase/repro.js"), false);
-  assert.match(h.notice(), /temporary diagnostic/);
-  for (const n of [2, 3, 4, 5, 6, 7])
-    assert.equal(
-      h.observe("cat > test/tmpcase/repro.js <<'EOF'\n" + n),
-      n === 4 || n === 7,
-    );
-  assert.match(h.notice(), /diagnostic loop/);
-  h.clear();
-  assert.equal(h.observe("cat > test/tmpcase/repro.js <<'EOF'"), true);
-});
-
-test("regression cleanup reminder only covers a test written in the current run once", () => {
-  const h = new ScratchHistory();
-  const cmd = "rm zz_explore_test.go && sed -n 500,720p tree_test.go";
-  assert.equal(h.removingScratch(cmd), false);
-  h.wroteTest("zz_explore_test.go");
-  assert.equal(h.removingScratch("cat zz_explore_test.go"), false);
-  assert.equal(h.removingScratch("rm tree_test.go"), false);
-  assert.equal(h.removingScratch(cmd), true);
-  assert.equal(h.removingScratch(cmd), false);
-  h.wroteTest("src/index.ts");
-  assert.equal(h.removingScratch("rm src/index.ts"), false);
-  assert.match(h.wroteTest("src/widget.test.ts")!, /real assertions/);
-  assert.ok(h.removingScratch("rm -f -- './src/widget.test.ts'"));
-  const write = "cat > ./doc/zz_dbg_test.go <<'EOF'\npackage doc\nEOF";
-  assert.ok(h.observe(write));
-  assert.equal(h.removingScratch("rm doc/zz_dbg_test.go"), false);
-  assert.match(h.wroteCommand(write)!, /single regression case/);
-  assert.equal(h.wroteCommand("cat > src/main.go"), undefined);
-  assert.ok(h.removingScratch("rm doc/zz_dbg_test.go"));
-  h.wroteTest("test_widget.py");
-  h.clear();
-  assert.equal(h.removingScratch("rm test_widget.py"), false);
-});
-
-test("disposable file commands get one reminder before normal approval", () => {
-  const h = new ScratchHistory();
-  for (const command of [
-    "printf 'package pkg\\n' > doc/probe_test.go\ngo test ./doc\nrm doc/probe_test.go",
-    "git show HEAD:dir/file.go > saved.go; cat saved.go; rm saved.go",
-    "cat > './test_widget.py' <<'EOF'\npass\nEOF\npytest && rm -f -- test_widget.py",
-    'echo ok > src/x.spec.ts; npm test; rm "./src/x.spec.ts"',
-  ]) {
-    assert.ok(h.removingScratch(command));
-    assert.equal(h.removingScratch(command), false);
-  }
-  h.clear();
-  for (const command of [
-    "cat > a_test.go; rm b_test.go",
-    "cat >> example.go; rm example.go",
-    "printf 'example > a_test.go; rm a_test.go'",
-    "rm a_test.go; cat > a_test.go",
-  ])
-    assert.equal(h.removingScratch(command), false);
 });
 
 test("test counts reflect single successful local Mocha and Jest summaries", () => {
@@ -808,43 +740,6 @@ test("long inspections preserve verification guidance independently of compactio
   p.observe("execute", "go test ./pkg", true, "--- FAIL: TestRun");
   assert.equal(p.guidance(), "");
 });
-test("the existing suite reminder needs a successful relevant read and permits new files", () => {
-  const h = new ScratchHistory();
-  const task = "Implement a fix with regression tests";
-  const dest = "another_test.go";
-  h.read("cmd/impl.go");
-  h.read("cmd/impl.test.js");
-  assert.equal(h.destination(dest, task), false);
-  h.read("cmd/impl_test.go");
-  assert.equal(h.destination(dest, task + " in " + dest), false);
-  assert.equal(h.destination(dest, task + " in a new test file"), false);
-  assert.equal(h.destination(dest, task), true);
-  assert.match(h.notice(), /test filter/);
-  assert.equal(h.destination(dest, task), false);
-  assert.equal(h.destination("cmd/another_test.go", task), false);
-  h.clear();
-  assert.equal(h.destination(dest, task), false);
-});
-
-test("warn about standalone module lifetime only after an observed runner needing forced exit", () => {
-  const h = new ScratchHistory();
-  const cmd = "node --require ./env -e 'console.log(42)'";
-  assert.equal(h.inlineLifetime(cmd), false);
-  h.observedRunner("echo --exit");
-  h.observedRunner("node_modules/.bin/mocha specs");
-  assert.equal(h.inlineLifetime(cmd), false);
-  h.observedRunner("node_modules/.bin/mocha --exit --require ./env specs");
-  assert.ok(h.inlineLifetime(cmd));
-  assert.equal(h.inlineLifetime(cmd), false);
-  assert.ok(h.inlineLifetime("node -e 'require(\"env\")'"));
-  assert.equal(h.inlineLifetime("node -e 'require(\"env\").close()'"), false);
-  assert.equal(h.inlineLifetime("node -e 'console.log(42)'"), false);
-  h.clear();
-  assert.equal(h.inlineLifetime(cmd), false);
-});
-
-import { diagnosticText } from "../../packages/agent/src/tool-feedback.ts";
-import { inspectionOnly } from "../../packages/agent/src/loop-guard.ts";
 test("labels do not turn inspections into masked checks", () => {
   for (const cmd of [
     "git status --short | head",

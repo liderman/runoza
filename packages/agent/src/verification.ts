@@ -338,6 +338,122 @@ export class PatchReview {
     }
     if (this.patches.size >= 32) this.patches.clear();
     this.patches.add(hash);
-    return "Review the displayed diff against the request using the evidence already collected. Mentally trace a counterexample: could distinct inputs or caller modes become indistinguishable? Check preserved behavior through composition, recursion and copying where applicable. Do not start a separate experiment or create files for this review. If you identify a specific defect, refine the existing implementation and tests and verify again. If requirements are covered, report the result now.";
+    return "Review the displayed diff against the request using the evidence already collected. Mentally trace a counterexample: could distinct inputs or caller modes become indistinguishable? Check preserved behavior through composition, recursion and copying where applicable. For each new piece of state, trace creation, copying, merging and consumption. If a distinct public caller could lose behavior, verify that boundary with a focused case. Do not start a separate experiment without a concrete gap. If requirements are covered, report the result now.";
+  }
+}
+
+// Track actual observations for each version, independently of command text.
+// Only counts are appended to model context. File names and tool output are
+// untrusted, and never enter the system instructions.
+export class WorkEvidence {
+  private revisions = new Map<string, string>();
+  private edits = new Set<string>();
+  private observed = new Set<string>();
+  private repeated = 0;
+  private checks = new Map<string, boolean>();
+  private reviewed = false;
+  clear() {
+    this.revisions.clear();
+    this.edits.clear();
+    this.observed.clear();
+    this.repeated = 0;
+    this.checks.clear();
+    this.reviewed = false;
+  }
+  observe(
+    tool: string,
+    args: unknown,
+    output: string,
+    failed: boolean,
+    inspection: boolean,
+  ) {
+    const a = args as {
+      path?: string;
+      command?: string;
+      checkLabel?: string;
+      temporary?: boolean;
+    };
+    if (a.temporary) return;
+    const digest = (s: string) => createHash("sha256").update(s).digest("hex");
+    const invalidate = () => {
+      this.checks.clear();
+      this.observed.clear();
+      this.repeated = 0;
+      this.reviewed = false;
+    };
+    if (
+      !failed &&
+      a.path &&
+      ["read_file", "write_file", "edit_file"].includes(tool)
+    ) {
+      const path = digest(a.path);
+      const rev = /"sha256":"([0-9a-f]{64})"/.exec(output)?.[1];
+      if (tool !== "read_file") {
+        this.edits.add(path);
+        invalidate();
+      } else if (
+        rev &&
+        this.revisions.has(path) &&
+        this.revisions.get(path) !== rev
+      )
+        invalidate();
+      if (rev) this.revisions.set(path, rev);
+    }
+    if (tool === "execute" && a.command) {
+      if (
+        a.checkLabel ||
+        runnerCount(a.command, output) ||
+        packageCheck(a.command, output, failed)
+      ) {
+        this.checks.set(digest(a.command.trim()), !failed);
+        this.repeated = 0;
+        return;
+      }
+      if (
+        !failed &&
+        /^diff --git /m.test(output) &&
+        /^@@ /m.test(output) &&
+        /\bgit diff\b/.test(a.command)
+      ) {
+        this.reviewed = true;
+        return;
+      }
+      if (!inspection) {
+        invalidate();
+        return;
+      }
+    }
+    if (
+      !failed &&
+      (inspection ||
+        ["read_file", "workspace_search", "workspace_list"].includes(tool))
+    ) {
+      const key = digest(tool + "\\0" + output);
+      if (this.observed.has(key)) this.repeated++;
+      else {
+        this.observed.add(key);
+        this.repeated = 0;
+      }
+    }
+  }
+  guidance() {
+    if (this.repeated >= 2)
+      return "\nRecent inspections repeated earlier evidence. Identify the missing fact before another read. Batch independent requests. File revisions are tracked automatically.";
+    if (!this.edits.size) return "";
+    const failed = [...this.checks.values()].filter((v) => !v).length;
+    return (
+      "\nStructured edits touched " +
+      this.edits.size +
+      " files. Observed check commands since latest change: " +
+      this.checks.size +
+      " (" +
+      failed +
+      " nonzero). Diff observed: " +
+      (this.reviewed ? "yes" : "no") +
+      ". Exit status alone does not establish coverage. " +
+      (this.reviewed && this.checks.size && !failed
+        ? "If requested behavior and compatibility are covered, summarize now."
+        : "Check the remaining requirements, respecting the task scope.")
+    );
   }
 }

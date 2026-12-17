@@ -215,6 +215,19 @@ for (const theme of ["light", "dark"] as const)
         screen.getByText(locale === "ru" ? "Другие варианты" : "More options"),
       );
       await user.click(
+        screen.getByText(
+          locale === "ru" ? "Объяснить отказ" : "Explain a refusal",
+        ),
+      );
+      await user.type(
+        await screen.findByPlaceholderText(
+          locale === "ru"
+            ? "Почему не выполнять это действие?"
+            : "Why should the agent skip this?",
+        ),
+        "skip",
+      );
+      await user.click(
         screen.getByRole("combobox", {
           name: locale === "ru" ? "Область разрешения" : "Approval scope",
         }),

@@ -237,6 +237,23 @@ try:
     s=e.stat(follow_symlinks=False);kind='link' if stat.S_ISLNK(s.st_mode) else 'directory' if stat.S_ISDIR(s.st_mode) else 'file' if stat.S_ISREG(s.st_mode) else 'other'
     items.append(dict(name=e.name,kind=kind,size=s.st_size))
    print(json.dumps(items if 'offset' in p else sorted(items,key=lambda e:(e['kind']!='directory',e['name']))))
+  elif op=='cleanup' and 'conversation' not in p:
+   fcntl.flock(root,fcntl.LOCK_EX)
+   try:
+    f=os.open(parts[-1],os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK,dir_fd=fd)
+    try:
+     st=os.fstat(f)
+     assert stat.S_ISREG(st.st_mode) and st.st_nlink==1 and st.st_size<=60000,'FILE_CONFLICT'
+     data=os.read(f,60001)
+     assert len(data)==st.st_size and hashlib.sha256(data).hexdigest()==p['expectedHash'],'FILE_CONFLICT'
+     actual=os.stat(parts[-1],dir_fd=fd,follow_symlinks=False)
+     assert (actual.st_dev,actual.st_ino,actual.st_mtime_ns,actual.st_size)==(st.st_dev,st.st_ino,st.st_mtime_ns,st.st_size),'FILE_CONFLICT'
+     commit_started=True
+     os.unlink(parts[-1],dir_fd=fd)
+     committed=True
+    finally:os.close(f)
+   finally:fcntl.flock(root,fcntl.LOCK_UN)
+   print('{}')
   elif op=='delete' and 'conversation' in p:
    st=os.stat(parts[-1],dir_fd=fd,follow_symlinks=False)
    if stat.S_ISDIR(st.st_mode):os.rmdir(parts[-1],dir_fd=fd)

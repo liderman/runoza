@@ -48,8 +48,12 @@ const hints: Record<string, string> = {
     "Use a relative path with an existing parent directory in the workspace, or the provided scratch directory for temporary files.",
   FILE_RANGE:
     "Check page bounds. Use the previous nextOffset or omit the range.",
+  FILE_READ_REQUIRED:
+    "Read this file with read_file first. Retry with the current text and omit expectedHash.",
+  TEMP_CREATE_ONLY:
+    "A temporary workspace file must be a new file. Pick an unused path and omit append, offset and expectedHash.",
   FILE_CONFLICT:
-    "Read the current file, preserve changes and use its latest sha256.",
+    "Read the current file again and preserve changes. Omit expectedHash on retry.",
   FILE_UNAVAILABLE:
     "Check that the parent directory exists and the path points to an accessible regular file.",
   FILE_CHUNK_SIZE: "Reduce the chunk and append with the latest sha256.",

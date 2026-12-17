@@ -11,10 +11,12 @@
     }
   },
   "dependencies": {
-    "@runoza/db": "0.0.0",
     "@runoza/auth": "0.0.0",
-    "@runoza/providers": "0.0.0",
     "@runoza/contracts": "0.0.0",
-    "@runoza/telemetry": "0.0.0"
+    "@runoza/db": "0.0.0",
+    "@runoza/providers": "0.0.0",
+    "@runoza/telemetry": "0.0.0",
+    "tree-sitter-bash": "0.25.1",
+    "web-tree-sitter": "0.25.10"
   }
 }

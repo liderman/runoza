@@ -2,7 +2,11 @@ const fs = require("node:fs/promises"),
   path = require("node:path"),
   crypto = require("node:crypto"),
   { fork } = require("node:child_process");
-const { atomicFile, readWorkspace } = require("./atomic-file.cjs");
+const {
+  atomicFile,
+  readWorkspace,
+  withFileLock,
+} = require("./atomic-file.cjs");
 function environment() {
   const env = Object.fromEntries(
     Object.entries(process.env).filter(
@@ -76,6 +80,7 @@ function createHost({ approve, pty, sources }) {
     environment,
     resolveEnvironment: sources?.resolveEnvironment,
   });
+  const probes = new Map();
   const terminals = new Map(),
     running = new Map(),
     cancelled = new Set();
@@ -406,6 +411,37 @@ function createHost({ approve, pty, sources }) {
         );
         return {};
       }
+      const probeKey = JSON.stringify([root, p.conversation, p.path]);
+      if (operation === "files.cleanup") {
+        const created = probes.get(probeKey);
+        if (!created || created.hash !== p.expectedHash)
+          throw Error("FILE_CONFLICT");
+        probes.delete(probeKey);
+        return withFileLock(root, async () => {
+          const st = await fs.lstat(target);
+          if (
+            !st.isFile() ||
+            st.nlink !== 1 ||
+            st.ino !== created.ino ||
+            st.dev !== created.dev ||
+            st.size > 60000
+          )
+            throw Error("FILE_CONFLICT");
+          const file = await readWorkspace(target, undefined, checkActive);
+          const live = await fs.lstat(await safePath(root, p.path, false));
+          if (
+            file.sha256 !== created.hash ||
+            live.dev !== st.dev ||
+            live.ino !== st.ino ||
+            live.mtimeMs !== st.mtimeMs ||
+            live.size !== st.size
+          )
+            throw Error("FILE_CONFLICT");
+          checkActive();
+          await fs.unlink(target);
+          return {};
+        });
+      }
       if (operation === "files.read")
         return readWorkspace(target, p.window, checkActive);
       if (operation === "files.write" || operation === "files.splice") {
@@ -426,6 +462,15 @@ function createHost({ approve, pty, sources }) {
             splice: operation === "files.splice" ? p.splice : undefined,
           },
         );
+        if (
+          p.disposable &&
+          p.expectedHash === null &&
+          typeof p.conversation === "string"
+        ) {
+          const st = await fs.lstat(target);
+          checkActive();
+          probes.set(probeKey, { hash: sha256, ino: st.ino, dev: st.dev });
+        }
         return { sha256 };
       }
     }
@@ -513,6 +558,7 @@ function createHost({ approve, pty, sources }) {
     },
     stop() {
       epoch++;
+      probes.clear();
       broker.stop();
       for (const stop of running.values()) stop();
       for (const t of terminals.values()) if (!t.closed) t.proc.kill();
