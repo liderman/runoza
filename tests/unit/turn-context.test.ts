@@ -27,13 +27,13 @@ test("the runtime date uses the client zone, handles midnight and DST, and leave
     { role: "user", content: "Hello" },
   ];
   assert.deepEqual(withClock(original, "now"), [
-    { role: "developer", content: "Rules\n\nnow" },
-    original[1],
+    ...original,
+    { role: "system", content: "now" },
   ]);
   assert.equal(original[0]?.content, "Rules");
   assert.deepEqual(withClock(original.slice(1), "now"), [
-    { role: "system", content: "now" },
     original[1],
+    { role: "system", content: "now" },
   ]);
 });
 

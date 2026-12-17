@@ -310,12 +310,22 @@ for (const theme of ["light", "dark"] as const)
         ...run,
         context_estimate: {
           tokens: 1200,
+          parts: {
+            system: 200,
+            tools: 100,
+            user: 100,
+            assistant: 300,
+            results: 400,
+            dynamic: 100,
+          },
           inputBudget: 6000,
           contextTokens: 8000,
           method: "estimated" as const,
         },
         usage: {
           input: 900000,
+          estimatedInput: 3000,
+          estimatedReuse: 1500,
           output: 20,
           totalTokens: 900020,
           lastInputTokens: 1100,
@@ -338,6 +348,12 @@ for (const theme of ["light", "dark"] as const)
         screen.getByText(/provider reported|данные провайдера/).textContent,
       ).toContain((1100).toLocaleString(locale));
       expect(screen.queryByText(/900.?000/)).toBeNull();
+      expect(
+        screen.getByText(
+          locale === "ru" ? "Переменные и статусы" : "Environment and status",
+        ),
+      ).toBeTruthy();
+      expect(screen.getByText(/Из кеша|Cached/).textContent).toContain("50%");
       await user.click(
         screen.getByRole("button", {
           name: locale === "ru" ? "Сжать контекст" : "Compact context",

@@ -56,18 +56,34 @@ test(
     fixture.post("/v1/chat/completions", async (req, reply) => {
       await beforeModelRequest?.();
       const body = req.body as {
+        messages: { content: unknown }[];
         tools?: {
           function: {
             name: string;
-            parameters: { properties: { expectedVersion: { enum: number[] } } };
+            parameters: {
+              properties: {
+                expectedVersion: { enum?: number[]; minimum: number };
+              };
+            };
           };
         }[];
       };
       const update = body.tools?.find((t) => t.function.name === "plan_update");
-      if (update)
-        planVersions.push(
+      if (update) {
+        assert.equal(
           update.function.parameters.properties.expectedVersion.enum,
+          undefined,
         );
+        assert.equal(
+          update.function.parameters.properties.expectedVersion.minimum,
+          0,
+        );
+        const match = JSON.stringify(body.messages).match(
+          /Plan expectedVersion=(\d+)/,
+        );
+        assert.ok(match);
+        planVersions.push([Number(match[1])]);
+      }
       toolNames = (body.tools ?? []).map((t) => t.function.name);
       const batches = [
         [

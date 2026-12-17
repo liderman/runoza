@@ -644,6 +644,55 @@ test("scoped permissions and independent reviewer preserve human control, ACL, b
       },
     );
     await t.test(
+      "reuse reviewed project inspection only for structured reads in this run",
+      async () => {
+        const r = await makeRun(
+          "arbiter",
+          bob,
+          "Inspect this project and explain the code",
+        );
+        const before = calls;
+        const first = await action(r.id, "src/main.ts", "read_file");
+        await review(first);
+        assert.equal(await status(first), "approved");
+        assert.equal(calls, before + 1);
+        await sql`UPDATE code_actions SET status='completed' WHERE id=${first}::uuid`.execute(
+          db,
+        );
+        const next = await action(r.id, "src/config.ts", "read_file");
+        await review(next);
+        assert.equal(await status(next), "approved");
+        assert.equal(calls, before + 1);
+        assert.equal(
+          (
+            await sql<{
+              reason_code: string;
+            }>`SELECT reason_code FROM permission_decisions WHERE action_id=${next}::uuid`.execute(
+              db,
+            )
+          ).rows[0]?.reason_code,
+          "SCOPED_INSPECTION",
+        );
+        await review(await action(r.id, "pwd"));
+        assert.equal(calls, before + 2);
+        const other = await makeRun(
+          "arbiter",
+          bob,
+          "Inspect this project and explain the code",
+        );
+        await review(await action(other.id, "src/config.ts", "read_file"));
+        assert.equal(calls, before + 3);
+        const restricted = await makeRun(
+          "arbiter",
+          bob,
+          "Inspect this project except the private directory",
+        );
+        for (const file of ["main.ts", "private/example.ts"])
+          await review(await action(restricted.id, file, "read_file"));
+        assert.equal(calls, before + 5);
+      },
+    );
+    await t.test(
       "project-only work leaves unscoped shell destinations pending without a reviewer call",
       async () => {
         const r = await makeRun(

@@ -1516,6 +1516,11 @@ async function executeRunInternal(
       run.context_limit,
       plainContext.filter((m) => m.role !== "system"),
       { hooks: generation, signal },
+      async (estimate) => {
+        await sql`UPDATE chat_runs SET context_estimate=${JSON.stringify(estimate)}::jsonb WHERE id=${id}::uuid AND status='running' AND lease=${lease}::uuid`.execute(
+          db,
+        );
+      },
     )) {
       if (lost) throw new ProviderError("RUN_CANCELLED");
       // Flush the previous kind before changing channels; otherwise buffered text

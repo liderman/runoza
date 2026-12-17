@@ -597,8 +597,11 @@ test("conversation scratch is shared across turns and children, isolated from ot
         : OpenTerminalAdapter.prototype.temporary.bind(e);
       const chat = (id: string) => temporaryTools(id, async () => e, signal());
       const use = async (id: string, input: object) => {
-        const result = await chat(id).tool.execute("call", input, signal());
-        const data = JSON.parse((result.content[0] as { text: string }).text);
+        const data = (await chat(id).perform(input)) as {
+          directory: string;
+          sha256: string;
+          content: string;
+        };
         dirs.add(data.directory);
         return data;
       };
@@ -623,6 +626,23 @@ test("conversation scratch is shared across turns and children, isolated from ot
       assert.equal(
         (await use(first, { action: "read", path })).content,
         "onetwo",
+      );
+      const scoped = chat(first);
+      const full = directory + "/" + path;
+      await scoped.direct("edit_file", {
+        path: full,
+        oldText: "two",
+        newText: "three",
+        expectedHash: sha("onetwo"),
+      });
+      const found = await scoped.direct("workspace_search", {
+        path: "$RUNOZA_TMPDIR",
+        query: "onethree",
+      });
+      assert.match(JSON.stringify(found), /nested\/probe/);
+      assert.equal(
+        (await use(first, { action: "read", path })).content,
+        "onethree",
       );
       await assert.rejects(use(second, { action: "read", path }));
       for (const bad of [
@@ -706,6 +726,92 @@ test("search reaches late directories and window-spanning lines, paginates exact
     assert.equal(last.unreadable, 0);
     assert.equal(last.truncated, false);
   } finally {
+    await fs.rm(root, { recursive: true, force: true });
+  }
+});
+
+import { FileSession } from "../../packages/execution/src/file-session.ts";
+import { spawn } from "node:child_process";
+test("persistent filesystem worker serves multiple operations and native search agrees with desktop", async () => {
+  const root = await fs.mkdtemp(join(tmpdir(), "runoza-files-"));
+  let starts = 0;
+  const host = createHost({
+    approve: async () => assert.fail("no shell"),
+    pty: {},
+  });
+  const adapter = new OpenTerminalAdapter(
+    {
+      url: "",
+      token: "",
+      id: "fixture",
+      generation: randomUUID(),
+      workspaceRoot: root,
+    },
+    async () => {},
+  );
+  const transport = new FileSession({
+    start: async () => String(++starts),
+    close: async () => {},
+    check: async () => {},
+    async attach(_id, output, closed) {
+      let child: ReturnType<typeof spawn> | undefined;
+      return {
+        input(data) {
+          if (child) {
+            child.stdin!.write(data);
+            return;
+          }
+          assert.match(data, /^stty raw -echo && exec python3/);
+          child = spawn("/bin/sh", [
+            "-c",
+            data.replace("stty raw -echo && ", ""),
+          ]);
+          child.stdout!.on("data", (chunk) => output(chunk.toString()));
+          child.once("close", closed);
+        },
+        disconnect() {
+          child?.kill();
+        },
+        resize() {},
+      };
+    },
+  });
+  Object.assign(adapter, { fileSession: transport });
+  try {
+    const first = "z".repeat(65534) + "needle";
+    await fs.writeFile(join(root, "first.txt"), first);
+    await adapter.writeFile("second.txt", "needle two", null, signal());
+    assert.equal(
+      (await adapter.readFile("second.txt", signal())).content,
+      "needle two",
+    );
+    await fs.writeFile(join(root, ".env"), "needle");
+    await fs.symlink(join(root, "first.txt"), join(root, "link"));
+    const query = {
+      path: "",
+      query: "needle",
+      glob: "*",
+      limit: 1,
+      pageChars: 30000,
+      offset: 0,
+      trustedOnly: false,
+    };
+    for (const offset of [0, 1]) {
+      const args = { ...query, offset };
+      const page = await adapter.searchPage(args, signal());
+      assert.equal(page.matches[0]?.path, offset ? "second.txt" : "first.txt");
+      assert.equal(page.truncated, offset === 0);
+      const desktop = await host.action(
+        root,
+        "files.search",
+        args,
+        randomUUID(),
+      );
+      assert.deepEqual(desktop, page);
+    }
+    assert.equal(starts, 1);
+  } finally {
+    await transport.close();
     await fs.rm(root, { recursive: true, force: true });
   }
 });

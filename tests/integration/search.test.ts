@@ -76,7 +76,7 @@ test("search settings, organization scope, actual agent calls and revocation", a
       assert.ok(body.tools.some((x) => x.function.name === "web_search"));
       const turn = round++ - 1;
       assert.match(
-        body.messages[0]!.content,
+        body.messages.at(-1)!.content,
         /Runóza clock: today is \d{4}-\d{2}-\d{2}, current time \d{2}:\d{2}:\d{2} \(Europe\/Moscow\)/,
       );
       if (turn <= 0 || skipSearch)
@@ -87,7 +87,10 @@ test("search settings, organization scope, actual agent calls and revocation", a
       else assert.ok(body.tools.some((t) => t.function.name === "web_read"));
       if (turn === 0 || turn === 4)
         assert.equal(body.tool_choice?.function.name, "web_search");
-      const last = body.messages.at(-1)!.content;
+      const last = body.messages
+        .slice()
+        .reverse()
+        .find((m) => m.role !== "system")!.content;
       if (turn === 1) {
         const search = decode(last) as { results: { sourceId: string }[] };
         sourceId = search.results[0]!.sourceId;

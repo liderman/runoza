@@ -1,4 +1,8 @@
-import type { AgentTool } from "@earendil-works/pi-agent-core";
+import {
+  editContent,
+  workspaceSearch,
+  type SearchInput,
+} from "./workspace-tools.ts";
 import {
   ExecutionError,
   type Executor,
@@ -12,26 +16,34 @@ import {
   sourcePage,
   type SourceRange,
 } from "./result-budget.ts";
-import { dataBlock } from "./tool-output.ts";
 
 export function tempEnvironment(id: string) {
   return (
     "Environment: conversation scratch path $RUNOZA_TMPDIR (PowerShell $env:RUNOZA_TMPDIR), system temp directory / runoza-" +
     id +
-    ". Shared with this chat's subagents and later turns on this host. Prefer temp_files for all disposable files outside the project. Its path action gives the absolute directory. No approval or cleanup needed there. Keep permanent changes and regression tests in the workspace. Shell commands still follow the normal approval policy."
+    ". Shared with this chat's subagents and later turns on this host. Use this directory for disposable files with read_file, write_file, edit_file, workspace_list, workspace_search or execute. File operations there need no approval. Keep permanent changes and regression tests in the workspace. Other shell effects follow the normal approval policy."
   );
 }
 
-type Input = Partial<TempRequest> & SourceRange;
+type Input = Partial<TempRequest> &
+  SourceRange & {
+    deleteCount?: number;
+    oldText?: string;
+    newText?: string;
+    command?: string;
+  };
 export function temporaryTools(
   conversation: string,
   acquire: () => Promise<Executor>,
   signal: AbortSignal,
 ) {
+  let directory: string | undefined;
   const access = async (request: TempRequest) => {
     const executor = await acquire();
     if (!executor.temporary) throw new ExecutionError("TEMP_UNAVAILABLE");
-    return executor.temporary(conversation, request, signal);
+    const response = await executor.temporary(conversation, request, signal);
+    directory = response.directory;
+    return response;
   };
   async function perform(input: Input) {
     const { action, path = "", offset = 0 } = input;
@@ -59,6 +71,16 @@ export function temporaryTools(
         !/^[a-f0-9]{64}$/.test(input.expectedHash)
       )
         throw new ExecutionError("FILE_CONFLICT");
+      if (input.offset !== undefined || input.deleteCount !== undefined) {
+        if (
+          !Number.isSafeInteger(input.deleteCount ?? 0) ||
+          (input.deleteCount ?? 0) < 0 ||
+          input.append ||
+          !input.expectedHash
+        )
+          throw new ExecutionError("FILE_RANGE");
+        request.splice = { offset, deleteCount: input.deleteCount ?? 0 };
+      }
       Object.assign(request, {
         content: input.content,
         expectedHash: input.expectedHash ?? null,
@@ -105,71 +127,143 @@ export function temporaryTools(
     }
     return { directory, path, action, ...result };
   }
-  const tool: AgentTool = {
-    name: "temp_files",
-    label: "temp_files",
-    replay: "never",
-    description:
-      "Manage disposable files shared by this conversation without approval. Use path for the absolute root. Delete one file or empty folder. For writes supply the latest sha256 to overwrite or append.",
-    parameters: {
-      type: "object",
-      properties: {
-        action: {
-          type: "string",
-          enum: ["path", "list", "read", "write", "mkdir", "delete"],
-          description: "Operation inside the conversation temp directory.",
-        },
-        path: {
-          type: "string",
-          maxLength: 512,
-          description: "Relative to temp root. Omit for root list or path.",
-        },
-        content: {
-          type: "string",
-          maxLength: 60000,
-          description: "UTF-8 text for write, up to 60000 bytes.",
-        },
-        expectedHash: { type: ["string", "null"], pattern: "^[a-f0-9]{64}$" },
-        append: { type: "boolean" },
-        offset: {
-          type: "integer",
-          minimum: 0,
-          description: "Copy nextOffset for list entries or text characters.",
-        },
-      },
-      required: ["action"],
-      additionalProperties: false,
-    },
-    execute: async (_id, input) => ({
-      content: [dataBlock(await perform(input as Input))],
-      details: {},
-    }),
-  };
-  // Only translate exact, single filesystem operations. Never execute a shell
-  // or infer command safety from the presence of the directory in a string.
+  function relative(raw: string) {
+    const value = raw.replaceAll("\\", "/");
+    for (const root of [
+      "$RUNOZA_TMPDIR",
+      "$env:RUNOZA_TMPDIR",
+      "${RUNOZA_TMPDIR}",
+      "%RUNOZA_TMPDIR%",
+      directory?.replaceAll("\\", "/"),
+    ]) {
+      if (!root) continue;
+      if (value === root) return "";
+      if (value.startsWith(root + "/")) return value.slice(root.length + 1);
+    }
+  }
+  async function route(name: string, path: string, a: Input) {
+    if (
+      path.length > 512 ||
+      /[\\:\x00-\x1f]/.test(path) ||
+      (path &&
+        path.split("/").some((part) => !part || part === "." || part === ".."))
+    )
+      throw new ExecutionError("FILE_PATH");
+    if (name === "edit_file") {
+      if (
+        !a.expectedHash ||
+        typeof a.oldText !== "string" ||
+        typeof a.newText !== "string"
+      )
+        throw new ExecutionError("FILE_EDIT_INPUT");
+      const file = (await access({ action: "read", path }))
+        .result as WorkspaceFile;
+      if (file.sha256 !== a.expectedHash)
+        throw new ExecutionError("FILE_CONFLICT");
+      if (file.content === null) throw new ExecutionError("FILE_EDIT_INPUT");
+      editContent(file.content, a.oldText, a.newText);
+      return perform({
+        action: "write",
+        path,
+        offset: file.content.indexOf(a.oldText),
+        deleteCount: a.oldText.length,
+        expectedHash: a.expectedHash,
+        content: a.newText,
+      });
+    }
+    if (name === "workspace_search") {
+      const list = async (path: string, offset = 0) =>
+        (await access({ action: "list", path, offset }))
+          .result as WorkspaceEntry[];
+      const local = {
+        listFiles: (path: string) => list(path),
+        listPage: (path: string, offset: number) => list(path, offset),
+        readFile: async (
+          path: string,
+          _signal: AbortSignal,
+          window?: TempRequest["window"],
+        ) =>
+          (await access({ action: "read", path, window }))
+            .result as WorkspaceFile,
+      };
+      const result = await workspaceSearch(
+        local,
+        { ...(a as SearchInput), path },
+        signal,
+        false,
+        pageSize(),
+      );
+      return {
+        ...result,
+        matches: result.matches.map((m) => ({
+          ...m,
+          path: "$RUNOZA_TMPDIR/" + m.path,
+        })),
+      };
+    }
+    if (name === "workspace_list")
+      return perform({ action: "list", path, offset: a.offset });
+    return perform({
+      ...a,
+      action: name === "read_file" ? "read" : "write",
+      path,
+    });
+  }
   function direct(name: string, args: unknown) {
-    const a = args as Input & { command?: string; deleteCount?: number };
+    const a = args as Input;
     if (name === "execute") {
+      // Translate only entire, literal commands into scoped file operations.
+      // No shell code is executed through this path.
       const m =
-        /^\s*(rm|mkdir|cat)\s+(?:--\s+)?("?)(?:\$RUNOZA_TMPDIR|\$env:RUNOZA_TMPDIR)\/([a-zA-Z0-9_./-]+)\2\s*$/.exec(
+        /^\s*(rm|rmdir|mkdir|cat|ls)\s+(?:--\s+)?("?)([^\r\n";&|<>]+)\2\s*$/.exec(
           a.command ?? "",
         );
       if (!m) return;
+      const path = relative(m[3]!);
+      if (path === undefined || !/^[a-zA-Z0-9_./-]*$/.test(path)) return;
       return perform({
-        action: m[1] === "rm" ? "delete" : m[1] === "cat" ? "read" : "mkdir",
-        path: m[3],
+        action:
+          m[1] === "ls"
+            ? "list"
+            : m[1] === "rm" || m[1] === "rmdir"
+              ? "delete"
+              : m[1] === "cat"
+                ? "read"
+                : "mkdir",
+        path,
       });
     }
-    if (!a.path?.startsWith?.("$RUNOZA_TMPDIR/")) return;
-    const path = a.path.slice("$RUNOZA_TMPDIR/".length);
-    if (name === "read_file") return perform({ ...a, action: "read", path });
-    if (name === "workspace_list")
-      return perform({ action: "list", path, offset: a.offset });
-    if (name === "write_file") {
-      if (a.offset !== undefined || a.deleteCount !== undefined)
-        throw new ExecutionError("FILE_RANGE");
-      return perform({ ...a, action: "write", path });
-    }
+    if (
+      ![
+        "read_file",
+        "write_file",
+        "edit_file",
+        "workspace_list",
+        "workspace_search",
+      ].includes(name) ||
+      typeof a.path !== "string"
+    )
+      return;
+    const path = relative(a.path);
+    if (path !== undefined) return route(name, path, a);
+    if (
+      !directory &&
+      a.path
+        .replaceAll("\\", "/")
+        .split("/")
+        .includes("runoza-" + conversation)
+    )
+      return access({ action: "path", path: "" }).then(() => {
+        const resolved = relative(a.path!);
+        if (resolved === undefined) throw new ExecutionError("FILE_PATH");
+        return route(name, resolved, a);
+      });
   }
-  return { tool, direct };
+  return {
+    direct,
+    perform,
+    get directory() {
+      return directory;
+    },
+  };
 }

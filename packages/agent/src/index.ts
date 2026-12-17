@@ -124,7 +124,7 @@ import {
   stableInput,
   type LoopState,
 } from "./loop-guard.ts";
-import { changeJournal, observeWorkspace } from "./change-journal.ts";
+import { changeJournal } from "./change-journal.ts";
 import { agentFiles, createFileTools } from "./agent-files.ts";
 import { PatchReview } from "./verification.ts";
 import { CompletionEvidence, implementationGuidance } from "./completion.ts";
@@ -268,8 +268,7 @@ import { inSpan, startSpan, failure, recordMetrics } from "@runoza/telemetry";
 import {
   providerFailureCode,
   ProviderError,
-  contextBudget,
-  contextTokens,
+  requestMeter,
   type ContextMessage,
 } from "@runoza/providers";
 import { mcpConfig, runMcp } from "./mcp-tools.ts";
@@ -538,7 +537,14 @@ export class PiAgentRuntime implements AgentRuntime {
     const maxSteps = input.maxSteps ?? defaultMainSteps;
     let thoughts = "";
 
+    const meter = requestMeter(
+      input.model,
+      input.contextLimit,
+      Number(input.reasoning?.max_tokens) || undefined,
+    );
     const measured = {
+      estimatedReuse: 0,
+      estimatedInput: 0,
       input: 0,
       output: 0,
       totalTokens: 0,
@@ -725,7 +731,7 @@ export class PiAgentRuntime implements AgentRuntime {
       !fileOnly
         ? RESEARCH_PARENT_PROMPT
         : "") +
-      (temporaryHint ? "\n" + temporaryHint : "");
+      "\nConsult the latest environment message at the end for current settings, plan version and runtime status. Use the conversation temporary directory for disposable files with standard tools.";
     await sql`UPDATE chat_runs SET prompt_fingerprint=${createHash("sha256").update(systemPrompt).digest("hex")} WHERE id=${input.id}::uuid AND lease IS NOT DISTINCT FROM ${runLease ?? null}::uuid`.execute(
       db,
     );
@@ -748,36 +754,37 @@ export class PiAgentRuntime implements AgentRuntime {
     const regression = !!completion && !!regressionGuidance(currentRequest);
     let taskClock = codingClock(config?.timeZone, currentRequest);
     let loop: LoopState = initialScope.loop_guard?.tool ?? {};
-    const journal = changeJournal(db, input.id, (path, bytes) =>
-      save(path, bytes, false),
-    );
-    const prepareCopy = async (
-      actionId: string,
-      path: string,
-      after: Buffer,
-      expectedHash: string | null,
-    ) => {
-      if (!config?.structuredTools) return;
-      let before: Buffer | null | undefined =
-        expectedHash === null ? null : undefined;
-      if (expectedHash !== null) {
-        try {
-          const previous = await lease!.executor.readFile(path, signal);
-          if (previous.sha256 !== expectedHash)
-            throw new ExecutionError("FILE_CONFLICT");
-          before = Buffer.from(previous.base64, "base64");
-        } catch (error) {
-          if (
-            !(error instanceof ExecutionError) ||
-            !["FILE_SIZE", "FILE_UNAVAILABLE"].includes(error.code)
-          )
-            throw error;
-          // Large/binary destination revisions may be unavailable. The atomic
-          // installer still validates the expected byte hash before mutation.
-        }
+    const journal = changeJournal(db, input.id);
+    // Let sibling reads see the first review before they ask the arbiter.
+    // Wait for that review alone, never for a person or for tool execution.
+    let reviewingRead: Promise<unknown> | undefined;
+    const reviewAction = async (id: string, name: string, manual: boolean) => {
+      const review = () =>
+        attemptAutomaticApproval(
+          db,
+          id,
+          this.providerKey,
+          signal,
+          manual,
+        ).catch(() => undefined);
+      if (
+        initialScope.approval_mode !== "arbiter" ||
+        manual ||
+        !["read_file", "workspace_list", "workspace_search"].includes(name)
+      )
+        return review();
+      if (reviewingRead) {
+        await reviewingRead;
+        signal.throwIfAborted();
+        return review();
       }
-      await journal.prepare(actionId, path, before, after);
-      await authorized("code");
+      const pending = review();
+      reviewingRead = pending;
+      try {
+        return await pending;
+      } finally {
+        reviewingRead = undefined;
+      }
     };
     const acquire = async () => {
       await authorized("code");
@@ -817,14 +824,13 @@ export class PiAgentRuntime implements AgentRuntime {
         !lease!.executor.temporary
       )
         return "";
-      shellTemp ??= (
-        await lease!.executor.temporary(
-          initialScope.conversation_id,
-          { action: "path", path: "" },
-          signal,
-        )
-      ).directory;
-      return "export RUNOZA_TMPDIR=" + quote(shellTemp) + " && ";
+      shellTemp ??=
+        temp.directory ?? (await temp.perform({ action: "path" })).directory;
+      return (
+        "export RUNOZA_TMPDIR=" +
+        quote(shellTemp) +
+        ' && export TMPDIR="$RUNOZA_TMPDIR" TEMP="$RUNOZA_TMPDIR" TMP="$RUNOZA_TMPDIR" && '
+      );
     };
     const files = agentFiles(db, input.id, () => authorized(), limits);
     const warnedCompose = new Set<string>();
@@ -1487,13 +1493,11 @@ export class PiAgentRuntime implements AgentRuntime {
             ).rows[0]!;
             const actionId = a.id;
             if (!computer) await input.onTool?.(a.id);
-            const reviewed = await attemptAutomaticApproval(
-              db,
+            const reviewed = await reviewAction(
               a.id,
-              this.providerKey,
-              signal,
+              name,
               uncertainMutation && computer !== "computer_request_access",
-            ).catch(() => {});
+            );
             if (computer) await input.onTool?.(a.id);
             let waiting = false;
             const capability = name.startsWith("mcp_")
@@ -1547,13 +1551,13 @@ export class PiAgentRuntime implements AgentRuntime {
                 id: string;
                 origin: string | null;
                 trusted: boolean;
-              }>`UPDATE code_actions SET status='running' WHERE id=${a.id}::uuid AND status='approved' RETURNING id,(SELECT bound_origin FROM permission_decisions WHERE action_id=${a.id}::uuid AND source='rule') AS origin,EXISTS(SELECT 1 FROM permission_decisions WHERE action_id=${a.id}::uuid AND source='rule' AND trust_key IS NOT NULL) AS trusted`.execute(
+              }>`UPDATE code_actions SET status='running' WHERE id=${a.id}::uuid AND status='approved' RETURNING id,(SELECT bound_origin FROM permission_decisions WHERE action_id=${a.id}::uuid AND source='rule') AS origin,EXISTS(SELECT 1 FROM permission_decisions WHERE action_id=${a.id}::uuid AND source='rule' AND (trust_key IS NOT NULL OR reason_code='SCOPED_INSPECTION')) AS trusted`.execute(
                 db,
               )
             ).rows[0];
             if (!claimed) throw new ExecutionError("ACTION_CONFLICT");
             let mutationStarted = false;
-            let observed: Map<string, string> | undefined;
+
             let instructionEntry:
               | { name: string; kind: string; size: number }
               | undefined;
@@ -1721,12 +1725,6 @@ export class PiAgentRuntime implements AgentRuntime {
                   },
                 };
               }
-              if (
-                config?.structuredTools &&
-                name === "execute" &&
-                !inspectionSequence(value, simpleInspection)
-              )
-                observed = await observeWorkspace(lease!.executor, signal);
               if (mc) {
                 mutationStarted = name === "mcp_call";
                 const result = await runMcp(
@@ -1797,12 +1795,7 @@ export class PiAgentRuntime implements AgentRuntime {
                   resource.sha256
                 )
                   throw new ExecutionError("SKILL_CHANGED");
-                await prepareCopy(
-                  actionId,
-                  resourceArgs.destination,
-                  data,
-                  resourceArgs.expectedHash,
-                );
+                await authorized("code");
                 mutationStarted = true;
                 await installResource(
                   lease!.executor,
@@ -1811,6 +1804,13 @@ export class PiAgentRuntime implements AgentRuntime {
                   resourceArgs.expectedHash,
                   signal,
                 );
+                if (config?.structuredTools)
+                  await journal.record(
+                    actionId,
+                    resourceArgs.destination,
+                    resourceArgs.expectedHash,
+                    resource.sha256,
+                  );
                 r = record({
                   path: resourceArgs.destination,
                   sha256: resource.sha256,
@@ -1835,12 +1835,7 @@ export class PiAgentRuntime implements AgentRuntime {
                 const file = await files.read(a.path);
                 if (file.sha256 !== exportFile!.sha256)
                   throw new ExecutionError("FILE_CONFLICT");
-                await prepareCopy(
-                  actionId,
-                  a.destination,
-                  file.content,
-                  a.expectedHash,
-                );
+                await authorized("code");
                 mutationStarted = true;
                 await installResource(
                   lease!.executor,
@@ -1849,6 +1844,13 @@ export class PiAgentRuntime implements AgentRuntime {
                   a.expectedHash,
                   signal,
                 );
+                if (config?.structuredTools)
+                  await journal.record(
+                    actionId,
+                    a.destination,
+                    a.expectedHash,
+                    file.sha256,
+                  );
                 r = record({
                   path: a.destination,
                   source: a.path,
@@ -1931,12 +1933,6 @@ export class PiAgentRuntime implements AgentRuntime {
                   : undefined;
                 if (baseline?.review())
                   throw new ExecutionError("TEST_BASELINE_CHANGED");
-                await journal.prepare(
-                  a.id,
-                  edit.path,
-                  Buffer.from(before.base64, "base64"),
-                  next,
-                );
                 await authorized("code");
                 mutationStarted = true;
                 await installResource(
@@ -1946,7 +1942,12 @@ export class PiAgentRuntime implements AgentRuntime {
                   edit.expectedHash,
                   signal,
                 );
-                await journal.finish(a.id, "completed");
+                await journal.record(
+                  a.id,
+                  edit.path,
+                  edit.expectedHash,
+                  createHash("sha256").update(next).digest("hex"),
+                );
                 baseline?.committed();
                 const warning = editWarning(
                   edit.path,
@@ -2000,9 +2001,7 @@ export class PiAgentRuntime implements AgentRuntime {
                         });
                   if (before && before.sha256 !== a.expectedHash)
                     throw new ExecutionError("FILE_CONFLICT");
-                  if (before?.window) {
-                    await journal.prepareLarge(actionId, a.path, before.sha256);
-                  } else {
+                  if (!before?.window) {
                     const bytes = Buffer.from(a.content);
                     const prior = before
                       ? Buffer.from(before.base64, "base64")
@@ -2040,7 +2039,6 @@ export class PiAgentRuntime implements AgentRuntime {
                       if (baseline?.review())
                         throw new ExecutionError("TEST_BASELINE_CHANGED");
                     }
-                    await journal.prepare(actionId, a.path, prior, next);
                   }
                   await authorized("code");
                 }
@@ -2054,12 +2052,19 @@ export class PiAgentRuntime implements AgentRuntime {
                   splice,
                 );
                 if (written) savedHash = written;
-                await journal.finish(actionId, "completed", savedHash);
+
                 baseline?.committed();
                 if (regression && a.expectedHash === null)
                   testWrite = scratch.wroteTest(a.path);
                 savedHash ??= (await lease!.executor.readFile(a.path, signal))
                   .sha256;
+                if (config?.structuredTools)
+                  await journal.record(
+                    actionId,
+                    a.path,
+                    a.expectedHash,
+                    savedHash,
+                  );
                 r = record({
                   sha256: savedHash,
                   saved: true,
@@ -2147,18 +2152,8 @@ export class PiAgentRuntime implements AgentRuntime {
                   },
                 );
               }
-              await journal.finish(
-                actionId,
-                r.exitCode === 0 ? "completed" : "failed",
-              );
               if (regression && name === "execute" && r.exitCode === 0)
                 testWrite = scratch.wroteCommand(value);
-              if (observed)
-                await journal.shell(
-                  a.id,
-                  observed,
-                  await observeWorkspace(lease!.executor, signal),
-                );
               let fileId: string | null = null;
               if (name === "publish_file" && r.exitCode === 0) {
                 const encoded = r.output.trim();
@@ -2281,8 +2276,7 @@ export class PiAgentRuntime implements AgentRuntime {
                 ].includes(code);
               const status = unknown ? "unknown" : "failed";
               uncertainMutation ||= unknown;
-              await journal.finish(a.id, status);
-              if (observed) await journal.shell(a.id, observed, observed);
+
               const diagnostic =
                 e instanceof CommandOutcomeUnknown
                   ? `${code} (${e.phase})`
@@ -2329,7 +2323,7 @@ export class PiAgentRuntime implements AgentRuntime {
     // Workspace and device executors, leases and MCP sessions are shared
     // resources. Serialize their dispatch across conversations. Mailboxes
     // and model requests must never queue behind an approval or a wait.
-    if (temp) tools.push(temp.tool);
+
     const sharedTools = new Set(tools.map((t) => t.name));
     const scheduler = new ToolScheduler();
     try {
@@ -2396,7 +2390,7 @@ export class PiAgentRuntime implements AgentRuntime {
           name: "plan_update",
           label: "plan_update",
           description:
-            "Save the complete plan with the version in this schema. Keep step order. Progress is a claim, never authorization or proof of tests.",
+            "Save the complete plan with expectedVersion from the latest environment message. Keep step order. Progress is a claim, never authorization or proof of tests.",
           parameters: {
             type: "object",
             additionalProperties: false,
@@ -3021,6 +3015,10 @@ export class PiAgentRuntime implements AgentRuntime {
               return id;
             },
           },
+          estimate: (tokens, common) => {
+            measured.estimatedInput += tokens;
+            measured.estimatedReuse += common;
+          },
           account: (u) => {
             if (!u.totalTokens) return;
             measured.reported = true;
@@ -3466,7 +3464,7 @@ export class PiAgentRuntime implements AgentRuntime {
             c,
             {
               ...o,
-              onPayload: (payload) => {
+              onPayload: async (payload) => {
                 const body = {
                   ...(payload as Record<string, unknown>),
                   ...input.reasoning,
@@ -3545,26 +3543,7 @@ export class PiAgentRuntime implements AgentRuntime {
                       };
                       return tool.function ? { ...tool, function: read } : read;
                     }
-                    if (
-                      fn.name !== "plan_update" ||
-                      !fn.parameters?.properties?.expectedVersion
-                    )
-                      return tool;
-                    const bound = {
-                      ...fn,
-                      parameters: {
-                        ...fn.parameters,
-                        properties: {
-                          ...fn.parameters.properties,
-                          expectedVersion: {
-                            ...fn.parameters.properties.expectedVersion,
-                            type: "integer",
-                            enum: [planVersion],
-                          },
-                        },
-                      },
-                    };
-                    return tool.function ? { ...tool, function: bound } : bound;
+                    return tool;
                   });
                 }
                 if (computerAccess && Array.isArray(body.messages))
@@ -3573,6 +3552,19 @@ export class PiAgentRuntime implements AgentRuntime {
                   body.messages = sourcePages(body.messages);
                 if (Array.isArray(body.messages)) {
                   const instructions =
+                    [
+                      temporaryHint,
+                      temp?.directory
+                        ? "Temporary directory: " +
+                          JSON.stringify(temp.directory)
+                        : "",
+                      initialScope.mode === "code"
+                        ? "Plan expectedVersion=" + planVersion
+                        : "",
+                    ]
+                      .filter(Boolean)
+                      .join("\n") +
+                    "\n" +
                     (initialScope.mode === "code" &&
                     !devices.windowTask &&
                     !focusSearch
@@ -3680,19 +3672,14 @@ export class PiAgentRuntime implements AgentRuntime {
                   delete body.max_tokens;
                 delete body.max_completion_tokens;
                 finishPayload(body, c.messages, policy);
-                if (
-                  input.contextLimit &&
-                  !contextBudget(
-                    input.model,
-                    JSON.stringify({
-                      messages: body.messages,
-                      tools: body.tools,
-                    }),
-                    input.contextLimit,
-                    Number(input.reasoning?.max_tokens) || undefined,
-                  ).fits
-                )
+                const { fits, estimate, common } = meter(body);
+                if (input.contextLimit && !fits)
                   throw new ExecutionError("CONTEXT_LIMIT");
+                measured.estimatedReuse += common;
+                measured.estimatedInput += estimate.tokens;
+                await sql`UPDATE chat_runs SET context_estimate=${JSON.stringify(estimate)}::jsonb WHERE id=${input.id}::uuid AND status='running' AND lease IS NOT DISTINCT FROM ${runLease ?? null}::uuid`.execute(
+                  db,
+                );
                 return body;
               },
               apiKey: input.connection.key || "local-no-key",
@@ -3844,15 +3831,6 @@ export class PiAgentRuntime implements AgentRuntime {
             policy = turnPolicy(turns, maxSteps, fresh.remaining_ms, limits);
             if (policy.final && team?.pending)
               messages = [...messages, ...(await team.settle())];
-            const budget = contextBudget(
-              input.model,
-              JSON.stringify(messages),
-              input.contextLimit,
-              Number(input.reasoning?.max_tokens) || undefined,
-            );
-            await sql`UPDATE chat_runs SET context_estimate=${JSON.stringify({ tokens: contextTokens(input.model, messages), inputBudget: budget.inputBudget, contextTokens: budget.contextTokens, outputTokens: budget.outputTokens, safetyTokens: budget.safetyTokens, method: "estimated" })}::jsonb WHERE id=${input.id}::uuid AND status='running' AND lease IS NOT DISTINCT FROM ${runLease ?? null}::uuid`.execute(
-              db,
-            );
             await journalOperation(async () => roundJournal?.begin(messages));
             return { context: { ...context, messages } };
           }

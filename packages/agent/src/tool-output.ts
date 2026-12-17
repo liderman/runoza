@@ -61,7 +61,7 @@ export function observationJson(text: string, failed = false) {
 
 const bodies: Record<string, string> = {
   read_file: "content",
-  temp_files: "content",
+
   files_read: "content",
   skills_resource: "content",
   skills_read: "instructions",

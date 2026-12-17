@@ -15,6 +15,32 @@ const config = {
   generation: randomUUID(),
 };
 test(
+  "Open Terminal reuses a live file channel without shell fallback",
+  { skip: !process.env.TEST_TERMINAL_TOKEN, timeout: 30000 },
+  async () => {
+    const adapter = new OpenTerminalAdapter(
+      {
+        ...config,
+        url: process.env.TEST_TERMINAL_URL!,
+        token: process.env.TEST_TERMINAL_TOKEN!,
+        workspaceRoot: "/tmp",
+      },
+      async () => {},
+    );
+    const signal = AbortSignal.timeout(25000);
+    const name = "file-session-" + randomUUID();
+    adapter.execute = async () => {
+      throw Error("unexpected shell fallback");
+    };
+    try {
+      await adapter.writeFile(name, "hello\n", null, signal);
+      assert.equal((await adapter.readFile(name, signal)).content, "hello\n");
+    } finally {
+      await adapter.fileSession?.close();
+    }
+  },
+);
+test(
   "executor: lost reply is never replayed; lost status triggers cancellation",
   { timeout: 20000 },
   async () => {

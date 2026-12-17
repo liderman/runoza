@@ -518,6 +518,7 @@ export async function attemptAutomaticApproval(
     ? "POLICY_REQUIRES_HUMAN"
     : hardBoundary(a.tool, a.input);
   let requireReview = false;
+  let projectInspection = false;
   if (!boundary) {
     const task =
       (
@@ -527,6 +528,15 @@ export async function attemptAutomaticApproval(
           db,
         )
       ).rows[0]?.content ?? "";
+    // Only consider structured reads when the current request explicitly
+    // calls for project work. Shell, MCP and external effects never qualify.
+    projectInspection =
+      /(?:\b(?:inspect|explore|review|analyse|analyze|search|examine|in|inside|throughout) (?:this |the |our |my )?(?:entire |whole )?(?:project|repository|repo|codebase|workspace)\b|(?:изучи|проверь|исследуй|проанализируй|в|по) (?:этом |этот |весь )?(?:проект|репозитор|рабоч(?:ей|ую) папк))/iu.test(
+        task,
+      ) &&
+      !/(?:\b(?:except|exclude|forbidden|(?:do not|don.t|never|avoid|without) (?:open|read|view|inspect|touch|search|list|explore|use|look|access(?! (?:the )?(?:internet|network)))\w*|only(?! local\b)|limited to|restricted to)\b|кроме|исключи|не (?:читай|смотри|открывай|используй|трогай|проверяй)|только|огранич|запрещ)/iu.test(
+        task,
+      );
     if (outsideRequest(task, a.tool, a.input, operations))
       boundary = "OUTSIDE_REQUEST";
     else if (
@@ -709,12 +719,42 @@ export async function attemptAutomaticApproval(
               trx,
             )
           ).rows[0];
-      if (!trusted && !grant) return false;
-      const reason = trusted
-        ? "TRUSTED_CAPABILITY"
-        : grant?.matcher
-          ? "RELATED_SCOPE_MATCH"
-          : "EXACT_SCOPE_MATCH";
+      // Reuse a positive workspace inspection decision only within this run
+      // and the same user input. Each action still has its own live ACL,
+      // explicit-deny check, audit row and restricted path filter.
+      const inspection =
+        !trusted &&
+        !grant &&
+        projectInspection &&
+        live.approval_mode === "arbiter" &&
+        live.user_message_id === a.user_message_id &&
+        !suspicious.length &&
+        ["read_file", "workspace_search", "workspace_list"].includes(a.tool) &&
+        operations?.length === 1 &&
+        operations[0] === "read" &&
+        (
+          await sql`SELECT 1 FROM code_actions prev JOIN permission_decisions d ON d.action_id=prev.id
+        JOIN permission_settings ps ON ps.organization_id=${a.organization_id}::uuid AND ps.enabled
+        AND d.provider_id=ps.provider_id AND d.model=ps.model
+        JOIN provider_connections pc ON pc.id=ps.provider_id AND pc.enabled AND pc.organization_id=ps.organization_id
+        JOIN provider_models pm ON pm.provider_id=pc.id AND pm.id=ps.model AND pm.enabled
+        JOIN messages m ON m.id=${a.user_message_id}::uuid AND m.created_at<=prev.created_at
+        WHERE prev.run_id=${a.run_id}::uuid AND prev.tool IN ('read_file','workspace_list','workspace_search') AND prev.status IN ('approved','running','completed')
+        AND d.review->'effects'='["read"]'::jsonb
+        AND d.source='arbiter' AND d.decision='allow' AND d.reason_code='ARBITER_ALLOWED'
+        AND NOT EXISTS(SELECT 1 FROM code_actions blocked WHERE blocked.run_id=prev.run_id AND blocked.status='denied')
+        AND NOT EXISTS(SELECT 1 FROM permission_grants g WHERE g.blocked AND g.owner_id=${a.owner_id}::uuid AND g.workspace_key=${scopeKey(a)}
+         AND g.revoked_at IS NULL AND g.expires_at>now() AND g.action_hash=${hash(a)})
+        LIMIT 1`.execute(trx)
+        ).rows.length > 0;
+      if (!trusted && !grant && !inspection) return false;
+      const reason = inspection
+        ? "SCOPED_INSPECTION"
+        : trusted
+          ? "TRUSTED_CAPABILITY"
+          : grant?.matcher
+            ? "RELATED_SCOPE_MATCH"
+            : "EXACT_SCOPE_MATCH";
       const changed =
         await sql`UPDATE code_actions SET status='approved',decided_at=now() WHERE id=${a.id}::uuid AND status='pending' AND input=${a.input} AND tool=${a.tool} RETURNING id`.execute(
           trx,

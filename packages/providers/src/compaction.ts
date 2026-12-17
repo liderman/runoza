@@ -1,6 +1,10 @@
 import type { GenerationHooks } from "./recovery.ts";
 import type { Message } from "@earendil-works/pi-ai";
-import { contextLimits, countContextTokens } from "./context-budget.ts";
+import {
+  contextLimits,
+  countContextTokens,
+  messageTokens,
+} from "./context-budget.ts";
 import { generate, ProviderError } from "./index.ts";
 export type { Message as ContextMessage } from "@earendil-works/pi-ai";
 
@@ -67,30 +71,28 @@ export function historyMessages(
 }
 export function contextTokens(model: string, messages: Message[]): number {
   // Omit billing/transport metadata; include tool declarations and actual model content.
-  return countContextTokens(
-    JSON.stringify(
-      messages.map((m) => {
-        if (m.role === "assistant") return { role: m.role, content: m.content };
-        if (m.role === "toolResult")
-          return {
-            role: m.role,
-            toolCallId: m.toolCallId,
-            toolName: m.toolName,
-            content: m.content,
-            isError: m.isError,
-          };
-        return m.role === "system"
-          ? {
-              role: m.role,
-              content: m.content,
-              sections: m.sections,
-              toolsAdded: m.toolsAdded,
-              toolsRemoved: m.toolsRemoved,
-            }
-          : { role: m.role, content: m.content };
-      }),
-    ),
+  return messageTokens(
     model,
+    messages.map((m) => {
+      if (m.role === "assistant") return { role: m.role, content: m.content };
+      if (m.role === "toolResult")
+        return {
+          role: m.role,
+          toolCallId: m.toolCallId,
+          toolName: m.toolName,
+          content: m.content,
+          isError: m.isError,
+        };
+      return m.role === "system"
+        ? {
+            role: m.role,
+            content: m.content,
+            sections: m.sections,
+            toolsAdded: m.toolsAdded,
+            toolsRemoved: m.toolsRemoved,
+          }
+        : { role: m.role, content: m.content };
+    }),
   );
 }
 export function compactionLimits(

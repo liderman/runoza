@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   contextBudget,
+  requestMeter,
   contextLimits,
   countContextTokens,
 } from "../../packages/providers/src/context-budget.ts";
@@ -91,5 +92,42 @@ test("provider request guard rejects oversized wire payload before network acces
     },
     (error: unknown) =>
       error instanceof ProviderError && error.code === "CONTEXT_LIMIT",
+  );
+});
+
+test("context ledger recognizes an unchanged prefix and detects in-place edits", () => {
+  const meter = requestMeter("qwen", 10000, 500);
+  const body = {
+    tools: [{ name: "read_file" }],
+    messages: [
+      { role: "system", content: "stable" },
+      { role: "user", content: "input" },
+      { role: "assistant", content: "hello" },
+      { role: "tool", content: "text" },
+      { role: "system", content: "dynamic" },
+    ],
+  };
+  const initial = meter(body);
+  assert.equal(initial.common, 0);
+  assert.ok(Object.values(initial.estimate.parts).every((v) => v > 0));
+  body.messages[4]!.content = "another status";
+  const later = meter(structuredClone(body));
+  assert.equal(
+    later.common,
+    initial.estimate.tokens - initial.estimate.parts.dynamic,
+  );
+  body.messages[1]!.content = "other question";
+  assert.equal(
+    meter(body).common,
+    initial.estimate.parts.system + initial.estimate.parts.tools,
+  );
+  assert.equal(requestMeter("qwen", 10000, 500)(body).common, 0);
+  assert.equal(
+    requestMeter(
+      "qwen",
+      1500,
+      512,
+    )({ messages: [{ role: "user", content: " long".repeat(3000) }] }).fits,
+    false,
   );
 });

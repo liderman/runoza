@@ -52,6 +52,19 @@ export async function installResource(
     throw new ExecutionError("FILE_CONFLICT");
   if (executor.installBytes)
     return executor.installBytes(path, bytes, expectedHash, signal);
+  if (
+    bytes.length <= 60000 &&
+    executor.writeFile &&
+    Buffer.from(bytes.toString("utf8")).equals(bytes)
+  ) {
+    await executor.writeFile(
+      path,
+      bytes.toString("utf8"),
+      expectedHash,
+      signal,
+    );
+    return;
+  }
   const transfer = randomUUID(),
     code = Buffer.from(script).toString("base64");
   async function run(payload: Record<string, unknown>, requestSignal = signal) {

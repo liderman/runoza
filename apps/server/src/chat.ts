@@ -1002,7 +1002,6 @@ export async function registerChat(
           db,
         )
       ).rows;
-      let canPreviewRollback = false;
       const viewer = await ctx.identity(req);
       const hasRollbacks = Boolean(
         (
@@ -1011,20 +1010,8 @@ export async function registerChat(
           )
         ).rows.length,
       );
-      if (
-        process.env.RUNOZA_ROLLBACK_PREVIEW === "true" &&
-        !["queued", "running"].includes(run.status)
-      ) {
-        const u = await ctx.identity(req);
-        try {
-          await workspaceOwner(db, u.id, run.conversation_id);
-          canPreviewRollback = true;
-        } catch {
-          /* Saved review remains available without live workspace access. */
-        }
-      }
       return {
-        canPreviewRollback,
+        canPreviewRollback: false,
         hasRollbacks,
         status: run.status,
         changes: rows.slice(0, 100),

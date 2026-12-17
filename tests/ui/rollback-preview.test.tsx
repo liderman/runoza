@@ -258,7 +258,7 @@ test("failed cancellation retains the pending job and reports the error", async 
   expect(screen.getByRole("button", { name: "Cancel check" })).toBeTruthy();
 });
 for (const enabled of [false, true])
-  test(`saved review ${enabled ? "offers" : "hides"} preview without automatic workspace reads`, async () => {
+  test(`saved review hides retired preview, legacy flag ${enabled}`, async () => {
     const user = userEvent.setup(),
       calls: string[] = [];
     vi.stubGlobal(
@@ -307,7 +307,7 @@ for (const enabled of [false, true])
           name: "Preview rollback of entire run",
         }),
       ),
-    ).toBe(enabled);
+    ).toBe(false);
     expect(
       calls.every((c) => c.includes("/changes") || c.includes("/rollbacks")),
     ).toBe(true);

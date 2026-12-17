@@ -352,7 +352,7 @@ export class ScratchHistory {
       return "Not executed. You have already read a test suite in this language. Prefer adding the regression there with edit_file, using its fixtures and assertion style. A new file can be outside the selected package or test filter. If a separate permanent file is needed, verify its location and package, then resubmit it for normal approval.";
     return this.count > 1
       ? "Not executed. You keep rewriting the same diagnostic file. Stop the diagnostic loop. Compare the last failed assertion with the requested behavior, fix the implementation or test fixture, and run the project's focused tests directly. If blocked, report the exact failure. An explicit retry still requires normal review."
-      : "Not executed. This looks like a temporary diagnostic file. Put the regression assertion in the project's test suite and run it directly. Use temp_files for disposable diagnostics without cleanup approval. If this path is required, resubmit the action for normal review.";
+      : "Not executed. This looks like a temporary diagnostic file. Put the regression assertion in the project's test suite and run it directly. Use $RUNOZA_TMPDIR with regular file tools for disposable diagnostics without cleanup approval. If this path is required, resubmit the action for normal review.";
   }
 }
 

@@ -1165,7 +1165,7 @@ test(
               assert.ok(JSON.stringify(child[0]?.messages).includes(root));
               for (const request of [requests[0], child[0]]) {
                 assert.ok(
-                  JSON.stringify(request?.tools).includes(
+                  !JSON.stringify(request?.tools).includes(
                     '"name":"temp_files"',
                   ),
                 );

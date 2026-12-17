@@ -47,16 +47,7 @@ export function codingClock(timeZone: string | undefined, request: string) {
 }
 
 export function withClock(messages: unknown[], clock: string) {
-  const first = messages[0] as { role?: string; content?: unknown } | undefined;
-  if (
-    (first?.role === "system" || first?.role === "developer") &&
-    typeof first.content === "string"
-  )
-    return [
-      { ...first, content: first.content + "\n\n" + clock },
-      ...messages.slice(1),
-    ];
-  return [{ role: "system", content: clock }, ...messages];
+  return [...messages, { role: "system", content: clock }];
 }
 
 // Focus only high-confidence public requests. Other tasks keep normal tool

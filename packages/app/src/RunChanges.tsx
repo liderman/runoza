@@ -1,6 +1,5 @@
 import { RevisionComposerContext } from "./revision-composer.tsx";
-import { RollbackPreview } from "./RollbackPreview.tsx";
-import { RollbackHistory } from "./RollbackApply.tsx";
+
 import {
   referenceInput,
   MAX_REFERENCE_LINES,
@@ -265,23 +264,10 @@ function RunChanges({
     <Flex direction="column" gap="spacing-3">
       <Text variant="caption-2" color="secondary">
         {s(
-          "Здесь можно сравнить версии файлов и подготовить откат управляемых правок.",
-          "Compare file versions and preview a rollback of managed edits.",
+          "Для новых правок сохраняются пути и контрольные суммы. Сравнение доступно для ранее сохранённых версий.",
+          "New changes retain paths and hashes. Earlier saved versions can still be compared.",
         )}
       </Text>
-      {query.data.pages[0]?.canPreviewRollback && !active && !filter && (
-        <RollbackPreview
-          api={api}
-          runId={run.id}
-          locale={locale}
-          onSelect={choose}
-        />
-      )}
-      {!filter &&
-        (query.data.pages[0]?.canPreviewRollback ||
-          query.data.pages[0]?.hasRollbacks) && (
-          <RollbackHistory api={api} runId={run.id} locale={locale} />
-        )}
       <Text variant="caption-2">
         {active
           ? s(

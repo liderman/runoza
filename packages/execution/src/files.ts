@@ -144,7 +144,72 @@ if 'conversation' in p:
   print(json.dumps(p['root']));os.close(fd);os.close(root);sys.exit()
 
 try:
- if op=='write':
+ if op=='search':
+  import re,codecs,fnmatch
+  a=p['search'];query=a['query'];start=p['path'];queue=[start];used=skipped=0
+  result=dict(matches=[],truncated=False,scannedBytes=0,scannedFiles=0,unreadable=0)
+  private=re.compile(r'^(\.env(\..*)?|\.ssh|\.aws|\.git|\.agents|\.codex|\.claude|\.runoza|secrets?|credentials?)$',re.I)
+  protected=re.compile(r'^(AGENTS\.md|CLAUDE\.md|QWEN\.md|SKILL\.md|package\.json|Makefile|Dockerfile|node_modules|id_rsa|id_ed25519|.*\.(pem|p12|pfx|key|kdbx))$',re.I)
+  def allowed(name):
+   return not (not name or name in ('.','..','node_modules','dist','build') or name.startswith('.runoza-') or private.match(name) or re.search(r'[\\:\x00-\x1f\x7f\ud800-\udfff]',name) or (a['trustedOnly'] and (name.startswith('.') or protected.match(name))))
+  def scanfile(f,path):
+   global used,skipped
+   info=os.fstat(f)
+   if not stat.S_ISREG(info.st_mode):return
+   if 'conversation' in p and info.st_nlink!=1:raise ValueError('FILE_PATH')
+   h=hashlib.sha256();decoder=codecs.getincrementaldecoder('utf-8-sig')()
+   pending=[];line=1;carry='';matched=False;extra=removed=0;more=False
+   result['scannedBytes']+=info.st_size
+   left=info.st_size
+   while left:
+    b=os.read(f,min(left,65536))
+    if not b:raise ValueError('FILE_CONFLICT')
+    left-=len(b);h.update(b)
+    text=decoder.decode(b,final=not left)
+    if '\x00' in text:return
+    if more:continue
+    for i,chunk in enumerate(text.split('\n')):
+     if i:line+=1;carry='';matched=False
+     if matched:continue
+     value=carry+chunk;at=value.find(query)
+     if at<0:carry=value[-len(query)-100:];continue
+     matched=True
+     if skipped+removed<a['offset']:removed+=1;continue
+     begin=max(0,at-100)
+     hit=dict(path=path,line=line,text=value[begin:max(begin+500,at+len(query))],sha256='0'*64)
+     cost=len(json.dumps(hit,ensure_ascii=False).encode())+32
+     if len(result['matches'])+len(pending)>=a['limit'] or ((pending or result['matches']) and used+extra+cost>a['pageChars']):
+      more=True;break
+     pending.append(hit);extra+=cost
+   if os.fstat(f).st_mtime_ns!=info.st_mtime_ns:raise ValueError('FILE_CONFLICT')
+   for hit in pending:hit['sha256']=h.hexdigest()
+   result['scannedFiles']+=1;result['matches'].extend(pending)
+   result['truncated']=more;used+=extra;skipped+=removed
+  for directory in queue:
+   if result['truncated']:break
+   d=os.dup(root)
+   try:
+    for part in directory.split('/') if directory else []:
+     assert allowed(part),'FILE_PATH'
+     n=os.open(part,os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW,dir_fd=d);os.close(d);d=n
+    for name in sorted(os.listdir(d)):
+     if result['truncated']:break
+     if not allowed(name):continue
+     path=directory+'/'+name if directory else name
+     if len(path)>512:result['unreadable']+=1;continue
+     try:
+      st=os.stat(name,dir_fd=d,follow_symlinks=False)
+      if stat.S_ISDIR(st.st_mode):queue.append(path)
+      elif stat.S_ISREG(st.st_mode) and fnmatch.fnmatchcase(path[len(start)+1:] if start else path,a['glob']):
+       f=os.open(name,os.O_RDONLY|os.O_NONBLOCK|os.O_NOFOLLOW,dir_fd=d)
+       try:scanfile(f,path)
+       finally:os.close(f)
+     except UnicodeDecodeError:pass
+     except (ValueError,OSError):result['unreadable']+=1
+   except OSError:result['unreadable']+=1
+   finally:os.close(d)
+  print(json.dumps(result,ensure_ascii=False))
+ elif op=='write':
   data=base64.b64decode(p['chunk'],validate=True);assert len(data)<=60000,'FILE_SIZE'
   print(json.dumps(dict(sha256=atomic_write(root,parts,data,p['expectedHash'],p.get('append',False),splice=p.get('splice')))))
  else:
@@ -216,6 +281,7 @@ except BaseException:
  raise
 finally: os.close(fd);os.close(root)
 `;
+const code = Buffer.from(script).toString("base64");
 export async function fileOperation<T>(
   executor: Executor,
   op: string,
@@ -223,7 +289,7 @@ export async function fileOperation<T>(
   args: Record<string, unknown>,
   signal: AbortSignal,
 ): Promise<T> {
-  workspacePath(path, op === "list" || op === "temp");
+  workspacePath(path, op === "list" || op === "temp" || op === "search");
   // Bound argv even when the fragment contains many escaped control bytes.
   if (op === "write" && typeof args.content === "string") {
     const { content, ...other } = args;
@@ -239,12 +305,13 @@ export async function fileOperation<T>(
       root: executor.workspaceRoot ?? "/tmp/workspace",
     }),
   ).toString("base64");
-  const code = Buffer.from(script).toString("base64");
-  const r = await executor.execute(
-    `python3 -c 'import base64;exec(base64.b64decode("${code}"))' ${payload}`,
-    signal,
-    async () => {},
-  );
+  const r =
+    (await executor.fileSession?.run(code, payload, signal)) ??
+    (await executor.execute(
+      `python3 -c 'import base64;exec(base64.b64decode("${code}"))' ${payload}`,
+      signal,
+      async () => {},
+    ));
   if (r.exitCode !== 0)
     throw new ExecutionError(
       r.output.includes("RUNOZA_FILE_OUTCOME_UNKNOWN") ||

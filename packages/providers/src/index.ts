@@ -12,8 +12,10 @@ export {
   contextLimits,
   contextBudget,
   countContextTokens,
+  requestMeter,
+  messageTokens,
 } from "./context-budget.ts";
-import { contextBudget } from "./context-budget.ts";
+import { requestMeter } from "./context-budget.ts";
 import { startSpan, failure } from "@runoza/telemetry";
 import { referenceModel } from "./catalog.ts";
 export {
@@ -158,6 +160,9 @@ async function* generateInternal(
   contextLimit?: number | null,
   contextMessages?: Message[],
   generation?: GenerationControl,
+  onEstimate?: (
+    estimate: ReturnType<ReturnType<typeof requestMeter>>["estimate"],
+  ) => Promise<void>,
 ) {
   const model: Model<"openai-completions"> = {
     id: modelId,
@@ -212,27 +217,27 @@ async function* generateInternal(
               : Date.now(),
           },
     );
+  const meter = requestMeter(
+    modelId,
+    contextLimit,
+    Number(reasoning.max_tokens) || undefined,
+  );
   let done = false;
   for await (const e of managedStream(
     model,
     normalizeContext({ messages, systemPrompt }),
     {
-      onPayload: (payload) => {
+      onPayload: async (payload) => {
         const body = { ...(payload as Record<string, unknown>), ...reasoning };
         if (contextMessages) addMessageTimes(body, messages);
         // pi supplies its own fallback even when no catalog limit is known.
         if (reasoning.max_tokens === undefined) delete body.max_tokens;
         delete body.max_completion_tokens;
-        if (
-          contextLimit &&
-          !contextBudget(
-            modelId,
-            JSON.stringify({ messages: body.messages, tools: body.tools }),
-            contextLimit,
-            Number(reasoning.max_tokens) || undefined,
-          ).fits
-        )
-          throw new ProviderError("CONTEXT_LIMIT");
+        if (contextLimit || onEstimate) {
+          const { fits, estimate } = meter(body);
+          if (contextLimit && !fits) throw new ProviderError("CONTEXT_LIMIT");
+          await onEstimate?.(estimate);
+        }
         return body;
       },
       apiKey: c.key || "local-no-key",
@@ -263,6 +268,17 @@ async function* generateInternal(
                 input: e.message.usage.input,
                 output: e.message.usage.output,
                 totalTokens: e.message.usage.totalTokens,
+                ...(onEstimate
+                  ? {
+                      reported: true,
+                      lastInputTokens:
+                        e.message.usage.input +
+                        e.message.usage.cacheRead +
+                        e.message.usage.cacheWrite,
+                      cacheRead: e.message.usage.cacheRead || undefined,
+                      cacheWrite: e.message.usage.cacheWrite || undefined,
+                    }
+                  : {}),
               }
             : null,
         reason: e.reason,

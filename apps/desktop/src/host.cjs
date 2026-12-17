@@ -85,8 +85,11 @@ function createHost({ approve, pty, sources }) {
     if (typeof command !== "string" || command.length > 65536)
       throw Error("COMMAND_SIZE");
     if (!(await approve(root, command))) throw Error("LOCAL_ACTION_DENIED");
-    const temp = conversation
-      ? { RUNOZA_TMPDIR: await temporaryDirectory(conversation) }
+    const dir = conversation
+      ? await temporaryDirectory(conversation)
+      : undefined;
+    const temp = dir
+      ? { RUNOZA_TMPDIR: dir, TMPDIR: dir, TEMP: dir, TMP: dir }
       : {};
     if (generation !== epoch || cancelled.has(id))
       throw Error("EXECUTION_CANCELLED");
@@ -185,8 +188,22 @@ function createHost({ approve, pty, sources }) {
       }
       return {
         directory,
-        result: await action(directory, "files." + p.action, p, id),
+        result: await action(
+          directory,
+          p.action === "write" && p.splice
+            ? "files.splice"
+            : "files." + p.action,
+          p,
+          id,
+        ),
       };
+    }
+    if (operation === "files.search") {
+      return require("./workspace-search.cjs").search(
+        p,
+        checkActive,
+        (relative) => safePath(root, relative),
+      );
     }
     if (operation === "files.searchBatch") {
       if (!Array.isArray(p.paths) || p.paths.length > 20)

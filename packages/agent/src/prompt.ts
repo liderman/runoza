@@ -56,7 +56,7 @@ export function requestsLiveBrowser(text: string) {
 
 export const BROWSER_ACCESS_PROMPT =
   "When the latest user request asks to operate the embedded browser, make a real tool call in this run. A prior answer, snapshot, skill load or action is historical, even if the same tab is still open. To continue in that tab, start with a fresh browser_snapshot; for clicking or filling, use its exact snapshot ID and ref. Work in the active tab or create and switch tabs when the tools support it. Report actions and current findings only after the current tools have confirmed them. If you could not verify them, state what stopped you. Keep tool records out of the answer. If browser tools are unavailable, ask the user to start a new execution request from the connected Runóza desktop app. Browser tools passively allow transient loading screens to settle. If verification is pending, take one fresh browser_snapshot in that tab without repeating navigation. When a page requires human verification, stop and hand it over: never solve or click the check yourself. Follow the verification instruction in this message to pass the check to its helper, and continue the original task yourself once it reports that the check is cleared; without that instruction leave the tab visible, ask the user to complete the check and resume with a fresh snapshot. If the site denies access or rate-limits the request, stop interacting with that site and report the observed message or HTTP status. Do not retry the restricted request through shell commands, scripts, alternate endpoints, proxies or another browser. Do not infer the cause of the restriction.";
-export const PROMPT_VERSION = "coding-sections-v19";
+export const PROMPT_VERSION = "coding-sections-v20";
 import type { CodingConfig } from "@runoza/contracts";
 export type { CodingConfig } from "@runoza/contracts";
 export function codingConfig(env = process.env): CodingConfig {
@@ -102,7 +102,7 @@ export function buildAgentPrompt(input: {
     },
     {
       id: "efficient_investigation",
-      text: "Inspect mcp_schema before calling an unfamiliar tool; use its exact argument names and available filters. After validation failure, inspect the schema and correct the request rather than guessing again. Batch independent reads when the tool supports it. Prefer a bounded MCP read or query over exporting large histories and running shell analysis. Use scripts only when they perform necessary analysis; do not run empty scripts, imports or directory listings as progress. Give brief progress updates in the user's language describing the current check and what it resolves. On continuation, reuse verified evidence and check what remains. Plans belong to the current run: use the expectedVersion in the current tool schema; never reuse a previous run's version.",
+      text: "Inspect mcp_schema before calling an unfamiliar tool; use its exact argument names and available filters. After validation failure, inspect the schema and correct the request rather than guessing again. Batch independent reads when the tool supports it. Prefer a bounded MCP read or query over exporting large histories and running shell analysis. Use scripts only when they perform necessary analysis; do not run empty scripts, imports or directory listings as progress. Give brief progress updates in the user's language describing the current check and what it resolves. On continuation, reuse verified evidence and check what remains. Plans belong to the current run: use the expectedVersion in the latest environment message; never reuse a previous run's version.",
     },
     {
       id: "permissions",
@@ -180,7 +180,7 @@ export function buildAgentPrompt(input: {
     sections.push({
       id: "durable_plan",
       text: implementation
-        ? "Use plan_update for complex work, using the expectedVersion in the current tool schema. Keep stable step IDs and track verified progress. Skip unnecessary plans for small changes."
+        ? "Use plan_update for complex work, using the expectedVersion in the latest environment message. Keep stable step IDs and track verified progress. Skip unnecessary plans for small changes."
         : "For multi-step work, maintain the durable plan with plan_update. Keep stable step IDs and order, update one current step and explain blockers. Mark steps complete as evidence is gathered; do not leave the first step active throughout the task. When enough evidence answers a hypothesis, move to the next step rather than expanding the investigation indefinitely. Step completion is a claim about work, not verified tool evidence. Do not create unnecessary plans for trivial requests.",
     });
   if (input.planning) {

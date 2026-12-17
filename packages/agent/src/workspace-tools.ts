@@ -44,7 +44,10 @@ export interface SearchInput {
 }
 /** Page matching lines, not filesystem work. Never follow links. */
 export async function workspaceSearch(
-  executor: Executor,
+  executor: Pick<
+    Executor,
+    "listFiles" | "listPage" | "readFile" | "readSearchFiles" | "searchPage"
+  >,
   args: SearchInput,
   signal: AbortSignal,
   trustedOnly = false,
@@ -95,6 +98,48 @@ export async function workspaceSearch(
     }
     while (pattern[j] === "*") j++;
     return j === pattern.length;
+  }
+  const excluded = [
+    "symlinks",
+    "binary",
+    "private or out-of-scope paths",
+    ".git",
+    "node_modules",
+    ".runoza",
+    ".runoza-*",
+    "dist",
+    "build",
+  ];
+  const permitted = (path: string) =>
+    trustedOnly
+      ? groupPermission("read_file", path)
+      : permissionPattern("read_file", path);
+  if (root && !permitted(root)) throw new ExecutionError("FILE_PATH");
+  if (executor.searchPage) {
+    const page = await executor.searchPage(
+      { path: root, query, glob, offset, limit, trustedOnly, pageChars },
+      signal,
+    );
+    if (page) {
+      if (
+        !Array.isArray(page.matches) ||
+        page.matches.length > limit ||
+        page.matches.some(
+          (hit) =>
+            !permitted(hit.path) ||
+            (root && !hit.path.startsWith(root + "/")) ||
+            !matchesPath(hit.path.slice(root ? root.length + 1 : 0)) ||
+            !hit.text.includes(query) ||
+            !/^[a-f0-9]{64}$/.test(hit.sha256),
+        )
+      )
+        throw new ExecutionError("FILE_UNAVAILABLE");
+      return {
+        ...page,
+        nextOffset: page.truncated ? offset + page.matches.length : null,
+        excluded,
+      };
+    }
   }
   const matches: {
     path: string;
@@ -282,17 +327,7 @@ export async function workspaceSearch(
     unreadable,
     scannedBytes: bytes,
     scannedFiles,
-    excluded: [
-      "symlinks",
-      "binary",
-      "private or out-of-scope paths",
-      ".git",
-      "node_modules",
-      ".runoza",
-      ".runoza-*",
-      "dist",
-      "build",
-    ],
+    excluded,
     matches,
   };
 }

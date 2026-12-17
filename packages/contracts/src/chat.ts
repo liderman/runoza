@@ -30,6 +30,10 @@ export interface ChatMessage {
   created_at: string;
 }
 export interface ContextEstimate {
+  parts?: Record<
+    "system" | "tools" | "user" | "assistant" | "results" | "dynamic",
+    number
+  >;
   tokens: number;
   inputBudget: number;
   contextTokens: number;
@@ -111,6 +115,8 @@ export interface ChatRun {
     lastInputTokens?: number;
     reported?: boolean;
     cacheRead?: number;
+    estimatedReuse?: number;
+    estimatedInput?: number;
     cacheWrite?: number;
   } | null;
 }

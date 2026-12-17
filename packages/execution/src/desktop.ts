@@ -75,7 +75,7 @@ export async function desktopLease(
         }
         if (!j || ["failed", "unknown", "cancelled"].includes(j.status))
           throw new ExecutionError(j?.error_code ?? "EXECUTION_UNKNOWN");
-        await delay(100, undefined, { signal });
+        await delay(i < 4 ? 25 : 100, undefined, { signal });
       }
       throw new ExecutionError("EXECUTION_UNKNOWN");
     } finally {
@@ -191,6 +191,25 @@ export async function desktopLease(
       return Array.isArray(value)
         ? value.slice(offset, offset + 500)
         : value.entries;
+    },
+    async searchPage(request, signal) {
+      try {
+        return await rpc("files.search", request, signal);
+      } catch (error) {
+        signal.throwIfAborted();
+        // Hosts predating native search still have paged reads.
+        if (
+          error instanceof ExecutionError &&
+          [
+            "LOCAL_EXECUTION_FAILED",
+            "UNKNOWN_OPERATION",
+            "UNSUPPORTED",
+            "FILE_PATH",
+          ].includes(error.code)
+        )
+          return null;
+        throw error;
+      }
     },
     async readSearchFiles(paths, _bytes, signal) {
       const samples = await rpc("files.searchBatch", { paths }, signal);

@@ -45,6 +45,32 @@ export function ContextMeter({
   if (!run) return null;
   const ru = locale === "ru";
   const { estimate, lastInput } = contextPresentation(run, sameModel);
+  const rows = [
+    ["system", ru ? "Системные инструкции" : "System prompt", "info"],
+    ["tools", ru ? "Описание инструментов" : "Tool definitions", "misc"],
+    ["user", ru ? "Ввод пользователя" : "User input", "success"],
+    ["assistant", ru ? "Ответы и вызовы" : "Assistant and calls", "danger"],
+    ["results", ru ? "Результаты инструментов" : "Tool results", "warning"],
+    [
+      "dynamic",
+      ru ? "Переменные и статусы" : "Environment and status",
+      "default",
+    ],
+  ] as const;
+  const sectors = rows.map(([name, label, theme]) => ({
+    label,
+    theme,
+    value: estimate?.parts?.[name] ?? 0,
+  }));
+  const usage = run.usage;
+  const reported = finite(usage?.cacheRead) && !!usage?.reported;
+  const reused = reported ? usage?.cacheRead : usage?.estimatedReuse;
+  const fresh =
+    reported && usage
+      ? usage.input + (usage.cacheWrite ?? 0)
+      : finite(usage?.estimatedInput) && finite(reused)
+        ? Math.max(0, usage.estimatedInput - reused)
+        : undefined;
   const f = (n: number) => n.toLocaleString(locale);
   const compacting = ["pending", "running"].includes(
     run.compaction_state ?? "",
@@ -144,6 +170,45 @@ export function ContextMeter({
                     />
                   </div>
                 </div>
+                {estimate.parts &&
+                  estimate.tokens > 0 &&
+                  sectors.every((r) => finite(r.value)) && (
+                    <>
+                      <Text variant="subheader-1">
+                        {ru ? "Состав запроса" : "Request breakdown"}
+                      </Text>
+                      <Progress
+                        size="m"
+                        stack={sectors.map(({ theme, value }) => ({
+                          theme,
+                          value: (value / estimate.tokens) * 100,
+                        }))}
+                      />
+                      {sectors.map(({ label, value, theme }) => (
+                        <div key={label}>
+                          <Flex justifyContent="space-between" gap="spacing-2">
+                            <Text variant="caption-2">{label}</Text>
+                            <Text variant="caption-2">
+                              {f(value)} ·{" "}
+                              {((value * 100) / estimate.tokens).toLocaleString(
+                                locale,
+                                { maximumFractionDigits: 1 },
+                              )}
+                              %
+                            </Text>
+                          </Flex>
+                          <Progress
+                            size="xs"
+                            theme={theme}
+                            value={Math.min(
+                              100,
+                              (value / estimate.tokens) * 100,
+                            )}
+                          />
+                        </div>
+                      ))}
+                    </>
+                  )}
                 <Text variant="caption-2">
                   {ru ? "Локальная оценка входа" : "Local input estimate"}:{" "}
                   {f(estimate.tokens)} · {ru ? "бюджет входа" : "input budget"}:{" "}
@@ -186,6 +251,29 @@ export function ContextMeter({
                   : "unavailable"
                 : `${f(lastInput)} ${ru ? "токенов" : "tokens"}`}
             </Text>
+            {finite(reused) && finite(fresh) && reused + fresh > 0 && (
+              <>
+                <Text variant="subheader-1">
+                  {reported
+                    ? ru
+                      ? "Кеш за запуск · по отчёту модели"
+                      : "Run cache · provider data"
+                    : ru
+                      ? "Кеш за запуск · оценка по общему префиксу"
+                      : "Run cache · shared prefix estimate"}
+                </Text>
+                <Progress
+                  size="s"
+                  theme="success"
+                  value={(100 * reused) / (reused + fresh)}
+                />
+                <Text variant="caption-2">
+                  {ru ? "Из кеша" : "Cached"} {f(reused)} (
+                  {Math.round((100 * reused) / (reused + fresh))}%) ·{" "}
+                  {ru ? "Без кеша" : "Uncached"} {f(fresh)}
+                </Text>
+              </>
+            )}
             <Text variant="caption-2" color="secondary">
               {ru ? "Сжатий" : "Compactions"}: {run.compaction_count ?? 0} ·{" "}
               {ru

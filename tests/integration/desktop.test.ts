@@ -420,7 +420,11 @@ test("desktop linking, ownership, queue fencing, offline and revocation", async 
             next = ["verification_process"];
           else if (step === 2 && repeatVerification)
             next = ["verification_process"];
-          else if (step >= 2) content = body.messages.at(-1)!.content;
+          else if (step >= 2)
+            content = body.messages
+              .slice()
+              .reverse()
+              .find((m) => m.role === "tool")!.content;
         }
         const delta = next.length
           ? {
@@ -963,7 +967,13 @@ test("desktop linking, ownership, queue fencing, offline and revocation", async 
           verification: "manual",
         });
       function exposed(request: ModelRequest, enabled: boolean) {
-        const system = request.messages.find(({ role }) => role === "system");
+        const system = request.messages
+          .slice()
+          .reverse()
+          .find(
+            ({ role, content }) =>
+              role === "system" && content.includes("Runóza clock"),
+          );
         assert.equal(
           system?.content.includes("call verification_process"),
           enabled,
@@ -1000,13 +1010,20 @@ test("desktop linking, ownership, queue fencing, offline and revocation", async 
             undefined,
           );
           assert.equal(
-            captchaRequests[2]!.messages.at(-1)!.content,
+            captchaRequests[2]!.messages
+              .slice()
+              .reverse()
+              .find((m) => m.role === "tool")!.content,
             skillResult,
           );
           assert.equal(rows[1]!.output, skillResult);
           exposed(captchaRequests[3]!, true);
         }
-        const resultMessage = captchaRequests.at(-1)!.messages.at(-1)!;
+        const resultMessage = captchaRequests
+          .at(-1)!
+          .messages.slice()
+          .reverse()
+          .find((m) => m.role === "tool")!;
         assert.equal(resultMessage.role, "tool");
         assert.equal(resultMessage.content, expected);
         assert.equal(rows.at(-1)!.output, expected);
@@ -1048,7 +1065,7 @@ test("desktop linking, ownership, queue fencing, offline and revocation", async 
       "write_file",
       "files_export",
       "workspace_search",
-      "temp_files",
+
       "edit_file",
       "browser_navigate",
       "browser_snapshot",

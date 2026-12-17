@@ -3,6 +3,7 @@ export {
   mcpNetworkSettings,
   normalizeMcpOrigins,
 } from "./mcp-network.ts";
+import { FileSession } from "./file-session.ts";
 import WebSocket from "ws";
 import { inSpan, failure } from "@runoza/telemetry";
 import { desktopScope, desktopLease } from "./desktop.ts";
@@ -42,12 +43,36 @@ export type TempRequest = {
   content?: string;
   expectedHash?: string | null;
   append?: boolean;
+  splice?: { offset: number; deleteCount: number };
 };
 export type TempResponse = {
   directory: string;
   result?: WorkspaceFile | WorkspaceEntry[] | { sha256?: string };
 };
+export type LiteralSearch = {
+  path: string;
+  query: string;
+  glob: string;
+  offset: number;
+  limit: number;
+  pageChars: number;
+  trustedOnly: boolean;
+};
+export type SearchPage = {
+  matches: { path: string; line: number; text: string; sha256: string }[];
+  truncated: boolean;
+  unreadable: number;
+  scannedFiles: number;
+  scannedBytes: number;
+};
 export interface Executor {
+  fileSession?: FileSession;
+
+  searchPage?(
+    request: LiteralSearch,
+    signal: AbortSignal,
+  ): Promise<SearchPage | null>;
+
   temporary?(
     conversation: string,
     request: TempRequest,
@@ -179,7 +204,20 @@ export class OpenTerminalAdapter implements Executor {
   constructor(
     private config: TerminalConfig,
     private check: () => Promise<void>,
-  ) {}
+  ) {
+    this.fileSession = this.createSession();
+  }
+  readonly fileSession?: FileSession;
+  private createSession() {
+    if (!this.config.url) return;
+    return new FileSession({
+      start: async (signal) =>
+        (await this.api("/api/terminals", "POST", undefined, signal)).id,
+      attach: (...args) => this.attachTerminal(...args),
+      close: (id) => this.closeTerminal(id),
+      check: () => this.check(),
+    });
+  }
   get workspaceRoot() {
     return this.config.workspaceRoot ?? "/tmp/workspace";
   }
@@ -225,6 +263,7 @@ export class OpenTerminalAdapter implements Executor {
       exit_code: number | null;
     };
   }
+  private tempRoots = new Map<string, Promise<string>>();
   async temporary(
     conversation: string,
     request: TempRequest,
@@ -233,13 +272,21 @@ export class OpenTerminalAdapter implements Executor {
     if (!/^[a-f0-9-]{36}$/.test(conversation))
       throw new ExecutionError("FILE_PATH");
     const { action, path, ...args } = request;
-    const directory = await fileOperation<string>(
-      this,
-      "temp",
-      "",
-      { conversation },
-      signal,
-    );
+    let root = this.tempRoots?.get(conversation);
+    if (!root) {
+      root = fileOperation<string>(
+        this,
+        "temp",
+        "",
+        { conversation },
+        signal,
+      ).catch((error) => {
+        this.tempRoots?.delete(conversation);
+        throw error;
+      });
+      this.tempRoots?.set(conversation, root);
+    }
+    const directory = await root;
     if (action === "path") return { directory };
     const result = await fileOperation<TempResponse["result"]>(
       this,
@@ -249,6 +296,15 @@ export class OpenTerminalAdapter implements Executor {
       signal,
     );
     return { directory, result };
+  }
+  searchPage(request: LiteralSearch, signal: AbortSignal) {
+    return fileOperation<SearchPage>(
+      this,
+      "search",
+      request.path,
+      { search: request },
+      signal,
+    );
   }
   readSearchFiles(paths: string[], bytes: number, signal: AbortSignal) {
     return readSearchFiles(this, paths, bytes, signal);
@@ -415,7 +471,9 @@ export class OpenTerminalAdapter implements Executor {
             throw new CommandOutcomeUnknown("exit");
           return { output, exitCode: r.exit_code };
         }
-        await delay(250, undefined, { signal: limit });
+        await delay(r.next_offset === 0 ? 75 : 200, undefined, {
+          signal: limit,
+        });
         await this.check();
         r = await this.api(
           "/execute/" +
@@ -587,7 +645,12 @@ export class PostgresEnvironmentProvider implements EnvironmentProvider {
       if (existing) {
         if (!runId && ["leased", "inspection"].includes(existing.state)) {
           const current = await this.inspectWorkspace(conversationId);
-          return { ...current, release: async () => {} };
+          return {
+            ...current,
+            release: async () => {
+              await current.executor.fileSession?.close();
+            },
+          };
         }
         const c = await this.configFor(existing.id),
           fence = randomUUID();
@@ -607,11 +670,13 @@ export class PostgresEnvironmentProvider implements EnvironmentProvider {
             )
               throw new ExecutionError("LEASE_LOST");
           };
+          const executor = this.factory(c, check);
           return {
-            executor: this.factory(c, check),
+            executor,
             cwd: c.workspaceRoot,
             check,
             release: async (retain = true) => {
+              await executor.fileSession?.close();
               await this.releaseWorkspace(c.id, c.generation, fence, retain);
             },
           };
