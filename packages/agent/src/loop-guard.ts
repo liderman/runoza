@@ -321,16 +321,7 @@ export class RegressionProgress {
   private phase: "discovery" | "diagnosis" | "verification" | "inactive" =
     "discovery";
   private excerpt = "";
-  private pressure = false;
-  // Signal one checkpoint per sustained investigation. The context manager
-  // decides whether enough archived material exists to benefit from it.
-  takePressure() {
-    const pressure = this.pressure;
-    this.pressure = false;
-    return pressure;
-  }
   clear() {
-    this.pressure = false;
     this.phase = "inactive";
     this.reads = 0;
     this.excerpt = "";
@@ -374,7 +365,6 @@ export class RegressionProgress {
     )
       return;
     this.reads++;
-    if (this.reads % 24 === 0) this.pressure = true;
     if (this.phase === "verification")
       return this.reads % 12 === 0 ? this.guidance().trim() : undefined;
     if (this.phase === "diagnosis") {
@@ -387,20 +377,6 @@ export class RegressionProgress {
     if (this.reads !== 12 && this.reads % 24 !== 0) return;
     return "Review progress against the regression request. No structured edit or direct test run has been observed yet. If edits are authorized, turn the user's examples into failing tests now, including a control case for behavior to preserve. Only investigate further to resolve a specific missing fact. Respect read-only scope.";
   }
-}
-
-// A local upper bound. Retries and recovery may consume generation budget
-// sooner. Do not promise another turn or alter provider reservation limits.
-export function stepReminder(turn: number, limit: number) {
-  if (limit < 4 || turn < Math.ceil(limit * 0.75)) return "";
-  const remaining = limit - turn;
-  if (remaining <= 0)
-    return "\nLast configured step. Report the verified outcome and any unfinished work now. No tool results can be reviewed after this response.";
-  return (
-    "\nAt most " +
-    remaining +
-    " more model step(s) after this response. Prioritize outstanding requested changes and their focused checks. Avoid repeating diagnostics. Reserve a response to report what passed and what remains."
-  );
 }
 
 // For progress and workspace observation only. The permission classifier

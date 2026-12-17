@@ -194,9 +194,9 @@ test(
         const c = await call("/conversations", { title: "Compaction fixture" });
         let parent: string | null = null;
         const ids: string[] = [];
-        for (let i = 0; i < 6; i++) {
+        for (let i = 0; i < 16; i++) {
           const id = randomUUID();
-          await sql`INSERT INTO messages(id,conversation_id,parent_id,role,content) VALUES (${id}::uuid,${c.id}::uuid,${parent}::uuid,${i % 2 ? "assistant" : "user"},${i % 2 ? "ARCHIVE_MARKER " + "device observation old evidence ".repeat(1700) : "Report light.kitchen; never change alarm.home"})`.execute(
+          await sql`INSERT INTO messages(id,conversation_id,parent_id,role,content) VALUES (${id}::uuid,${c.id}::uuid,${parent}::uuid,${i % 2 ? "assistant" : "user"},${i >= 6 ? "Recent message " + i : i % 2 ? "ARCHIVE_MARKER " + "device observation old evidence ".repeat(1700) : "Report light.kitchen; never change alarm.home"})`.execute(
             db,
           );
           ids.push(id);
@@ -251,7 +251,7 @@ test(
                 db,
               )
             ).rows[0]!.n,
-            6,
+            c.ids.length,
           );
           const events = await eventsAfter(db, r.id, 0);
           assert.ok(

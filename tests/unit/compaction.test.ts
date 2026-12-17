@@ -71,6 +71,8 @@ const options = (messages: ContextMessage[]) => ({
   signal: AbortSignal.timeout(60000),
   write,
 });
+const recent = () =>
+  Array.from({ length: 10 }, (_, i) => assistant("Recent " + i));
 test("manual compaction preserves fixed instructions, latest request and complete recent tool batches", async () => {
   const fixed: ContextMessage = {
     role: "system",
@@ -87,7 +89,8 @@ test("manual compaction preserves fixed instructions, latest request and complet
   const r = await compactContext({ ...options(messages), force: true });
   assert.ok(r);
   assert.equal(r.messages[0], fixed);
-  assert.ok(r.messages.includes(task));
+  assert.equal(r.messages[1], task);
+  assert.deepEqual(r.messages.slice(-10), messages.slice(-10));
   assert.ok(r.afterTokens < r.beforeTokens);
   assert.equal(JSON.stringify(messages), original);
   contextGroups(r.messages.filter((m) => m.role !== "system"));
@@ -122,6 +125,7 @@ test("reject empty, reasoning-only, malformed and truncated summaries without mo
   const messages = [
     user("task"),
     assistant("old evidence ".repeat(5000)),
+    ...recent(),
     user("continue"),
   ];
   const original = JSON.stringify(messages);
@@ -148,6 +152,7 @@ test("cancellation never applies a partial summary", async () => {
       ...options([
         user("task"),
         assistant("old ".repeat(10000)),
+        ...recent(),
         user("latest"),
       ]),
       force: true,
@@ -168,6 +173,7 @@ test("oversized evidence is summarized in bounded chunks without silently droppi
     ...options([
       user("Do not repeat completed actions"),
       assistant(evidence),
+      ...recent(),
       user("continue"),
     ]),
     force: true,
@@ -191,6 +197,7 @@ test("large model windows summarize bounded requests without losing evidence nea
   const messages = [
     user("Audit"),
     assistant(evidence),
+    ...recent(),
     user("Verify exact units and timestamps"),
   ];
   const r = await compactContext({
@@ -215,6 +222,7 @@ test("large windows keep the configured headroom without a fixed working set", a
     ...options([
       user("task"),
       assistant("evidence ".repeat(110000)),
+      ...recent(),
       user("continue"),
     ]),
     contextLimit: 1_000_000,
@@ -264,7 +272,7 @@ test("agent continues after compaction without replaying completed tools", async
           execute: async () => {
             calls++;
             return {
-              content: [{ type: "text", text: "executed once ".repeat(2500) }],
+              content: [{ type: "text", text: "executed once " }],
               details: {},
             };
           },
@@ -313,7 +321,12 @@ test("agent continues after compaction without replaying completed tools", async
       return stream;
     },
   });
-  await agent.prompt("Run the action once, then report.");
+  await agent.prompt([
+    user("Run the action once, then report."),
+    assistant("old evidence ".repeat(2500)),
+    ...recent(),
+    user("continue"),
+  ]);
   assert.equal(calls, 1);
   assert.equal(compactions, 1);
   assert.equal(requests, 2);
@@ -328,6 +341,7 @@ test("provider output usage is distinct from the conservative working-context es
   const messages = [
     user("Audit"),
     assistant("old evidence ".repeat(10000)),
+    ...recent(),
     user("Continue"),
   ];
   assert.ok(contextTokens("local-model", [user(large)]) > 1024);
@@ -351,6 +365,7 @@ test("invalid late checkpoint retries only that chunk with prior accepted eviden
   const messages = [
     user("Audit"),
     assistant("device value=7\n".repeat(15000)),
+    ...recent(),
     user("Continue"),
   ];
   const inputs: {
@@ -384,7 +399,7 @@ test("checkpoint provenance survives summarization without trusting references i
   const actions = batch("covered", 6000);
   assert.equal(actions[1]!.role, "toolResult");
   Object.assign(actions[1]!, { details: { actionId: "saved-action" } });
-  const messages = [user("Task"), ...actions, user("Continue")];
+  const messages = [user("Task"), ...actions, ...recent(), user("Continue")];
   const result = await compactContext({ ...options(messages), force: true });
   assert.ok(result);
   assert.equal(

@@ -260,7 +260,7 @@ test("microcompaction preserves complete batches, errors and recent results and 
     "fixture",
   );
   const saved = new Map();
-  for (let i = 0; i < 8; i++) {
+  for (let i = 0; i < 14; i++) {
     const assistant = historyMessages(
       [{ role: "assistant", content: "" }],
       "fixture",
@@ -278,7 +278,12 @@ test("microcompaction preserves complete batches, errors and recent results and 
       role: "toolResult",
       toolCallId: `call${i}`,
       toolName: "read_file",
-      content: [{ type: "text", text: "old data ".repeat(3000) }],
+      content: [
+        {
+          type: "text",
+          text: i === 3 ? "x".repeat(5000) : "old data ".repeat(3000),
+        },
+      ],
       isError: i === 1,
       timestamp: 0,
     });
@@ -301,7 +306,8 @@ test("microcompaction preserves complete batches, errors and recent results and 
   assert.match(JSON.stringify(result.messages[2]), /history_read/);
   assert.ok(JSON.stringify(result.messages[4]).includes("old data"));
   assert.ok(JSON.stringify(result.messages[6]).includes("old data"));
-  assert.deepEqual(result.messages.slice(-10), messages.slice(-10));
+  assert.deepEqual(result.messages.slice(-20), messages.slice(-20));
+  assert.equal(result.messages[8], messages[8]);
   assert.match(JSON.stringify(messages[2]), /old data/);
 });
 
@@ -311,7 +317,6 @@ import {
   inspectionTarget,
   maskedVerification,
   ScratchHistory,
-  stepReminder,
 } from "../../packages/agent/src/loop-guard.ts";
 test("interleaved successful reads refocus without suppressing a changed result", () => {
   const h = new InspectionHistory();
@@ -610,16 +615,6 @@ test("disposable file commands get one reminder before normal approval", () => {
     assert.equal(h.removingScratch(command), false);
 });
 
-test("late coding turns signal the configured upper bound without inventing a default", () => {
-  assert.equal(stepReminder(50, 0), "");
-  assert.equal(stepReminder(15, 0), "");
-  assert.match(stepReminder(30, 30), /Last configured step/);
-  assert.equal(stepReminder(2, 2), "");
-  assert.equal(stepReminder(32, 44), "");
-  assert.match(stepReminder(33, 44), /At most 11/);
-  assert.match(stepReminder(44, 44), /Last configured step/);
-});
-
 test("test counts reflect single successful local Mocha and Jest summaries", () => {
   const cmd = "node_modules/.bin/mocha specs --grep 'open|close'";
   assert.match(
@@ -805,24 +800,14 @@ test("composed inspections avoid redundant workspace scans without expanding gra
   }
 });
 
-test("inspection pressure uses a single checkpoint per phase and resets before dispatch after an edit", () => {
+test("long inspections preserve verification guidance independently of compaction", () => {
   const p = new RegressionProgress();
-  for (let i = 0; i < 23; i++) p.observe("workspace_search", "", false);
-  assert.equal(p.takePressure(), false);
-  p.observe("read_file", "", false);
-  assert.equal(p.takePressure(), true);
-  assert.equal(p.takePressure(), false);
-  for (let i = 0; i < 24; i++) p.observe("read_file", "", false);
   p.observe("edit_file", "", false);
-  assert.equal(p.takePressure(), false);
   for (let i = 0; i < 24; i++) p.observe("read_file", "", false);
-  assert.equal(p.takePressure(), true);
   assert.match(p.guidance(), /validate the current change/);
   p.observe("execute", "go test ./pkg", true, "--- FAIL: TestRun");
-  for (let i = 0; i < 24; i++) p.observe("read_file", "", false);
-  assert.equal(p.takePressure(), true);
+  assert.equal(p.guidance(), "");
 });
-
 test("the existing suite reminder needs a successful relevant read and permits new files", () => {
   const h = new ScratchHistory();
   const task = "Implement a fix with regression tests";

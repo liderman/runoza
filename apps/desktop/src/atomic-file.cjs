@@ -28,16 +28,31 @@ async function atomicFile(
   expectedHash,
   checkPath,
   checkActive,
-  { append = false, maxSize = 10485760 } = {},
+  { append = false, maxSize = 10485760, splice } = {},
 ) {
   if (expectedHash !== null && !/^[a-f0-9]{64}$/.test(expectedHash))
     throw Error("FILE_CONFLICT");
+  if (
+    splice &&
+    (append ||
+      expectedHash === null ||
+      ![splice.offset, splice.deleteCount].every(
+        (n) => Number.isSafeInteger(n) && n >= 0,
+      ))
+  )
+    throw Error("FILE_RANGE");
   return withFileLock(root, async () => {
     const temporary = path.join(
       path.dirname(target),
       ".runoza-write-" + crypto.randomUUID(),
     );
-    async function current() {
+    const output = crypto.createHash("sha256");
+    async function emit(dest, block) {
+      if (!block.length) return;
+      await dest.writeFile(block);
+      output.update(block);
+    }
+    async function current(dest) {
       checkActive();
       await checkPath();
       checkActive();
@@ -45,8 +60,7 @@ async function atomicFile(
         try {
           await fs.lstat(target);
         } catch (error) {
-          if (error.code === "ENOENT")
-            return { bytes: Buffer.alloc(0), mode: 0o600, revision: null };
+          if (error.code === "ENOENT") return { mode: 0o600, revision: null };
           throw error;
         }
         throw Error("FILE_CONFLICT");
@@ -59,27 +73,60 @@ async function atomicFile(
         const info = await file.stat();
         if (!info.isFile() || info.size > maxSize) throw Error("FILE_SIZE");
         // Bound reads even if a non-cooperating writer grows the file after stat.
-        const buffer = Buffer.alloc(info.size + 1);
-        let length = 0;
-        while (length < buffer.length) {
-          const { bytesRead } = await file.read(
-            buffer,
-            length,
-            buffer.length - length,
-            length,
-          );
-          if (!bytesRead) break;
-          length += bytesRead;
+        const hash = crypto.createHash("sha256");
+        let position = 0,
+          inserted = false;
+        const decoder = new TextDecoder("utf-8", {
+          fatal: true,
+          ignoreBOM: true,
+        });
+        for await (const block of chunks(file, info, checkActive)) {
+          hash.update(block);
+          if (!dest) continue;
+          if (!splice) {
+            await emit(dest, block);
+            continue;
+          }
+          let text;
+          try {
+            text = decoder.decode(block, { stream: true });
+          } catch {
+            throw Error("FILE_RANGE");
+          }
+          if (!position && text.startsWith("\uFEFF")) {
+            await emit(dest, Buffer.from("\uFEFF"));
+            text = text.slice(1);
+          }
+          if (text.includes("\0")) throw Error("FILE_RANGE");
+          const start = splice.offset - position,
+            end = start + splice.deleteCount;
+          for (const bound of [start, end])
+            if (
+              bound > 0 &&
+              bound < text.length &&
+              /[\uDC00-\uDFFF]/u.test(text[bound])
+            )
+              throw Error("FILE_RANGE");
+          if (start > 0) await emit(dest, Buffer.from(text.slice(0, start)));
+          if (!inserted && start <= text.length) {
+            await emit(dest, bytes);
+            inserted = true;
+          }
+          await emit(dest, Buffer.from(text.slice(Math.max(0, end))));
+          position += text.length;
         }
-        if (length !== info.size) throw Error("FILE_CONFLICT");
-        const content = buffer.subarray(0, length);
-        if (
-          crypto.createHash("sha256").update(content).digest("hex") !==
-          expectedHash
-        )
-          throw Error("FILE_CONFLICT");
+        if (dest && splice) {
+          try {
+            decoder.decode();
+          } catch {
+            throw Error("FILE_RANGE");
+          }
+          if (position < splice.offset + splice.deleteCount)
+            throw Error("FILE_RANGE");
+          if (!inserted) await emit(dest, bytes);
+        }
+        if (hash.digest("hex") !== expectedHash) throw Error("FILE_CONFLICT");
         return {
-          bytes: content,
           mode: info.mode & 0o7777,
           revision: [
             info.dev,
@@ -93,13 +140,15 @@ async function atomicFile(
         await file.close();
       }
     }
-    const before = await current();
-    const contents = append ? Buffer.concat([before.bytes, bytes]) : bytes;
-    if (contents.length > maxSize) throw Error("FILE_SIZE");
+    if (bytes.length > maxSize) throw Error("FILE_SIZE");
+    let before;
     try {
       const file = await fs.open(temporary, "wx", 0o600);
       try {
-        await file.writeFile(contents);
+        before = await current(append || splice ? file : null);
+        if ((await file.stat()).size + bytes.length > maxSize)
+          throw Error("FILE_SIZE");
+        if (!splice) await emit(file, bytes);
         await file.chmod(before.mode);
         await file.sync();
       } finally {
@@ -118,6 +167,7 @@ async function atomicFile(
       } else {
         await fs.rename(temporary, target);
       }
+      return output.digest("hex");
       // Once committed, cancellation or staging cleanup must not misreport a
       // completed mutation as a safe pre-commit failure.
     } finally {
@@ -125,4 +175,112 @@ async function atomicFile(
     }
   });
 }
-module.exports = { withFileLock, atomicFile };
+async function* chunks(file, info, checkActive) {
+  const b = Buffer.alloc(65536);
+  let length = 0;
+  while (length <= info.size) {
+    checkActive();
+    const { bytesRead } = await file.read(
+      b,
+      0,
+      Math.min(b.length, info.size - length + 1),
+      length,
+    );
+    if (!bytesRead) break;
+    length += bytesRead;
+    if (length > info.size) throw Error("FILE_CONFLICT");
+    yield b.subarray(0, bytesRead);
+  }
+  if (length !== info.size) throw Error("FILE_CONFLICT");
+}
+
+// Scan for the revision and line count, retaining just one UTF-16 window.
+async function readWorkspace(target, w, checkActive) {
+  const file = await fs.open(
+    target,
+    constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
+  );
+  try {
+    const info = await file.stat();
+    if (!info.isFile()) throw Error("FILE_UNAVAILABLE");
+    const hash = crypto.createHash("sha256");
+    if (info.size <= 1048576) {
+      const parts = [];
+      for await (const b of chunks(file, info, checkActive))
+        parts.push(Buffer.from(b));
+      const data = Buffer.concat(parts);
+      return {
+        base64: data.toString("base64"),
+        sha256: hash.update(data).digest("hex"),
+      };
+    }
+    if (!w || !Number.isSafeInteger(w.max) || w.max < 0 || w.max > 100000)
+      throw Error("FILE_SIZE");
+    const decoder = new TextDecoder("utf-8", { fatal: true });
+    const wanted = w.startLine ?? 1;
+    let offset = w.offset ?? 0,
+      chars = 0,
+      line = 1,
+      firstLine = 1,
+      newline = false,
+      content = "",
+      binary = false;
+    for await (const b of chunks(file, info, checkActive)) {
+      hash.update(b);
+      if (binary || !w.max) continue;
+      let text;
+      try {
+        text = decoder.decode(b, { stream: true });
+      } catch {
+        binary = true;
+        continue;
+      }
+      if (text.includes("\0")) {
+        binary = true;
+        continue;
+      }
+      let lines = 0;
+      for (let i = text.indexOf("\n"); i >= 0; i = text.indexOf("\n", i + 1)) {
+        lines++;
+        if (line + lines === wanted) offset = chars + i + 1;
+      }
+      if (line + lines >= wanted && content.length < w.max + 2) {
+        const start = Math.max(0, offset - chars);
+        if (start < text.length) {
+          if (!content) {
+            if (/[\uDC00-\uDFFF]/u.test(text[start])) throw Error("FILE_RANGE");
+            firstLine = line + text.slice(0, start).split("\n").length - 1;
+          }
+          content += text.slice(start, start + w.max + 2 - content.length);
+        }
+      }
+      line += lines;
+      if (text) newline = text.endsWith("\n");
+      chars += text.length;
+    }
+    try {
+      decoder.decode();
+    } catch {
+      binary = true;
+    }
+    if (/[\uD800-\uDBFF]$/u.test(content)) content = content.slice(0, -1);
+    const totalLines = Math.max(1, line - Number(newline));
+    if (!binary && (offset > chars || wanted > totalLines))
+      throw Error("FILE_RANGE");
+    return {
+      base64: "",
+      content: binary ? null : content,
+      sha256: hash.digest("hex"),
+      window: {
+        size: info.size,
+        offset,
+        chars,
+        firstLine: content ? firstLine : totalLines,
+        totalLines,
+      },
+    };
+  } finally {
+    await file.close();
+  }
+}
+module.exports = { withFileLock, atomicFile, readWorkspace };

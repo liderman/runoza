@@ -1,3 +1,6 @@
+import { defaultLimits, type AgentLimits } from "@runoza/contracts";
+import { turnPolicy, finishPayload, blockFinalTool } from "./turn-budget.ts";
+import { handleRejectedCalls } from "./tool-feedback.ts";
 import { readFile } from "node:fs/promises";
 import { Agent, type AgentTool } from "@earendil-works/pi-agent-core";
 import type { Model } from "@earendil-works/pi-ai";
@@ -157,6 +160,8 @@ export async function resumesCaptcha(
 }
 
 export async function runCaptchaSkill({
+  limits = defaultLimits,
+  remaining,
   db,
   org,
   override,
@@ -180,6 +185,8 @@ export async function runCaptchaSkill({
   generation: GenerationHooks;
   account: (usage: Usage | null) => void;
   loadSkill: () => Promise<string>;
+  limits?: AgentLimits;
+  remaining?: () => Promise<number | null>;
 }) {
   const config = (
     await sql<{
@@ -224,7 +231,21 @@ export async function runCaptchaSkill({
     };
     const attachmentIds = new Set(imageIds);
     const observations = verificationObservations(tools, attachmentIds);
+    let turns = 0,
+      policy = turnPolicy(0, limits.subagentSteps, null, limits, true);
     const agent = new Agent({
+      prepareRequest: async () => {
+        policy = turnPolicy(
+          ++turns,
+          limits.subagentSteps,
+          (await remaining?.()) ?? null,
+          limits,
+          true,
+        );
+      },
+      beforeToolCall: async () => blockFinalTool(policy),
+      finishTurn: async () =>
+        policy.final ? { action: "end" as const } : undefined,
       initialState: {
         model,
         systemPrompt: skill,
@@ -243,6 +264,7 @@ export async function runCaptchaSkill({
               const body = { ...(payload as Record<string, unknown>) };
               delete body.max_tokens;
               delete body.max_completion_tokens;
+              finishPayload(body, messages.messages, policy);
               return body;
             },
           },
@@ -259,6 +281,7 @@ export async function runCaptchaSkill({
           },
         ),
     });
+    handleRejectedCalls(agent);
     const abort = () => agent.abort();
     signal.addEventListener("abort", abort, { once: true });
     try {

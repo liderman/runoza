@@ -1,3 +1,5 @@
+import { defaultLimits, type AgentLimits } from "@runoza/contracts";
+import { errorHint } from "./tool-feedback.ts";
 import { dataBlock } from "./tool-output.ts";
 import { createHash, randomUUID } from "node:crypto";
 import type { AgentTool } from "@earendil-works/pi-agent-core";
@@ -39,6 +41,7 @@ export function agentFiles(
   db: Database,
   runId: string,
   authorize: () => Promise<unknown>,
+  limits: AgentLimits = defaultLimits,
 ) {
   async function scope() {
     await authorize();
@@ -108,8 +111,8 @@ export function agentFiles(
       ).rows[0]!;
       if (
         Number(q.size) - (previous?.size ?? 0) + data.length >
-          256 * 1024 * 1024 ||
-        (!previous && q.count >= 2000)
+          limits.fileMiB * 1024 * 1024 ||
+        (!previous && q.count >= limits.fileCount)
       )
         throw new ExecutionError("FILE_QUOTA");
       const f = {
@@ -226,7 +229,7 @@ export function createFileTools(files: AgentFiles): AgentTool[] {
         name === "files_list"
           ? {
               prefix: { type: "string", maxLength: 200 },
-              offset,
+              offset: { type: "integer", minimum: 0 },
               limit: { type: "integer", minimum: 1, maximum: 100 },
             }
           : {
@@ -335,16 +338,7 @@ export function createFileTools(files: AgentFiles): AgentTool[] {
         )
           throw e;
         return {
-          content: [
-            {
-              type: "text",
-              text: JSON.stringify({
-                error: code,
-                message:
-                  "File operation failed; inspect the path, page bounds, size and current hash before retrying.",
-              }),
-            },
-          ],
+          content: [dataBlock({ error: code, message: errorHint(name, code) })],
           details: {},
           isError: true,
         };

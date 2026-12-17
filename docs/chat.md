@@ -51,11 +51,51 @@ from the top left (`x`, `y`, `width`, `height`). Runóza crops before applying
 is accepted. Migration `055_vision` adds the selection to assistant settings.
 Rolling it back removes the selection and leaves stored files intact.
 
-## The limits of the first alpha
+## Agent limits
+
+Administration → Assistant sets organization defaults. A new run snapshots the
+step and time budgets, delegation limits, virtual storage quotas and web limits.
+The image analysis provider and its output setting are read when used.
+
+| Setting                |           Default | Scope                                          |
+| ---------------------- | ----------------: | ---------------------------------------------- |
+| Main steps             |               600 | One run, including worker recovery             |
+| Child steps            |               300 | Each named child or skill launch               |
+| Active Code time       |        60 minutes | Shared, excluding overlapping approval waits   |
+| Child depth            |                 4 | Main is depth zero                             |
+| Total children         |                32 | All levels combined                            |
+| Virtual storage        |         5,120 MiB | Per user                                       |
+| Virtual file count     |            10,000 | Per user                                       |
+| Web searches and reads |     60 per minute | Combined per user and organization             |
+| Results per search     |                10 | Upper bound, requests default to five or fewer |
+| Page text              | 12,000 characters | Per web read                                   |
+| Image analysis output  |                 0 | No explicit token ceiling from Runóza          |
+
+One step is a model turn, including any batch of tools it requests. Summaries,
+analysis requests, transport retries and child turns leave the main step count
+unchanged. Zero disables a step or rate ceiling. At 80% of the steps the model
+receives a reminder. The last step is reserved for an immediate answer with
+`tool_choice: "none"` and a runtime block on dispatch. Children receive a time
+warning at 80% of the shared duration and must answer at 90%. The parent receives
+its warning at 90% and must answer at 100%. The transport allows up to 180 seconds
+past the active deadline for finalization. A late tool request cannot start work.
+
+A compatible follow-up from the same user and model enters the running agent’s
+next turn. A model change, attachments, project searches and revision references
+use the queue. Message times are supplied in UTC ISO 8601 format. Tool output
+remains intact and each call stays next to its replies.
+
+Migration `058_run_limits` replaces the former zero default with 600. Positive
+custom limits carry over as steps. To opt into unlimited steps, save zero after
+the migration. Roll back with writers stopped. The down migration removes the
+new settings and counters, maps 600 to zero and clamps other values above 500
+to the old maximum. Restore a backup to recover the exact pre-upgrade settings.
+
+## Other limits
 
 - By default, 10 active launches per user, one per conversation; 30 attempts to send in 10 minutes. The administrator changes the limit (1-100) to "Administration → Assistant." Takes into account the queue, execution and waiting for permission; check the atomic for the user.
 - Messages up to 32,000 characters; context paths up to 120,000 characters; conversations up to about 1,000 thread messages. These are application limitations, not exact tokenizer models: a smaller model context can lead to ISP error.
-- The limit of output tokens is determined by the catalog of the model or its administrative redefinition: additional protection of text size is 2,000,000 characters; individual model requests allow 180 seconds. Plain chat and manual compaction have no aggregate ten-minute deadline. Agent work has a durable one-hour active-work budget, excluding pending and decided action-approval intervals (overlaps count once). The worker heartbeat cancels expired work with `AGENT_TIMEOUT`; cancellation, authorization and lease checks remain live while waiting. The queue job has a separate operational maximum of 24 hours, including approval waits, instead of the former 65-minute ceiling.
+- The limit of output tokens is determined by the catalog of the model or its administrative redefinition: additional protection of text size is 2,000,000 characters; individual model requests allow 180 seconds. Plain chat and manual compaction have no aggregate ten-minute deadline. Code runs have a configurable active-work budget, excluding pending and decided action-approval intervals (overlaps count once). The worker heartbeat cancels expired work with `AGENT_TIMEOUT`; cancellation, authorization and lease checks remain live while waiting. The queue job has a separate operational maximum of 24 hours, including approval waits, instead of the former 65-minute ceiling.
 - Usage is saved when the adapter receives the provider’s non-zero values. The lack of usage is not replaced by valuation. Cost, organization budgets, and the exact tokenizer have not yet been implemented.
 - The list shows the last 200 conversations; full search/pagination is the next iteration. Event history is stored until the conversation is deleted; snapshots increase storage for long answers; Retention/compact will require a separate migration and resync contract.
 - Text-based OpenAI Chat Completions stream is supported. Compatibility of a particular model and its extensions is not guaranteed by a single successful test. Tools are available through the workspace. The reasoning received from the provider is saved and shown; image generation and audio are not yet available. Text attachments are implemented in step 4.

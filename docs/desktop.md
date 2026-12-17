@@ -108,7 +108,22 @@ verifies the resulting state and answer. Set `RUNOZA_BROWSER_EVAL_CASE` to one o
 
 One panel for server and local files/terminal. The panel icon is in the header of the conversation. The other icon opens information: messages, launches, model, known input/output tokens, number of agent visits and tokens of the last context. There is no fictitious percentage of context or cost: if there is no data, "-" is displayed.
 
-For files, there are `read_file` and `write_file` with SHA-256 validation and additions. Part of writing is up to 60,000 bytes of UTF-8, reading and publishing a file is up to 1 MiB. A large file is created in several parts; shell commands up to 65,536 characters should not be used to carry all the content. The UI editor still saves up to 60,000 bytes in one operation. The output of the tool to the model and the maximum response of the model are limited separately.
+The agent reads workspace text in pages with `read_file`. Use the next UTF-16
+offset, or request a line range and use `continueAt` with the returned cursor.
+The SHA-256 covers the entire file. Oversized files are scanned incrementally.
+The server passes each `write_file` chunk through a size-limited command argument.
+Both hosts accept 60,000 UTF-8 bytes per chunk. Create with `expectedHash=null`,
+then use the returned hash with `append=true`. To insert or change a range
+provide the latest hash, `offset` and `deleteCount` together in UTF-16 units.
+Use `deleteCount=0` for insertion. Omitting both fields and `append` replaces the file.
+Writes stage an atomic replacement and reject stale revisions. Available disk,
+transport timeouts and the model context still apply. Large revisions can be
+recorded with hashes only. Publishing attachments retains its 1 MiB limit.
+
+Desktop clients advertising browser controls support `browser_hover` for menus
+and `browser_select_option` for native single-select elements. Use an exact
+enabled option label and a fresh snapshot after each action. Custom menus still
+use clicks and fresh observations.
 
 Two PTY sessions per folder; input up to 4096 bytes, annular output 131072 characters. Delivery through outbound polling has a delay; this is the first implementation, not SSH transport. SSH and offline inference are not implemented.
 

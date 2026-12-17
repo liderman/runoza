@@ -509,7 +509,7 @@ test(
               ...historyMessages(f.history, model),
               ...toolBatch("old", await f.action(output), output),
             ];
-            for (let i = 0; i < 5; i++)
+            for (let i = 0; i < 10; i++)
               messages.push(
                 ...toolBatch("recent-" + i, await f.action("recent"), "recent"),
               );
@@ -568,6 +568,10 @@ test(
                   role: "assistant",
                   content: "alpha beta gamma delta epsilon ".repeat(repeats),
                 },
+                ...Array.from({ length: 10 }, (_, i) => ({
+                  role: "assistant" as const,
+                  content: "recent " + i,
+                })),
                 { role: "user", content: "Continue; preserve failed checks" },
               ],
               model,
@@ -653,6 +657,10 @@ test(
                 role: "assistant",
                 content: "alpha beta gamma delta epsilon ".repeat(3500),
               },
+              ...Array.from({ length: 10 }, (_, i) => ({
+                role: "assistant" as const,
+                content: "recent " + i,
+              })),
               { role: "user", content: "Continue" },
             ],
             model,

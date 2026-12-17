@@ -124,6 +124,8 @@ const labels = {
     browser_tab_select: "Браузер · переключить вкладку",
     browser_tab_close: "Браузер · закрыть вкладку",
     browser_history: "Браузер · история вкладки",
+    browser_hover: "Браузер · навести курсор",
+    browser_select_option: "Браузер · выбрать пункт",
     browser_click: "Браузер · нажать элемент",
     browser_fill: "Браузер · заполнить поле",
     browser_screenshot: "Браузер · сделать снимок",
@@ -213,6 +215,8 @@ const labels = {
     browser_tab_select: "Browser · switch tab",
     browser_tab_close: "Browser · close tab",
     browser_history: "Browser · tab history",
+    browser_hover: "Browser · hover",
+    browser_select_option: "Browser · select option",
     browser_click: "Browser · click element",
     browser_fill: "Browser · fill field",
     browser_screenshot: "Browser · take screenshot",
@@ -1217,17 +1221,20 @@ export function unconfirmedInput(action?: CodeAction) {
   }
 }
 export function codeActionTitle(action: CodeAction, locale: "ru" | "en") {
-  const ru = locale === "ru";
-  let label = codeActionLabel(action.tool, locale);
   const info = agentInfo(action);
   if (info)
     return (
-      label +
+      codeActionLabel(action.tool, locale) +
       " · " +
       (info.parent === "main" ? "" : info.parent + " → ") +
       info.name
     );
-  if (action.agent_name) label = action.agent_name + " · " + label;
+  const title = actionTitle(action, locale);
+  return action.agent_name ? action.agent_name + " · " + title : title;
+}
+function actionTitle(action: CodeAction, locale: "ru" | "en") {
+  const ru = locale === "ru";
+  let label = codeActionLabel(action.tool, locale);
   if (action.tool.startsWith("computer_")) {
     if (
       action.status === "running" &&

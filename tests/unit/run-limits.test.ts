@@ -1,0 +1,110 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  defaultLimits,
+  defaultMainSteps,
+  validBrowserInput,
+} from "@runoza/contracts";
+import {
+  turnPolicy,
+  finishPayload,
+} from "../../packages/agent/src/turn-budget.ts";
+import {
+  ToolScheduler,
+  parallelTool,
+} from "../../packages/agent/src/tool-scheduling.ts";
+
+test("main and child budget thresholds, final dispatch and ordered ISO metadata", () => {
+  const hour = 3600000;
+  assert.equal(defaultMainSteps, 600);
+  assert.equal(defaultLimits.subagentSteps, 300);
+  assert.equal(turnPolicy(479, 600, null, defaultLimits).text, "");
+  assert.match(
+    turnPolicy(480, 600, null, defaultLimits).text,
+    /Step 480 of 600/,
+  );
+  assert.equal(turnPolicy(601, 0, null, defaultLimits).text, "");
+  for (const child of [false, true]) {
+    const warning = hour * (child ? 0.2 : 0.1);
+    const end = child ? hour * 0.1 : 0;
+    assert.equal(
+      turnPolicy(1, 600, warning + 1, defaultLimits, child).text,
+      "",
+    );
+    assert.match(
+      turnPolicy(1, 600, warning, defaultLimits, child).text,
+      /nearly exhausted/,
+    );
+    assert.equal(
+      turnPolicy(1, 600, end + 1, defaultLimits, child).final,
+      false,
+    );
+    assert.equal(turnPolicy(1, 600, end, defaultLimits, child).final, true);
+  }
+  const entries = [
+    { role: "user", content: "Hi" },
+    { role: "assistant", content: "call" },
+    { role: "tool", content: '{"number":1}' },
+  ];
+  const body = { messages: [...entries], tool_choice: "auto" };
+  finishPayload(
+    body,
+    entries.map(({ role }, i) => ({
+      role: role === "tool" ? "toolResult" : role,
+      timestamp: i,
+    })),
+    turnPolicy(1, 1, null, defaultLimits),
+  );
+  assert.equal(body.tool_choice, "none");
+  assert.match(body.messages[0]!.content, /1970-01-01T00:00:00.000Z/);
+  assert.match(body.messages[2]!.content, /assistant .*001Z, tool .*002Z/);
+  assert.deepEqual(body.messages.slice(3, 5), entries.slice(1));
+  assert.match(body.messages.at(-1)!.content, /Step limit reached.*forbidden/);
+});
+test("independent reads overlap, mutations and later reads respect ordering even after rejection", async () => {
+  const q = new ToolScheduler(),
+    trace: string[] = [];
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const a = q.dispatch("read_file", async () => {
+    trace.push("a");
+    await gate;
+    trace.push("b");
+  });
+  const b = q.dispatch("workspace_list", async () => {
+    trace.push("overlap");
+    release();
+  });
+  const c = q.dispatch("write_file", async () => {
+    trace.push("write");
+    throw Error("failed");
+  });
+  const d = q.dispatch("files_read", async () => {
+    trace.push("after");
+  });
+  await Promise.all([a, b, assert.rejects(c, /failed/), d]);
+  assert.deepEqual(trace, ["a", "overlap", "b", "write", "after"]);
+  assert.equal(parallelTool("run_skill"), true);
+  for (const tool of [
+    "execute",
+    "write_file",
+    "browser_click",
+    "computer_click",
+    "send_message",
+    "mcp_call",
+  ])
+    assert.equal(parallelTool(tool), false);
+});
+test("hover and native option selection require a snapshot and valid control", () => {
+  const target = { snapshot: "a".repeat(36), ref: 1 };
+  assert.ok(validBrowserInput("browser_hover", target));
+  assert.ok(!validBrowserInput("browser_hover", { ...target, ref: 101 }));
+  assert.ok(
+    validBrowserInput("browser_select_option", { ...target, label: "Blue" }),
+  );
+  assert.ok(
+    !validBrowserInput("browser_select_option", { ...target, label: " " }),
+  );
+});

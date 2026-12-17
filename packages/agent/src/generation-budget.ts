@@ -1,4 +1,4 @@
-import { remainingRunTime } from "./run-deadline.ts";
+import { FINAL_RESPONSE_GRACE_MS, remainingRunTime } from "./run-deadline.ts";
 import { RESEARCH_LIMITS } from "@runoza/contracts";
 import { sql, type Database } from "@runoza/db";
 import {
@@ -41,20 +41,15 @@ export function generationBudget(
             generation_calls: number;
             recovery_count: number;
             generation_tool_seen: boolean;
-            max_agent_steps: number;
+
             expired: boolean;
-          }>`SELECT status,lease,generation_calls,recovery_count,${toolSeen} AS generation_tool_seen,max_agent_steps,(${remainingRunTime("chat_runs")} <= 0) AS expired FROM chat_runs WHERE id=${runId}::uuid FOR UPDATE`.execute(
+          }>`SELECT status,lease,generation_calls,recovery_count,${toolSeen} AS generation_tool_seen,(${remainingRunTime("chat_runs")} <= ${-FINAL_RESPONSE_GRACE_MS}) AS expired FROM chat_runs WHERE id=${runId}::uuid FOR UPDATE`.execute(
             trx,
           )
         ).rows[0];
         if (!run || run.status !== "running" || run.lease !== options.lease)
           throw new ProviderError("RUN_CANCELLED");
         if (run.expired) throw new ProviderError("AGENT_TIMEOUT");
-        if (
-          run.max_agent_steps > 0 &&
-          run.generation_calls >= run.max_agent_steps
-        )
-          throw new ProviderError("AGENT_STEP_LIMIT");
         if (options.researchId) {
           const child = (
             await sql<{
@@ -64,12 +59,7 @@ export function generationBudget(
             )
           ).rows[0];
           if (!child) throw new ProviderError("RESEARCH_INTERRUPTED");
-          // Keep one shared reservation available for the parent's final response.
-          if (
-            child.model_calls >= RESEARCH_LIMITS.modelCalls ||
-            (run.max_agent_steps > 0 &&
-              run.generation_calls >= run.max_agent_steps - 1)
-          )
+          if (child.model_calls >= RESEARCH_LIMITS.modelCalls)
             throw new ProviderError("RESEARCH_BUDGET");
           await sql`UPDATE research_runs SET model_calls=model_calls+1 WHERE id=${options.researchId}::uuid`.execute(
             trx,

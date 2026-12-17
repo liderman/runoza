@@ -30,7 +30,9 @@ type RecordedAction = {
   output: string;
   status: string;
   output_chars: number;
+  created_at?: string | Date;
   result_format?: "json" | "toon" | null;
+  saved_notice?: boolean;
 };
 type RecordedActions = Map<
   string,
@@ -112,7 +114,11 @@ function actionTranscript(actions: RecordedAction[]) {
               "]\n" +
               a.input +
               "\n" +
-              historyOutput(a.tool, a.output, a.result_format ?? "toon"),
+              historyOutput(
+                a.saved_notice ? "spill" : a.tool,
+                a.output,
+                a.result_format ?? "toon",
+              ),
           )
           .join("\n")
     : "";
@@ -151,15 +157,9 @@ export async function addActionHistory(db: Database, history: ChatMessage[]) {
   const recorded: RecordedActions = new Map();
   if (!history.length) return recorded;
   const rows = (
-    await sql<{
-      assistant_message_id: string;
-      id: string;
-      tool: string;
-      input: string;
-      output: string;
-      status: string;
-      output_chars: number;
-    }>`SELECT r.assistant_message_id,a.id,a.tool,a.result_format,CASE WHEN length(a.input)>2000 THEN left(a.input,2000) || E'\n[Remaining tool arguments omitted from working context.]' ELSE a.input END AS input,CASE WHEN a.context_output IS NOT NULL THEN a.context_output WHEN length(a.output)>30000 THEN left(a.output,12000) || E'\n[Middle omitted from working context; use history_read with this action ID for the saved result.]\n' || right(a.output,12000) ELSE a.output END AS output,a.status,length(a.output)::integer AS output_chars FROM code_actions a JOIN chat_runs r ON r.id=a.run_id WHERE a.agent_name IS NULL AND r.assistant_message_id IN (${sql.join(history.map((m) => sql`${m.id}::uuid`))}) ORDER BY a.created_at,a.id`.execute(
+    await sql<
+      RecordedAction & { assistant_message_id: string }
+    >`SELECT r.assistant_message_id,a.created_at,a.id,a.tool,a.result_format,(a.context_output IS NOT NULL AND a.tool NOT IN ('run_skill','run_subagent')) AS saved_notice,CASE WHEN length(a.input)>2000 THEN left(a.input,2000) || E'\n[Remaining tool arguments omitted from working context.]' ELSE a.input END AS input,CASE WHEN a.context_output IS NOT NULL THEN a.context_output WHEN length(a.output)>30000 THEN left(a.output,12000) || E'\n[Middle omitted from working context; use history_read with this action ID for the saved result.]\n' || right(a.output,12000) ELSE a.output END AS output,a.status,length(a.output)::integer AS output_chars FROM code_actions a JOIN chat_runs r ON r.id=a.run_id WHERE a.agent_name IS NULL AND r.assistant_message_id IN (${sql.join(history.map((m) => sql`${m.id}::uuid`))}) ORDER BY a.created_at,a.id`.execute(
       db,
     )
   ).rows;
@@ -243,8 +243,9 @@ export function priorWorkspaceTurns(
       }
       if (!args || typeof args !== "object" || Array.isArray(args)) return;
     } else return;
+    if (a.result_format === "json") args.outputFormat = "json";
     const call = historyMessages(
-      [{ role: "assistant", content: "" }],
+      [{ role: "assistant", content: "", created_at: a.created_at }],
       model,
     )[0];
     if (call?.role !== "assistant") return;
@@ -265,7 +266,11 @@ export function priorWorkspaceTurns(
         content: [
           {
             type: "text",
-            text: historyOutput(a.tool, a.output, a.result_format ?? "toon"),
+            text: historyOutput(
+              a.saved_notice ? "spill" : a.tool,
+              a.output,
+              a.result_format ?? "toon",
+            ),
           },
         ],
       },
@@ -300,7 +305,13 @@ function conversationMessages(
     if (original.content)
       turns.push(
         ...historyMessages(
-          [{ role: "assistant", content: original.content }],
+          [
+            {
+              role: "assistant",
+              content: original.content,
+              created_at: m.created_at,
+            },
+          ],
           model,
         ),
       );
@@ -435,6 +446,59 @@ export function contextManager(options: {
   generation?: GenerationHooks;
 }) {
   const { db, runId, lease, signal } = options;
+  const limits = compactionLimits(
+    options.contextLimit,
+    Number(options.reasoning.max_tokens) || undefined,
+  );
+  const microTrigger = Math.ceil(limits.contextTokens / 2);
+  const projectSaved = async (messages: ContextMessage[]) => {
+    const ids = new Map<string, string>();
+    for (const message of messages) {
+      if (message.role !== "toolResult") continue;
+      const details = message.details as { actionId?: unknown } | undefined;
+      if (
+        typeof details?.actionId === "string" &&
+        /^[a-f0-9-]{36}$/i.test(details.actionId)
+      )
+        ids.set(message.toolCallId, details.actionId);
+    }
+    const saved = new Map<string, SavedResult>();
+    if (ids.size) {
+      const rows = (
+        await sql<{
+          id: string;
+          tool: string;
+          status: string;
+          chars: number;
+        }>`SELECT a.id,a.tool,a.status,length(a.output)::integer AS chars FROM code_actions a JOIN chat_runs r ON r.id=a.run_id WHERE a.id IN (${sql.join([...new Set(ids.values())].map((id) => sql`${id}::uuid`))}) AND r.conversation_id=${options.conversation}::uuid AND r.owner_id=${options.owner}::uuid`.execute(
+          db,
+        )
+      ).rows;
+      for (const [call, id] of ids) {
+        const row = rows.find((r) => r.id === id);
+        if (row)
+          saved.set(call, {
+            actionId: row.id,
+            tool: row.tool,
+            status: row.status,
+            chars: row.chars,
+          });
+      }
+    }
+    return microcompact({
+      messages,
+      model: options.model,
+      trigger: microTrigger,
+      saved,
+    });
+  };
+  const writer = summaryWriter(
+    options.connection,
+    options.model,
+    options.contextLimit,
+    options.reasoning,
+    options.generation,
+  );
   let lastFailedSize: number | undefined;
   let count = 0;
   let guard: { turn: number; last?: number; rapid: number } | undefined;
@@ -443,10 +507,28 @@ export function contextManager(options: {
     manual = false,
     focus = "",
     onlyPending = false,
-    inspectionPressure = false,
+    child = false,
   ) => {
     await options.authorize();
     signal.throwIfAborted();
+    // A child's private context must never consume the main agent's manual
+    // request, guard counters, or install a checkpoint in the conversation.
+    if (child) {
+      if (
+        options.microcompaction &&
+        contextTokens(options.model, messages) >= microTrigger
+      )
+        messages = (await projectSaved(messages)).messages;
+      const compacted = await compactContext({
+        messages,
+        model: options.model,
+        contextLimit: options.contextLimit,
+        outputTokens: limits.outputTokens,
+        signal,
+        write: writer,
+      });
+      return compacted?.messages ?? messages;
+    }
     const requests = (
       await sql<{
         id: string;
@@ -470,57 +552,9 @@ export function contextManager(options: {
       await sql`UPDATE chat_runs SET loop_guard=loop_guard || ${JSON.stringify({ compaction: guard })}::jsonb WHERE id=${runId}::uuid AND lease=${lease}::uuid AND status='running'`.execute(
         db,
       );
-    const limits = compactionLimits(
-      options.contextLimit,
-      Number(options.reasoning.max_tokens) || undefined,
-    );
     let size = contextTokens(options.model, messages);
-    // A long, stalled repository investigation can exhaust a model's
-    // attention well before its context window fills. Reuse the saved-result
-    // projection only, never trigger a summarization call or drop an error.
-    const early = inspectionPressure && size < limits.trigger;
-    const microTrigger = early ? 32768 : limits.trigger;
     if (!forced && options.microcompaction && size >= microTrigger) {
-      const ids = new Map<string, string>();
-      for (const message of messages) {
-        if (message.role !== "toolResult") continue;
-        const details = message.details as { actionId?: unknown } | undefined;
-        if (
-          typeof details?.actionId === "string" &&
-          /^[a-f0-9-]{36}$/i.test(details.actionId)
-        )
-          ids.set(message.toolCallId, details.actionId);
-      }
-      const saved = new Map<string, SavedResult>();
-      if (ids.size) {
-        const rows = (
-          await sql<{
-            id: string;
-            tool: string;
-            status: string;
-            chars: number;
-          }>`SELECT a.id,a.tool,a.status,length(a.output)::integer AS chars FROM code_actions a JOIN chat_runs r ON r.id=a.run_id WHERE a.id IN (${sql.join([...new Set(ids.values())].map((id) => sql`${id}::uuid`))}) AND r.conversation_id=${options.conversation}::uuid AND r.owner_id=${options.owner}::uuid`.execute(
-            db,
-          )
-        ).rows;
-        for (const [call, id] of ids) {
-          const row = rows.find((r) => r.id === id);
-          if (row)
-            saved.set(call, {
-              actionId: row.id,
-              tool: row.tool,
-              status: row.status,
-              chars: row.chars,
-            });
-        }
-      }
-      const micro = microcompact({
-        messages,
-        model: options.model,
-        trigger: microTrigger,
-        keep: early ? 8 : undefined,
-        saved,
-      });
+      const micro = await projectSaved(messages);
       if (micro.cleared) {
         await options.authorize();
         signal.throwIfAborted();
@@ -586,13 +620,7 @@ export function contextManager(options: {
         force: forced,
         focus: requests.at(-1)?.focus || focus,
         signal,
-        write: summaryWriter(
-          options.connection,
-          options.model,
-          options.contextLimit,
-          options.reasoning,
-          options.generation,
-        ),
+        write: writer,
       });
       if (result && !forced && options.loopGuard && guard.rapid === 1)
         result.messages.push({

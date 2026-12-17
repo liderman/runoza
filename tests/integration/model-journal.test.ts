@@ -470,7 +470,7 @@ test(
               db,
             );
           if (ceiling === "model")
-            await sql`UPDATE chat_runs SET max_agent_steps=64,generation_calls=64 WHERE id=${f.id}::uuid`.execute(
+            await sql`UPDATE chat_runs SET max_agent_steps=64,main_steps=64 WHERE id=${f.id}::uuid`.execute(
               db,
             );
           if (ceiling === "time")
@@ -493,11 +493,9 @@ test(
               { role: "user", content: "checkpoint", timestamp: 4 },
             ]);
             await next.assistant(assistant(["c"]));
-            await assert.rejects(
-              next.execute("c", "files_create", async () =>
-                assert.fail("over budget"),
-              ),
-              /AGENT_STEP_LIMIT/,
+            assert.equal(
+              await next.execute("c", "files_create", async () => "ok"),
+              "ok",
             );
           } else
             assert.equal(

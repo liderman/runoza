@@ -1,3 +1,4 @@
+import { checkToolDescriptions } from "../tool-contract.ts";
 import { decode } from "@toon-format/toon";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -70,6 +71,7 @@ test("search settings, organization scope, actual agent calls and revocation", a
         tools: { function: { name: string } }[];
         messages: { role: string; content: string }[];
       };
+      checkToolDescriptions(body.tools);
       assert.ok(!JSON.stringify(body).includes(secret));
       assert.ok(body.tools.some((x) => x.function.name === "web_search"));
       const turn = round++ - 1;

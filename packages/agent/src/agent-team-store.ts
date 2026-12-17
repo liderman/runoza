@@ -5,23 +5,46 @@ import type { ChildStore } from "./delegation.ts";
 import { dataBlock, dataValue } from "./tool-output.ts";
 import { encode } from "@toon-format/toon";
 
+// Both creation paths hold the parent run row lock through insertion. Count
+// persisted identities, including completed launches and earlier worker leases.
+export async function assertChildSlot(
+  trx: Database,
+  runId: string,
+  maximum: number,
+) {
+  const { rows } = await sql<{ used: number }>`SELECT (
+    (SELECT count(*) FROM code_actions WHERE run_id=${runId}::uuid
+      AND tool IN ('run_subagent','run_skill')
+      AND CASE WHEN input IS JSON OBJECT THEN input::jsonb ? 'name' ELSE false END)
+    + (SELECT count(*) FROM research_runs WHERE parent_run_id=${runId}::uuid)
+  )::int AS used`.execute(trx);
+  if (rows[0]!.used >= maximum) throw new ExecutionError("AGENT_COUNT_LIMIT");
+}
+
 export function childStore(
   db: Database,
   runId: string,
   lease: string | null,
+  maximum: number,
   onTool?: (id: string) => Promise<void>,
 ): ChildStore {
   return {
     async start({ name, parent, depth, task, versionId }) {
-      const row = (
-        await sql<{
-          id: string;
-        }>`INSERT INTO code_actions(run_id,tool,input,status,output)
+      const row = await db.transaction().execute(async (trx) => {
+        await sql`SELECT id FROM chat_runs WHERE id=${runId}::uuid FOR UPDATE`.execute(
+          trx,
+        );
+        await assertChildSlot(trx, runId, maximum);
+        return (
+          await sql<{
+            id: string;
+          }>`INSERT INTO code_actions(run_id,tool,input,status,output)
         SELECT id,${versionId ? "run_skill" : "run_subagent"},${JSON.stringify({ name, parent, depth, task, versionId })},'running','' FROM chat_runs
         WHERE id=${runId}::uuid AND status='running' AND lease IS NOT DISTINCT FROM ${lease}::uuid RETURNING id`.execute(
-          db,
-        )
-      ).rows[0];
+            trx,
+          )
+        ).rows[0];
+      });
       if (!row) throw new ExecutionError("RUN_CANCELLED");
       await onTool?.(row.id);
       return row.id;

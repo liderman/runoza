@@ -359,7 +359,7 @@ test(
         );
       }
       await t.test(
-        "batch children consume the ordinary tool budget and cannot start a following writer after exhaustion",
+        "a provider ignoring tool_choice on the last step cannot start a batch or a writer",
         async () => {
           const f = await setup("budget");
           await assert.rejects(
@@ -392,7 +392,7 @@ test(
             false,
           );
           assert.ok(
-            actions.filter((a) => a.tool === "history_read").length <= 3,
+            actions.filter((a) => a.tool === "history_read").length === 0,
           );
         },
       );

@@ -52,6 +52,15 @@ function browserPage(tool, input) {
   const description = (element) => ({
     role: kind(element),
     name: accessible(element),
+    ...(element.matches("select")
+      ? {
+          selected: normalize(element.selectedOptions[0]?.label, 250),
+          options: Array.from(element.options)
+            .slice(0, 30)
+            .map((option) => normalize(option.label, 250)),
+          optionCount: element.options.length,
+        }
+      : {}),
     ...(element.matches("input,button,textarea,select")
       ? { inputType: element.type }
       : {}),
@@ -203,6 +212,25 @@ function browserPage(tool, input) {
     return from && to
       ? { from, to }
       : { error: "BROWSER_DRAG_ENDPOINT_HIDDEN" };
+  }
+  if (tool === "browser_select_option") {
+    if (!element.matches("select") || element.multiple)
+      return { error: "BROWSER_ELEMENT_NOT_EDITABLE" };
+    const matches = Array.from(element.options).filter(
+      (option) => normalize(option.label, 251) === input.label,
+    );
+    if (matches.length !== 1) return { error: "BROWSER_OPTION_NOT_UNIQUE" };
+    const option = matches[0];
+    if (option.matches(":disabled"))
+      return { error: "BROWSER_ELEMENT_DISABLED" };
+    if (!option.selected) {
+      element.selectedIndex = option.index;
+      element.dispatchEvent(
+        new Event("input", { bubbles: true, composed: true }),
+      );
+      element.dispatchEvent(new Event("change", { bubbles: true }));
+    }
+    return { selected: input.label };
   }
   if (tool === "browser_fill") {
     if (

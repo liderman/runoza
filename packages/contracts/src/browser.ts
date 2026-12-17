@@ -122,7 +122,27 @@ export const browserInteractionTools = {
   },
 } as const;
 
+export const browserControlTools = {
+  browser_hover: {
+    description:
+      "Move the pointer over an element in the latest snapshot to reveal a menu or tooltip. Take a new snapshot before acting.",
+    parameters: input({ snapshot, ref }),
+  },
+  browser_select_option: {
+    description:
+      "Select an enabled option by exact visible label in a native single-select. Use browser_click for custom menus. Inspect the result.",
+    parameters: input({
+      snapshot,
+      ref,
+      label: {
+        ...marker,
+        description: "Exact visible option label from the current snapshot.",
+      },
+    }),
+  },
+} as const;
 export const allBrowserTools = {
+  ...browserControlTools,
   ...browserTools,
   ...browserTabTools,
   ...browserInteractionTools,
@@ -200,6 +220,15 @@ export function validBrowserInput(tool: BrowserTool, raw: unknown): boolean {
       validRef(args.fromRef) &&
       validRef(args.toRef) &&
       args.fromRef !== args.toRef
+    );
+  if (tool === "browser_hover") return validSnapshot && validRef(args.ref);
+  if (tool === "browser_select_option")
+    return (
+      validSnapshot &&
+      validRef(args.ref) &&
+      typeof args.label === "string" &&
+      !!args.label.trim() &&
+      args.label.length <= marker.maxLength
     );
   if (tool === "browser_press")
     return (

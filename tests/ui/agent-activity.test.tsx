@@ -44,3 +44,28 @@ for (const locale of ["en", "ru"] as const)
       expect(screen.getByText("Examining usages")).toBeTruthy();
       view.unmount();
     });
+
+test("specialized action titles retain the requesting agent", () => {
+  for (const locale of ["en", "ru"] as const) {
+    for (const [tool, input] of [
+      [
+        "mcp_call",
+        JSON.stringify({ connection: "demo", tool: "lookup", arguments: {} }),
+      ],
+      ["execute", "pwd"],
+    ] as const) {
+      const row = {
+        id: "a",
+        tool,
+        input,
+        output: "",
+        status: "completed" as const,
+        file_id: null,
+        exit_code: 0,
+      };
+      expect(codeActionTitle({ ...row, agent_name: "Ada" }, locale)).toBe(
+        "Ada · " + codeActionTitle(row, locale),
+      );
+    }
+  }
+});

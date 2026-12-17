@@ -1,4 +1,4 @@
-import { remainingRunTime } from "./run-deadline.ts";
+import { FINAL_RESPONSE_GRACE_MS, remainingRunTime } from "./run-deadline.ts";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { createHash } from "node:crypto";
 import { sql, type Database } from "@runoza/db";
@@ -43,6 +43,7 @@ type Run = {
   model_journal_reason: string | null;
   journal_tool_calls: number;
   max_agent_steps: number;
+  main_steps: number;
   coding_config: { modelJournal?: boolean } | null;
   generation_calls: number;
   usage: {
@@ -65,7 +66,7 @@ function fingerprint(configuration: unknown) {
 }
 async function locked(db: Database, runId: string) {
   return (
-    await sql<Run>`SELECT r.*,m.content,COALESCE(m.reasoning,'') AS reasoning,(${remainingRunTime("r")} <= 0) AS expired FROM chat_runs r JOIN messages m ON m.id=r.assistant_message_id WHERE r.id=${runId}::uuid FOR UPDATE OF r`.execute(
+    await sql<Run>`SELECT r.*,m.content,COALESCE(m.reasoning,'') AS reasoning,(${remainingRunTime("r")} <= ${-FINAL_RESPONSE_GRACE_MS}) AS expired FROM chat_runs r JOIN messages m ON m.id=r.assistant_message_id WHERE r.id=${runId}::uuid FOR UPDATE OF r`.execute(
       db,
     )
   ).rows[0];
@@ -237,7 +238,7 @@ export async function queueModelRecovery(
         : run.expired
           ? "AGENT_TIMEOUT"
           : run.max_agent_steps > 0 &&
-              run.generation_calls >= run.max_agent_steps &&
+              run.main_steps >= run.max_agent_steps &&
               !checked.final
             ? "AGENT_STEP_LIMIT"
             : checked.reason;
@@ -421,11 +422,6 @@ export function modelJournal(
       const round = currentRound;
       if (!round) throw new ExecutionError("MODEL_BOUNDARY_INVALID");
       await transaction(async (trx, run) => {
-        if (
-          run.max_agent_steps > 0 &&
-          run.journal_tool_calls >= run.max_agent_steps * 4
-        )
-          throw new ExecutionError("AGENT_STEP_LIMIT");
         if (!inherited) {
           const call = (
             await sql`UPDATE model_tool_calls SET state='started',started_at=now() WHERE round_id=${round}::uuid AND call_id=${callId} AND tool=${tool} AND state='pending' RETURNING call_id`.execute(

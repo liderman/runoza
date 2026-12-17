@@ -412,18 +412,15 @@ test(
         },
       );
       await t.test(
-        "shared limits and two recoveries retain a partial answer",
+        "transport attempts and continuations do not spend extra agent steps",
         async () => {
           for (const limit of [1, 64]) {
             const run = await setup("limit", "chat", limit);
             await executeRun(db, key, run.id);
             const final = await state(run.id);
             assert.equal(final.status, "failed");
-            assert.equal(
-              final.error_code,
-              limit === 1 ? "AGENT_STEP_LIMIT" : "RECOVERY_LIMIT",
-            );
-            assert.equal(final.generation_calls, limit === 1 ? 1 : 3);
+            assert.equal(final.error_code, "RECOVERY_LIMIT");
+            assert.equal(final.generation_calls, 3);
             const row = (
               await sql<{
                 content: string;
@@ -642,7 +639,7 @@ test(
         },
       );
       await t.test(
-        "summaries share durable reservations; reconstruction cannot reset quota or deadline",
+        "summaries are tracked independently from steps and share the deadline",
         async () => {
           const run = await setup("summary", "code", 1),
             lease = randomUUID();
@@ -659,16 +656,12 @@ test(
           )("Fixture transcript", 128, new AbortController().signal);
           assert.equal((await attempts(run.id))[0]?.kind, "summary");
           const restored = generationBudget(db, run.id, options);
-          await assert.rejects(
-            () =>
-              restored.begin({
-                kind: "model",
-                contextLimit: 32768,
-                outputLimit: 128,
-              }),
-            /AGENT_STEP_LIMIT/,
-          );
-          assert.equal((await state(run.id)).generation_calls, 1);
+          await restored.begin({
+            kind: "model",
+            contextLimit: 32768,
+            outputLimit: 128,
+          });
+          assert.equal((await state(run.id)).generation_calls, 2);
           await sql`UPDATE chat_runs SET generation_started_at=now()-interval '2 hours' WHERE id=${run.id}::uuid`.execute(
             db,
           );
@@ -693,7 +686,7 @@ test(
               }),
             /RECOVERY_LIMIT/,
           );
-          assert.equal((await state(run.id)).generation_calls, 1);
+          assert.equal((await state(run.id)).generation_calls, 2);
           await sql`UPDATE chat_runs SET lease=${randomUUID()}::uuid WHERE id=${run.id}::uuid`.execute(
             db,
           );

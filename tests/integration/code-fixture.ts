@@ -22,6 +22,7 @@ export function codeFixture(app: FastifyInstance) {
         m.role === "user" && String(m.content).includes("INCOMPLETE_ADAPTER"),
     );
     const tool =
+      String(body.tool_choice) !== "none" &&
       !refused &&
       !body.messages.some(
         (m) => m.role === "user" && String(m.content).includes("NO_TOOLS"),
@@ -89,6 +90,34 @@ export function codeFixture(app: FastifyInstance) {
     const assignment = String(
       body.messages.find((m) => m.role === "user")?.content,
     );
+    if (body.model === "reviewer") {
+      const fallback = JSON.stringify(body.messages).includes(
+        "TEAM_APPROVAL_FALLBACK",
+      );
+      reply.raw.end(
+        chunk(
+          {
+            content: JSON.stringify({
+              decision: fallback ? "human" : "allow",
+              risk: "low",
+              authorization: "explicit",
+              effects: {
+                read: true,
+                write: false,
+                execute: false,
+                network: false,
+                external: false,
+              },
+              reason_code: fallback ? "other" : "authorized_low_risk",
+            }),
+          },
+          null,
+        ) +
+          chunk({}, "stop") +
+          "data: [DONE]\n\n",
+      );
+      return;
+    }
     if (assignment.startsWith("LOCAL_DELIVERY")) {
       const call = step < 2;
       reply.raw.end(
@@ -117,6 +146,17 @@ export function codeFixture(app: FastifyInstance) {
       );
       return;
     }
+    if (
+      assignment.startsWith("[Parent main") &&
+      assignment.includes("FOLLOW_UP")
+    ) {
+      reply.raw.end(
+        chunk({ content: "RESUMED_OK" }, null) +
+          chunk({}, "stop") +
+          "data: [DONE]\n\n",
+      );
+      return;
+    }
     if (assignment.startsWith("TEAM_")) {
       const wire = JSON.stringify(body.messages);
       const invoke = (name: string, args: object) => ({
@@ -125,21 +165,57 @@ export function codeFixture(app: FastifyInstance) {
       });
       const next = [];
       let answer = "EARLY";
-      if (assignment.startsWith("TEAM_MAIN")) {
+      if (assignment.startsWith("TEAM_APPROVAL")) {
+        if (!step) next.push(invoke("run_subagent", { task: "TEAM_READER" }));
+        else if (wire.includes("READER_DONE")) answer = "PARENT_DONE";
+        else next.push(invoke("wait_for_agent", {}));
+      } else if (assignment === "TEAM_READER") {
+        if (!step)
+          next.push(invoke("read_file", { limit: -2, outputFormat: "json" }));
+        else if (step === 1)
+          next.push(invoke("read_file", { path: "sample.txt" }));
+        else answer = "READER_DONE " + (refused ? "DECLINED" : "READ");
+      } else if (assignment === "TEAM_ERRORS") {
         if (!step)
           next.push(
-            invoke("run_subagent", { task: "TEAM_BOB" }),
+            invoke("files_write", {
+              path: "runoza-files/x",
+              content: "ARGUMENT_MARKER".repeat(150),
+            }),
+            invoke("read_file", { limit: -1, outputFormat: "json" }),
+            invoke("unknown_tool", { outputFormat: "json" }),
+            invoke("files_read", { path: "wrong" }),
+            invoke("files_read", { path: "wrong", outputFormat: "json" }),
+            invoke("send_message", { name: "Missing", message: "hello" }),
+            invoke("files_list", {}),
+          );
+        else answer = "ERRORS_HANDLED";
+      } else if (assignment === "TEAM_WORKSPACE") {
+        if (!step) next.push(invoke("workspace_list", { path: "." }));
+        else if (step === 1)
+          next.push(
+            invoke("workspace_list", { path: "src", outputFormat: "json" }),
+          );
+        else if (step === 2) next.push(invoke("workspace_list", { path: "." }));
+        else answer = "WORKSPACE_DONE";
+      } else if (assignment.startsWith("TEAM_MAIN")) {
+        if (!step)
+          next.push(
             invoke("run_skill", {
               versionId: assignment.split(" ")[1],
               input: "TEAM_ADA",
             }),
+            invoke("run_subagent", { task: "TEAM_BOB", outputFormat: "json" }),
           );
         else if (wire.includes("RESUMED_OK") && wire.includes("SKILL_OK"))
           answer = "TEAM_FINISHED";
-        else if (wire.includes("FIRST_OK") && !wire.includes("FOLLOW_UP"))
-          next.push(
-            invoke("send_message", { name: "Bob", message: "FOLLOW_UP" }),
-          );
+        else if (wire.includes("FIRST_OK") && !wire.includes("FOLLOW_UP")) {
+          // A parallel launch may finish registration first. Use the actual
+          // name returned for this call instead of guessing the next name.
+          const reply = body.messages.filter((m) => m.role === "tool")[1]!;
+          const { name } = JSON.parse(String(reply.content));
+          next.push(invoke("send_message", { name, message: "FOLLOW_UP" }));
+        }
       } else if (assignment === "TEAM_BOB") {
         if (wire.includes("FOLLOW_UP")) answer = "RESUMED_OK";
         else if (!step)

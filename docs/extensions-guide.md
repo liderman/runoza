@@ -25,22 +25,28 @@ each resource read and tool call, so revocation also applies to conversations al
 `run_skill({versionId,input})` loads the selected version into a new agent’s system
 instructions before passing the input. A launch returns the assigned name and
 `in-progress`. Children share the execution target, access checks, cancellation
-signal and run budget. Give each child its constraints and the paths it owns.
-Shared workspace and device operations are serialized. Model calls may overlap.
+signal and active-time budget. Give each child its constraints and the paths it owns.
+Up to eight independent reads can overlap. A batch that includes a dependent
+mutation runs in order. Workspace writes and device actions remain exclusive.
+Model calls and independent child launches may overlap.
 
 Use `send_to_parent({message})` for an interim report. A parent can send
-`send_message({name,message})` to a direct child, including a finished one, to
-continue its conversation during the run. The parent receives final text
+`send_message({name,message})` to steer a running direct child. A finished child
+starts over under its existing name with an empty conversation and fresh step
+budget. Include the complete follow-up assignment. Each task, skill input or
+message accepts up to 30,000 characters. The parent receives final text
 automatically. `wait_for_agent({})` waits for a message or completion. A parent
 with outstanding work cannot finish. The live roster is appended at dispatch.
 The activity panel shows each name, status, model call count, available reasoning
 and answer. Child actions are attributed to the child in the journal and excluded
 from the main conversation’s historical tool output.
 
-The main agent starts at depth zero. Set `RUNOZA_MAX_SUBAGENT_DEPTH` to 0–16
-(default 4). At the final level, launch controls are absent. A run can create
-up to 32 named agents. Names and resumable conversations belong to one live run.
-The optional read-only research tool keeps its existing narrower policy.
+The main agent starts at depth zero. Administration → Assistant sets the maximum
+depth (default 4) and total number of children per run (default 32). A zero in either
+field disables delegation. Launch controls disappear at the final level. Restarting
+a child keeps its name and leaves the shared creation count unchanged.
+See [run limits](chat.md#agent-limits) for step and time settings.
+The optional read-only researcher shares the creation limit and keeps its additional, narrower limits.
 
 Use `tools_search` for the current tool menu, `mcp_search` and `mcp_schema` for
 enabled external tools, and `skills_search` for enabled skills. In a skill manifest

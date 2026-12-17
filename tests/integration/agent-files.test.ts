@@ -1,3 +1,4 @@
+import { checkToolDescriptions } from "../tool-contract.ts";
 import { decode } from "@toon-format/toon";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -39,10 +40,41 @@ test(
       modelCalls = 0,
       savedPath = "";
     const wire: any[] = [];
+    const diagnostic = 'Check "field" at C:\\path\nSecond line';
+    const failure = { error: "BAD_FIELD", fields: ["from", "to"] };
+    let connections = 0;
+    const scenarios = ["plain", "structured", "json", "transport", "corrected"];
     fixture.post("/mcp", async (req, reply) => {
       const b = req.body as any;
+      if (b.method === "initialize") connections++;
       if (b.method === "notifications/initialized")
         return reply.code(202).send();
+      if (b.method === "tools/call" && b.params.arguments.scenario) {
+        const mode = b.params.arguments.scenario;
+        if (mode === "transport")
+          return {
+            jsonrpc: "2.0",
+            id: b.id,
+            error: { code: -32603, message: "PRIVATE_TRANSPORT_DETAIL" },
+          };
+        return {
+          jsonrpc: "2.0",
+          id: b.id,
+          result:
+            mode === "corrected"
+              ? { content: [{ type: "text", text: "RECOVERED" }] }
+              : mode === "plain"
+                ? {
+                    isError: true,
+                    content: [{ type: "text", text: diagnostic }],
+                  }
+                : {
+                    isError: true,
+                    structuredContent: failure,
+                    content: [{ type: "text", text: JSON.stringify(failure) }],
+                  },
+        };
+      }
       if (b.method === "tools/call") mcpCalls++;
       return {
         jsonrpc: "2.0",
@@ -67,7 +99,18 @@ test(
       for (const r of results) assert.ok(r.content.length <= 30000);
       let tool = "",
         args: any = {};
-      if (results.length === 0) {
+      if (b.messages.some((m: any) => m.content === "MCP_RECOVERY")) {
+        const scenario = scenarios[results.length];
+        if (scenario) {
+          tool = "mcp_call";
+          args = {
+            connectionId: selectedMcp,
+            tool: "large",
+            arguments: { scenario },
+            ...(scenario === "json" ? { outputFormat: "json" } : {}),
+          };
+        }
+      } else if (results.length === 0) {
         tool = "mcp_call";
         args = { connectionId: selectedMcp, tool: "large", arguments: {} };
       } else if (results.length === 1) {
@@ -318,6 +361,7 @@ test(
       });
       assert.equal(answer, "Verified final marker");
       assert.equal(mcpCalls, 1);
+      checkToolDescriptions(wire[0].tools);
       assert.equal(modelCalls, 7);
       const files = agentFiles(db, r.id, async () => {}),
         full = await files.read(savedPath);
@@ -344,6 +388,68 @@ test(
       await addActionHistory(db, history);
       assert.ok(history[0].content.includes(savedPath));
       assert.ok(!history[0].content.includes("device sample ".repeat(100)));
+      await t.test(
+        "MCP text, structured and transport errors preserve the conversation and allow a corrected call",
+        async () => {
+          const recovery = await run();
+          await sql`UPDATE chat_runs SET mcp_connections=${JSON.stringify([selectedMcp])}::jsonb WHERE id=${recovery.id}::uuid`.execute(
+            db,
+          );
+          const first = wire.length;
+          const previousConnections = connections;
+          await runtime.run({
+            id: recovery.id,
+            model: "fixture",
+            contextLimit: 256000,
+            connection: {
+              kind: "compatible",
+              base_url: endpoint + "/v1",
+              key: "fixture",
+            },
+            history: [{ role: "user", content: "MCP_RECOVERY" }],
+            instructions: "",
+            signal: AbortSignal.timeout(20000),
+            onText: async () => {},
+            onTool: async (id) => {
+              await sql`UPDATE code_actions SET status='approved' WHERE id=${id}::uuid AND status='pending'`.execute(
+                db,
+              );
+            },
+          });
+          assert.equal(wire.length - first, 6);
+          const results = wire
+            .at(-1)
+            .messages.filter((m: { role: string }) => m.role === "tool")
+            .map((m: { content: string }) => m.content);
+          assert.ok(results[0].endsWith(diagnostic));
+          assert.deepEqual(decode(results[1]), {
+            isError: true,
+            structuredContent: failure,
+          });
+          assert.deepEqual(JSON.parse(results[2]), {
+            isError: true,
+            structuredContent: failure,
+            content: [{ type: "text", text: JSON.stringify(failure) }],
+          });
+          assert.match(results[3], /MCP_UNAVAILABLE.*may have changed state/);
+          assert.doesNotMatch(results[3], /PRIVATE_TRANSPORT_DETAIL/);
+          assert.equal(results[4], "RECOVERED");
+          assert.equal(
+            connections - previousConnections,
+            2,
+            "Reuse a healthy MCP client and reconnect after a failed request",
+          );
+          const actions = await sql<{
+            status: string;
+          }>`SELECT status FROM code_actions WHERE run_id=${recovery.id}::uuid ORDER BY created_at,id`.execute(
+            db,
+          );
+          assert.deepEqual(
+            actions.rows.map((a) => a.status),
+            ["failed", "failed", "failed", "unknown", "completed"],
+          );
+        },
+      );
       await t.test(
         "journal pagination preserves Unicode code points and escaped text",
         async () => {

@@ -1,3 +1,4 @@
+import { describeFields, type FieldSchema } from "./tool-fields.ts";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { encode, decode } from "@toon-format/toon";
 import type { AgentTool } from "@earendil-works/pi-agent-core";
@@ -8,8 +9,7 @@ export const outputFormatProperty = {
   type: "string",
   enum: ["toon", "json"],
   default: "toon",
-  description:
-    "Structured output format. Text stays plain by default. Choose json for a parser.",
+  description: "Use json for a parser. Default preserves plain text.",
 };
 export type OutputFormat = "toon" | "json";
 export const executionScope = new AsyncLocalStorage<{
@@ -72,13 +72,24 @@ function display(name: string, value: unknown): string {
   if (value && typeof value === "object" && !Array.isArray(value)) {
     const row = value as Record<string, unknown>;
     const key = bodies[name];
-    if (key && typeof row[key] === "string") {
-      const { [key]: body, ...meta } = row;
+    const { [key]: body, ...meta } = row;
+    if (key && typeof body === "string") {
       const header = encode(meta);
-      return (header ? header + "\n" : "") + body;
+      // A complete archived action can still contain the original storage
+      // envelope. Partial pages must keep their exact text and cursor.
+      const content =
+        name === "history_read" &&
+        row.offset === 0 &&
+        row.nextOffset === null &&
+        typeof row.tool === "string" &&
+        row.tool !== "history_read"
+          ? historyOutput(row.tool, body)
+          : body;
+      return (header ? header + "\n" : "") + content;
     }
     if (name === "mcp_call" && Array.isArray(row.content)) {
       const { content, ...meta } = row;
+      if (meta.isError === false) delete meta.isError;
       if (
         content.length &&
         content.every(
@@ -112,12 +123,13 @@ function display(name: string, value: unknown): string {
   return encode(value);
 }
 
-// Compatibility for adapters that persist one JSON record and append an exit
-// status. Never interpret arbitrary stdout, source text or an agent's prose.
+// Only stored records need the legacy JSON/exit-status adapter. Live tools
+// identify structured values with dataBlock. Leave all other text untouched.
 export function renderResult(
   name: string,
   result: ToolResult,
   format: OutputFormat,
+  stored = false,
 ): ToolResult {
   const [first, ...rest] = result.content;
   if (!first || first.type !== "text") return result;
@@ -125,6 +137,7 @@ export function renderResult(
   let value = values.get(first);
   let suffix = "";
   if (
+    stored &&
     value === undefined &&
     ![
       "execute",
@@ -180,6 +193,7 @@ export function historyOutput(
     name,
     { content: [{ type: "text", text }], details: {} },
     format,
+    true,
   ).content[0];
   return first?.type === "text" ? first.text : text;
 }
@@ -195,7 +209,7 @@ export function formattedTool(
     parameters: {
       ...tool.parameters,
       properties: {
-        ...(tool.parameters as { properties?: object }).properties,
+        ...describeFields(tool.name, tool.parameters as FieldSchema).properties,
         outputFormat: outputFormatProperty,
       },
     },

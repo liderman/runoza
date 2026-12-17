@@ -163,8 +163,9 @@ export async function desktopLease(
     async listFiles(path, signal) {
       return rpc("files.list", { path }, signal);
     },
-    async readFile(path, signal) {
-      const file = await rpc("files.read", { path }, signal);
+    async readFile(path, signal, window) {
+      const file = await rpc("files.read", { path, window }, signal);
+      if (file.window) return file;
       let content: string | null = null;
       try {
         content = new TextDecoder("utf-8", { fatal: true }).decode(
@@ -174,8 +175,14 @@ export async function desktopLease(
       } catch {}
       return { ...file, content };
     },
-    async writeFile(path, content, expectedHash, signal, append) {
-      await rpc("files.write", { path, content, expectedHash, append }, signal);
+    async writeFile(path, content, expectedHash, signal, append, splice) {
+      return (
+        await rpc(
+          splice ? "files.splice" : "files.write",
+          { path, content, expectedHash, append, splice },
+          signal,
+        )
+      )?.sha256;
     },
     async mkdir(path, signal) {
       await rpc("files.mkdir", { path }, signal);

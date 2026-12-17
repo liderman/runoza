@@ -47,13 +47,23 @@ export function changeJournal(
       );
       await this.bindWorkspace(actionId);
     },
+    async prepareLarge(actionId: string, path: string, hash: string) {
+      await sql`INSERT INTO workspace_changes(action_id,run_id,path,before_hash,coverage,status) VALUES (${actionId}::uuid,${runId}::uuid,${path},${hash},'content_unavailable','prepared')`.execute(
+        db,
+      );
+      await this.bindWorkspace(actionId);
+    },
     async bindWorkspace(actionId: string) {
       await sql`UPDATE workspace_changes w SET workspace=jsonb_build_object('conversationId',c.id,'kind',CASE WHEN c.desktop_workspace_id IS NULL THEN 'server' ELSE 'desktop' END,'desktopWorkspaceId',c.desktop_workspace_id) FROM chat_runs r JOIN conversations c ON c.id=r.conversation_id WHERE w.run_id=r.id AND w.action_id=${actionId}::uuid AND r.id=${runId}::uuid`.execute(
         db,
       );
     },
-    async finish(actionId: string, status: "completed" | "failed" | "unknown") {
-      await sql`UPDATE workspace_changes SET status=${status} WHERE action_id=${actionId}::uuid AND run_id=${runId}::uuid AND status='prepared'`.execute(
+    async finish(
+      actionId: string,
+      status: "completed" | "failed" | "unknown",
+      hash?: string,
+    ) {
+      await sql`UPDATE workspace_changes SET status=${status},after_hash=coalesce(after_hash,${hash ?? null}) WHERE action_id=${actionId}::uuid AND run_id=${runId}::uuid AND status='prepared'`.execute(
         db,
       );
     },

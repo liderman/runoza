@@ -560,6 +560,8 @@ export async function attemptAutomaticApproval(
   const external =
     [
       "browser_fill",
+      "browser_select_option",
+      "browser_hover",
       "browser_press",
       "browser_navigate",
       "browser_tab_open",

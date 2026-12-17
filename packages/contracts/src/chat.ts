@@ -38,10 +38,12 @@ export interface ContextEstimate {
   method: "estimated";
 }
 export interface CodingConfig {
+  limits?: import("./limits.ts").AgentLimits;
   maxSubagentDepth?: number;
   timeZone?: string;
   browserTabs?: boolean;
   browserInteractions?: boolean;
+  browserControls?: boolean;
   browserCaptchaEnabled?: boolean;
   computer?: {
     grant: string;
@@ -69,6 +71,7 @@ export interface ChatRun {
     skills: { id: string; name: string; version: number; preloaded: boolean }[];
     mcp: { id: string; name: string; preloadedToolCount: number }[];
   };
+  main_steps?: number;
   generation_calls?: number;
   recovery_count?: number;
   intent?: import("./run-plan.ts").RunIntent;
@@ -116,6 +119,7 @@ export interface RunEvent {
   model_recovery_count?: number;
   model_journal_state?: string;
   model_journal_reason?: string | null;
+  main_steps?: number;
   generation_calls?: number;
   recovery_count?: number;
   plan_version?: number;

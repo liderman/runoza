@@ -24,6 +24,7 @@ Use this skill when the user asks you to inspect or operate a site. Work through
 
 ## Forms, keys and gestures
 
+- When available, use `browser_hover({snapshot,ref})` to reveal a submenu. Inspect a fresh snapshot. For a native single-select use `browser_select_option({snapshot,ref,label})` with a unique, enabled option label. For a custom menu open it first, inspect, then click the option.
 - Use `browser_fill({snapshot,ref,text})` to replace an editable field. Inspect the result. Filling consumes the snapshot. Take a new snapshot or wait for the next control before you click or press. Use a fresh ref to click a submit control, or `browser_press({snapshot,ref,key:"Enter"})` if Enter is how the app submits and submission is in scope. Use `Control+a` or `Meta+a` for select-all and the arrow, Tab or Escape keys for keyboard-operated widgets. The tool focuses the selected control first. Keep text entry in `browser_fill`.
 - Use `browser_scroll({direction:"down",pixels:450})` when content is beyond the current viewport. Include `snapshot` and `ref` together for a named scrollable area. Observe the page afterwards, since controls may be virtualized.
 - To drag, bring both endpoints into view together and take a fresh snapshot. Use `browser_drag({snapshot,fromRef,toRef})`. Check the destination or a completion message afterwards. If an endpoint is hidden or covered, inspect the viewport and choose a visible target. Report the limitation if the widget has no usable refs.

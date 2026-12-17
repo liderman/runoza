@@ -147,6 +147,11 @@ test(
           return calls(Array.from({ length: 17 }, (_, i) => read("read-" + i)));
         if (s.kind === "model-budget")
           return calls([read("read-" + s.childRequests)]);
+        if (s.kind === "declined") {
+          if (!returned.length) return calls([read("denied", true)]);
+          assert.match(returned[0]!.content, /declined.*Do not repeat/);
+          assert.doesNotMatch(returned[0]!.content, /Recorded evidence/);
+        }
         if (s.kind === "forged" && !returned.length)
           return calls([
             {
@@ -478,16 +483,16 @@ test(
           },
         );
       await t.test(
-        "shared parent limit reserves a final answer instead of resetting a child budget",
+        "child requests do not consume the parent step budget",
         async () => {
           const f = await setup("budget", true, true, "execute", 3);
           await f.runtime().run(f.input());
           const [child] = await children(f.id);
-          assert.equal(child?.status, "failed");
-          assert.equal(child?.error_code, "RESEARCH_BUDGET");
-          assert.equal(child?.model_calls, 1);
+          assert.equal(child?.status, "completed");
+          assert.equal(child?.error_code, null);
+          assert.equal(child?.model_calls, 2);
           assert.equal(f.scenario.parentRequests, 2);
-          assert.equal(f.scenario.childRequests, 1);
+          assert.equal(f.scenario.childRequests, 2);
           assert.equal(
             (
               await sql<{
@@ -496,7 +501,7 @@ test(
                 db,
               )
             ).rows[0]!.generation_calls,
-            3,
+            4,
           );
         },
       );
@@ -509,7 +514,7 @@ test(
             const [child] = await children(f.id);
             assert.equal(child?.error_code, "RESEARCH_BUDGET");
             assert.equal(child?.model_calls, kind === "model-budget" ? 6 : 1);
-            assert.equal(child?.tool_calls, kind === "tool-budget" ? 16 : 6);
+            assert.equal(child?.tool_calls, kind === "tool-budget" ? 16 : 5);
           },
         );
       await t.test(
@@ -525,6 +530,26 @@ test(
                 a.tool === "research_readonly" &&
                 a.status === "failed" &&
                 a.output.includes("RESEARCH_LIMIT"),
+            ),
+          );
+        },
+      );
+      await t.test(
+        "the organization child ceiling includes previously created named agents and researchers",
+        async () => {
+          const f = await setup("child-limit");
+          await sql`UPDATE chat_runs SET coding_config=coding_config || '{"limits":{"children":2}}'::jsonb WHERE id=${f.id}::uuid`.execute(
+            db,
+          );
+          await sql`INSERT INTO code_actions(run_id,tool,input,status,output) VALUES (${f.id}::uuid,'run_subagent','{"name":"Bob"}','completed','')`.execute(
+            db,
+          );
+          await f.runtime().run(f.input());
+          assert.equal((await children(f.id)).length, 1);
+          assert.equal(f.scenario.childRequests, 2);
+          assert.ok(
+            (await actions(f.id)).some((a) =>
+              a.output.includes("AGENT_COUNT_LIMIT"),
             ),
           );
         },
@@ -558,6 +583,35 @@ test(
           assert.equal(f.acquisitions(), 1);
           assert.equal(f.executor.commands.length, 0);
           assert.equal((await f.executor.readFile("calc.ts")).content, source);
+        },
+      );
+      await t.test(
+        "researcher sees a denied read and can cite a separate permitted source",
+        async () => {
+          const f = await setup("declined");
+          const input = f.input();
+          await f.runtime().run({
+            ...input,
+            onTool: async (id) => {
+              await input.onTool(id);
+              await sql`UPDATE code_actions SET status='denied' WHERE id=${id}::uuid AND tool='read_file' AND status='pending'`.execute(
+                db,
+              );
+            },
+          });
+          const [child] = await children(f.id);
+          assert.ok(child);
+          assert.equal(child.status, "completed");
+          assert.deepEqual(
+            child.evidence.map((e) => [e.tool, e.isError]),
+            [
+              ["read_file", true],
+              ["files_read", false],
+            ],
+          );
+          assert.ok(child.summary.includes(child.evidence[1]!.actionId));
+          assert.equal(f.acquisitions(), 0);
+          assert.equal(f.scenario.childRequests, 3);
         },
       );
       await t.test(
@@ -910,14 +964,14 @@ test(
       for (const inherited of [false, true])
         await t.test(
           (inherited ? "inherited parent" : "child") +
-            " deadline aborts the tree and settles the durable child",
+            " deadline settles the durable child and leaves the parent able to answer",
           async () => {
             const f = await setup("slow");
             if (inherited)
               await sql`UPDATE chat_runs SET generation_started_at=now()-interval '1 hour'+interval '2 seconds' WHERE id=${f.id}::uuid`.execute(
                 db,
               );
-            let stopped = "";
+
             const tool = createResearchTool({
               db,
               runId: f.id,
@@ -968,17 +1022,10 @@ test(
               notify: async () => {},
               onAttempt: () => {},
               onUsage: async () => {},
-              abortParent: (code) => {
-                stopped = code;
-                f.controller.abort(new ExecutionError(code));
-              },
               timeoutMs: inherited ? 10000 : 250,
             });
             const result = await tool.execute("timed", { task: "Investigate" });
-            assert.equal(
-              stopped,
-              inherited ? "AGENT_TIMEOUT" : "RESEARCH_TIMEOUT",
-            );
+            assert.equal(f.controller.signal.aborted, false);
             assert.equal(result.isError, true);
             assert.equal((await children(f.id))[0]?.status, "cancelled");
             assert.equal(

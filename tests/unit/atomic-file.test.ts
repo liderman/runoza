@@ -476,3 +476,95 @@ test("search batches shortlisted UTF-8 files with the same hashes, byte cap and 
     await fs.rm(root, { recursive: true, force: true });
   }
 });
+
+test("server and desktop page, append and replace files beyond the old ceiling with bounded windows and whole-file revision checks", async () => {
+  const root = await fs.mkdtemp(join(tmpdir(), "runoza-pages-"));
+  const { readWorkspace } = require("../../apps/desktop/src/atomic-file.cjs");
+  const target = join(root, "file.txt");
+  const prefix = "Ж😀\r\n".repeat(180000);
+  const original = prefix + "last\n";
+  try {
+    for (const desktop of [false, true]) {
+      await fs.writeFile(target, original);
+      const e = executor(root);
+      const read = (window: object) =>
+        desktop
+          ? readWorkspace(target, window, () => {})
+          : fileOperation(e, "read", "file.txt", { window }, signal());
+      const page = await read({ max: 20, startLine: 180001 });
+      assert.equal(page.content, "last\n");
+      assert.equal(page.sha256, sha(original));
+      assert.equal(page.window.offset, prefix.length);
+      assert.equal(page.window.totalLines, 180001);
+      assert.equal(page.window.firstLine, 180001);
+      assert.equal(page.window.chars, original.length);
+      assert.equal(
+        (await read({ max: 20, offset: prefix.length - 5 })).content,
+        "Ж😀\r\nlast\n",
+      );
+      await assert.rejects(read({ max: 20, offset: 2 }), /FILE_RANGE/);
+      const save = async (text: string, hash: string, append: boolean) =>
+        desktop
+          ? atomicFile(
+              root,
+              target,
+              Buffer.from(text),
+              hash,
+              async () => {},
+              () => {},
+              { maxSize: Infinity, append },
+            )
+          : ((await write(e, text, hash, append)) as { sha256: string }).sha256;
+      const replace = async (
+        offset: number,
+        deleteCount: number,
+        content: string,
+        expectedHash: string,
+      ) => {
+        const splice = { offset, deleteCount };
+        return desktop
+          ? atomicFile(
+              root,
+              target,
+              Buffer.from(content),
+              expectedHash,
+              async () => {},
+              () => {},
+              { maxSize: Infinity, splice },
+            )
+          : (
+              await fileOperation<{ sha256: string }>(
+                e,
+                "write",
+                "file.txt",
+                { content, expectedHash, splice },
+                signal(),
+              )
+            ).sha256;
+      };
+      await assert.rejects(replace(2, 0, "bad", sha(original)), /FILE_RANGE/);
+      await assert.rejects(
+        replace(original.length, 1, "bad", sha(original)),
+        /FILE_RANGE/,
+      );
+      const changed = await replace(
+        prefix.length - 4,
+        6,
+        "insert",
+        sha(original),
+      );
+      assert.equal(changed, sha(prefix.slice(0, -4) + "insertst\n"));
+      assert.equal(
+        await replace(prefix.length - 4, 6, "😀\r\nla", changed),
+        sha(original),
+      );
+      const updated = await save("more", sha(original), true);
+      assert.equal(updated, sha(original + "more"));
+      await assert.rejects(save("bad", sha(original), true), /FILE_CONFLICT/);
+      assert.equal(await save("small", updated, false), sha("small"));
+      assert.equal(await fs.readFile(target, "utf8"), "small");
+    }
+  } finally {
+    await fs.rm(root, { recursive: true, force: true });
+  }
+});

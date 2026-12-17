@@ -82,6 +82,7 @@ export function limitToolResult(
       "spill",
       { content: [rawNotice], details: {} },
       format,
+      true,
     ).content[0]!;
     if (notice.type !== "text" || notice.text.length > chars)
       throw Error("TOOL_RESULT_LIMIT");
@@ -300,5 +301,48 @@ export function sourcePage(
     startLine: first,
     endLine: first + Math.max(0, count - 1),
     totalLines: line,
+  };
+}
+
+// Executors stream oversized files and retain two extra UTF-16 units for
+// lookahead. Reuse normal paging rules, converting positions back to file coordinates.
+export function fileWindowPage(
+  text: string,
+  w: NonNullable<import("@runoza/execution").WorkspaceFile["window"]>,
+  a: SourceRange,
+  max: number,
+  lines: boolean,
+) {
+  if (a.offset !== undefined || a.limit !== undefined || !lines) {
+    if (
+      a.startLine !== undefined ||
+      a.endLine !== undefined ||
+      a.continueAt !== undefined
+    )
+      throw new ExecutionError("FILE_RANGE");
+    const page = textPage(text, 0, a.limit ?? max, max);
+    return {
+      ...page,
+      offset: w.offset,
+      nextOffset: page.nextOffset === null ? null : w.offset + page.nextOffset,
+    };
+  }
+  if (a.startLine !== undefined && a.continueAt !== undefined)
+    throw new ExecutionError("FILE_RANGE");
+  const page = sourcePage(
+    text,
+    {
+      endLine:
+        a.endLine === undefined ? undefined : a.endLine - w.firstLine + 1,
+    },
+    max,
+  );
+  return {
+    ...page,
+    offset: w.offset,
+    nextOffset: page.nextOffset === null ? null : w.offset + page.nextOffset,
+    startLine: w.firstLine,
+    endLine: w.firstLine + ("endLine" in page ? page.endLine : 1) - 1,
+    totalLines: w.totalLines,
   };
 }

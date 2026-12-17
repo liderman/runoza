@@ -14,7 +14,12 @@ type Driver = {
     count: number,
     signal: AbortSignal,
   ): Promise<SearchHit[]>;
-  read(key: string, url: string, signal: AbortSignal): Promise<SearchHit>;
+  read(
+    key: string,
+    url: string,
+    signal: AbortSignal,
+    pageChars?: number,
+  ): Promise<SearchHit>;
 };
 export class SearchError extends Error {}
 function clean(value: unknown, limit: number) {
@@ -51,6 +56,7 @@ async function exaRequest(
   body: object,
   key: string,
   signal: AbortSignal,
+  pageChars = 12000,
 ) {
   const timeout = AbortSignal.timeout(18000);
   try {
@@ -106,7 +112,7 @@ async function exaRequest(
           : {}),
         excerpt:
           path === "contents"
-            ? clean(raw.text, 12000)
+            ? clean(raw.text, pageChars)
             : clean(highlights || raw.text, 850),
       };
       if (!JSON.stringify(hit).includes(key)) hits.push(hit);
@@ -141,14 +147,15 @@ export const searchDrivers = new Map<string, Driver>([
           )
         ).slice(0, count);
       },
-      async read(key, url, signal) {
+      async read(key, url, signal, pageChars = 12000) {
         if (publicLink(url) !== url)
           throw new SearchError("SEARCH_INVALID_SOURCE");
         const hits = await exaRequest(
           "contents",
-          { urls: [url], text: { maxCharacters: 12000 } },
+          { urls: [url], text: { maxCharacters: pageChars } },
           key,
           signal,
+          pageChars,
         );
         const hit = hits.find((h) => h.url === url);
         if (!hit?.excerpt) throw new SearchError("SEARCH_CONTENT_UNAVAILABLE");

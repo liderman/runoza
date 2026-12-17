@@ -3,7 +3,45 @@ import { Alert, Button, Flex, Select, Text } from "@gravity-ui/uikit";
 import { NumericField, LoadingPanel } from "@runoza/ui";
 import { useDirtyGuard } from "./NavigationGuard.tsx";
 import type { IdentityClient } from "@runoza/api-client";
+import {
+  defaultLimits,
+  defaultMainSteps,
+  limitKeys,
+  limitRanges,
+  maxStepSetting,
+  type AgentLimits,
+} from "@runoza/contracts";
+const labels: Record<keyof AgentLimits, [string, string]> = {
+  subagentSteps: [
+    "Шагов на запуск каждого субагента",
+    "Steps per child launch",
+  ],
+  codeMinutes: [
+    "Активное время в режиме Code, минут",
+    "Active Code time, minutes",
+  ],
+  depth: ["Глубина вложенности субагентов", "Maximum child depth"],
+  children: ["Субагентов на весь запуск", "Children per run"],
+  fileMiB: [
+    "Виртуальные файлы на пользователя, МиБ",
+    "Virtual storage per user, MiB",
+  ],
+  fileCount: ["Виртуальных файлов на пользователя", "Virtual files per user"],
+  webResults: ["Результатов на один поиск", "Results per web search"],
+  webPageChars: ["Символов на одну веб-страницу", "Characters per web page"],
+  webPerMinute: [
+    "Поиск и чтение веб-страниц в минуту на пользователя",
+    "Web searches and reads per minute per user",
+  ],
+  visionTokens: [
+    "Выходных токенов на анализ изображения",
+    "Output tokens per image analysis",
+  ],
+};
+const fields = (limits: AgentLimits) =>
+  Object.fromEntries(limitKeys.map((key) => [key, String(limits[key])]));
 type Config = {
+  agent_limits: AgentLimits;
   title_mode: "auto" | "manual" | "off";
   title_provider_id: string | null;
   title_model: string | null;
@@ -31,7 +69,8 @@ export function AssistantSettings({
     [draft, setDraft] = useState<Config | null>(null),
     [models, setModels] = useState<Model[]>([]),
     [auto, setAuto] = useState<Model | null>(null),
-    [steps, setSteps] = useState("0"),
+    [steps, setSteps] = useState(String(defaultMainSteps)),
+    [limits, setLimits] = useState(fields(defaultLimits)),
     [parallel, setParallel] = useState("10"),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false),
@@ -43,6 +82,7 @@ export function AssistantSettings({
     autoSelected: Model | null;
   }) => {
     const clean: Config = {
+      agent_limits: { ...defaultLimits, ...data.settings.agent_limits },
       title_mode: data.settings.title_mode,
       title_provider_id: data.settings.title_provider_id,
       title_model: data.settings.title_model,
@@ -51,6 +91,7 @@ export function AssistantSettings({
       max_agent_steps: data.settings.max_agent_steps,
       max_parallel_runs: data.settings.max_parallel_runs,
     };
+    setLimits(fields(clean.agent_limits));
     setSaved(clean);
     setDraft(clean);
     setModels(data.models);
@@ -79,17 +120,24 @@ export function AssistantSettings({
       draft &&
         saved &&
         (JSON.stringify(draft) !== JSON.stringify(saved) ||
+          limitKeys.some((k) => limits[k] !== String(saved.agent_limits[k])) ||
           steps !== String(saved.max_agent_steps) ||
           parallel !== String(saved.max_parallel_runs)),
     ),
     () => {
       setDraft(saved);
-      setSteps(String(saved?.max_agent_steps ?? 0));
+      setLimits(fields(saved?.agent_limits ?? defaultLimits));
+      setSteps(String(saved?.max_agent_steps ?? defaultMainSteps));
       setParallel(String(saved?.max_parallel_runs ?? 10));
     },
   );
   const invalid =
-    !/^\d+$/.test(steps) || Number(steps) < 0 || Number(steps) > 500;
+    !/^\d+$/.test(steps) || Number(steps) < 0 || Number(steps) > maxStepSetting;
+  const badLimit = (key: keyof AgentLimits) => {
+    const [, min, max] = limitRanges[key];
+    const n = limits[key]!;
+    return !/^\d+$/.test(n) || Number(n) < min || Number(n) > max;
+  };
   const invalidParallel =
     !/^\d+$/.test(parallel) || Number(parallel) < 1 || Number(parallel) > 100;
   if (!draft)
@@ -251,25 +299,62 @@ export function AssistantSettings({
         )}
       </Flex>
       <NumericField
-        label={s("Максимум шагов агента", "Maximum agent steps")}
+        label={s("Максимум шагов основного агента", "Maximum main agent steps")}
         value={steps}
         onChange={setSteps}
         error={
           invalid
             ? s(
-                "Введите целое число от 0 до 500.",
-                "Enter a whole number from 0 to 500.",
+                "Введите целое число от 0 до 1 000 000.",
+                "Enter a whole number from 0 to 1,000,000.",
               )
             : undefined
         }
         help={s(
-          "По умолчанию 0 — без ограничения числа шагов. Положительное число задаёт лимит обращений к модели и общий бюджет инструментов в четыре раза больше. Остановка, защита от зацикливания и часовой срок выполнения сохраняются. Длинные задачи могут стоить дороже.",
-          "Default: 0 — no step ceiling. A positive value limits model calls and sets a tool budget four times larger. Stop, loop protection and the one-hour execution deadline remain. Longer tasks may cost more.",
+          "Один шаг — один ход агента. Последний шаг отведён для ответа. Ноль отключает ограничение шагов.",
+          "One step is one agent turn. The last step is reserved for the answer. Zero disables the step limit.",
         )}
       />
+      {limitKeys.map((k) => {
+        const [, min, max] = limitRanges[k];
+        return (
+          <NumericField
+            key={k}
+            label={s(...labels[k])}
+            value={limits[k]!}
+            onChange={(value) => setLimits((prev) => ({ ...prev, [k]: value }))}
+            error={
+              badLimit(k)
+                ? s(
+                    `Введите целое число от ${min} до ${max}.`,
+                    `Enter a whole number from ${min} to ${max}.`,
+                  )
+                : undefined
+            }
+            help={
+              k === "codeMinutes"
+                ? s(
+                    "Ожидание согласия не учитывается. Время общее для всей команды.",
+                    "The team shares active time. Approval waits are excluded.",
+                  )
+                : k === "depth" || k === "children"
+                  ? s(
+                      "Ноль отключает запуск субагентов.",
+                      "Zero disables child launches.",
+                    )
+                  : min === 0
+                    ? s(
+                        "Ноль отключает ограничение.",
+                        "Zero disables this limit.",
+                      )
+                    : undefined
+            }
+          />
+        );
+      })}
       <NumericField
         label={s(
-          "Одновременные ответы на пользователя",
+          "Одновременные запуски на пользователя",
           "Concurrent responses per user",
         )}
         value={parallel}
@@ -283,15 +368,20 @@ export function AssistantSettings({
             : undefined
         }
         help={s(
-          "По умолчанию 10. Учитываются запросы в очереди, выполняющиеся ответы и ожидание разрешения. Изменение действует на новые запросы; уже начатые не отменяются.",
-          "Default: 10. Includes queued responses, running responses and pending approvals. Changes apply to new requests; existing runs are not cancelled.",
+          "По умолчанию 10 во всех диалогах пользователя, включая запуски в очереди и ожидание разрешения. В одном диалоге работает один агент. Текстовое уточнение к текущему заданию поступает ему на следующем шаге.",
+          "Defaults to 10 across all conversations, including queued runs and pending approvals. One agent runs per conversation and receives text follow-ups on its next step.",
         )}
       />
       <Flex>
         <Button
           view="action"
           loading={busy}
-          disabled={invalid || invalidParallel || visionMissing}
+          disabled={
+            invalid ||
+            limitKeys.some(badLimit) ||
+            invalidParallel ||
+            visionMissing
+          }
           onClick={() => {
             setBusy(true);
             setError("");
@@ -303,6 +393,9 @@ export function AssistantSettings({
                 autoSelected: Model | null;
               }>("/admin/assistant-settings", "PUT", {
                 ...draft,
+                agent_limits: Object.fromEntries(
+                  limitKeys.map((k) => [k, Number(limits[k])]),
+                ),
                 max_agent_steps: Number(steps),
                 max_parallel_runs: Number(parallel),
               })

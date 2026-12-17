@@ -385,7 +385,7 @@ export async function takeRunInputs(db: Database, id: string, lease: string) {
         await sql<{
           content: string;
           created_at: Date;
-        }>`INSERT INTO messages(id,conversation_id,parent_id,role,content,created_at) VALUES (${item.id}::uuid,${run.conversation_id}::uuid,${parent}::uuid,'user',${input.content.trim()},clock_timestamp()) RETURNING content,created_at`.execute(
+        }>`INSERT INTO messages(id,conversation_id,parent_id,role,content,created_at) VALUES (${item.id}::uuid,${run.conversation_id}::uuid,${parent}::uuid,'user',${input.content.trim()},${item.created_at}::timestamptz) RETURNING content,created_at`.execute(
           trx,
         )
       ).rows[0]!;
@@ -413,7 +413,7 @@ export async function recoverRunInputs(db: Database, run: ChatRun) {
     await sql<{
       content: string;
       created_at: Date;
-    }>`SELECT m.content,m.created_at FROM conversation_queued_inputs i JOIN messages m ON m.id=i.id WHERE i.conversation_id=${run.conversation_id}::uuid AND i.status='claimed' AND i.run_id IS NULL AND i.input->>'steerRunId'=${run.id} AND m.created_at > (SELECT max(created_at) FROM model_rounds WHERE run_id=${run.id}::uuid) ORDER BY i.ordinal`.execute(
+    }>`SELECT m.content,m.created_at FROM conversation_queued_inputs i JOIN messages m ON m.id=i.id WHERE i.conversation_id=${run.conversation_id}::uuid AND i.status='claimed' AND i.run_id IS NULL AND i.input->>'steerRunId'=${run.id} AND i.updated_at > (SELECT max(created_at) FROM model_rounds WHERE run_id=${run.id}::uuid) ORDER BY i.ordinal`.execute(
       db,
     )
   ).rows;

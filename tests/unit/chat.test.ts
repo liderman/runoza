@@ -55,3 +55,35 @@ test("long prior command history keeps IDs, failures and fresh results without m
   assert.ok(JSON.stringify(view).length < JSON.stringify(actions).length / 4);
   assert.deepEqual(workingActions(actions.slice(0, 8)), actions.slice(0, 8));
 });
+
+import { priorWorkspaceTurns } from "../../packages/chat/src/context.ts";
+test("replayed commands preserve JSON selection and distinguish spill notices from literal output", () => {
+  const output = JSON.stringify({ path: "runoza-files/results/1.txt" });
+  const action = {
+    id: "1",
+    tool: "execute",
+    input: "test",
+    output,
+    output_chars: output.length,
+    status: "failed",
+  };
+  const messages = priorWorkspaceTurns(
+    [
+      action,
+      { ...action, id: "2", saved_notice: true },
+      { ...action, id: "3", result_format: "json" },
+    ],
+    "fixture",
+  )!;
+  const result = (i: number) => {
+    const m = messages[i]!;
+    if (m.role !== "toolResult" || m.content[0]?.type !== "text")
+      return assert.fail();
+    assert.equal(m.isError, true);
+    return m.content[0].text;
+  };
+  assert.equal(result(1), output);
+  assert.equal(result(3), "path: runoza-files/results/1.txt");
+  assert.deepEqual(JSON.parse(result(5)), { text: output });
+  assert.match(JSON.stringify(messages[4]), /"outputFormat":"json"/);
+});

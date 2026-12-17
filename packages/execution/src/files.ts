@@ -5,7 +5,19 @@ export interface WorkspaceEntry {
   kind: "file" | "directory" | "link" | "other";
   size: number;
 }
+export interface FileWindow {
+  offset?: number;
+  startLine?: number;
+  max: number;
+}
 export interface WorkspaceFile {
+  window?: {
+    size: number;
+    chars: number;
+    offset: number;
+    firstLine: number;
+    totalLines: number;
+  };
   content: string | null;
   base64: string;
   sha256: string;
@@ -27,40 +39,68 @@ export function workspacePath(path: string, root = false) {
 export function atomicWriteScript() {
   return String.raw`import os,hashlib,stat,fcntl,uuid
 committed=False;commit_started=False
-def atomic_write(root,parts,data,expected,append=False,max_size=1048576):
+def atomic_write(root,parts,data,expected,append=False,max_size=None,splice=None):
  global committed,commit_started
  fcntl.flock(root,fcntl.LOCK_EX)
  fd=os.dup(root);stage=None
  try:
   for part in parts[:-1]:
    n=os.open(part,os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW,dir_fd=fd);os.close(fd);fd=n
-  def current():
+  output=hashlib.sha256()
+  def emit(f,b):
+   output.update(b)
+   while b:
+    n=os.write(f,b);assert n>0
+    b=b[n:]
+  def current(dest=None):
    if expected is None:
     try: os.stat(parts[-1],dir_fd=fd,follow_symlinks=False)
-    except FileNotFoundError: return b'',0o600,None
+    except FileNotFoundError: return 0o600,None
     raise ValueError('FILE_CONFLICT')
    f=os.open(parts[-1],os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK,dir_fd=fd)
    try:
-    info=os.fstat(f);assert stat.S_ISREG(info.st_mode) and info.st_size<=max_size,'FILE_SIZE'
-    old=bytearray()
-    while len(old)<=max_size:
-     chunk=os.read(f,min(65536,max_size+1-len(old)))
-     if not chunk: break
-     old.extend(chunk)
-    assert len(old)<=max_size,'FILE_SIZE'
-    assert hashlib.sha256(old).hexdigest()==expected,'FILE_CONFLICT'
-    return old,stat.S_IMODE(info.st_mode),(info.st_dev,info.st_ino,info.st_mtime_ns,info.st_size,info.st_mode)
+    info=os.fstat(f);assert stat.S_ISREG(info.st_mode) and (max_size is None or info.st_size<=max_size),'FILE_SIZE'
+    h=hashlib.sha256();left=info.st_size
+    if splice and dest is not None:
+     import codecs
+     decoder=codecs.getincrementaldecoder('utf-8')()
+     start=splice['offset'];end=start+splice['deleteCount']
+     pos=0;inserted=False
+     assert start>=0 and end>=start and not append,'FILE_RANGE'
+    while left:
+     chunk=os.read(f,min(65536,left));assert chunk,'FILE_CONFLICT'
+     h.update(chunk);left-=len(chunk)
+     if dest is None:continue
+     if not splice:emit(dest,chunk);continue
+     try:
+      text=decoder.decode(chunk,final=not left)
+      if pos==0 and text.startswith('\ufeff'):
+       emit(dest,b'\xef\xbb\xbf');text=text[1:]
+      assert '\x00' not in text,'FILE_RANGE'
+      units=text.encode('utf-16-le')
+      if pos<start:emit(dest,units[:(start-pos)*2].decode('utf-16-le').encode())
+      if not inserted and start<=pos+len(units)//2:
+       emit(dest,data);inserted=True
+      emit(dest,units[max(0,end-pos)*2:].decode('utf-16-le').encode())
+      pos+=len(units)//2
+     except UnicodeError:raise ValueError('FILE_RANGE')
+    if splice and dest is not None:
+     assert end<=pos,'FILE_RANGE'
+     if not inserted:emit(dest,data)
+    assert not os.read(f,1) and h.hexdigest()==expected,'FILE_CONFLICT'
+    return stat.S_IMODE(info.st_mode),(info.st_dev,info.st_ino,info.st_mtime_ns,info.st_size,info.st_mode)
    finally: os.close(f)
-  old,mode,revision=current()
-  data=(old if append else b'')+data;assert len(data)<=max_size,'FILE_SIZE'
+  assert max_size is None or len(data)<=max_size,'FILE_SIZE'
   stage='.runoza-write-'+str(uuid.uuid4())
   f=os.open(stage,os.O_WRONLY|os.O_CREAT|os.O_EXCL|os.O_NOFOLLOW,0o600,dir_fd=fd)
   try:
-   offset=0
-   while offset<len(data): offset+=os.write(f,data[offset:])
+   assert not splice or expected is not None,'FILE_RANGE'
+   mode,revision=current(f if append or splice else None)
+   assert max_size is None or os.fstat(f).st_size+len(data)<=max_size,'FILE_SIZE'
+   if not splice:emit(f,data)
    os.fchmod(f,mode);os.fsync(f)
   finally: os.close(f)
-  assert current()[2]==revision,'FILE_CONFLICT'
+  assert current()[1]==revision,'FILE_CONFLICT'
   # Recheck the opened directory chain before committing. Descriptor-relative
   # operations never follow a substituted symlink; external writers remain outside the lock.
   check=os.dup(root)
@@ -78,6 +118,7 @@ def atomic_write(root,parts,data,expected,append=False,max_size=1048576):
     raise
   else: os.replace(stage,parts[-1],src_dir_fd=fd,dst_dir_fd=fd)
   committed=True
+  return output.hexdigest()
  finally:
   if stage:
    try: os.unlink(stage,dir_fd=fd)
@@ -93,8 +134,8 @@ p=json.loads(base64.b64decode(sys.argv[1]));op=p['op'];parts=p['path'].split('/'
 root=os.open(p['root'],os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW);fd=os.dup(root)
 try:
  if op=='write':
-  data=p['content'].encode('utf-8');assert len(data)<=60000,'FILE_SIZE'
-  atomic_write(root,parts,data,p['expectedHash'],p.get('append',False));print('{}')
+  data=base64.b64decode(p['chunk'],validate=True);assert len(data)<=60000,'FILE_SIZE'
+  print(json.dumps(dict(sha256=atomic_write(root,parts,data,p['expectedHash'],p.get('append',False),splice=p.get('splice')))))
  else:
   for part in (parts if op=='list' else parts[:-1]):
    n=os.open(part,os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW,dir_fd=fd);os.close(fd);fd=n
@@ -110,9 +151,43 @@ try:
   else:
    f=os.open(parts[-1],os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK,dir_fd=fd)
    try:
-    info=os.fstat(f);assert stat.S_ISREG(info.st_mode) and info.st_size<=1048576,'FILE_SIZE'
-    old=os.read(f,1048577);assert len(old)<=1048576,'FILE_SIZE'
-    print(json.dumps(dict(base64=base64.b64encode(old).decode(),sha256=hashlib.sha256(old).hexdigest())))
+    info=os.fstat(f);assert stat.S_ISREG(info.st_mode),'FILE_UNAVAILABLE'
+    if info.st_size<=1048576:
+     old=os.read(f,1048577);assert len(old)==info.st_size,'FILE_CONFLICT'
+     print(json.dumps(dict(base64=base64.b64encode(old).decode(),sha256=hashlib.sha256(old).hexdigest())))
+    else:
+     import codecs
+     w=p.get('window');assert w and 0<=w['max']<=100000,'FILE_SIZE'
+     decoder=codecs.getincrementaldecoder('utf-8-sig')()
+     h=hashlib.sha256();left=info.st_size;binary=False;page=bytearray()
+     offset=w.get('offset',0);wanted=w.get('startLine',1);chars=0;line=1;first=1;newline=False
+     while left:
+      block=os.read(f,min(65536,left));assert block,'FILE_CONFLICT'
+      h.update(block);left-=len(block)
+      if binary or not w['max']: continue
+      try: t=decoder.decode(block,final=not left)
+      except UnicodeError: binary=True;continue
+      if '\x00' in t: binary=True;continue
+      lines=t.count('\n')
+      if line<wanted<=line+lines:
+       pos=0
+       for _ in range(wanted-line):pos=t.index('\n',pos)+1
+       offset=chars+len(t[:pos].encode('utf-16-le'))//2
+      b=t.encode('utf-16-le')
+      if line+lines>=wanted and len(page)<(w['max']+2)*2:
+       start=max(0,offset-chars)*2
+       if start<len(b):
+        if not page:
+         try:first=line+b[:start].decode('utf-16-le').count('\n')
+         except UnicodeError:raise ValueError('FILE_RANGE')
+        page.extend(b[start:start+(w['max']+2)*2-len(page)])
+      chars+=len(b)//2;line+=lines
+      if t:newline=t.endswith('\n')
+     assert not os.read(f,1),'FILE_CONFLICT'
+     total=max(1,line-int(newline))
+     assert binary or (offset<=chars and wanted<=total),'FILE_RANGE'
+     if page and 0xd8<=page[-1]<=0xdb:del page[-2:]
+     print(json.dumps(dict(base64='',content=None if binary else page.decode('utf-16-le'),sha256=h.hexdigest(),window=dict(size=info.st_size,chars=chars,offset=offset,firstLine=first if page else total,totalLines=total))))
    finally: os.close(f)
 except BaseException:
  print('RUNOZA_FILE_OUTCOME_UNKNOWN' if committed or commit_started else 'RUNOZA_FILE_PRECOMMIT_FAILURE',file=sys.stderr)
@@ -127,6 +202,13 @@ export async function fileOperation<T>(
   signal: AbortSignal,
 ): Promise<T> {
   workspacePath(path, op === "list");
+  // Bound argv even when the fragment contains many escaped control bytes.
+  if (op === "write" && typeof args.content === "string") {
+    const { content, ...other } = args;
+    if (Buffer.byteLength(content) > 60000)
+      throw new ExecutionError("FILE_CHUNK_SIZE");
+    args = { ...other, chunk: Buffer.from(content).toString("base64") };
+  }
   const payload = Buffer.from(
     JSON.stringify({
       op,
@@ -149,13 +231,15 @@ export async function fileOperation<T>(
         : r.output.includes("FILE_CONFLICT") ||
             r.output.includes("FileExistsError")
           ? "FILE_CONFLICT"
-          : r.output.includes("FILE_SIZE")
-            ? "FILE_SIZE"
-            : "FILE_UNAVAILABLE",
+          : r.output.includes("FILE_RANGE")
+            ? "FILE_RANGE"
+            : r.output.includes("FILE_SIZE")
+              ? "FILE_SIZE"
+              : "FILE_UNAVAILABLE",
     );
   try {
     const value = JSON.parse(r.output);
-    if (op === "read")
+    if (op === "read" && !value.window)
       value.content = decodeContent(Buffer.from(value.base64, "base64"));
     return value;
   } catch {

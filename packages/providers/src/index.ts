@@ -1,3 +1,5 @@
+import { addMessageTimes } from "./message-times.ts";
+export { addMessageTimes };
 import {
   managedStream,
   generationError,
@@ -145,7 +147,11 @@ export async function discoverModels(c: Connection) {
 async function* generateInternal(
   c: Connection,
   modelId: string,
-  history: { role: "user" | "assistant"; content: string }[],
+  history: {
+    role: "user" | "assistant";
+    content: string;
+    created_at?: string | Date;
+  }[],
   signal: AbortSignal,
   systemPrompt?: string,
   reasoning: Record<string, unknown> = {},
@@ -186,7 +192,13 @@ async function* generateInternal(
     contextMessages ??
     history.map((m) =>
       m.role === "user"
-        ? { role: "user", content: m.content, timestamp: Date.now() }
+        ? {
+            role: "user",
+            content: m.content,
+            timestamp: m.created_at
+              ? new Date(m.created_at).getTime()
+              : Date.now(),
+          }
         : {
             role: "assistant",
             content: [{ type: "text", text: m.content }],
@@ -195,7 +207,9 @@ async function* generateInternal(
             model: model.id,
             usage,
             stopReason: "stop",
-            timestamp: Date.now(),
+            timestamp: m.created_at
+              ? new Date(m.created_at).getTime()
+              : Date.now(),
           },
     );
   let done = false;
@@ -205,6 +219,7 @@ async function* generateInternal(
     {
       onPayload: (payload) => {
         const body = { ...(payload as Record<string, unknown>), ...reasoning };
+        if (contextMessages) addMessageTimes(body, messages);
         // pi supplies its own fallback even when no catalog limit is known.
         if (reasoning.max_tokens === undefined) delete body.max_tokens;
         delete body.max_completion_tokens;

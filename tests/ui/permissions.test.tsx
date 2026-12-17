@@ -176,6 +176,7 @@ for (const theme of ["light", "dark"] as const)
             {
               id: "action",
               tool: "execute",
+              agent_name: "Bob",
               input: "git diff --stat",
               status: "pending",
               output: "",
@@ -202,6 +203,7 @@ for (const theme of ["light", "dark"] as const)
           ? "Арбитр проверяет действие…"
           : "The reviewer is checking this action…",
       );
+      expect(screen.getByText(/^Bob · .*git diff --stat/)).toBeTruthy();
       expect(screen.queryByRole("combobox")).toBeNull();
       const user = userEvent.setup();
       await user.click(

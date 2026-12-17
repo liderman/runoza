@@ -42,6 +42,7 @@ contextBridge.exposeInMainWorld(
       : {}),
     browser: Object.freeze({
       interactions: true,
+      controls: true,
       scoped: true,
       open: (id) => ipcRenderer.invoke("desktop:browser:open", id),
       setCaptcha: (id, tabId, enabled) =>

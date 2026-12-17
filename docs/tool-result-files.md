@@ -46,7 +46,7 @@ Use returned `nextOffset` values instead of computing offsets from rendered text
 File offsets count UTF-16 code units and do not split surrogate pairs. `history_read`
 uses Unicode code-point offsets, matching PostgreSQL, and also returns `nextOffset`.
 Creation/writes accept 50,000 characters per chunk; larger files can be appended in
-chunks. Files are limited to 10 MiB each, 256 MiB and 2,000 files per actor. If storing
+chunks. Files are limited to 10 MiB each. Administration → Assistant sets per-user quotas, initially 5 GiB and 10,000 files. If storing
 an oversized tool result exceeds this quota, its complete original action output
 remains readable via `history_read`; the response explains the storage failure.
 

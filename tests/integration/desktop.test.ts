@@ -377,7 +377,7 @@ test("desktop linking, ownership, queue fencing, offline and revocation", async 
             "Bearer verification-fixture",
           );
           helperRequests.push(body);
-          const prompt = body.messages[1]?.content;
+          const prompt = body.messages.find((m) => m.role === "user")?.content;
           assert.ok(
             prompt === invocation + initialContext ||
               prompt === invocation + revisedContext,
@@ -1070,11 +1070,21 @@ test("desktop linking, ownership, queue fencing, offline and revocation", async 
       "skills_read",
       "plan_update",
     ];
-    for (const request of helperRequests) {
+    function checkAssignment(request: ModelRequest, context: string) {
+      const time = request.messages[1]!;
+      assert.equal(time.role, "system");
+      assert.match(
+        time.content,
+        /^\[Message times · user \d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z\]$/,
+      );
       assert.deepEqual(request.messages, [
         { role: "system", content: skillFixture },
-        { role: "user", content: invocation + initialContext },
+        time,
+        { role: "user", content: invocation + context },
       ]);
+    }
+    for (const request of helperRequests) {
+      checkAssignment(request, initialContext);
       assert.deepEqual(
         request.tools.map(({ function: tool }) => tool.name).sort(),
         verificationBaseTools.slice().sort(),
@@ -1116,10 +1126,7 @@ test("desktop linking, ownership, queue fencing, offline and revocation", async 
         request.tools.map(({ function: tool }) => tool.name).sort(),
         verificationBaseTools.concat(verificationComputerTools).sort(),
       );
-    assert.deepEqual(repeatedRequests[2]!.messages, [
-      { role: "system", content: skillFixture },
-      { role: "user", content: invocation + revisedContext },
-    ]);
+    checkAssignment(repeatedRequests[2]!, revisedContext);
     resumeTest = true;
     const resumed = await call(
       browserPath,
@@ -1141,7 +1148,8 @@ test("desktop linking, ownership, queue fencing, offline and revocation", async 
     );
     await challenge({
       enabledAtStart: true,
-      expected: "VERIFICATION_MODEL_UNAVAILABLE",
+      expected:
+        "VERIFICATION_MODEL_UNAVAILABLE. Pause browser actions and ask the user to complete the check.",
     });
     assert.equal(helperRequests.length, 7);
     captchaTest = false;

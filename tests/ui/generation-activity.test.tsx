@@ -71,8 +71,7 @@ for (const theme of ["light", "dark"] as const)
         </ThemeProvider>
       );
       const view = render(tree);
-      const label =
-        locale === "ru" ? "Попытки модели: 2/64" : "Model attempts: 2/64";
+      const label = locale === "ru" ? "Попытки модели: 2" : "Model attempts: 2";
       const trigger = (
         await screen.findAllByRole("button", { name: label })
       )[0]!;
@@ -153,9 +152,7 @@ test("attempt pagination and a failed refresh do not trigger model requests", as
       </AppDataProvider>
     </ThemeProvider>,
   );
-  await user.click(
-    screen.getByRole("button", { name: "Model attempts: 2/64" }),
-  );
+  await user.click(screen.getByRole("button", { name: "Model attempts: 2" }));
   await screen.findByText("Attempt history could not be refreshed");
   fail = false;
   await user.click(screen.getByRole("button", { name: "Refresh" }));
@@ -196,7 +193,7 @@ for (const locale of ["ru", "en"] as const)
     );
     await user.click(
       await screen.findByRole("button", {
-        name: locale === "ru" ? "Попытки модели: 1/64" : "Model attempts: 1/64",
+        name: locale === "ru" ? "Попытки модели: 1" : "Model attempts: 1",
       }),
     );
     expect(

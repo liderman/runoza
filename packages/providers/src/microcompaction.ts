@@ -1,8 +1,4 @@
-import {
-  contextGroups,
-  contextTokens,
-  type ContextMessage,
-} from "./compaction.ts";
+import { contextTokens, type ContextMessage } from "./compaction.ts";
 export interface SavedResult {
   actionId: string;
   tool: string;
@@ -21,13 +17,11 @@ export function microcompact(input: {
   const before = contextTokens(input.model, input.messages);
   if (before < input.trigger)
     return { messages: input.messages, before, after: before, cleared: 0 };
-  const groups = contextGroups(input.messages);
-  const toolGroups = groups.filter((g) =>
-    g.some((m) => m.role === "toolResult"),
-  );
   const protectedMessages = new Set(
-    toolGroups.slice(-Math.max(1, input.keep ?? 5)).flat(),
+    input.messages.slice(-Math.max(20, input.keep ?? 20)),
   );
+  const first = input.messages.find((m) => m.role !== "system");
+  if (first) protectedMessages.add(first);
   let cleared = 0;
   const messages = input.messages.map((message) => {
     if (
@@ -47,7 +41,7 @@ export function microcompact(input: {
     const text = message.content
       .map((p) => (p.type === "text" ? p.text : ""))
       .join("\n");
-    if (text.startsWith(prefix) || text.length < 1000) return message;
+    if (text.startsWith(prefix) || text.length <= 5000) return message;
     cleared++;
     return {
       ...message,

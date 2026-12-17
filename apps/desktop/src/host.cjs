@@ -2,8 +2,7 @@ const fs = require("node:fs/promises"),
   path = require("node:path"),
   crypto = require("node:crypto"),
   { fork } = require("node:child_process");
-const { atomicFile } = require("./atomic-file.cjs");
-const MAX_FILE = 1024 * 1024;
+const { atomicFile, readWorkspace } = require("./atomic-file.cjs");
 function environment() {
   const env = Object.fromEntries(
     Object.entries(process.env).filter(
@@ -272,33 +271,27 @@ function createHost({ approve, pty, sources }) {
         );
         return {};
       }
-      if (operation === "files.read") {
-        const stat = await fs.lstat(target);
-        if (!stat.isFile() || stat.size > MAX_FILE) throw Error("FILE_SIZE");
-        const b = await fs.readFile(target);
-        let content = null;
-        try {
-          content = new TextDecoder("utf-8", { fatal: true }).decode(b);
-          if (content.includes("\0")) content = null;
-        } catch {}
-        return {
-          base64: b.toString("base64"),
-          sha256: crypto.createHash("sha256").update(b).digest("hex"),
-        };
-      }
-      if (operation === "files.write") {
+      if (operation === "files.read")
+        return readWorkspace(target, p.window, checkActive);
+      if (operation === "files.write" || operation === "files.splice") {
+        if (operation === "files.splice" && !p.splice)
+          throw Error("FILE_RANGE");
         const bytes = Buffer.from(p.content);
         if (bytes.length > 60000) throw Error("FILE_SIZE");
-        await atomicFile(
+        const sha256 = await atomicFile(
           root,
           target,
           bytes,
           p.expectedHash,
           () => safePath(root, p.path, true),
           checkActive,
-          { append: p.append, maxSize: MAX_FILE },
+          {
+            append: p.append,
+            maxSize: Infinity,
+            splice: operation === "files.splice" ? p.splice : undefined,
+          },
         );
-        return {};
+        return { sha256 };
       }
     }
     if (operation === "terminal.open") {

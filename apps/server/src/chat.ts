@@ -3,7 +3,13 @@ import { registerRollbackPreview } from "./rollback-preview.ts";
 import { workspaceOwner } from "@runoza/execution";
 import { registerConversationQueue } from "./conversation-queue.ts";
 import { pauseConversationQueue } from "@runoza/chat";
-import type { GenerationAttempt } from "@runoza/contracts";
+import {
+  limitRanges,
+  limitKeys,
+  maxStepSetting,
+  type AgentLimits,
+  type GenerationAttempt,
+} from "@runoza/contracts";
 import { readRunPlan, writeRunPlan } from "@runoza/resources";
 import { planContentSchema, type PlanContent } from "@runoza/contracts";
 import type { StorageService } from "@runoza/storage";
@@ -92,6 +98,7 @@ export async function registerChat(
       vision_provider_id?: string | null;
       vision_model?: string | null;
       max_agent_steps: number;
+      agent_limits?: Partial<AgentLimits>;
       max_parallel_runs?: number;
     };
   }>(
@@ -106,7 +113,25 @@ export async function registerChat(
             vision_provider_id: { anyOf: [uuid, { type: "null" }] },
             vision_model: { anyOf: [str(512), { type: "null" }] },
             max_parallel_runs: { type: "integer", minimum: 1, maximum: 100 },
-            max_agent_steps: { type: "integer", minimum: 0, maximum: 500 },
+            max_agent_steps: {
+              type: "integer",
+              minimum: 0,
+              maximum: maxStepSetting,
+            },
+            agent_limits: {
+              type: "object",
+              additionalProperties: false,
+              properties: Object.fromEntries(
+                limitKeys.map((key) => [
+                  key,
+                  {
+                    type: "integer",
+                    minimum: limitRanges[key][1],
+                    maximum: limitRanges[key][2],
+                  },
+                ]),
+              ),
+            },
           },
           ["title_mode", "max_agent_steps"],
         ),
@@ -137,7 +162,7 @@ export async function registerChat(
         )
       )
         fail(400, "MODEL_UNAVAILABLE");
-      await sql`INSERT INTO assistant_settings(organization_id,title_mode,title_provider_id,title_model,max_agent_steps,max_parallel_runs,vision_provider_id,vision_model) VALUES (${u.organization_id}::uuid,${b.title_mode},${b.title_provider_id ?? null}::uuid,${b.title_model ?? null},${b.max_agent_steps},${b.max_parallel_runs ?? 10},${b.vision_provider_id ?? null}::uuid,${b.vision_model ?? null}) ON CONFLICT(organization_id) DO UPDATE SET
+      await sql`INSERT INTO assistant_settings(organization_id,title_mode,title_provider_id,title_model,max_agent_steps,max_parallel_runs,vision_provider_id,vision_model,agent_limits) VALUES (${u.organization_id}::uuid,${b.title_mode},${b.title_provider_id ?? null}::uuid,${b.title_model ?? null},${b.max_agent_steps},${b.max_parallel_runs ?? 10},${b.vision_provider_id ?? null}::uuid,${b.vision_model ?? null},${JSON.stringify(b.agent_limits ?? {})}::jsonb) ON CONFLICT(organization_id) DO UPDATE SET agent_limits=assistant_settings.agent_limits || EXCLUDED.agent_limits,
         vision_provider_id=CASE WHEN ${updateVision} THEN EXCLUDED.vision_provider_id ELSE assistant_settings.vision_provider_id END,
         vision_model=CASE WHEN ${updateVision} THEN EXCLUDED.vision_model ELSE assistant_settings.vision_model END,
         title_mode=EXCLUDED.title_mode,title_provider_id=EXCLUDED.title_provider_id,title_model=EXCLUDED.title_model,max_agent_steps=EXCLUDED.max_agent_steps,max_parallel_runs=EXCLUDED.max_parallel_runs`.execute(
@@ -479,7 +504,7 @@ export async function registerChat(
           runs: (
             await sql<
               ChatRun & { extension_manifest: unknown }
-            >`SELECT id,conversation_id,user_message_id,assistant_message_id,status,error_code,model,provider_id,seq,usage,mode,intent,model_round,model_recovery_count,model_journal_state,model_journal_reason,generation_calls,recovery_count,plan_version,plan_target,accepted_plan,approval_mode,code_state,compaction_state,compaction_count,compaction_only,coding_config - 'computer' AS coding_config,context_estimate,microcompaction_count,skill_versions,mcp_connections,extension_manifest,created_at,finished_at,COALESCE(context_limit,(SELECT (m.metadata->>'contextLength')::integer FROM provider_models m WHERE m.provider_id=chat_runs.provider_id AND m.id=chat_runs.model)) AS context_limit,max_agent_steps,EXISTS(SELECT 1 FROM run_dismissals d WHERE d.run_id=chat_runs.id AND d.user_id=${u.id}::uuid) AS dismissed FROM chat_runs WHERE conversation_id=${req.params.id}::uuid ORDER BY created_at`.execute(
+            >`SELECT id,conversation_id,user_message_id,assistant_message_id,status,error_code,model,provider_id,seq,usage,mode,intent,model_round,model_recovery_count,model_journal_state,model_journal_reason,main_steps,generation_calls,recovery_count,plan_version,plan_target,accepted_plan,approval_mode,code_state,compaction_state,compaction_count,compaction_only,coding_config - 'computer' AS coding_config,context_estimate,microcompaction_count,skill_versions,mcp_connections,extension_manifest,created_at,finished_at,COALESCE(context_limit,(SELECT (m.metadata->>'contextLength')::integer FROM provider_models m WHERE m.provider_id=chat_runs.provider_id AND m.id=chat_runs.model)) AS context_limit,max_agent_steps,EXISTS(SELECT 1 FROM run_dismissals d WHERE d.run_id=chat_runs.id AND d.user_id=${u.id}::uuid) AS dismissed FROM chat_runs WHERE conversation_id=${req.params.id}::uuid ORDER BY created_at`.execute(
               trx,
             )
           ).rows.map(({ extension_manifest, ...run }) => ({
@@ -712,6 +737,7 @@ export async function registerChat(
       browserCaptchaEnabled?: boolean;
       browserTabs?: boolean;
       browserInteractions?: boolean;
+      browserControls?: boolean;
       computer?: {
         grant: string;
         control: boolean;
@@ -765,6 +791,7 @@ export async function registerChat(
             ),
             browserTabs: { type: "boolean" },
             browserInteractions: { type: "boolean" },
+            browserControls: { type: "boolean" },
             browserScope: { type: "boolean" },
             timeZone: str(100),
             approvalClient: uuid,
@@ -873,7 +900,7 @@ export async function registerChat(
         attempts: rows.slice(0, 100),
         nextOffset: rows.length > 100 ? offset + 100 : null,
         used: run.generation_calls ?? 0,
-        limit: run.max_agent_steps,
+        limit: 0,
         recoveries: run.recovery_count ?? 0,
       });
     },

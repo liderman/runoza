@@ -742,6 +742,8 @@ function createBrowserPanel(window) {
           "browser_press",
           "browser_scroll",
           "browser_drag",
+          "browser_hover",
+          "browser_select_option",
         ].includes(tool)
       )
         throw Error("BROWSER_INPUT_INVALID");
@@ -764,6 +766,13 @@ function createBrowserPanel(window) {
         (typeof args.text !== "string" || args.text.length > 4000)
       )
         throw Error("BROWSER_INPUT_INVALID");
+      if (
+        tool === "browser_select_option" &&
+        (typeof args.label !== "string" ||
+          !args.label.trim() ||
+          args.label.length > 250)
+      )
+        throw Error("BROWSER_INPUT_INVALID");
       const key = tool === "browser_press" ? keyEvent(args.key) : undefined;
       const pixels = args?.pixels ?? 500;
       if (
@@ -778,7 +787,8 @@ function createBrowserPanel(window) {
       const result = await evaluate(args);
       if (result.error) throw Error(result.error);
       check();
-      if (tool === "browser_fill") return result;
+      if (tool === "browser_fill" || tool === "browser_select_option")
+        return result;
       if (revision !== target.revision) throw Error("BROWSER_STALE_SNAPSHOT");
       return await browserInput(
         target.contents,
@@ -786,6 +796,15 @@ function createBrowserPanel(window) {
         check,
         async (protocol) => {
           if (key) return pressKey(protocol, key);
+          if (tool === "browser_hover") {
+            await protocol.sendCommand("Input.dispatchMouseEvent", {
+              type: "mouseMoved",
+              x: result.x,
+              y: result.y,
+              buttons: 0,
+            });
+            return { hovered: true };
+          }
           if (tool === "browser_drag")
             return drag(protocol, result, check, signal);
           if (tool === "browser_scroll") {

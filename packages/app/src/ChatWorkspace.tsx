@@ -848,6 +848,9 @@ export function ChatWorkspace({
           ...(sharedBrowser && browserBridge?.scoped
             ? { browserScope: true }
             : {}),
+          ...(sharedBrowser && browserBridge?.controls
+            ? { browserControls: true }
+            : {}),
           ...(sharedBrowser && browserBridge?.interactions
             ? { browserInteractions: true }
             : {}),

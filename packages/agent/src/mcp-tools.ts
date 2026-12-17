@@ -232,6 +232,14 @@ export async function runMcp(
           kind === "mcp_list"
             ? { tools: await client.list() }
             : await client.call(args.tool!, args.arguments ?? {}, ask);
+      } catch (error) {
+        // A failed connection promise stays rejected on this SDK client.
+        // Evict it for a future, independently approved call. Never retry here.
+        if (stdioSessions?.get(identity) === client) {
+          stdioSessions.delete(identity);
+          await client.close().catch(() => {});
+        }
+        throw error;
       } finally {
         if (!stdioSessions) await client.close();
       }
@@ -265,10 +273,18 @@ export async function runMcp(
       );
       sessions?.set(identity, client);
     }
-    result =
-      kind === "mcp_list"
-        ? { tools: await client.list() }
-        : await client.call(args.tool!, args.arguments ?? {}, ask);
+    try {
+      result =
+        kind === "mcp_list"
+          ? { tools: await client.list() }
+          : await client.call(args.tool!, args.arguments ?? {}, ask);
+    } catch (error) {
+      if (sessions?.get(identity) === client) {
+        sessions.delete(identity);
+        await client.close().catch(() => {});
+      }
+      throw error;
+    }
   }
   if (result?._runozaCatalogChanged) {
     await sql`DELETE FROM mcp_tool_catalog WHERE connection_id=${m.id}::uuid AND owner_id=${m.owner_id}::uuid`.execute(

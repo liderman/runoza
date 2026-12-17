@@ -53,6 +53,10 @@ test("Exa adapter bounds and filters untrusted results, redacts provider errors 
     /SEARCH_INVALID_SOURCE/,
   );
   assert.equal(stub.mock.callCount(), 2);
+  assert.equal(
+    (await exa.read(key, hits[0]!.url, signal, 321)).excerpt.length,
+    321,
+  );
   for (const [status, reason] of [
     [401, "SEARCH_KEY_INVALID"],
     [429, "SEARCH_RATE_LIMITED"],

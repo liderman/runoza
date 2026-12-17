@@ -18,6 +18,7 @@ import {
   readSearchFiles,
   type WorkspaceEntry,
   type WorkspaceFile,
+  type FileWindow,
 } from "./files.ts";
 export type { WorkspaceEntry, WorkspaceFile } from "./files.ts";
 import { randomUUID } from "node:crypto";
@@ -64,14 +65,19 @@ export interface Executor {
     paths: string[],
     signal: AbortSignal,
   ): Promise<Map<string, string> | null>;
-  readFile(path: string, signal: AbortSignal): Promise<WorkspaceFile>;
+  readFile(
+    path: string,
+    signal: AbortSignal,
+    window?: FileWindow,
+  ): Promise<WorkspaceFile>;
   writeFile(
     path: string,
     content: string,
     expectedHash: string | null,
     signal: AbortSignal,
     append?: boolean,
-  ): Promise<void>;
+    splice?: { offset: number; deleteCount: number },
+  ): Promise<void | string>;
   mkdir(path: string, signal: AbortSignal): Promise<void>;
   openTerminal(signal: AbortSignal): Promise<string>;
   attachTerminal(
@@ -205,8 +211,8 @@ export class OpenTerminalAdapter implements Executor {
   listFiles(path: string, signal: AbortSignal) {
     return fileOperation<WorkspaceEntry[]>(this, "list", path, {}, signal);
   }
-  readFile(path: string, signal: AbortSignal) {
-    return fileOperation<WorkspaceFile>(this, "read", path, {}, signal);
+  readFile(path: string, signal: AbortSignal, window?: FileWindow) {
+    return fileOperation<WorkspaceFile>(this, "read", path, { window }, signal);
   }
   async writeFile(
     path: string,
@@ -214,14 +220,17 @@ export class OpenTerminalAdapter implements Executor {
     expectedHash: string | null,
     signal: AbortSignal,
     append = false,
+    splice?: { offset: number; deleteCount: number },
   ) {
-    await fileOperation(
-      this,
-      "write",
-      path,
-      { content, expectedHash, append },
-      signal,
-    );
+    return (
+      await fileOperation<{ sha256: string }>(
+        this,
+        "write",
+        path,
+        { content, expectedHash, append, splice },
+        signal,
+      )
+    ).sha256;
   }
   async mkdir(path: string, signal: AbortSignal) {
     await fileOperation(this, "mkdir", path, {}, signal);
@@ -606,10 +615,24 @@ export class FakeExecutor implements Executor {
       sha256: content,
     };
   }
-  async writeFile(path: string, content: string, expectedHash: string | null) {
+  async writeFile(
+    path: string,
+    content: string,
+    expectedHash: string | null,
+    _signal?: AbortSignal,
+    append = false,
+    splice?: { offset: number; deleteCount: number },
+  ) {
     if ((this.files.get(path) ?? null) !== expectedHash)
       throw new ExecutionError("FILE_CONFLICT");
-    this.files.set(path, content);
+    this.files.set(
+      path,
+      splice && expectedHash !== null
+        ? expectedHash.slice(0, splice.offset) +
+            content +
+            expectedHash.slice(splice.offset + splice.deleteCount)
+        : (append ? (expectedHash ?? "") : "") + content,
+    );
   }
   async mkdir(_path: string) {}
   async openTerminal() {

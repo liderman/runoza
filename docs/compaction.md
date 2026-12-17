@@ -24,13 +24,20 @@ historical approvals or tool text as new authority. It asks for exact identifier
 paths, error messages and consequential values. Completed side effects must not be
 repeated; unknown outcomes must be verified before retrying.
 
-Fixed instructions and tool declarations are preserved outside the summary. The
-latest real user request is kept verbatim. Recent history is retained within a
-budget of up to 20,000 tokens (also bounded by available space and history size).
-A tool-call batch and its results are kept together. If a single batch is too large,
-its completed evidence is summarized together, with the current task still present.
-Summaries incorporate the previous checkpoint and use recent messages to reconcile
-superseded facts. No tool is executed during summarization.
+Microcompaction starts at 50% of the overall context window. It replaces only
+saved, successful text results longer than 5,000 characters with a reference to
+`history_read`. The first message and the last 20 records remain untouched.
+Errors, media and results without a retrievable original are retained.
+
+Full compaction keeps fixed instructions, the first message, the latest user
+request and the last ten records verbatim. If the boundary crosses a tool batch,
+the whole batch stays. Only the middle is summarized. A short conversation with
+no eligible middle remains unchanged. If the protected portion alone exceeds the
+input budget the agent reports a context error. A child compacts its own private
+conversation without installing a parent checkpoint.
+
+Summaries incorporate the previous checkpoint and use bounded excerpts of the
+protected context to reconcile superseded facts. No tool runs during summarization.
 
 Oversized transcripts are processed in token-bounded chunks with a rolling
 checkpoint. Each summary request uses at most 90% of a 49,152-token input budget
@@ -56,9 +63,9 @@ request can retry using the already recorded result of a previous tool.
 
 Model HTTP requests allow up to 180 seconds for long-context prefill, while Stop,
 lease checks still apply. Plain chat and manual compaction have no aggregate
-ten-minute deadline; healthy summary chunks can finish in sequence. Code execution has a durable one-hour active-work budget: pending action approvals
+ten-minute deadline; healthy summary chunks can finish in sequence. Code execution has a configurable active-work budget. Pending action approvals
 pause it, and decided approval intervals remain excluded after recovery. Overlapping
-waits count once. Explicit call budgets remain unchanged. Exhausted retries with no
+waits count once. Summary calls do not spend agent steps. Exhausted retries with no
 text preserve the provider error rather than claiming a partial answer exists.
 
 ## Persistence and recovery

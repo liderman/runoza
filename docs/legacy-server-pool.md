@@ -51,7 +51,7 @@ For full manual re-initiation of the pool, execute `node scripts/code-pool.mjs` 
 ## Limits and isolation
 
 - Two independent containers; waiting for a free slot for up to 120 seconds. Auto-complete implemented; no automatic scaling.
-- By default, no model/tool call ceiling (assistant setting `max_agent_steps=0`); positive settings enforce an optional model-call ceiling and four times as many tool calls. One hour for agent work; a separate command - up to 60 seconds. Container: CPU 1, RAM 512 MiB, PID 128; tmpfs `/tmp` 128 MiB and home 64 MiB.
+- See [agent limits](chat.md#agent-limits) for current defaults. Individual commands have a separate 60-second timeout.
 - Result file: one regular file up to 1 MiB per call. Simlinks, FIFO, absolute paths and exit via `..` are prohibited. The total quota of files of the organization is retained. Downloading of existing large investments of stage 4 does not change.
 - The output of one tool is limited to 100,000 characters; the models are transmitted to the last 30,000. Unknown outcome and exceeding output stop agency work.
 - Container networks are separate and `internal`; public HTTP/HTTPS is available through code-egress, there is no direct access to PostgreSQL, RustFS or a neighboring terminal. Unprivileged user, read-only root, no-new-privileges, cap_drop ALL. Docker socket is not mounted in any container. The Open Terminal token itself is not considered a secret from the code in the same container; there are no infrastructure keys there.
@@ -118,7 +118,7 @@ When upgrading from step 5, complete the active launches and export the necessar
 
 ## Agent's budget (6.2)
 
-Administration → Assistant allows you to set 1-500 steps; step is one model call; tool budget is four step budgets. Value is stored in launch when queuing. Adjustment changes do not change current launches. Save the hour limit and individual team restrictions; increase budget does not cancel permission requests. queuing time of 65 minutes is agreed with the hour of operation, environment rental is also extended to 65 minutes.
+Administration → Assistant controls the [step and active-time budgets](chat.md#agent-limits) of new runs. Permissions are checked independently.
 
 ### Python in upstream slim
 

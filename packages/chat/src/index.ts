@@ -10,6 +10,7 @@ import {
   DeferredModelRetry,
   modelRecoveryInstructions,
   generationBudget,
+  FINAL_RESPONSE_GRACE_MS,
   remainingRunTime,
 } from "@runoza/agent";
 import { readRunPlan, assertRollbackIdle } from "@runoza/resources";
@@ -290,7 +291,7 @@ export async function runEvent(
     await sql`UPDATE chat_runs SET seq=${seq},status=${next},error_code=${error},usage=${JSON.stringify(runUsage)}::jsonb,heartbeat_at=now(),finished_at=CASE WHEN ${next} IN ('completed','failed','cancelled') THEN now() ELSE NULL END WHERE id=${id}::uuid`.execute(
       trx,
     );
-    await sql`INSERT INTO run_events(run_id,seq,payload) VALUES (${id}::uuid,${seq},${JSON.stringify({ seq, type, model_round: r.model_round, model_recovery_count: r.model_recovery_count, model_journal_state: r.model_journal_state, model_journal_reason: r.model_journal_reason, generation_calls: r.generation_calls, recovery_count: r.recovery_count, plan_version: r.plan_version, content: text, reasoning: thoughts, parts, status: next, error_code: error, usage: runUsage, code_state: r.code_state, compaction_state: r.compaction_state, compaction_count: r.compaction_count, microcompaction_count: r.microcompaction_count, context_estimate: r.context_estimate })}::jsonb)`.execute(
+    await sql`INSERT INTO run_events(run_id,seq,payload) VALUES (${id}::uuid,${seq},${JSON.stringify({ seq, type, model_round: r.model_round, model_recovery_count: r.model_recovery_count, model_journal_state: r.model_journal_state, model_journal_reason: r.model_journal_reason, main_steps: r.main_steps, generation_calls: r.generation_calls, recovery_count: r.recovery_count, plan_version: r.plan_version, content: text, reasoning: thoughts, parts, status: next, error_code: error, usage: runUsage, code_state: r.code_state, compaction_state: r.compaction_state, compaction_count: r.compaction_count, microcompaction_count: r.microcompaction_count, context_estimate: r.context_estimate })}::jsonb)`.execute(
       trx,
     );
     return true;
@@ -307,6 +308,7 @@ export async function createRun(
     browserCaptchaEnabled?: boolean;
     browserTabs?: boolean;
     browserInteractions?: boolean;
+    browserControls?: boolean;
     computer?: {
       grant: string;
       control: boolean;
@@ -410,6 +412,7 @@ export async function createRun(
       ...(input.browserTabs ? ["browserTabs"] : []),
       ...(input.browserScope ? ["browserScope"] : []),
       ...(input.browserInteractions ? ["browserInteractions"] : []),
+      ...(input.browserControls ? ["browserControls"] : []),
       ...(input.computer
         ? [
             "computer",
@@ -951,12 +954,17 @@ export async function createRun(
     const config = {
       ...(input.approvalClient ? { approvalClient: input.approvalClient } : {}),
       ...codingConfig(),
+      limits: settings.settings.agent_limits,
+      maxSubagentDepth: settings.settings.agent_limits.depth,
       ...(input.timeZone ? { timeZone: input.timeZone } : {}),
       ...(browserDevice && input.computer ? { computer: input.computer } : {}),
       ...(browserDevice && input.browserTabs ? { browserTabs: true } : {}),
       ...(browserDevice && input.browserScope ? { browserScope: true } : {}),
       ...(browserDevice && input.browserCaptchaEnabled !== undefined
         ? { browserCaptchaEnabled: input.browserCaptchaEnabled }
+        : {}),
+      ...(browserDevice && input.browserControls
+        ? { browserControls: true }
         : {}),
       ...(browserDevice && input.browserInteractions
         ? { browserInteractions: true }
@@ -1133,6 +1141,7 @@ async function executeRunInternal(
   let lastFlush = 0;
   const stop = () => controller.abort();
   let validateReferences: (() => Promise<void>) | undefined;
+  let nextLeaseRefresh = 0;
   const refresh = async () => {
     await validateReferences?.();
     const ok = (
@@ -1145,10 +1154,22 @@ async function executeRunInternal(
     if (!ok) {
       lost = true;
       stop();
-    } else if (ok.remaining_ms !== null && ok.remaining_ms <= 0) {
+    } else if (
+      ok.remaining_ms !== null &&
+      ok.remaining_ms <= -FINAL_RESPONSE_GRACE_MS
+    ) {
       deadlineExpired = true;
       controller.abort(new ProviderError("AGENT_TIMEOUT"));
       throw new ProviderError("AGENT_TIMEOUT");
+    } else if (run.mode === "code" && Date.now() >= nextLeaseRefresh) {
+      // A long approval or a longer active budget must not strand a healthy
+      // workspace at its initial lease duration. Never revive expired leases.
+      nextLeaseRefresh = Date.now() + 60000;
+      await sql`UPDATE execution_environments e SET expires_at=now()+interval '15 minutes'
+        FROM chat_runs r WHERE r.id=${id}::uuid AND r.status='running' AND r.lease=${lease}::uuid
+          AND e.run_id=r.id AND e.state='leased' AND e.expires_at>now() AND e.expires_at<now()+interval '5 minutes'`.execute(
+        db,
+      );
     }
   };
   try {
@@ -1389,8 +1410,10 @@ async function executeRunInternal(
         instructions: run.project_instructions,
         contextLimit: run.context_limit,
         contextMessages: restored,
-        prepareContext: (messages, onlyPending, inspectionPressure) =>
-          prepareContext(messages, false, "", onlyPending, inspectionPressure),
+        prepareChildContext: (messages) =>
+          prepareContext(messages, false, "", false, true),
+        prepareContext: (messages, onlyPending) =>
+          prepareContext(messages, false, "", onlyPending),
         reasoning: run.reasoning_config,
         maxSteps: run.max_agent_steps,
         takeInputs: async () => {
@@ -1477,6 +1500,10 @@ async function executeRunInternal(
       },
       ...restored,
     ]);
+    // A direct chat answer is one logical step, including any transport retries.
+    await sql`UPDATE chat_runs SET main_steps=1 WHERE id=${id}::uuid AND lease=${lease}::uuid AND status='running'`.execute(
+      db,
+    );
     let completed = false;
     let lastKind: "thinking" | "delta" | undefined;
     for await (const event of generate(
@@ -1673,7 +1700,7 @@ export async function startChatWorker(
             singletonKey: r.model_dispatch_id ?? r.id,
             retryLimit: 0,
             // Queue lease is an operational ceiling, independent of the
-            // one-hour active-work budget (human approval waits are excluded).
+            // configured active-work budget (human approval waits are excluded).
             expireInSeconds: 24 * 60 * 60,
           },
         );

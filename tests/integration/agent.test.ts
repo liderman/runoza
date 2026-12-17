@@ -1,3 +1,5 @@
+import { checkToolDescriptions } from "../tool-contract.ts";
+import { decode } from "@toon-format/toon";
 import { createCanvas, loadImage } from "@napi-rs/canvas";
 import { startWorkspaceWorker } from "../../apps/worker/src/workspace.ts";
 import test from "node:test";
@@ -27,7 +29,7 @@ for (const required of ["TEST_S3_ENDPOINT", "S3_ACCESS_KEY", "S3_SECRET_KEY"]) {
 }
 test(
   "server code: approvals, Pi tools, artifacts, ACL, fencing and recovery",
-  { timeout: 90000 },
+  { timeout: 150000 },
   async (t) => {
     const root = new Pool({ connectionString: url }),
       name = "agent_" + randomUUID().replaceAll("-", "");
@@ -132,24 +134,48 @@ test(
           enabled: true,
         })
       ).id;
-      async function run(
-        approvalMode: "ask" | "full" = "ask",
-        content = "Fix add.py, test and return file",
-      ) {
-        const c = await call("/conversations", "POST", { title: "Code test" });
-        if (approvalMode === "full")
-          await call("/conversations/" + c.id + "/preferences", "PATCH", {
-            approvalMode,
+      function runClient(owner: typeof alice) {
+        const request = (
+          path: string,
+          method: "GET" | "POST" | "PATCH" = "GET",
+          payload?: Record<string, unknown>,
+        ) => call(path, method, payload, owner);
+        async function run(
+          approvalMode: "ask" | "full" | "arbiter" = "ask",
+          content = "Fix add.py, test and return file",
+        ) {
+          const c = await request("/conversations", "POST", {
+            title: "Code test",
           });
-        return call("/conversations/" + c.id + "/runs", "POST", {
-          mode: "code",
-          approvalMode,
-          requestId: randomUUID(),
-          providerId: provider,
-          model: "code",
-          content,
-        });
+          if (approvalMode === "full")
+            await request("/conversations/" + c.id + "/preferences", "PATCH", {
+              approvalMode,
+            });
+          return request("/conversations/" + c.id + "/runs", "POST", {
+            mode: "code",
+            approvalMode,
+            requestId: randomUUID(),
+            providerId: provider,
+            model: "code",
+            content,
+          });
+        }
+        async function pending(id: string, input?: string) {
+          for (let i = 0; i < 150; i++) {
+            const a = await request("/runs/" + id + "/activity");
+            const p = a.actions.find(
+              (action: { status: string; input: string }) =>
+                action.status === "pending" &&
+                (input === undefined || action.input === input),
+            );
+            if (p) return p;
+            await delay(50);
+          }
+          throw Error("Approval timeout");
+        }
+        return { run, pending, request };
       }
+      const { run, pending } = runClient(alice);
       const fake = new FakeExecutor((command) => ({
         exitCode: 0,
         output: command.includes("base64.b64encode")
@@ -175,19 +201,6 @@ test(
         await sql`INSERT INTO execution_environments(id,generation,state) VALUES (${config.id},${config.generation}::uuid,'ready') ON CONFLICT(id) DO UPDATE SET state='ready',conversation_id=NULL,run_id=NULL,fence=NULL,expires_at=NULL`.execute(
           db,
         );
-      }
-      async function pending(id: string, input?: string) {
-        for (let i = 0; i < 150; i++) {
-          const a = await call("/runs/" + id + "/activity");
-          const p = a.actions.find(
-            (action: { status: string; input: string }) =>
-              action.status === "pending" &&
-              (input === undefined || action.input === input),
-          );
-          if (p) return p;
-          await delay(50);
-        }
-        throw Error("Approval timeout");
       }
       await t.test(
         "Vision routes attached pixels exclusively to the admin-selected provider and returns text",
@@ -265,6 +278,9 @@ test(
               run.id,
               new PiAgentRuntime(db, pool, storage, key),
             );
+            for (const payload of modelPayloads)
+              if (Array.isArray(payload.tools))
+                checkToolDescriptions(payload.tools);
             const { messages } = await call("/conversations/" + c.id);
             const reply = messages.find(
               (message: { id: string }) =>
@@ -580,7 +596,43 @@ test(
         },
       );
       await t.test(
-        "configured step budget stops after the selected number of model calls",
+        "Code deadline uses the configured duration and allows only the closing answer",
+        async () => {
+          await replenish();
+          await call("/admin/assistant-settings", "PUT", {
+            title_mode: "off",
+            max_agent_steps: 600,
+            agent_limits: { codeMinutes: 1 },
+          });
+          const r = await run();
+          await call("/admin/assistant-settings", "PUT", {
+            title_mode: "off",
+            max_agent_steps: 600,
+            agent_limits: { codeMinutes: 60 },
+          });
+          await sql`UPDATE chat_runs SET generation_started_at=now()-interval '61 seconds' WHERE id=${r.id}::uuid`.execute(
+            db,
+          );
+          const index = modelPayloads.length;
+          await executeRun(db, key, r.id, runtime);
+          const requests = modelPayloads.slice(index) as {
+            tool_choice?: string;
+            messages: { content: string }[];
+          }[];
+          assert.equal(requests.length, 1);
+          assert.equal(requests[0]?.tool_choice, "none");
+          assert.match(
+            requests[0]!.messages.at(-1)!.content,
+            /Active time limit reached/,
+          );
+          assert.equal(
+            (await call("/conversations/" + r.conversation_id)).runs[0].status,
+            "completed",
+          );
+        },
+      );
+      await t.test(
+        "final step asks for an immediate answer with tools disabled",
         async () => {
           await replenish();
           await call("/admin/assistant-settings", "PUT", {
@@ -588,21 +640,28 @@ test(
             max_agent_steps: 1,
           });
           const r = await run();
-          const running = executeRun(db, key, r.id, runtime);
-          const a = await pending(r.id);
-          await call("/runs/" + r.id + "/approval", "POST", {
-            actionId: a.id,
-            allow: true,
-          });
-          await running;
+          const index = modelPayloads.length;
+          await executeRun(db, key, r.id, runtime);
+          const requests = modelPayloads.slice(index) as {
+            tool_choice?: string;
+            messages: { role: string; content: string }[];
+          }[];
+          assert.equal(requests.length, 1);
+          assert.equal(requests[0]?.tool_choice, "none");
+          assert.match(
+            requests[0]!.messages.at(-1)!.content,
+            /Step 1 of 1.*Tool calls are forbidden/,
+          );
           const result = (
             await sql<{
-              error_code: string;
-            }>`SELECT error_code FROM chat_runs WHERE id=${r.id}::uuid`.execute(
+              status: string;
+              main_steps: number;
+            }>`SELECT status,main_steps FROM chat_runs WHERE id=${r.id}::uuid`.execute(
               db,
             )
           ).rows[0]!;
-          assert.equal(result.error_code, "AGENT_STEP_LIMIT");
+          assert.equal(result.status, "completed");
+          assert.equal(result.main_steps, 1);
           await call("/admin/assistant-settings", "PUT", {
             title_mode: "off",
             max_agent_steps: 64,
@@ -718,7 +777,7 @@ test(
               "ask",
               "TEAM_MAIN " + version + " PRIVATE_PARENT",
             );
-            await sql`UPDATE chat_runs SET coding_config=coding_config || '{"maxSubagentDepth":2,"modelJournal":true}',max_agent_steps=24 WHERE id=${r.id}::uuid`.execute(
+            await sql`UPDATE chat_runs SET coding_config=coding_config || '{"maxSubagentDepth":2,"modelJournal":true,"limits":{"subagentSteps":2}}',max_agent_steps=24 WHERE id=${r.id}::uuid`.execute(
               db,
             );
             const index = modelPayloads.length;
@@ -741,6 +800,8 @@ test(
                 };
               }[];
             }[];
+            for (const request of requests)
+              checkToolDescriptions(request.tools);
             const forAgent = (id: string) =>
               requests.filter((p) =>
                 String(
@@ -759,18 +820,37 @@ test(
                 .find((m: { role: string }) => m.role === "assistant")
                 .content.trim(),
               "TEAM_FINISHED",
+              JSON.stringify({
+                agents: actions.map(({ tool, status, agent_name, output }) => [
+                  tool,
+                  status,
+                  agent_name,
+                  output.slice(-120),
+                ]),
+                turns: requests.map((p) =>
+                  p.messages
+                    .filter((m) => m.role === "user")
+                    .map((m) => String(m.content).slice(-80)),
+                ),
+              }),
             );
             const children = actions.filter((a) =>
               ["run_skill", "run_subagent"].includes(a.tool),
             );
-            assert.deepEqual(
-              children.map((c) => JSON.parse(c.input).name),
-              ["Bob", "Ada", "Lin"],
+            const names = new Map<string, string>(
+              children.map((c) => {
+                const { task, name } = JSON.parse(c.input);
+                return [task, name];
+              }),
             );
+            assert.equal(children.length, 3);
+            assert.deepEqual([...names.values()].sort(), ["Ada", "Bob", "Lin"]);
             assert.ok(children.every((c) => c.status === "completed"));
             assert.ok(
               actions.some(
-                (a) => a.tool === "files_list" && a.agent_name === "Lin",
+                (a) =>
+                  a.tool === "files_list" &&
+                  a.agent_name === names.get("TEAM_LEAF"),
               ),
             );
             assert.ok(
@@ -796,17 +876,38 @@ test(
               JSON.stringify(main.messages),
               /LEAF_OK|SKILL_SYSTEM_MARKER|Visible trace for TEAM_BOB/,
             );
-            assert.match(
-              main.messages.at(-1)!.content,
-              /Bob=completed.*Ada=completed/,
-            );
+            for (const task of ["TEAM_BOB", "TEAM_ADA"])
+              assert.ok(
+                main.messages
+                  .at(-1)!
+                  .content.includes(names.get(task) + "=completed"),
+              );
             const ada = forAgent("TEAM_ADA")[0]!;
             assert.match(ada.messages[0]!.content, /SKILL_SYSTEM_MARKER/);
             assert.match(ada.messages[0]!.content, /Skill tools/);
             assert.doesNotMatch(JSON.stringify(ada.messages), /PRIVATE_PARENT/);
+            const resumed = forAgent("[Parent main")[0]!;
+            assert.match(JSON.stringify(resumed.messages), /FOLLOW_UP/);
+            assert.equal(
+              (resumed as { tool_choice?: string }).tool_choice,
+              undefined,
+            );
+            assert.equal(
+              (forAgent("TEAM_BOB").at(-1) as { tool_choice?: string })
+                .tool_choice,
+              "none",
+            );
             assert.match(
-              JSON.stringify(forAgent("TEAM_BOB").at(-1)!.messages),
-              /FIRST_OK.*FOLLOW_UP/,
+              forAgent("TEAM_BOB").at(-1)!.messages.at(-1)!.content,
+              /Step 2 of 2/,
+            );
+            assert.doesNotMatch(
+              JSON.stringify(resumed.messages),
+              /FIRST_OK|TEAM_BOB|INTERIM_OK/,
+            );
+            assert.match(
+              JSON.stringify(resumed.messages),
+              /user \d{4}-\d{2}-\d{2}T/,
             );
             assert.ok(
               requests.every((p) =>
@@ -819,6 +920,269 @@ test(
             await sql`UPDATE feature_flags SET flags=flags-'skills' WHERE organization_id=${org}::uuid`.execute(
               db,
             );
+          }
+        },
+      );
+      await t.test(
+        "validation, unknown tools and structured failures reach the next request in order, without argument echoes",
+        async () => {
+          const r = await run("ask", "TEAM_ERRORS");
+          await sql`UPDATE chat_runs SET coding_config=coding_config || '{"modelJournal":true}' WHERE id=${r.id}::uuid`.execute(
+            db,
+          );
+          const start = modelPayloads.length;
+          await executeRun(db, key, r.id, runtime);
+          const snapshot = await call("/conversations/" + r.conversation_id);
+          assert.equal(
+            snapshot.runs[0].status,
+            "completed",
+            snapshot.runs[0].error_code,
+          );
+          const wire = (
+            modelPayloads[start + 1]?.messages as {
+              role: string;
+              content: string;
+            }[]
+          )
+            .filter((m) => m.role === "tool")
+            .map((m) => m.content);
+          assert.equal(wire.length, 7);
+          assert.match(wire[0]!, /expectedHash/);
+          assert.doesNotMatch(
+            wire.join(""),
+            /ARGUMENT_MARKER|Received arguments/,
+          );
+          assert.match(JSON.parse(wire[1]!).text, /path|limit/);
+          assert.match(JSON.parse(wire[2]!).text, /Unknown tool/);
+          assert.deepEqual(decode(wire[3]!), JSON.parse(wire[4]!));
+          assert.match(wire[3]!, /^error: FILE_PATH/);
+          assert.match(wire[3]!, /runoza-files/);
+          assert.match(wire[5]!, /^UNKNOWN_AGENT.*direct child/);
+          assert.deepEqual(
+            (decode(wire[6]!) as { files: unknown[] }).files,
+            [],
+          );
+          const recorded = await sql<{
+            text: string;
+          }>`SELECT c.result->'content'->0->>'text' AS text FROM model_tool_calls c JOIN model_rounds m ON c.round_id=m.id WHERE m.run_id=${r.id}::uuid ORDER BY c.ordinal`.execute(
+            db,
+          );
+          assert.deepEqual(
+            recorded.rows.map((v) => v.text),
+            wire,
+          );
+        },
+      );
+      await t.test(
+        "setup and workspace failures close the same action and allow a corrected read",
+        async () => {
+          await replenish();
+          let setups = 0,
+            reads = 0;
+          class Workspace extends FakeExecutor {
+            override async listFiles(path: string) {
+              reads++;
+              if (path === "src") throw new ExecutionError("FILE_UNAVAILABLE");
+              return super.listFiles(path);
+            }
+          }
+          const files = new Workspace(() => ({
+            exitCode: ++setups === 1 ? 1 : 0,
+            output: "",
+          }));
+          const agent = new PiAgentRuntime(
+            db,
+            new PostgresEnvironmentProvider(db, [config], () => files),
+            storage,
+          );
+          const start = modelPayloads.length;
+          const r = await run("full", "TEAM_WORKSPACE");
+          await executeRun(db, key, r.id, agent);
+          const snapshot = await call("/conversations/" + r.conversation_id);
+          assert.equal(
+            snapshot.runs[0].status,
+            "completed",
+            snapshot.runs[0].error_code,
+          );
+          const actions = (await call("/runs/" + r.id + "/activity")).actions;
+          assert.deepEqual(
+            actions.map((a: { status: string }) => a.status),
+            ["failed", "failed", "completed"],
+          );
+          assert.equal(setups, 2);
+          assert.equal(reads, 2);
+          const results = (
+            modelPayloads[start + 3]!.messages as {
+              role: string;
+              content: string;
+            }[]
+          ).filter((m) => m.role === "tool");
+          assert.match(results[0]!.content, /^ENVIRONMENT_FAILED/);
+          assert.match(
+            JSON.parse(results[1]!.content).text,
+            /FILE_UNAVAILABLE/,
+          );
+          assert.equal(
+            results[1]!.content,
+            JSON.stringify({ text: actions[1].output }),
+          );
+        },
+      );
+      await t.test(
+        "a child uses the run's approval flow, including denial, automatic review and escalation",
+        async () => {
+          const reviewer = (
+            await call("/admin/providers", "POST", {
+              name: "Team reviewer",
+              kind: "compatible",
+              baseUrl: endpoint + "/v1",
+              apiKey: "fixture",
+              models: ["reviewer"],
+              enabled: true,
+            })
+          ).id;
+          await call("/admin/permission-settings", "PUT", {
+            enabled: true,
+            providerId: reviewer,
+            model: "reviewer",
+            maxCalls: 10,
+          });
+          let reads = 0;
+          class Reader extends FakeExecutor {
+            override async readFile(path: string) {
+              reads++;
+              return super.readFile(path);
+            }
+          }
+          const files = new Reader();
+          await files.writeFile("sample.txt", "CHILD_PRIVATE_TEXT", null);
+          const agent = new PiAgentRuntime(
+            db,
+            new PostgresEnvironmentProvider(db, [config], () => files),
+            storage,
+            key,
+          );
+          // Five independent runs share a reviewer but have their own user's
+          // send quota, even when the optional real terminal workflow runs.
+          const { run, pending, request } = runClient(await actor());
+          try {
+            for (const variant of [
+              "ASK",
+              "DENY",
+              "FULL",
+              "ARBITER",
+              "FALLBACK",
+            ]) {
+              await replenish();
+              const mode =
+                variant === "FULL"
+                  ? "full"
+                  : variant === "ARBITER" || variant === "FALLBACK"
+                    ? "arbiter"
+                    : "ask";
+              const r = await run(
+                mode,
+                "TEAM_APPROVAL_" +
+                  variant +
+                  " Read sample.txt in this workspace using a child.",
+              );
+              await sql`UPDATE chat_runs SET coding_config=coding_config || '{"modelJournal":true}' WHERE id=${r.id}::uuid`.execute(
+                db,
+              );
+              const before = reads,
+                start = modelPayloads.length;
+              const done = executeRun(db, key, r.id, agent);
+              const manual = mode === "ask" || variant === "FALLBACK";
+              try {
+                if (manual) {
+                  const action = await pending(r.id);
+                  assert.equal(action.agent_name, "Bob");
+                  assert.equal(action.input, "sample.txt");
+                  assert.equal(action.tool, "read_file");
+                  assert.equal(reads, before);
+                  if (variant === "FALLBACK") {
+                    for (let i = 0; i < 100; i++) {
+                      if ((await pending(r.id)).review_state === "completed")
+                        break;
+                      await delay(20);
+                    }
+                    assert.equal(
+                      (await pending(r.id)).approval_source,
+                      "arbiter",
+                    );
+                  }
+                  await request("/runs/" + r.id + "/approval", "POST", {
+                    actionId: action.id,
+                    allow: variant !== "DENY",
+                  });
+                }
+                await Promise.race([
+                  done,
+                  new Promise<never>((_, reject) => {
+                    setTimeout(
+                      () => reject(Error("Child approval timeout " + variant)),
+                      15000,
+                    ).unref();
+                  }),
+                ]);
+              } finally {
+                if (
+                  (await request("/conversations/" + r.conversation_id)).runs[0]
+                    .status === "running"
+                )
+                  await request("/runs/" + r.id + "/cancel", "POST", {});
+                await done;
+              }
+              const snapshot = await request(
+                "/conversations/" + r.conversation_id,
+              );
+              assert.equal(
+                snapshot.runs[0].status,
+                "completed",
+                snapshot.runs[0].error_code,
+              );
+              const activity = await request("/runs/" + r.id + "/activity");
+              const read = activity.actions.filter(
+                (a: { tool: string }) => a.tool === "read_file",
+              );
+              assert.equal(read.length, 1);
+              assert.equal(read[0].agent_name, "Bob");
+              assert.equal(read[0].approval_source, manual ? "human" : mode);
+              assert.equal(
+                read[0].status,
+                variant === "DENY" ? "denied" : "completed",
+              );
+              assert.equal(reads, before + Number(variant !== "DENY"));
+              const requests = modelPayloads.slice(start);
+              const child = requests.filter((p) =>
+                JSON.stringify(p.messages).includes('"content":"TEAM_READER"'),
+              );
+              assert.equal(child.length, 3);
+              const rejected = (
+                child[1]!.messages as { role: string; content: string }[]
+              ).find((m) => m.role === "tool")!;
+              assert.match(JSON.parse(rejected.content).text, /path|limit/);
+              assert.doesNotMatch(rejected.content, /Received arguments/);
+              assert.match(
+                JSON.stringify(child.at(-1)?.messages),
+                variant === "DENY" ? /User declined/ : /CHILD_PRIVATE_TEXT/,
+              );
+              const parent = JSON.stringify(requests.at(-1)?.messages);
+              assert.match(
+                parent,
+                variant === "DENY"
+                  ? /READER_DONE DECLINED/
+                  : /READER_DONE READ/,
+              );
+              assert.doesNotMatch(parent, /CHILD_PRIVATE_TEXT/);
+            }
+          } finally {
+            await call("/admin/permission-settings", "PUT", {
+              enabled: false,
+              providerId: null,
+              model: null,
+              maxCalls: 0,
+            });
           }
         },
       );

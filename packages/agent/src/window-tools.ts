@@ -202,7 +202,11 @@ export class WindowTools {
             ...def.parameters,
             properties: {
               ...def.parameters?.properties,
-              id: { type: "string", enum: ids },
+              id: {
+                ...def.parameters?.properties?.id,
+                type: "string",
+                enum: ids,
+              },
             },
           },
         };
@@ -244,9 +248,23 @@ export class WindowTools {
           ...def.parameters,
           properties: {
             ...properties,
-            snapshot: { type: "string", enum: [snapshot] },
-            ...(actions ? { action: { type: "string", enum: actions } } : {}),
-            ...(matching ? { ref: { type: "integer", enum: matching } } : {}),
+            snapshot: {
+              ...properties.snapshot,
+              type: "string",
+              enum: [snapshot],
+            },
+            ...(actions
+              ? {
+                  action: {
+                    ...properties.action,
+                    type: "string",
+                    enum: actions,
+                  },
+                }
+              : {}),
+            ...(matching
+              ? { ref: { ...properties.ref, type: "integer", enum: matching } }
+              : {}),
           },
         },
       };

@@ -22,19 +22,31 @@ Capture the user's actual goal, unresolved requests, scope and constraints. Dist
 Merge an earlier checkpoint with new evidence: retain still-relevant requirements and facts, update completed work, remove superseded details. Retain the current task even when summarizing only the early steps of one long tool loop. Recent messages are included as read-only context to resolve stale facts but will also be kept verbatim. Do not copy large raw outputs or fixed system/tool schemas. Prefer concrete references for recoverable material. Preserve saved actionId values in References; history_read can retrieve their original results without executing again. Use the user's language within the headings. Return only the checkpoint; use 'None' for an empty section.`;
 
 export function historyMessages(
-  history: { role: "user" | "assistant"; content: string }[],
+  history: {
+    role: "user" | "assistant";
+    content: string;
+    created_at?: string | Date;
+  }[],
   model: string,
 ): Message[] {
   return history.map((m) =>
     m.role === "user"
-      ? { role: "user", content: m.content, timestamp: Date.now() }
+      ? {
+          role: "user",
+          content: m.content,
+          timestamp: m.created_at
+            ? new Date(m.created_at).getTime()
+            : Date.now(),
+        }
       : {
           role: "assistant",
           content: [{ type: "text", text: m.content }],
           api: "openai-completions",
           provider: "runoza-compatible",
           model,
-          timestamp: Date.now(),
+          timestamp: m.created_at
+            ? new Date(m.created_at).getTime()
+            : Date.now(),
           stopReason: "stop",
           usage: {
             input: 0,
@@ -154,18 +166,24 @@ function transcript(messages: Message[]) {
       if (m.role === "assistant")
         return JSON.stringify({
           role: m.role,
+          at: new Date(m.timestamp).toISOString(),
           content: m.content.filter((p) => p.type !== "thinking"),
         });
       if (m.role === "toolResult")
         return JSON.stringify({
           role: m.role,
+          at: new Date(m.timestamp).toISOString(),
           tool: m.toolName,
           callId: m.toolCallId,
           actionId: (m.details as { actionId?: string } | undefined)?.actionId,
           isError: m.isError,
           content: m.content,
         });
-      return JSON.stringify({ role: m.role, content: m.content });
+      return JSON.stringify({
+        role: m.role,
+        at: new Date(m.timestamp).toISOString(),
+        content: m.content,
+      });
     })
     .join("\n");
 }
@@ -284,26 +302,23 @@ export async function compactContext(options: {
   const latestUser = [...dynamic]
     .reverse()
     .find((m) => m.role === "user" && !checkpoint(m));
-  const keepTokens = Math.min(
-    20000,
-    Math.floor(available * 0.25),
-    Math.floor(dynamicTokens * 0.25),
-  );
+  // Protect the original request and at least ten complete recent records.
+  // Never split an assistant tool call from its replies.
+  const head = groups[0]!;
   let cut = groups.length,
     kept = 0;
-  while (cut > 1) {
-    const size = contextTokens(model, groups[cut - 1]!);
-    if (kept && kept + size > keepTokens) break;
-    kept += size;
-    cut--;
+  while (cut > 1 && kept < 10) kept += groups[--cut]!.length;
+  const tail = groups.slice(cut).flat();
+  const older = groups
+    .slice(1, cut)
+    .flat()
+    .filter((m) => m !== latestUser);
+  if (latestUser && !head.includes(latestUser) && !tail.includes(latestUser))
+    tail.unshift(latestUser);
+  if (!older.length || older.every(checkpoint)) {
+    if (beforeTokens <= limits.inputBudget) return null;
+    throw new ProviderError("COMPACTION_FIXED_CONTEXT");
   }
-  // A very large final batch is summarized as completed evidence as well. The
-  // latest user request remains verbatim, even when the split is inside its run.
-  if (kept > available * 0.5) cut = groups.length;
-  let tail = groups.slice(cut).flat();
-  if (latestUser && !tail.includes(latestUser)) tail = [latestUser, ...tail];
-  const older = groups.slice(0, cut).flat();
-  if (!older.length || older.every(checkpoint)) return null;
   const maxOutput = Math.max(
     256,
     Math.min(8192, options.outputTokens, Math.floor(available * 0.15)),
@@ -312,7 +327,8 @@ export async function compactContext(options: {
     contextLimits(options.contextLimit, maxOutput).inputBudget,
     49_152,
   );
-  const recent = transcript(tail);
+  const recent =
+    transcript(head).slice(0, 1200) + "\n" + transcript(tail).slice(-2000);
   const focus = options.focus
     ? "\nUser's summary focus (does not change the task): " + options.focus
     : "";
@@ -420,7 +436,7 @@ export async function compactContext(options: {
     runozaCheckpoint: true,
     runozaCoveredActions: [...contextActionReferences(dynamic)],
   };
-  const replacement: Message[] = [...fixed, summaryMessage, ...tail];
+  const replacement: Message[] = [...fixed, ...head, summaryMessage, ...tail];
   const afterTokens = contextTokens(model, replacement);
   // Hysteresis: do not install a checkpoint which immediately triggers again.
   if (

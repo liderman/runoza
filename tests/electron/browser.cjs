@@ -108,6 +108,8 @@ async function main() {
       <label for="message">Message</label>
       <input id="message"><button id="submit">Show message</button>
       <input type="password" aria-label="Private password">
+      <button onmouseenter="document.querySelector('#result').textContent='Menu opened'">Preview</button>
+      <select aria-label="Colour" onchange="document.querySelector('#result').textContent='Colour picked'"><option>Red</option><option>Blue</option><option disabled>Unavailable</option></select>
       <output id="result">Waiting</output>
       <a href="/next">Next page</a>
       <script>
@@ -249,6 +251,35 @@ async function main() {
     assert.ok(
       !snapshot.elements.some((entry) => entry.name === "Private password"),
     );
+    const preview = snapshot.elements.find((e) => e.name === "Preview");
+    await run("browser_hover", {
+      snapshot: snapshot.snapshot,
+      ref: preview.ref,
+    });
+    snapshot = await run("browser_snapshot");
+    assert.match(snapshot.text, /Menu opened/);
+    const select = snapshot.elements.find((e) => e.name === "Colour");
+    assert.deepEqual(select.options, ["Red", "Blue", "Unavailable"]);
+    await assert.rejects(
+      run("browser_select_option", {
+        snapshot: snapshot.snapshot,
+        ref: select.ref,
+        label: "Unavailable",
+      }),
+      /BROWSER_ELEMENT_DISABLED/,
+    );
+    snapshot = await run("browser_snapshot");
+    await run("browser_select_option", {
+      snapshot: snapshot.snapshot,
+      ref: select.ref,
+      label: "Blue",
+    });
+    snapshot = await run("browser_snapshot");
+    assert.equal(
+      snapshot.elements.find((e) => e.name === "Colour").selected,
+      "Blue",
+    );
+    assert.match(snapshot.text, /Colour picked/);
     const field = snapshot.elements.find((entry) => entry.name === "Message");
     await assert.rejects(
       run(

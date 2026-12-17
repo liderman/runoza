@@ -3,6 +3,7 @@ import {
   type AgentTool,
   type AgentToolCall,
 } from "@earendil-works/pi-agent-core";
+import { rejectedCall } from "./tool-feedback.ts";
 import { dataBlock } from "./tool-output.ts";
 import type { AssistantMessage } from "@earendil-works/pi-ai";
 import type { ReadBatchProgress, ReadBatchItem } from "@runoza/contracts";
@@ -79,9 +80,7 @@ export function createReadBatchTool(options: {
     replay: "never",
     executionMode: "sequential",
     description:
-      "Read up to 8 independent saved-result pages or metadata entries, with at most 3 reads in flight. Allowed tools: " +
-      names.join(", ") +
-      ". Supply distinct item IDs and known arguments; results retain input order and item IDs. No dependencies within a batch. Inspect every item for errors. This does not execute shell, workspace operations, live MCP calls, or grant permissions. Writers run after the whole batch settles. Cancellation stops queued reads; in-flight database reads settle before returning.",
+      "Group up to 8 independent saved-result or metadata reads. Up to 3 run in parallel. Results retain input order and IDs. Check each item for errors.",
     parameters: {
       type: "object",
       additionalProperties: false,
@@ -233,7 +232,10 @@ export function createReadBatchTool(options: {
                   | { actionId?: unknown }
                   | undefined;
                 item.result = {
-                  content: outcome.result.content,
+                  content:
+                    outcome.isError && outcome.durationMs === undefined
+                      ? rejectedCall(call.tool, call.arguments, outcome.result)
+                      : outcome.result.content,
                   isError: outcome.isError,
                   ...(typeof details?.actionId === "string"
                     ? { actionId: details.actionId }

@@ -60,6 +60,16 @@ export function ConversationInfo({
         : "—",
     ],
     [
+      s(
+        "Шаги основного агента в последнем запуске",
+        "Main agent steps in last run",
+      ),
+      last?.main_steps === undefined
+        ? "—"
+        : format(last.main_steps) +
+          (last.max_agent_steps ? " / " + format(last.max_agent_steps) : ""),
+    ],
+    [
       s("Обращения к модели в последнем запуске", "Model calls in last run"),
       last?.usage?.modelCalls ? format(last.usage.modelCalls) : "—",
     ],

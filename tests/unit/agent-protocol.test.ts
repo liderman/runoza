@@ -188,18 +188,6 @@ test("concurrent agents apply the correct limit to text, pages, oversized output
 });
 test("depth, pinned schema intersection, and context shortening preserve the assignment", () => {
   assert.equal(codingConfig({}).maxSubagentDepth, 4);
-  assert.equal(
-    codingConfig({ RUNOZA_MAX_SUBAGENT_DEPTH: "0" }).maxSubagentDepth,
-    0,
-  );
-  assert.equal(
-    codingConfig({ RUNOZA_MAX_SUBAGENT_DEPTH: "2" }).maxSubagentDepth,
-    2,
-  );
-  assert.equal(
-    codingConfig({ RUNOZA_MAX_SUBAGENT_DEPTH: "-1" }).maxSubagentDepth,
-    4,
-  );
   const prompt = teamInstructions(false, true, true);
   assert.doesNotMatch(prompt, /run_subagent|run_skill/);
   assert.match(prompt, /send_to_parent/);
@@ -231,7 +219,135 @@ test("depth, pinned schema intersection, and context shortening preserve the ass
     { role: "assistant" },
     { role: "toolResult" },
   ];
-  const compacted = childContext(msgs, (ms) => ms.length <= 5);
+  assert.throws(
+    () => childContext(msgs, (ms) => ms.length <= 5),
+    /CONTEXT_LIMIT/,
+  );
+  msgs.push(
+    ...Array.from({ length: 8 }, () => ({ role: "user", content: "recent" })),
+  );
+  const compacted = childContext(msgs, (ms) => ms.length <= 12);
   assert.equal(compacted[0], msgs[0]);
   assert.deepEqual(compacted.slice(2), msgs.slice(4));
+});
+
+test("failed text stays literal even if it looks like JSON, structured errors have one encoding", () => {
+  const text = '{"error":"raw \\n text"}';
+  const failure = {
+    content: [{ type: "text" as const, text }],
+    isError: true,
+    details: {},
+  };
+  assert.equal(resultText(renderResult("read_file", failure, "toon")), text);
+  assert.deepEqual(
+    JSON.parse(resultText(renderResult("read_file", failure, "json"))),
+    { text },
+  );
+  const data = {
+    error: "FILE_PATH",
+    message: 'Check "folder"\nRetry with a relative path.',
+  };
+  for (const format of ["toon", "json"] as const) {
+    const rendered = renderResult(
+      "files_read",
+      { ...failure, content: [dataBlock(data)] },
+      format,
+    );
+    assert.ok(rendered.isError);
+    const value = resultText(rendered);
+    assert.deepEqual(
+      format === "toon" ? decode(value) : JSON.parse(value),
+      data,
+    );
+    assert.equal(
+      historyOutput("files_read", JSON.stringify(data), format),
+      value,
+    );
+  }
+});
+test("prompts match the tools available at this depth and explain dependencies and routing", () => {
+  const primary = teamInstructions(true, true, false, {
+    mcp: "call",
+    batch: true,
+  });
+  for (const name of [
+    "run_subagent(task)",
+    "send_message(name, message)",
+    "ask the child to use send_to_parent",
+    "wait_for_agent",
+    "run_skill(versionId, input)",
+    "skills_search",
+    "skills_read",
+    "tools_search",
+    "read_batch",
+    "mcp_search",
+    "mcp_schema",
+    "mcp_call",
+    "parallel",
+    "prerequisites",
+    "denials",
+    "uncertain",
+  ])
+    assert.ok(primary.includes(name), name);
+  assert.doesNotMatch(primary, /send_to_parent\(/);
+  const leaf = teamInstructions(false, true, true, { mcp: "metadata" });
+  assert.match(leaf, /send_to_parent\(message\)/);
+  assert.match(leaf, /ordinary text/);
+  assert.match(leaf, /skills_read/);
+  assert.doesNotMatch(
+    leaf,
+    /run_skill|run_subagent|send_message|wait_for_agent|mcp_call|read_batch/,
+  );
+  assert.doesNotMatch(
+    teamInstructions(false, false, false, { discover: false }),
+    /tools_search|skills_search|run_skill|run_subagent/,
+  );
+});
+
+import { allBrowserTools, computerTools } from "@runoza/contracts";
+import { checkToolDescriptions } from "../tool-contract.ts";
+import { createReadBatchTool } from "../../packages/agent/src/read-batch.ts";
+
+test("device schemas and nested batch fields have descriptions without modifying input validation", () => {
+  const tools = Object.entries({ ...allBrowserTools, ...computerTools }).map(
+    ([name, schema]) => ({
+      ...schema,
+      name,
+      label: name,
+      execute: async () => ({ content: [], details: {} }),
+    }),
+  );
+  const original = JSON.stringify(tools);
+  const batch = createReadBatchTool({
+    tools: [],
+    signal: new AbortController().signal,
+    authorize: async () => {},
+  });
+  checkToolDescriptions(
+    [...tools, batch].map((tool) => ({
+      function: limitToolResult(tool, async () => assert.fail()),
+    })),
+  );
+  assert.equal(JSON.stringify(tools), original);
+});
+
+test("whole historical reads unwrap the recorded data while partial pages and stdout stay literal", () => {
+  const text = 'literal "value"\n\\second';
+  const output = JSON.stringify({ content: text, sha256: "sha" });
+  function read(tool: string, nextOffset: number | null) {
+    return historyOutput(
+      "history_read",
+      JSON.stringify({ tool, offset: 0, nextOffset, output }),
+    );
+  }
+  assert.ok(read("read_file", null).endsWith(text));
+  assert.ok(read("read_file", 42).endsWith(output));
+  assert.ok(read("execute", null).endsWith(output));
+  assert.equal(
+    historyOutput(
+      "mcp_call",
+      JSON.stringify({ isError: false, content: [{ type: "text", text }] }),
+    ),
+    text,
+  );
 });

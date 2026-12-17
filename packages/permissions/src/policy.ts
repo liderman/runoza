@@ -128,7 +128,14 @@ export function eligibleForArbiter(tool: string, input: string) {
         safeRelativePath(a.path) &&
         (a.expectedHash === null || /^[a-f0-9]{64}$/.test(a.expectedHash)) &&
         typeof a.content === "string" &&
-        Buffer.byteLength(a.content) <= 65536
+        Buffer.byteLength(a.content) <= 60000 &&
+        ((a.offset === undefined && a.deleteCount === undefined) ||
+          (!a.append &&
+            a.expectedHash !== null &&
+            Number.isSafeInteger(a.offset) &&
+            a.offset >= 0 &&
+            Number.isSafeInteger(a.deleteCount) &&
+            a.deleteCount >= 0))
       );
     } catch {
       return false;

@@ -1,5 +1,8 @@
 import {
   modelDetails,
+  defaultLimits,
+  defaultMainSteps,
+  type AgentLimits,
   type ModelMetadata,
   type ModelOverride,
 } from "@runoza/contracts";
@@ -30,6 +33,7 @@ export interface AssistantSettings {
   vision_provider_id: string | null;
   vision_model: string | null;
   max_agent_steps: number;
+  agent_limits: AgentLimits;
   max_parallel_runs: number;
 }
 // Stable families, matched only against enabled catalog entries. Selection is deterministic.
@@ -42,8 +46,18 @@ const preferred = [
   /qwen.*(?:small|[137]b)/i,
 ];
 export async function assistantSettings(db: Database, org: string) {
+  // Existing installs can retain their deployment default until an admin
+  // explicitly saves a depth for this organization.
+  const legacy = Number(process.env.RUNOZA_MAX_SUBAGENT_DEPTH);
+  const defaults = {
+    ...defaultLimits,
+    depth:
+      Number.isInteger(legacy) && legacy >= 0 && legacy <= 16
+        ? legacy
+        : defaultLimits.depth,
+  };
   const settings = (
-    await sql<AssistantSettings>`SELECT title_mode,title_provider_id,title_model,vision_provider_id,vision_model,max_agent_steps,max_parallel_runs FROM assistant_settings WHERE organization_id=${org}::uuid`.execute(
+    await sql<AssistantSettings>`SELECT title_mode,title_provider_id,title_model,vision_provider_id,vision_model,max_agent_steps,max_parallel_runs, agent_limits FROM assistant_settings WHERE organization_id=${org}::uuid`.execute(
       db,
     )
   ).rows[0] ?? {
@@ -52,9 +66,11 @@ export async function assistantSettings(db: Database, org: string) {
     title_model: null,
     vision_provider_id: null,
     vision_model: null,
-    max_agent_steps: 0,
+    max_agent_steps: defaultMainSteps,
+    agent_limits: defaults,
     max_parallel_runs: 10,
   };
+  settings.agent_limits = { ...defaults, ...settings.agent_limits };
   const models = (
     await sql<{
       providerId: string;

@@ -487,11 +487,14 @@ test("chat: owner ACL, durable runs, branching, streaming and provider controls"
         await executeRun(db, key, edited.id);
         s = await call(alice, "/conversations/" + conv);
         assert.equal(s.messages.length, 5);
-        assert.equal(
-          (contexts.at(-1) as { content: string }[])[0]!.content,
-          "Edited",
+        const context = contexts.at(-1) as { role: string; content: string }[];
+        assert.equal(context.length, 2);
+        assert.equal(context[0]?.role, "system");
+        const edit = s.messages.find((m) => m.id === edited.user_message_id)!;
+        assert.ok(
+          context[0]!.content.includes(new Date(edit.created_at).toISOString()),
         );
-        assert.equal((contexts.at(-1) as unknown[]).length, 1);
+        assert.deepEqual(context[1], { role: "user", content: "Edited" });
       },
     );
     await t.test(

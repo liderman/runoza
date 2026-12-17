@@ -69,10 +69,7 @@ export function GenerationActivity({
     <Disclosure
       summary={
         (ru ? "Попытки модели: " : "Model attempts: ") +
-        (page?.used ?? run.generation_calls) +
-        ((page?.limit ?? run.max_agent_steps ?? 0) > 0
-          ? "/" + (page?.limit ?? run.max_agent_steps)
-          : "")
+        (page?.used ?? run.generation_calls)
       }
     >
       <Flex direction="column" gap="spacing-2" paddingBlock="spacing-2">
@@ -85,8 +82,8 @@ export function GenerationActivity({
         )}
         <Text variant="caption-2" color="secondary">
           {ru
-            ? "Ответы, повторы и сжатие используют общий лимит. Попытка учитывается и при отмене до отправки."
-            : "Responses, retries and summaries share one limit. A reserved attempt counts even if cancelled before sending."}
+            ? "В статистику входят ответы, повторы и сжатие истории. Повторы и сжатие не расходуют шаги агента."
+            : "Attempts include responses, retries and summaries. Retries and summaries do not use additional agent steps."}
         </Text>
         {query.isError && (
           <Flex gap="spacing-2">
