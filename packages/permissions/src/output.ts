@@ -1,5 +1,6 @@
 import {
   reviewJsonSchema as schema,
+  inspectionJsonSchema,
   modelDetails,
   reasoningPayload,
   type ModelMetadata,
@@ -8,11 +9,16 @@ import {
 export function reviewOutputParameters(
   kind: string,
   supported: string[] = [],
+  inspection = false,
 ): Record<string, unknown> {
   return {
     response_format: {
       type: "json_schema",
-      json_schema: { name: "runoza_action_review", strict: true, schema },
+      json_schema: {
+        name: "runoza_action_review",
+        strict: true,
+        schema: inspection ? inspectionJsonSchema : schema,
+      },
     },
     ...(kind === "openrouter"
       ? { provider: { require_parameters: true } }
@@ -27,6 +33,7 @@ export function reviewParameters(
   model: string,
   level: string | null | undefined,
   limit: number,
+  inspection = false,
 ) {
   const profile = modelDetails(
     model,
@@ -46,7 +53,7 @@ export function reviewParameters(
       ? ["temperature"]
       : undefined);
   return {
-    ...reviewOutputParameters(p.kind, parameters),
+    ...reviewOutputParameters(p.kind, parameters, inspection),
     ...(level ? reasoningPayload(profile, level, limit) : {}),
     max_tokens: limit,
   };

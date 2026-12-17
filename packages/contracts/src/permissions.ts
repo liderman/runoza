@@ -29,6 +29,14 @@ const { $schema: _dialect, ...verdictSchema } = z.toJSONSchema(
   { target: "draft-07" },
 );
 export const reviewJsonSchema = verdictSchema;
+export const inspectionVerdictSchema = reviewVerdictSchema.extend({
+  scope: z.enum(["action", "workspace_inspection"]),
+});
+const { $schema: _inspectionDialect, ...inspectionSchema } = z.toJSONSchema(
+  inspectionVerdictSchema,
+  { target: "draft-07" },
+);
+export const inspectionJsonSchema = inspectionSchema;
 export const permissionSettingsSchema = z.strictObject({
   enabled: z.boolean(),
   providerId: z.uuid().nullable(),
@@ -67,6 +75,7 @@ export type TrustTarget = {
   version: string | null;
 };
 export type ReviewSummary = {
+  scope?: "workspace_inspection";
   risk: "low" | "medium" | "high";
   authorization: "explicit" | "implicit" | "unclear";
   reason: string;

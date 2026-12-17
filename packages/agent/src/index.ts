@@ -766,6 +766,9 @@ export class PiAgentRuntime implements AgentRuntime {
           this.providerKey,
           signal,
           manual,
+          name === "execute" && temp
+            ? { directory: temp.directory }
+            : undefined,
         ).catch(() => undefined);
       if (
         initialScope.approval_mode !== "arbiter" ||
@@ -1298,7 +1301,7 @@ export class PiAgentRuntime implements AgentRuntime {
             if (
               name === "execute" &&
               initialScope.approval_mode === "arbiter" &&
-              unscopedShellPath(currentRequest, value)
+              unscopedShellPath(currentRequest, value, temp)
             ) {
               return {
                 content: [

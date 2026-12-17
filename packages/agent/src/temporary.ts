@@ -19,9 +19,9 @@ import {
 
 export function tempEnvironment(id: string) {
   return (
-    "Environment: conversation scratch path $RUNOZA_TMPDIR (PowerShell $env:RUNOZA_TMPDIR), system temp directory / runoza-" +
+    "Environment: conversation scratch path $RUNOZA_TMPDIR (PowerShell $env:RUNOZA_TMPDIR). The host assigns the directory named runoza-" +
     id +
-    ". Shared with this chat's subagents and later turns on this host. Use this directory for disposable files with read_file, write_file, edit_file, workspace_list, workspace_search or execute. File operations there need no approval. Keep permanent changes and regression tests in the workspace. Other shell effects follow the normal approval policy."
+    ". Shared with this chat's subagents and later turns on this host. Use this directory for disposable files with read_file, write_file, edit_file, workspace_list, workspace_search or execute. For scratch files pass the literal path $RUNOZA_TMPDIR/example.txt to write_file with expectedHash=null. This creates missing parent directories without approval. Use that variable in commands too. Do not guess /tmp or ../tmp paths. Keep permanent changes and regression tests in the workspace. Other shell effects follow the normal approval policy."
   );
 }
 
@@ -215,7 +215,7 @@ export function temporaryTools(
       // Translate only entire, literal commands into scoped file operations.
       // No shell code is executed through this path.
       const m =
-        /^\s*(rm|rmdir|mkdir|cat|ls)\s+(?:--\s+)?("?)([^\r\n";&|<>]+)\2\s*$/.exec(
+        /^\s*(rm|rmdir|mkdir(?:[ \t]+-p)?|cat|ls)\s+(?:--\s+)?("?)([^\r\n";&|<>]+)\2\s*$/.exec(
           a.command ?? "",
         );
       if (!m) return;
@@ -244,18 +244,21 @@ export function temporaryTools(
       typeof a.path !== "string"
     )
       return;
+    if (/^(?:\.\.[\\/])+(?:tmp|temp)[\\/]/i.test(a.path))
+      throw new ExecutionError("TEMP_PATH");
     const path = relative(a.path);
     if (path !== undefined) return route(name, path, a);
     if (
-      !directory &&
       a.path
         .replaceAll("\\", "/")
         .split("/")
         .includes("runoza-" + conversation)
     )
-      return access({ action: "path", path: "" }).then(() => {
+      return (
+        directory ? Promise.resolve() : access({ action: "path", path: "" })
+      ).then(() => {
         const resolved = relative(a.path!);
-        if (resolved === undefined) throw new ExecutionError("FILE_PATH");
+        if (resolved === undefined) throw new ExecutionError("TEMP_PATH");
         return route(name, resolved, a);
       });
   }

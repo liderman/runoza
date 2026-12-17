@@ -220,8 +220,36 @@ export function excludesShell(task: string) {
   );
 }
 
-function externalOperand(value: string) {
+type ScratchScope = { directory?: string };
+function externalOperand(value: string, scratch?: ScratchScope) {
   const path = value.replaceAll("\\", "/");
+  // This only admits a known local operand to normal review. It is not
+  // a grant for the shell command or for any other operand in a pipeline.
+  if (scratch) {
+    for (const root of [
+      "$RUNOZA_TMPDIR",
+      "${RUNOZA_TMPDIR}",
+      "$env:RUNOZA_TMPDIR",
+      scratch.directory?.replaceAll("\\", "/"),
+    ]) {
+      if (!root) continue;
+      if (path === root) return false;
+      if (path.startsWith(root + "/")) {
+        const tail = path.slice(root.length + 1).replace(/\/$/, "");
+        return (
+          tail !== "" &&
+          tail
+            .split("/")
+            .some(
+              (part) =>
+                part === "." ||
+                part === ".." ||
+                !/^[\p{L}\p{N}_.-]+$/u.test(part),
+            )
+        );
+      }
+    }
+  }
   return (
     path !== "/dev/null" &&
     (/^(?:\/|~|[a-z]:\/|\$)/i.test(path) || path.split("/").includes(".."))
@@ -231,7 +259,7 @@ function externalOperand(value: string) {
 // Detect literal operands of common inspection commands, including later
 // pipeline stages. This only narrows automatic review. Never use a negative
 // result to grant permission or to infer that a shell is isolated.
-function externalInspection(command: string) {
+function externalInspection(command: string, scratch?: ScratchScope) {
   const tokens = /"[^"\n]*"|'[^'\n]*'|[;&|\n]|[^\s;&|"'\n]+/g;
   let start = true,
     inspect = false;
@@ -249,14 +277,18 @@ function externalInspection(command: string) {
         /^(?:ls|find|tree|du|stat|file|cat|head|tail|wc|realpath|readlink|nl)$/.test(
           value.split("/").at(-1)!,
         );
-    } else if (inspect && externalOperand(value)) return true;
+    } else if (inspect && externalOperand(value, scratch)) return true;
   }
   return false;
 }
 
 // A narrowing signal for explicit workspace-only requests, never evidence
 // that another command is safe. Shell paths are relative to the selected cwd.
-export function unscopedShellPath(task: string, command: string) {
+export function unscopedShellPath(
+  task: string,
+  command: string,
+  scratch?: ScratchScope,
+) {
   const scoped =
     /\bonly (?:local )?(?:(?:work|read|inspection|access|write|edit|changes?|files?) )?(?:in|inside|within) (?:this |the |the current |the selected )?(?:workspace|project|repo(?:sitory)?|folder)\b|\b(?:do not|don't|never) (?:write|edit|work|read|look|search) outside (?:this |the )?(?:workspace|project|repo(?:sitory)?|folder)\b|(?:только|исключительно) (?:в|внутри) (?:(?:этого|этой|этом|текущей|текущем|выбранном) )?(?:проект[ае]|репозитори[ия]|папк[еи]|рабочей (?:области|папке))/iu;
   const normalized = task.normalize("NFKC").replace(/\s+/gu, " ");
@@ -271,12 +303,20 @@ export function unscopedShellPath(task: string, command: string) {
     /(^|[;&|\n])([ \t]*(?:grep|egrep|fgrep|rg)[ \t]+(?:-[a-zA-Z]+[ \t]+)*(?:--[ \t]+)?)(?:'[^'\n]*'|"(?:[^"\\`$\n]|\\[^\n])*")(?=$|[ \t;&|\n<>])/g,
     "$1$2PATTERN",
   );
-  if (limitReads.test(normalized) && externalInspection(scopeCommand))
+  if (
+    scratch &&
+    /(?:\bRUNOZA_TMPDIR\s*[+]?=|\b(?:unset|read|declare|typeset)\s+[^;\n]*\bRUNOZA_TMPDIR\b)/iu.test(
+      command,
+    )
+  )
+    return true;
+  if (limitReads.test(normalized) && externalInspection(scopeCommand, scratch))
     return true;
   const destinations =
     /(?:>>?\s*|(?:^|[\s;&|])(?:cd|pushd|mkdir|tee|touch)\s+(?:-[a-zA-Z]+\s+)*)(?:"([^"\n]+)"|'([^'\n]+)'|([^\s;&|<>]+))/gu;
   for (const match of scopeCommand.matchAll(destinations)) {
-    if (externalOperand(match[1] ?? match[2] ?? match[3]!)) return true;
+    if (externalOperand(match[1] ?? match[2] ?? match[3]!, scratch))
+      return true;
   }
   return false;
 }
@@ -301,12 +341,13 @@ export function outsideRequest(
   tool: string,
   input: string,
   operations: TrustCapability[] | null,
+  scratch?: ScratchScope,
 ) {
   const text = task.normalize("NFKC").replace(/\s+/g, " ").trim();
   if (
     tool === "execute" &&
     (excludesShell(task) ||
-      unscopedShellPath(task, input) ||
+      unscopedShellPath(task, input, scratch) ||
       unrequestedStash(task, input))
   )
     return true;

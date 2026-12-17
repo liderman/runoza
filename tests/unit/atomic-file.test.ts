@@ -629,6 +629,44 @@ test("conversation scratch is shared across turns and children, isolated from ot
       );
       const scoped = chat(first);
       const full = directory + "/" + path;
+      assert.throws(
+        () =>
+          scoped.direct("write_file", {
+            path: "../tmp/probe",
+            content: "x",
+            expectedHash: null,
+          }),
+        /TEMP_PATH/,
+      );
+      const nested = "$RUNOZA_TMPDIR/a/b/check.txt";
+      await scoped.direct("write_file", {
+        path: nested,
+        content: "nested",
+        expectedHash: null,
+      });
+      assert.equal(
+        (await use(first, { action: "read", path: "a/b/check.txt" })).content,
+        "nested",
+      );
+      await scoped.direct("execute", {
+        command: 'mkdir -p "$RUNOZA_TMPDIR/a/b/c/d"',
+      });
+      await scoped.direct("execute", {
+        command: 'mkdir -p "$RUNOZA_TMPDIR/a/b/c/d"',
+      });
+      assert.ok((await fs.stat(join(directory, "a/b/c/d"))).isDirectory());
+      await assert.rejects(
+        use(second, { action: "read", path: "a/b/check.txt" }),
+      );
+      await assert.rejects(
+        scoped.direct("write_file", {
+          path: "$RUNOZA_TMPDIR/bad/../escape",
+          content: "x",
+          expectedHash: null,
+        })!,
+      );
+      await assert.rejects(fs.stat(join(directory, "bad")));
+
       await scoped.direct("edit_file", {
         path: full,
         oldText: "two",
@@ -655,6 +693,14 @@ test("conversation scratch is shared across turns and children, isolated from ot
       ])
         await assert.rejects(use(first, { action: "delete", path: bad }));
       await fs.symlink(root, join(directory, "link"));
+      await assert.rejects(
+        scoped.direct("write_file", {
+          path: "$RUNOZA_TMPDIR/link/folder/file.txt",
+          content: "x",
+          expectedHash: null,
+        })!,
+      );
+      await assert.rejects(fs.stat(join(root, "folder")));
       await assert.rejects(
         use(first, { action: "write", path: "link/escape", content: "x" }),
       );

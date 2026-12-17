@@ -45,7 +45,9 @@ def atomic_write(root,parts,data,expected,append=False,max_size=None,splice=None
  fd=os.dup(root);stage=None
  try:
   for part in parts[:-1]:
-   n=os.open(part,os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW,dir_fd=fd);os.close(fd);fd=n
+   try:n=os.open(part,os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW,dir_fd=fd)
+   except FileNotFoundError:raise ValueError('FILE_PATH')
+   os.close(fd);fd=n
   output=hashlib.sha256()
   def emit(f,b):
    output.update(b)
@@ -57,7 +59,8 @@ def atomic_write(root,parts,data,expected,append=False,max_size=None,splice=None
     try: os.stat(parts[-1],dir_fd=fd,follow_symlinks=False)
     except FileNotFoundError: return 0o600,None
     raise ValueError('FILE_CONFLICT')
-   f=os.open(parts[-1],os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK,dir_fd=fd)
+   try:f=os.open(parts[-1],os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK,dir_fd=fd)
+   except FileNotFoundError:raise ValueError('FILE_CONFLICT')
    try:
     info=os.fstat(f);assert stat.S_ISREG(info.st_mode) and (max_size is None or info.st_size<=max_size),'FILE_SIZE'
     h=hashlib.sha256();left=info.st_size
@@ -144,7 +147,16 @@ if 'conversation' in p:
   print(json.dumps(p['root']));os.close(fd);os.close(root);sys.exit()
 
 try:
- if op=='search':
+ if 'conversation' in p and (op=='mkdir' or (op=='write' and p['expectedHash'] is None)):
+  # Only the private scratch root may grow implicit directories. Open each
+  # component relative to a verified directory without following links.
+  for part in (parts if op=='mkdir' else parts[:-1]):
+   assert part and part not in ('.','..'),'FILE_PATH'
+   try:os.mkdir(part,0o700,dir_fd=fd)
+   except FileExistsError:pass
+   n=os.open(part,os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW,dir_fd=fd);os.close(fd);fd=n
+ if op=='mkdir' and 'conversation' in p:print('{}')
+ elif op=='search':
   import re,codecs,fnmatch
   a=p['search'];query=a['query'];start=p['path'];queue=[start];used=skipped=0
   result=dict(matches=[],truncated=False,scannedBytes=0,scannedFiles=0,unreadable=0)

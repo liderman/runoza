@@ -40,6 +40,7 @@ import {
   eligibleForFullAccess,
   parseReview,
   arbiterPrompt,
+  inspectionScopePrompt,
   computerReviewPrompt,
   reviewBrowserTarget,
   reviewTab,
@@ -437,6 +438,7 @@ export async function attemptAutomaticApproval(
   key: string,
   signal: AbortSignal,
   requireManual = false,
+  scratch?: { directory?: string },
 ) {
   const a = await actionFor(db, actionId);
   if (!a) return;
@@ -528,16 +530,19 @@ export async function attemptAutomaticApproval(
           db,
         )
       ).rows[0]?.content ?? "";
-    // Only consider structured reads when the current request explicitly
-    // calls for project work. Shell, MCP and external effects never qualify.
+    // Only the independent reviewer can offer broader inspection. A local
+    // restriction, ineligible path or unclear scope falls back to one action.
     projectInspection =
-      /(?:\b(?:inspect|explore|review|analyse|analyze|search|examine|in|inside|throughout) (?:this |the |our |my )?(?:entire |whole )?(?:project|repository|repo|codebase|workspace)\b|(?:изучи|проверь|исследуй|проанализируй|в|по) (?:этом |этот |весь )?(?:проект|репозитор|рабоч(?:ей|ую) папк))/iu.test(
+      ["read_file", "workspace_list", "workspace_search"].includes(a.tool) &&
+      operations?.length === 1 &&
+      operations[0] === "read" &&
+      /(?:\b(?:project|repository|repo|codebase|workspace)\b|проект|репозитор|рабоч(?:ей|ую) папк)/iu.test(
         task,
       ) &&
-      !/(?:\b(?:except|exclude|forbidden|(?:do not|don.t|never|avoid|without) (?:open|read|view|inspect|touch|search|list|explore|use|look|access(?! (?:the )?(?:internet|network)))\w*|only(?! local\b)|limited to|restricted to)\b|кроме|исключи|не (?:читай|смотри|открывай|используй|трогай|проверяй)|только|огранич|запрещ)/iu.test(
+      !/(?:\b(?:except|exclude|forbidden|(?:do not|don.t|never|avoid|without) (?:open|read|view|inspect|touch|search|list|explore|use|look)\w*|only (?:read|inspect|search|open|list|these|this|files?|folders?)|limited to|restricted to)\b|кроме|исключи|не (?:читай|смотри|открывай|используй|трогай|проверяй)|только|огранич|запрещ)/iu.test(
         task,
       );
-    if (outsideRequest(task, a.tool, a.input, operations))
+    if (outsideRequest(task, a.tool, a.input, operations, scratch))
       boundary = "OUTSIDE_REQUEST";
     else if (
       evidence.computerTarget &&
@@ -729,9 +734,6 @@ export async function attemptAutomaticApproval(
         live.approval_mode === "arbiter" &&
         live.user_message_id === a.user_message_id &&
         !suspicious.length &&
-        ["read_file", "workspace_search", "workspace_list"].includes(a.tool) &&
-        operations?.length === 1 &&
-        operations[0] === "read" &&
         (
           await sql`SELECT 1 FROM code_actions prev JOIN permission_decisions d ON d.action_id=prev.id
         JOIN permission_settings ps ON ps.organization_id=${a.organization_id}::uuid AND ps.enabled
@@ -740,6 +742,7 @@ export async function attemptAutomaticApproval(
         JOIN provider_models pm ON pm.provider_id=pc.id AND pm.id=ps.model AND pm.enabled
         JOIN messages m ON m.id=${a.user_message_id}::uuid AND m.created_at<=prev.created_at
         WHERE prev.run_id=${a.run_id}::uuid AND prev.tool IN ('read_file','workspace_list','workspace_search') AND prev.status IN ('approved','running','completed')
+        AND d.review->>'scope'='workspace_inspection' AND d.review->>'settingsVersion'=ps.version::text
         AND d.review->'effects'='["read"]'::jsonb
         AND d.source='arbiter' AND d.decision='allow' AND d.reason_code='ARBITER_ALLOWED'
         AND NOT EXISTS(SELECT 1 FROM code_actions blocked WHERE blocked.run_id=prev.run_id AND blocked.status='denied')
@@ -855,11 +858,17 @@ export async function attemptAutomaticApproval(
         try {
           let text = "";
           let complete = false;
+          const scoped =
+            projectInspection &&
+            !suspicious.length &&
+            stage === 1 &&
+            !history.some((m) => m.depth >= 14 || m.content.length > 8000);
           const parameters = reviewParameters(
             p,
             model,
             stage === 1 ? cfg.reasoning : cfg.secondary_reasoning,
             cfg.output_tokens,
+            scoped,
           );
           const deadline = AbortSignal.timeout(cfg.timeout_seconds * 1000);
           const requestSignal = AbortSignal.any([signal, deadline]);
@@ -903,11 +912,29 @@ export async function attemptAutomaticApproval(
                         : "conversation server workspace",
                       tool: a.tool,
                       proposedAction: a.input,
+                      ...(scratch &&
+                      a.tool === "execute" &&
+                      (a.input.includes("RUNOZA_TMPDIR") ||
+                        (scratch.directory &&
+                          a.input.includes(scratch.directory)))
+                        ? {
+                            conversationScratch: {
+                              variable: "RUNOZA_TMPDIR",
+                              directory: scratch.directory,
+                              purpose:
+                                "Local disposable workspace for this conversation. Review the entire command and all other effects normally.",
+                            },
+                          }
+                        : {}),
                     }),
                   },
                 ],
                 requestSignal,
-                evidence.computerTarget ? computerReviewPrompt : arbiterPrompt,
+                evidence.computerTarget
+                  ? computerReviewPrompt
+                  : scoped
+                    ? arbiterPrompt + "\n" + inspectionScopePrompt
+                    : arbiterPrompt,
                 parameters,
                 undefined,
                 undefined,
@@ -938,7 +965,9 @@ export async function attemptAutomaticApproval(
             },
           );
           requestSignal.throwIfAborted();
-          const result = complete ? parseReview(text, stage) : undefined;
+          const result = complete
+            ? parseReview(text, stage, scoped)
+            : undefined;
           if (!result) {
             reason = "ARBITER_INVALID_RESPONSE";
             continue;
@@ -1025,7 +1054,7 @@ export async function attemptAutomaticApproval(
     await sql`UPDATE code_actions SET review_state='completed' WHERE id=${a.id}::uuid`.execute(
       trx,
     );
-    await sql`INSERT INTO permission_decisions(action_id,action_hash,source,decision,reason_code,provider_id,model,usage,elapsed_ms,review,review_calls) VALUES (${a.id}::uuid,${hash(a)},'arbiter',${decision},${reason},${providerId}::uuid,${model},${JSON.stringify(reviewerUsage)}::jsonb,${Date.now() - started},${JSON.stringify(summary ?? null)}::jsonb,${reviewCalls}) ON CONFLICT DO NOTHING`.execute(
+    await sql`INSERT INTO permission_decisions(action_id,action_hash,source,decision,reason_code,provider_id,model,usage,elapsed_ms,review,review_calls) VALUES (${a.id}::uuid,${hash(a)},'arbiter',${decision},${reason},${providerId}::uuid,${model},${JSON.stringify(reviewerUsage)}::jsonb,${Date.now() - started},${JSON.stringify(summary?.scope ? { ...summary, settingsVersion: cfg.version } : (summary ?? null))}::jsonb,${reviewCalls}) ON CONFLICT DO NOTHING`.execute(
       trx,
     );
     await sql`INSERT INTO audit_events(organization_id,actor_id,event,target_id) VALUES (${a.organization_id}::uuid,${a.owner_id}::uuid,${decision === "allow" ? "permission.arbiter.approved" : "permission.arbiter.human"},${a.id})`.execute(

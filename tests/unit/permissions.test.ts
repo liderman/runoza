@@ -988,3 +988,84 @@ test("literal search patterns do not create shell destinations or erase real red
     assert.equal(outsideRequest(task, "execute", command, null), true, command);
   }
 });
+
+test("scratch operands stay local while other shell effects retain their boundaries", () => {
+  const task = "Only local work inside this project is authorized.";
+  const scratch = { directory: "/tmp/runoza-selected" };
+  const outside = (cmd: string) =>
+    outsideRequest(task, "execute", cmd, null, scratch);
+  const command =
+    'mkdir -p "$RUNOZA_TMPDIR/probe" && cat "$RUNOZA_TMPDIR/probe/main.go"';
+  assert.equal(outsideRequest(task, "execute", command, null), true);
+  assert.equal(outside(command), false);
+  assert.equal(outside('ls "/tmp/runoza-selected"'), false);
+  assert.equal(outside('cd "$RUNOZA_TMPDIR" && go test ./...'), false);
+  for (const cmd of [
+    'ls "/tmp/runoza-other"',
+    'ls "/tmp/runoza-selected-other"',
+    'cat "$RUNOZA_TMPDIR/../other"',
+    'mkdir "$RUNOZA_TMPDIR/$P"',
+    'cat "$RUNOZA_TMPDIR/probe" && cat /tmp/file',
+    "RUNOZA_TMPDIR=/tmp; " + command,
+    command + " > /outside",
+    command + " && cd ../",
+  ])
+    assert.equal(outside(cmd), true, cmd);
+  assert.equal(
+    outsideRequest(
+      "Do not use shell commands.",
+      "execute",
+      command,
+      null,
+      scratch,
+    ),
+    true,
+  );
+});
+
+test("inspection scope requires an explicit low-risk read verdict", async () => {
+  const { parseReview } = await import(
+    "../../packages/permissions/src/policy.ts"
+  );
+  const read = {
+    decision: "allow",
+    risk: "low",
+    authorization: "explicit",
+    effects: {
+      read: true,
+      write: false,
+      execute: false,
+      network: false,
+      external: false,
+    },
+    reason_code: "authorized_low_risk",
+  };
+  const batch = { ...read, scope: "workspace_inspection" };
+  assert.equal(
+    parseReview(JSON.stringify(batch), 1, true)?.summary.scope,
+    "workspace_inspection",
+  );
+  assert.equal(
+    parseReview(JSON.stringify(read), 1, true)?.summary.scope,
+    undefined,
+  );
+  assert.equal(
+    parseReview(JSON.stringify({ ...batch, scope: "action" }), 1, true)?.summary
+      .scope,
+    undefined,
+  );
+  assert.equal(parseReview(JSON.stringify(batch), 1, false), undefined);
+  assert.equal(
+    parseReview(
+      JSON.stringify({ ...batch, effects: { ...batch.effects, write: true } }),
+      1,
+      true,
+    )?.summary.scope,
+    undefined,
+  );
+  assert.equal(
+    parseReview(JSON.stringify({ ...batch, risk: "high" }), 1, true)?.summary
+      .scope,
+    undefined,
+  );
+});

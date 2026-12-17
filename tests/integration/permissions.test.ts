@@ -17,6 +17,7 @@ test("scoped permissions and independent reviewer preserve human control, ACL, b
   url.pathname = "/" + name;
   const db = createDatabase(url.href),
     fixture = Fastify();
+  let allowScope = false;
   let reviewerRequest: unknown;
   const requests: Record<string, unknown>[] = [];
   let verdict = "allow",
@@ -44,6 +45,10 @@ test("scoped permissions and independent reviewer preserve human control, ACL, b
                   : verdict === "uncertainOnce"
                     ? "human"
                     : verdict,
+              ...(allowScope &&
+              JSON.stringify(reviewerRequest).includes("workspace_inspection")
+                ? { scope: "workspace_inspection" }
+                : {}),
               risk: "low",
               authorization: "explicit",
               effects: {
@@ -649,9 +654,10 @@ test("scoped permissions and independent reviewer preserve human control, ACL, b
         const r = await makeRun(
           "arbiter",
           bob,
-          "Inspect this project and explain the code",
+          "Inspect this project. Only after the function returns, compare the results.",
         );
         const before = calls;
+        allowScope = true;
         const first = await action(r.id, "src/main.ts", "read_file");
         await review(first);
         assert.equal(await status(first), "approved");
@@ -675,6 +681,7 @@ test("scoped permissions and independent reviewer preserve human control, ACL, b
         );
         await review(await action(r.id, "pwd"));
         assert.equal(calls, before + 2);
+        allowScope = false;
         const other = await makeRun(
           "arbiter",
           bob,
@@ -682,6 +689,8 @@ test("scoped permissions and independent reviewer preserve human control, ACL, b
         );
         await review(await action(other.id, "src/config.ts", "read_file"));
         assert.equal(calls, before + 3);
+        await review(await action(other.id, "src/other.ts", "read_file"));
+        assert.equal(calls, before + 4);
         const restricted = await makeRun(
           "arbiter",
           bob,
@@ -689,7 +698,7 @@ test("scoped permissions and independent reviewer preserve human control, ACL, b
         );
         for (const file of ["main.ts", "private/example.ts"])
           await review(await action(restricted.id, file, "read_file"));
-        assert.equal(calls, before + 5);
+        assert.equal(calls, before + 6);
       },
     );
     await t.test(

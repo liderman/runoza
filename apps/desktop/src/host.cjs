@@ -170,6 +170,34 @@ function createHost({ approve, pty, sources }) {
             ))
       )
         throw Error("FILE_PATH");
+      if (
+        p.action === "mkdir" ||
+        (p.action === "write" && p.expectedHash == null)
+      ) {
+        const parts = p.path.split("/");
+        // Validate the entire path before creating a single directory.
+        if (
+          p.path.length > 512 ||
+          parts.some((s) => !s || s === "." || s === "..")
+        )
+          throw Error("FILE_PATH");
+        if (p.action === "write") parts.pop();
+        let parent = directory;
+        for (const part of parts) {
+          checkActive();
+          const target = await safePath(parent, part, true);
+          try {
+            await fs.mkdir(target, { mode: 0o700 });
+          } catch (e) {
+            if (e.code !== "EEXIST") throw e;
+          }
+          const info = await fs.lstat(target);
+          if (!info.isDirectory() || info.isSymbolicLink())
+            throw Error("FILE_PATH");
+          parent = target;
+        }
+        if (p.action === "mkdir") return { directory, result: {} };
+      }
       const target = await safePath(
         directory,
         p.path,

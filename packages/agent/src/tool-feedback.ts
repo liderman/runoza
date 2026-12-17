@@ -42,13 +42,16 @@ export function handleRejectedCalls(agent: Agent) {
 }
 
 const hints: Record<string, string> = {
-  FILE_PATH: "Use a relative path inside the selected workspace.",
+  TEMP_PATH:
+    "No file was accessed. Use the literal path $RUNOZA_TMPDIR/filename with the regular file tools. Do not traverse or guess the parent directory.",
+  FILE_PATH:
+    "Use a relative path with an existing parent directory in the workspace, or the provided scratch directory for temporary files.",
   FILE_RANGE:
     "Check page bounds. Use the previous nextOffset or omit the range.",
   FILE_CONFLICT:
     "Read the current file, preserve changes and use its latest sha256.",
   FILE_UNAVAILABLE:
-    "Check the path and access to a regular file before reading again.",
+    "Check that the parent directory exists and the path points to an accessible regular file.",
   FILE_CHUNK_SIZE: "Reduce the chunk and append with the latest sha256.",
   FILE_SIZE: "The file exceeds this tool's size limit. Select a smaller file.",
   FILE_QUOTA: "Storage quota reached. Do not retry until space is available.",
@@ -108,6 +111,8 @@ const hints: Record<string, string> = {
   DEVICE_OFFLINE: "Reconnect the selected desktop before continuing.",
 };
 export function errorHint(name: string, code: string) {
+  if (name === "files_export" && code === "FILE_PATH")
+    return "Use a runoza-files/ source and a relative destination with an existing parent directory in the workspace.";
   if (name.startsWith("files_") && code === "FILE_PATH")
     return "Use a virtual path beginning with runoza-files/.";
   if (name === "write_file" && code === "FILE_RANGE")
