@@ -20,7 +20,8 @@ const fields: Record<string, string> = {
   arguments: "Object matching the selected tool's input schema.",
   versionId: "Exact versionId from skills_search.",
   command: "Shell command in the selected workspace.",
-  checkLabel: "Short name for an actual verification run.",
+  checkLabel:
+    "Only for a real test, build or validation. Omit for inspection, search and setup.",
   task: "Goal, constraints, paths and required evidence.",
   input: "Self-contained assignment for this skill.",
   name: "Exact name of your direct child.",
@@ -40,9 +41,11 @@ const fields: Record<string, string> = {
   "workspace_list.path": "Relative directory. Use . for the root.",
   "workspace_search.path": "Relative directory. Use . for the root.",
   "workspace_search.query": "Literal case-sensitive text.",
-  "workspace_search.limit": "Maximum matches.",
+  "workspace_search.limit":
+    "Matching lines per page (default 30, maximum 100).",
   "workspace_search.glob": "File pattern with * or ? wildcards.",
-  "workspace_search.maxBytes": "Maximum bytes to scan.",
+  "workspace_search.offset":
+    "Matching lines to skip. Copy nextOffset, starting at 0.",
   "files_list.prefix": "Filter virtual paths by prefix.",
   "files_list.limit": "Maximum files. Default 50.",
   "files_read.limit": "Maximum UTF-16 characters.",

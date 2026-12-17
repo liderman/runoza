@@ -61,6 +61,7 @@ export function observationJson(text: string, failed = false) {
 
 const bodies: Record<string, string> = {
   read_file: "content",
+  temp_files: "content",
   files_read: "content",
   skills_resource: "content",
   skills_read: "instructions",
@@ -74,6 +75,8 @@ function display(name: string, value: unknown): string {
     const key = bodies[name];
     const { [key]: body, ...meta } = row;
     if (key && typeof body === "string") {
+      if (name === "read_file" && typeof meta.offset === "number")
+        meta.endOffset = meta.offset + body.length;
       const header = encode(meta);
       // A complete archived action can still contain the original storage
       // envelope. Partial pages must keep their exact text and cursor.

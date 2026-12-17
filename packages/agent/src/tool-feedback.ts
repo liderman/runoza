@@ -53,7 +53,8 @@ const hints: Record<string, string> = {
   FILE_SIZE: "The file exceeds this tool's size limit. Select a smaller file.",
   FILE_QUOTA: "Storage quota reached. Do not retry until space is available.",
   FILE_LIST_LIMIT: "Choose a narrower directory or use a bounded search.",
-  FILE_SEARCH_INPUT: "Check the directory, literal query and search limits.",
+  FILE_SEARCH_INPUT:
+    "Use a single-line literal, a glob with * or ?, offset >= 0 and limit 1–100.",
   FILE_EDIT_INPUT: "Use a UTF-8 file and a nonempty exact oldText fragment.",
   ARTIFACT_PATH: "Choose a relative path to the requested deliverable.",
   ARTIFACT_INVALID: "Choose a nonempty regular file up to 1 MiB.",
@@ -98,6 +99,10 @@ const hints: Record<string, string> = {
     "Check the parameters and use fresh tab and element references.",
   BROWSER_VERIFICATION_REQUIRED:
     "Pause browser actions until verification is complete.",
+  TEMP_CONTENT:
+    "Supply content for the temporary file write, including empty text if intended.",
+  TEMP_UNAVAILABLE:
+    "This executor does not support conversation temp files. Check the desktop version.",
   LOCAL_EXECUTION_FAILED: "Check the selected folder and desktop connection.",
   ENVIRONMENT_FAILED: "Workspace setup failed. Check environment availability.",
   DEVICE_OFFLINE: "Reconnect the selected desktop before continuing.",
@@ -124,6 +129,37 @@ export function errorHint(name: string, code: string) {
     return "Use available evidence or investigate directly.";
   return "Check the tool requirements and report any remaining blocker.";
 }
-export function diagnosticText(name: string, code: string) {
+export function diagnosticText(name: string, code: string, input?: unknown) {
+  if (
+    name === "read_file" &&
+    code === "FILE_RANGE" &&
+    input &&
+    typeof input === "object"
+  ) {
+    const { startLine, endLine, continueAt, offset, limit } = input as {
+      startLine?: number;
+      endLine?: number;
+      continueAt?: number;
+      offset?: number;
+      limit?: number;
+    };
+    if (startLine !== undefined && endLine !== undefined && endLine < startLine)
+      return (
+        "FILE_RANGE. endLine (" +
+        endLine +
+        ") is an inclusive line number, not a count. It must be at least startLine (" +
+        startLine +
+        "). Omit endLine for a full page."
+      );
+    if (
+      (startLine !== undefined && continueAt !== undefined) ||
+      ((offset !== undefined || limit !== undefined) &&
+        (startLine !== undefined ||
+          endLine !== undefined ||
+          continueAt !== undefined))
+    )
+      return "FILE_RANGE. Mixed units. Choose startLine with optional endLine, continueAt from nextOffset, or character offset with limit.";
+    return "FILE_RANGE. Requested position is outside the file or splits a character. Check totalLines, or omit bounds and copy nextOffset into continueAt.";
+  }
   return code + ". " + errorHint(name, code);
 }

@@ -118,7 +118,7 @@ export function limitToolResult(
 
 // Render source as text on the provider wire only. Keep the durable JSON
 // for auditing, paging, replay and permission checks. Deduplicate identical
-// pages within the same turn, retaining the most recent full observation.
+// ranges already visible this turn. Never rewrite a previously sent prefix.
 type WireMessage = {
   role?: string;
   tool_calls?: {
@@ -129,7 +129,7 @@ type WireMessage = {
   content?: unknown;
 };
 export function sourcePages(messages: WireMessage[]) {
-  const calls = new Map<string, string>();
+  const calls = new Map<string, { path: string; refresh: boolean }>();
   const result = messages.slice();
   let start = 0;
   for (let i = messages.length - 1; i >= 0; i--) {
@@ -148,63 +148,94 @@ export function sourcePages(messages: WireMessage[]) {
       )
         continue;
       try {
-        const { path, outputFormat } = JSON.parse(call.function.arguments);
+        const { path, outputFormat, refresh } = JSON.parse(
+          call.function.arguments,
+        );
         if (outputFormat === "json") continue;
-        if (typeof path === "string") calls.set(call.id, path);
+        if (typeof path === "string")
+          calls.set(call.id, { path, refresh: refresh === true });
       } catch {
         // Leave malformed and nonstandard provider messages unchanged.
       }
     }
   }
-  const seen = new Map<string, Set<string>>();
-  for (let i = messages.length - 1; i >= start; i--) {
+  const visible = new Map<string, { start: number; text: string }[]>();
+  for (let i = start; i < messages.length; i++) {
     const m = messages[i]!;
     if (m.role !== "tool" || !m.tool_call_id || typeof m.content !== "string")
       continue;
-    const path = calls.get(m.tool_call_id);
-    if (!path) continue;
-    // New pages already contain plain source after their TOON metadata.
-    // Replace only exact duplicates, with no attempt to parse their bodies.
-    if (/^sha256: "?[a-f0-9]{64}"?\n/.test(m.content)) {
-      const pages = seen.get(path) ?? new Set<string>();
-      seen.set(path, pages);
-      if (m.content.length > 512 && pages.has(m.content))
-        result[i] = {
-          ...m,
-          content: "[Identical page shown in a later read of this file.]",
-        };
-      pages.add(m.content);
-      continue;
-    }
-    const parts = /^(\{[^\n]+\})\nExit code: 0(\n[\s\S]*)?$/.exec(m.content);
-    if (!parts) continue;
-    try {
-      const { content, ...meta } = JSON.parse(parts[1]!);
-      if (
-        typeof content !== "string" ||
-        !/^[a-f0-9]{64}$/.test(meta.sha256) ||
-        !Number.isSafeInteger(meta.offset) ||
-        !(meta.nextOffset === null || Number.isSafeInteger(meta.nextOffset))
-      )
+    const call = calls.get(m.tool_call_id);
+    if (!call) continue;
+    const page =
+      /^sha256: "?([a-f0-9]{64})"?\n(?:[a-zA-Z]+: (?:null|\d+)\n)*?offset: (\d+)\n(?:[a-zA-Z]+: (?:null|\d+)\n)*?endOffset: (\d+)\n/.exec(
+        m.content,
+      );
+    let header: string,
+      body: string,
+      suffix: string,
+      sha: string,
+      startAt: number;
+    if (page) {
+      header = page[0];
+      sha = page[1]!;
+      startAt = Number(page[2]);
+      const n = Number(page[3]) - startAt;
+      if (n < 0 || m.content.length < header.length + n) continue;
+      body = m.content.slice(header.length, header.length + n);
+      suffix = m.content.slice(header.length + n);
+    } else {
+      const parts = /^(\{[^\n]+\})\nExit code: 0(\n[\s\S]*)?$/.exec(m.content);
+      if (!parts) continue;
+      try {
+        const { content, ...meta } = JSON.parse(parts[1]!);
+        if (
+          typeof content !== "string" ||
+          !/^[a-f0-9]{64}$/.test(meta.sha256) ||
+          !Number.isSafeInteger(meta.offset) ||
+          !(meta.nextOffset === null || Number.isSafeInteger(meta.nextOffset))
+        )
+          continue;
+        header = JSON.stringify(meta) + "\n";
+        body = content;
+        sha = meta.sha256;
+        startAt = meta.offset;
+        suffix = "\nExit code: 0" + (parts[2] ?? "");
+        result[i] = { ...m, content: header + body + suffix };
+      } catch {
         continue;
-      const pages = seen.get(path) ?? new Set<string>();
-      seen.set(path, pages);
-      const body =
-        pages.has(parts[1]!) && content.length > 256
-          ? "[Identical page shown in a later read of this file.]"
-          : content;
-      pages.add(parts[1]!);
+      }
+    }
+    const key = call.path + "\0" + sha;
+    const spans = visible.get(key) ?? [];
+    let pos = startAt;
+    const end = startAt + body.length;
+    // Compare the actual visible text as well as coordinates, so a shortened
+    // or compacted message can never suppress missing source.
+    for (const span of spans) {
+      if (span.start > pos) break;
+      const until = Math.min(end, span.start + span.text.length);
+      if (
+        until > pos &&
+        span.text.slice(pos - span.start, until - span.start) ===
+          body.slice(pos - startAt, until - startAt)
+      )
+        pos = until;
+      if (pos === end) break;
+    }
+    if (pos === end && !call.refresh && body.length > 150) {
       result[i] = {
         ...m,
         content:
-          JSON.stringify(meta) +
-          "\n" +
-          body +
-          "\nExit code: 0" +
-          (parts[2] ?? ""),
+          header +
+          "[Identical page or range already visible above. Use the existing source to test a hypothesis, edit or answer. Set refresh=true if you need the exact text again.]" +
+          suffix,
       };
-    } catch {
-      // Binary results, errors and compacted notices are already usable.
+    } else if (pos !== end) {
+      spans.push({ start: startAt, text: body });
+      visible.set(
+        key,
+        spans.sort((a, b) => a.start - b.start),
+      );
     }
   }
   return result;

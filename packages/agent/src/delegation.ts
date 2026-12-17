@@ -19,7 +19,7 @@ import {
 import { dataBlock, executionScope, outputLimit } from "./tool-output.ts";
 import { searchLocalTools } from "./agent-team-store.ts";
 import { currentClock } from "./turn-context.ts";
-import { textEnd } from "./result-budget.ts";
+import { textEnd, sourcePages } from "./result-budget.ts";
 
 const names = ["Bob", "Ada", "Lin", "Max", "Iris", "Sam", "Kai", "Eva"];
 
@@ -561,7 +561,7 @@ export class AgentTeam {
               delete body.max_completion_tokens;
               if (Array.isArray(body.messages))
                 body.messages = [
-                  ...body.messages,
+                  ...sourcePages(body.messages),
                   {
                     role: "system",
                     content: [currentClock(o.timeZone), box.status()]

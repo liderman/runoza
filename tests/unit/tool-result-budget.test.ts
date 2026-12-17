@@ -207,7 +207,7 @@ test("oversized command output keeps failure diagnostics with the archive handle
 });
 
 import { sourcePages } from "../../packages/agent/src/result-budget.ts";
-test("render actual source and retain only the latest identical page without altering the journal or crossing user turns", () => {
+test("render actual source and retain the first identical page without altering the journal or crossing user turns", () => {
   const page = (id: string, text: string, path = "src/a.ts") => [
     {
       role: "assistant",
@@ -250,11 +250,12 @@ test("render actual source and retain only the latest identical page without alt
   const shown = sourcePages(messages);
   assert.equal(JSON.stringify(messages), before);
   assert.equal(shown[1], old[1]);
-  assert.match(String(shown[4]!.content), /Identical page/);
+  assert.ok(String(shown[4]!.content).includes(body));
   assert.ok(String(shown[6]!.content).includes(body));
   assert.ok(String(shown[8]!.content).includes("changed"));
   assert.ok(
-    String(shown[10]!.content).includes(body + "\nExit code: 0\nNotice"),
+    String(shown[10]!.content).includes("Identical page") &&
+      String(shown[10]!.content).endsWith("Exit code: 0\nNotice"),
   );
   assert.equal(shown.at(-1), other);
 });
@@ -308,4 +309,60 @@ test("source cursor guarantees progress across long lines, page boundaries and e
     continueAt = page.nextOffset;
   }
   assert.equal(all, text);
+});
+
+import {
+  renderResult,
+  dataBlock,
+} from "../../packages/agent/src/tool-output.ts";
+test("reuse only fully visible ranges of the same revision, keeping the prefix and explicit refresh", () => {
+  const text = "line 1\n" + "x".repeat(400) + "\n" + "y".repeat(400) + "\nend";
+  const read = (id: string, range: object, revision = "a") => {
+    const result = renderResult(
+      "read_file",
+      {
+        details: {},
+        content: [
+          dataBlock({
+            sha256: revision.repeat(64),
+            size: text.length,
+            chars: text.length,
+            ...sourcePage(text, range),
+          }),
+        ],
+      },
+      "toon",
+    );
+    return [
+      {
+        role: "assistant",
+        tool_calls: [
+          {
+            id,
+            function: {
+              name: "read_file",
+              arguments: JSON.stringify({ path: "a", ...range }),
+            },
+          },
+        ],
+      },
+      {
+        role: "tool",
+        tool_call_id: id,
+        content: (result.content[0] as { text: string }).text,
+      },
+    ];
+  };
+  const first = read("1", { endLine: 2 });
+  const wire = sourcePages([
+    ...first,
+    ...read("2", { startLine: 3 }),
+    ...read("3", { startLine: 2, endLine: 3 }),
+    ...read("4", { startLine: 2, refresh: true }),
+    ...read("5", { startLine: 2 }, "b"),
+  ]);
+  assert.equal(wire[1], first[1]);
+  assert.match(String(wire[5]!.content), /Identical page/);
+  assert.ok(String(wire[7]!.content).includes("x".repeat(400)));
+  assert.ok(String(wire[9]!.content).includes("x".repeat(400)));
 });

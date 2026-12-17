@@ -34,7 +34,25 @@ export interface TerminalConnection {
   resize(cols: number, rows: number): void | Promise<void>;
   disconnect(): void;
 }
+export type TempRequest = {
+  action: "path" | "read" | "list" | "mkdir" | "delete" | "write";
+  path: string;
+  offset?: number;
+  window?: FileWindow;
+  content?: string;
+  expectedHash?: string | null;
+  append?: boolean;
+};
+export type TempResponse = {
+  directory: string;
+  result?: WorkspaceFile | WorkspaceEntry[] | { sha256?: string };
+};
 export interface Executor {
+  temporary?(
+    conversation: string,
+    request: TempRequest,
+    signal: AbortSignal,
+  ): Promise<TempResponse>;
   readonly workspaceRoot?: string;
   installBytes?(
     path: string,
@@ -55,6 +73,11 @@ export interface Executor {
     },
   ): Promise<any>;
   listFiles(path: string, signal: AbortSignal): Promise<WorkspaceEntry[]>;
+  listPage?(
+    path: string,
+    offset: number,
+    signal: AbortSignal,
+  ): Promise<WorkspaceEntry[]>;
   observeWorkspace?(signal: AbortSignal): Promise<Map<string, string> | null>;
   readSearchFiles?(
     paths: string[],
@@ -202,11 +225,45 @@ export class OpenTerminalAdapter implements Executor {
       exit_code: number | null;
     };
   }
+  async temporary(
+    conversation: string,
+    request: TempRequest,
+    signal: AbortSignal,
+  ) {
+    if (!/^[a-f0-9-]{36}$/.test(conversation))
+      throw new ExecutionError("FILE_PATH");
+    const { action, path, ...args } = request;
+    const directory = await fileOperation<string>(
+      this,
+      "temp",
+      "",
+      { conversation },
+      signal,
+    );
+    if (action === "path") return { directory };
+    const result = await fileOperation<TempResponse["result"]>(
+      this,
+      action,
+      path,
+      { ...args, conversation },
+      signal,
+    );
+    return { directory, result };
+  }
   readSearchFiles(paths: string[], bytes: number, signal: AbortSignal) {
     return readSearchFiles(this, paths, bytes, signal);
   }
   observeHashes(paths: string[], signal: AbortSignal) {
     return observeFileHashes(this, paths, signal);
+  }
+  listPage(path: string, offset: number, signal: AbortSignal) {
+    return fileOperation<WorkspaceEntry[]>(
+      this,
+      "list",
+      path,
+      { offset },
+      signal,
+    );
   }
   listFiles(path: string, signal: AbortSignal) {
     return fileOperation<WorkspaceEntry[]>(this, "list", path, {}, signal);

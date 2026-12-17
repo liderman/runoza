@@ -51,6 +51,25 @@ async function safePath(root, relative, create = false) {
   }
   return current;
 }
+async function temporaryDirectory(conversation) {
+  if (typeof conversation !== "string" || !/^[a-f0-9-]{36}$/.test(conversation))
+    throw Error("FILE_PATH");
+  const base = await fs.realpath(require("node:os").tmpdir());
+  const directory = path.join(base, "runoza-" + conversation);
+  try {
+    await fs.mkdir(directory, { mode: 0o700 });
+  } catch (e) {
+    if (e.code !== "EEXIST") throw e;
+  }
+  const st = await fs.lstat(directory);
+  if (
+    !st.isDirectory() ||
+    st.isSymbolicLink() ||
+    (process.getuid && (st.uid !== process.getuid() || st.mode & 0o077))
+  )
+    throw Error("FILE_PATH");
+  return directory;
+}
 function createHost({ approve, pty, sources }) {
   const broker = require("./mcp-broker.cjs").createMcpBroker({
     approve,
@@ -61,17 +80,20 @@ function createHost({ approve, pty, sources }) {
     running = new Map(),
     cancelled = new Set();
   let epoch = 0;
-  async function execute(root, command, id) {
+  async function execute(root, command, id, conversation) {
     const generation = epoch;
     if (typeof command !== "string" || command.length > 65536)
       throw Error("COMMAND_SIZE");
     if (!(await approve(root, command))) throw Error("LOCAL_ACTION_DENIED");
+    const temp = conversation
+      ? { RUNOZA_TMPDIR: await temporaryDirectory(conversation) }
+      : {};
     if (generation !== epoch || cancelled.has(id))
       throw Error("EXECUTION_CANCELLED");
     return new Promise((resolve, reject) => {
       const runner = fork(path.join(__dirname, "command.cjs"), [], {
         execPath: process.execPath,
-        env: { ...environment(), ELECTRON_RUN_AS_NODE: "1" },
+        env: { ...environment(), ...temp, ELECTRON_RUN_AS_NODE: "1" },
         stdio: ["ignore", "ignore", "ignore", "ipc"],
       });
       let settled = false;
@@ -125,7 +147,69 @@ function createHost({ approve, pty, sources }) {
         running.delete(id);
       }
     }
-    if (operation === "execute") return execute(root, p.command, id);
+    if (operation === "execute")
+      return execute(root, p.command, id, p.conversation);
+    if (operation === "temp.files") {
+      const directory = await temporaryDirectory(p.conversation);
+      if (p.action === "path") return { directory };
+      if (
+        !["read", "write", "list", "mkdir", "delete"].includes(p.action) ||
+        typeof p.path !== "string" ||
+        (!p.path && p.action !== "list") ||
+        /[\\:\x00-\x1f]/.test(p.path) ||
+        (process.platform === "win32" &&
+          p.path
+            .split("/")
+            .some(
+              (part) =>
+                /[ .]$/.test(part) ||
+                /^(con|nul|prn|aux|com\d|lpt\d)(\.|$)/i.test(part),
+            ))
+      )
+        throw Error("FILE_PATH");
+      const target = await safePath(
+        directory,
+        p.path,
+        ["write", "mkdir"].includes(p.action),
+      );
+      checkActive();
+      if (p.action === "read" && (await fs.lstat(target)).nlink !== 1)
+        throw Error("FILE_PATH");
+      if (p.action === "delete") {
+        const st = await fs.lstat(target);
+        checkActive();
+        if (st.isDirectory()) await fs.rmdir(target);
+        else if (st.isFile()) await fs.unlink(target);
+        else throw Error("FILE_PATH");
+        return { directory };
+      }
+      return {
+        directory,
+        result: await action(directory, "files." + p.action, p, id),
+      };
+    }
+    if (operation === "files.searchBatch") {
+      if (!Array.isArray(p.paths) || p.paths.length > 20)
+        throw Error("FILE_LIST_LIMIT");
+      let remaining = 1048576;
+      const result = [];
+      for (const [index, relative] of p.paths.entries()) {
+        checkActive();
+        try {
+          const target = await safePath(root, relative);
+          const stat = await fs.lstat(target);
+          if (!stat.isFile() || stat.size > remaining) continue;
+          const file = await readWorkspace(target, undefined, checkActive);
+          const size = Buffer.byteLength(file.base64, "base64");
+          if (size > remaining) continue;
+          remaining -= size;
+          result.push([index, file.base64, file.sha256]);
+        } catch {
+          checkActive();
+        } // The caller retries omitted paths individually.
+      }
+      return result;
+    }
     if (operation === "files.observe") {
       // Mirror the bounded breadth-first journal walk on the client. Never
       // return contents, directory listings or hashes of private paths.
@@ -231,9 +315,14 @@ function createHost({ approve, pty, sources }) {
       );
       if (operation === "files.list") {
         const entries = await fs.readdir(target, { withFileTypes: true });
-        if (entries.length > 500) throw Error("FILE_LIST_LIMIT");
-        return Promise.all(
-          entries.map(async (e) => ({
+        let page = entries;
+        if (Number.isSafeInteger(p.offset) && p.offset >= 0)
+          page = entries
+            .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
+            .slice(p.offset, p.offset + 500);
+        else if (entries.length > 500) throw Error("FILE_LIST_LIMIT");
+        const rows = await Promise.all(
+          page.map(async (e) => ({
             name: e.name,
             kind: e.isSymbolicLink()
               ? "link"
@@ -245,6 +334,7 @@ function createHost({ approve, pty, sources }) {
             size: (await fs.lstat(path.join(target, e.name))).size,
           })),
         );
+        return p.paged ? { entries: rows } : rows;
       }
       if (operation === "files.mkdir") {
         await fs.mkdir(target, { mode: 0o700 });

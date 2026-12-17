@@ -421,7 +421,7 @@ test("server journal batches only selected hashes with a shared size limit", asy
 
 import { readSearchFiles } from "../../packages/execution/src/files.ts";
 import { workspaceSearch } from "../../packages/agent/src/workspace-tools.ts";
-test("search batches shortlisted UTF-8 files with the same hashes, byte cap and link exclusions as single reads", async () => {
+test("search batches shortlisted UTF-8 files with the same hashes, pagination and link exclusions as single reads", async () => {
   const root = await fs.mkdtemp(join(tmpdir(), "runoza-search-"));
   try {
     await fs.mkdir(join(root, "src"));
@@ -438,18 +438,14 @@ test("search batches shortlisted UTF-8 files with the same hashes, byte cap and 
     e.listFiles = (path, signal) => fileOperation(e, "list", path, {}, signal);
     e.readFile = (path, signal) => fileOperation(e, "read", path, {}, signal);
     const search = () =>
-      workspaceSearch(
-        e,
-        { path: "", query: "Пример", maxBytes: 1024 },
-        signal(),
-      );
+      workspaceSearch(e, { path: "", query: "Пример" }, signal());
     const reference = await search();
     assert.equal(reference.matches.length, 25);
-    assert.equal(reference.truncated, true);
+    assert.equal(reference.truncated, false);
     let calls = 0;
     e.readSearchFiles = (paths, limit, sig) => {
       calls++;
-      assert.ok(paths.every((p) => p.startsWith("src/") && !p.includes("big")));
+      assert.ok(paths.every((p) => p.startsWith("src/")));
       return readSearchFiles(e, paths, limit, sig);
     };
     assert.deepEqual(await search(), reference);
@@ -564,6 +560,151 @@ test("server and desktop page, append and replace files beyond the old ceiling w
       assert.equal(await save("small", updated, false), sha("small"));
       assert.equal(await fs.readFile(target, "utf8"), "small");
     }
+  } finally {
+    await fs.rm(root, { recursive: true, force: true });
+  }
+});
+
+import { randomUUID } from "node:crypto";
+import { OpenTerminalAdapter } from "../../packages/execution/src/index.ts";
+import { decodeTempFile } from "../../packages/execution/src/desktop.ts";
+import { temporaryTools } from "../../packages/agent/src/temporary.ts";
+test("conversation scratch is shared across turns and children, isolated from other chats, with no shell approval", async () => {
+  const root = await fs.mkdtemp(join(tmpdir(), "runoza-chat-"));
+  const host = createHost({
+    approve: async () => assert.fail("no command approval"),
+    pty: {},
+  });
+  const first = randomUUID(),
+    second = randomUUID();
+  const dirs = new Set<string>();
+  try {
+    for (const desktop of [false, true]) {
+      const e = executor(
+        root,
+        "import os;os.environ['TMPDIR']=" + JSON.stringify(root) + "\n",
+      );
+      e.temporary = desktop
+        ? async (conversation, request) =>
+            decodeTempFile(
+              await host.action(
+                root,
+                "temp.files",
+                { conversation, ...request },
+                randomUUID(),
+              ),
+            )
+        : OpenTerminalAdapter.prototype.temporary.bind(e);
+      const chat = (id: string) => temporaryTools(id, async () => e, signal());
+      const use = async (id: string, input: object) => {
+        const result = await chat(id).tool.execute("call", input, signal());
+        const data = JSON.parse((result.content[0] as { text: string }).text);
+        dirs.add(data.directory);
+        return data;
+      };
+      const { directory } = await use(first, { action: "path" });
+      assert.equal((await use(first, { action: "path" })).directory, directory);
+      assert.notEqual(
+        (await use(second, { action: "path" })).directory,
+        directory,
+      );
+      assert.equal((await fs.stat(directory)).mode & 0o077, 0);
+      await use(first, { action: "mkdir", path: "nested" });
+      const path = "nested/probe";
+      const saved = await use(first, { action: "write", path, content: "one" });
+      assert.equal(saved.sha256, sha("one"));
+      await use(first, {
+        action: "write",
+        path,
+        content: "two",
+        append: true,
+        expectedHash: saved.sha256,
+      });
+      assert.equal(
+        (await use(first, { action: "read", path })).content,
+        "onetwo",
+      );
+      await assert.rejects(use(second, { action: "read", path }));
+      for (const bad of [
+        "../escape",
+        "/absolute",
+        "a/../../b",
+        "a\\..\\b",
+        "",
+        ".",
+      ])
+        await assert.rejects(use(first, { action: "delete", path: bad }));
+      await fs.symlink(root, join(directory, "link"));
+      await assert.rejects(
+        use(first, { action: "write", path: "link/escape", content: "x" }),
+      );
+      assert.equal(
+        chat(first).direct("execute", {
+          command: 'rm "$RUNOZA_TMPDIR/nested/probe" && rm other',
+        }),
+        undefined,
+      );
+      await chat(first).direct("execute", {
+        command: 'rm "$RUNOZA_TMPDIR/nested/probe"',
+      });
+      await assert.rejects(fs.stat(join(directory, path)));
+      await use(first, { action: "delete", path: "nested" });
+      await assert.rejects(fs.stat(join(root, "escape")));
+    }
+  } finally {
+    for (const dir of dirs) {
+      assert.ok(dir.endsWith(first) || dir.endsWith(second));
+      await fs.rm(dir, { recursive: true, force: true });
+    }
+    await fs.rm(root, { recursive: true, force: true });
+  }
+});
+test("search reaches late directories and window-spanning lines, paginates exact last hit", async () => {
+  const root = await fs.mkdtemp(join(tmpdir(), "runoza-deep-"));
+  try {
+    for (let i = 0; i < 505; i++)
+      await fs.mkdir(join(root, "dir" + String(i).padStart(3, "0")));
+    const folder = "dir504";
+    await fs.writeFile(
+      join(root, folder, "late.txt"),
+      "x".repeat(99999) + "NEEDLE\n" + "x".repeat(1000000) + "NEEDLE\n",
+    );
+    const e = executor(root);
+    e.listPage = (dir, offset, sig) =>
+      fileOperation(e, "list", dir, { offset }, sig);
+    e.readFile = (file, sig, window) =>
+      fileOperation(e, "read", file, { window }, sig);
+    const host = createHost({ approve: async () => false, pty: {} });
+    for (const offset of [0, 500]) {
+      const entries = await e.listPage("", offset, signal());
+      const desktop = await host.action(
+        root,
+        "files.list",
+        { path: "", offset },
+        randomUUID(),
+      );
+      assert.deepEqual(
+        entries.map((a) => a.name),
+        desktop.map((a: { name: string }) => a.name),
+      );
+    }
+    const real = e.listPage;
+    e.listPage = (dir, offset, sig) =>
+      dir && dir !== folder ? Promise.resolve([]) : real(dir, offset, sig);
+    const find = (offset: number) =>
+      workspaceSearch(
+        e,
+        { path: "", query: "NEEDLE", offset, limit: 1 },
+        signal(),
+      );
+    const first = await find(0),
+      last = await find(1);
+    assert.equal(first.nextOffset, 1);
+    assert.equal(first.matches[0]?.line, 1);
+    assert.equal(last.matches[0]?.line, 2);
+    assert.equal(last.nextOffset, null);
+    assert.equal(last.unreadable, 0);
+    assert.equal(last.truncated, false);
   } finally {
     await fs.rm(root, { recursive: true, force: true });
   }

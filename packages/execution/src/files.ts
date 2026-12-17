@@ -131,7 +131,18 @@ const script =
   String.raw`
 import sys,json,base64
 p=json.loads(base64.b64decode(sys.argv[1]));op=p['op'];parts=p['path'].split('/') if p['path'] else []
+if 'conversation' in p:
+ import tempfile,re
+ assert re.fullmatch('[a-f0-9-]{36}',p['conversation']),'FILE_PATH'
+ p['root']=os.path.join(tempfile.gettempdir(),'runoza-'+p['conversation'])
+ try:os.mkdir(p['root'],0o700)
+ except FileExistsError:pass
 root=os.open(p['root'],os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW);fd=os.dup(root)
+if 'conversation' in p:
+ st=os.fstat(root);assert st.st_uid==os.geteuid() and not (st.st_mode&0o077),'FILE_PATH'
+ if op=='temp':
+  print(json.dumps(p['root']));os.close(fd);os.close(root);sys.exit()
+
 try:
  if op=='write':
   data=base64.b64decode(p['chunk'],validate=True);assert len(data)<=60000,'FILE_SIZE'
@@ -141,17 +152,28 @@ try:
    n=os.open(part,os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW,dir_fd=fd);os.close(fd);fd=n
   if op=='list':
    items=[]
-   for e in os.scandir(fd):
-    if len(items)>=500:raise ValueError('FILE_LIST_LIMIT')
+   entries=sorted(os.scandir(fd),key=lambda e:e.name)
+   if 'offset' in p:
+    start=p['offset'];entries=entries[start:start+500]
+   elif len(entries)>500:raise ValueError('FILE_LIST_LIMIT')
+   for e in entries:
     s=e.stat(follow_symlinks=False);kind='link' if stat.S_ISLNK(s.st_mode) else 'directory' if stat.S_ISDIR(s.st_mode) else 'file' if stat.S_ISREG(s.st_mode) else 'other'
     items.append(dict(name=e.name,kind=kind,size=s.st_size))
-   print(json.dumps(sorted(items,key=lambda e:(e['kind']!='directory',e['name']))))
+   print(json.dumps(items if 'offset' in p else sorted(items,key=lambda e:(e['kind']!='directory',e['name']))))
+  elif op=='delete' and 'conversation' in p:
+   st=os.stat(parts[-1],dir_fd=fd,follow_symlinks=False)
+   if stat.S_ISDIR(st.st_mode):os.rmdir(parts[-1],dir_fd=fd)
+   else:
+    assert stat.S_ISREG(st.st_mode),'FILE_PATH'
+    os.unlink(parts[-1],dir_fd=fd)
+   print('{}')
   elif op=='mkdir':
    os.mkdir(parts[-1],0o700,dir_fd=fd);print('{}')
   else:
    f=os.open(parts[-1],os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK,dir_fd=fd)
    try:
     info=os.fstat(f);assert stat.S_ISREG(info.st_mode),'FILE_UNAVAILABLE'
+    if 'conversation' in p:assert info.st_nlink==1,'FILE_PATH'
     if info.st_size<=1048576:
      old=os.read(f,1048577);assert len(old)==info.st_size,'FILE_CONFLICT'
      print(json.dumps(dict(base64=base64.b64encode(old).decode(),sha256=hashlib.sha256(old).hexdigest())))
@@ -201,7 +223,7 @@ export async function fileOperation<T>(
   args: Record<string, unknown>,
   signal: AbortSignal,
 ): Promise<T> {
-  workspacePath(path, op === "list");
+  workspacePath(path, op === "list" || op === "temp");
   // Bound argv even when the fragment contains many escaped control bytes.
   if (op === "write" && typeof args.content === "string") {
     const { content, ...other } = args;
@@ -231,11 +253,13 @@ export async function fileOperation<T>(
         : r.output.includes("FILE_CONFLICT") ||
             r.output.includes("FileExistsError")
           ? "FILE_CONFLICT"
-          : r.output.includes("FILE_RANGE")
-            ? "FILE_RANGE"
-            : r.output.includes("FILE_SIZE")
-              ? "FILE_SIZE"
-              : "FILE_UNAVAILABLE",
+          : r.output.includes("FILE_PATH")
+            ? "FILE_PATH"
+            : r.output.includes("FILE_RANGE")
+              ? "FILE_RANGE"
+              : r.output.includes("FILE_SIZE")
+                ? "FILE_SIZE"
+                : "FILE_UNAVAILABLE",
     );
   try {
     const value = JSON.parse(r.output);
@@ -362,7 +386,7 @@ export async function readSearchFiles(
   return files;
 }
 
-function decodeContent(data: Buffer) {
+export function decodeContent(data: Buffer) {
   try {
     const content = new TextDecoder("utf-8", { fatal: true }).decode(data);
     return content.includes("\0") ? null : content;

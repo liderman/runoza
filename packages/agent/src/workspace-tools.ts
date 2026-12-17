@@ -40,25 +40,26 @@ export interface SearchInput {
   query: string;
   glob?: string;
   limit?: number;
-  maxBytes?: number;
+  offset?: number;
 }
-/** Bounded traversal through the executor API; symlinks are never followed. */
+/** Page matching lines, not filesystem work. Never follow links. */
 export async function workspaceSearch(
   executor: Executor,
   args: SearchInput,
   signal: AbortSignal,
   trustedOnly = false,
+  pageChars = 28000,
 ) {
-  const { path: root, query, glob = "*", limit = 30, maxBytes = 262144 } = args;
+  const { path: root, query, glob = "*", limit = 30, offset = 0 } = args;
   if (
     !query ||
+    query.includes("\n") ||
     query.length > 1000 ||
     !Number.isSafeInteger(limit) ||
     limit < 1 ||
     limit > 100 ||
-    !Number.isSafeInteger(maxBytes) ||
-    maxBytes < 1024 ||
-    maxBytes > 1048576 ||
+    !Number.isSafeInteger(offset) ||
+    offset < 0 ||
     glob.length > 200 ||
     !/^[\p{L}\p{N}_.*? /-]+$/u.test(glob)
   )
@@ -103,151 +104,196 @@ export async function workspaceSearch(
   }[] = [];
   const queue = [root];
   let bytes = 0,
-    visited = 0,
     scannedFiles = 0,
+    unreadable = 0,
+    skipped = 0,
+    used = 0,
     truncated = false;
   async function* candidates() {
-    traversal: while (queue.length) {
-      signal.throwIfAborted();
-      if (visited >= 200) {
-        truncated = true;
-        break;
-      }
-      visited++;
-      const dir = queue.shift()!;
-      let entries;
-      try {
-        entries = await executor.listFiles(dir, signal);
-      } catch (error) {
+    for (let i = 0; i < queue.length; i++) {
+      const dir = queue[i]!;
+      for (let pos = 0; ; pos += 500) {
         signal.throwIfAborted();
-        if (!(error instanceof ExecutionError)) throw error;
-        truncated = true;
-        continue;
-      }
-      for (const entry of entries.sort((a, b) =>
-        a.name.localeCompare(b.name),
-      )) {
-        if (
-          [".git", "node_modules", ".runoza", "dist", "build"].includes(
-            entry.name,
-          ) ||
-          entry.name.startsWith(".runoza-")
-        )
-          continue;
-        const path = dir ? `${dir}/${entry.name}` : entry.name;
-        if (
-          trustedOnly
-            ? !groupPermission("read_file", path)
-            : !permissionPattern("read_file", path)
-        )
-          continue;
-        if (entry.kind === "directory") {
-          if (path.split("/").length < 20 && queue.length < 200)
-            queue.push(path);
-          else truncated = true;
-          continue;
+        let entries;
+        try {
+          entries = executor.listPage
+            ? await executor.listPage(dir, pos, signal)
+            : await executor.listFiles(dir, signal);
+        } catch (error) {
+          signal.throwIfAborted();
+          if (
+            !(error instanceof ExecutionError) ||
+            ![
+              "FILE_UNAVAILABLE",
+              "FILE_PATH",
+              "LOCAL_EXECUTION_FAILED",
+              "FILE_LIST_LIMIT",
+            ].includes(error.code)
+          )
+            throw error;
+          unreadable++;
+          break;
         }
-        if (
-          entry.kind !== "file" ||
-          !matchesPath(path.slice(root ? root.length + 1 : 0))
-        )
-          continue;
-        if (visited >= 200 || matches.length >= limit) {
-          truncated = true;
-          break traversal;
+        for (const entry of entries.sort((a, b) =>
+          a.name < b.name ? -1 : a.name > b.name ? 1 : 0,
+        )) {
+          if (
+            [".git", "node_modules", ".runoza", "dist", "build"].includes(
+              entry.name,
+            ) ||
+            entry.name.startsWith(".runoza-")
+          )
+            continue;
+          const path = dir ? dir + "/" + entry.name : entry.name;
+          if (
+            trustedOnly
+              ? !groupPermission("read_file", path)
+              : !permissionPattern("read_file", path)
+          )
+            continue;
+          if (entry.kind === "directory") queue.push(path);
+          else if (
+            entry.kind === "file" &&
+            matchesPath(path.slice(root ? root.length + 1 : 0))
+          )
+            yield path;
         }
-        visited++;
-        if (entry.size > maxBytes - bytes) {
-          truncated = true;
-          continue;
-        }
-        yield { path, size: entry.size };
+        if (!executor.listPage || entries.length < 500) break;
       }
     }
   }
-  // Preserve sorted breadth-first order. Only already-filtered candidate
-  // paths go to the server. Desktop and older executors keep single reads.
   const entries = candidates();
   traversal: while (true) {
-    const paths: { path: string; size: number }[] = [];
-    const width = executor.readSearchFiles ? 20 : 1;
-    while (paths.length < width) {
+    const paths: string[] = [];
+    while (paths.length < (executor.readSearchFiles ? 20 : 1)) {
       signal.throwIfAborted();
       const entry = await entries.next();
       if (entry.done) break;
       paths.push(entry.value);
     }
     if (!paths.length) break;
+    // The byte ceiling bounds one transport frame, never the walk. Retry any
+    // omitted file (including oversized ones) through the windowed reader.
     let batch;
-    if (executor.readSearchFiles) {
-      try {
-        batch = await executor.readSearchFiles(
-          paths.map((p) => p.path),
-          maxBytes - bytes,
-          signal,
-        );
-      } catch (error) {
-        signal.throwIfAborted();
-        if (!(error instanceof ExecutionError)) throw error;
-      }
-    }
-    for (const { path, size } of paths) {
+    try {
+      batch = await executor.readSearchFiles?.(paths, 1048576, signal);
+    } catch (error) {
       signal.throwIfAborted();
-      if (!batch && size > maxBytes - bytes) {
-        truncated = true;
-        continue;
-      }
-      if (matches.length >= limit) {
-        truncated = true;
-        break traversal;
-      }
-      let file;
-      try {
-        file = batch ? batch.get(path) : await executor.readFile(path, signal);
-        if (!file) {
-          truncated = true;
-          continue;
-        }
-      } catch (error) {
+      if (
+        !(error instanceof ExecutionError) ||
+        ![
+          "LOCAL_EXECUTION_FAILED",
+          "FILE_UNAVAILABLE",
+          "FILE_PATH",
+          "FILE_SIZE",
+        ].includes(error.code)
+      )
+        throw error;
+    }
+    for (const path of paths) {
+      let pos = 0,
+        line = 1,
+        tail = "",
+        matched = false,
+        revision = "";
+      while (true) {
         signal.throwIfAborted();
-        if (!(error instanceof ExecutionError)) throw error;
-        truncated = true;
-        continue;
-      }
-      bytes += Buffer.from(file.base64, "base64").length;
-      if (bytes > maxBytes) {
-        truncated = true;
-        break traversal;
-      }
-      if (file.content === null) continue;
-      scannedFiles++;
-      const lines = file.content.split("\n");
-      for (let i = 0; i < lines.length; i++)
-        if (lines[i]!.includes(query)) {
-          if (matches.length >= limit) {
+        let file;
+        try {
+          file =
+            (!pos && batch?.get(path)) ||
+            (await executor.readFile(path, signal, {
+              max: 100000,
+              offset: pos,
+            }));
+        } catch (error) {
+          signal.throwIfAborted();
+          if (
+            !(error instanceof ExecutionError) ||
+            ![
+              "FILE_UNAVAILABLE",
+              "FILE_PATH",
+              "FILE_SIZE",
+              "FILE_CONFLICT",
+              "FILE_RANGE",
+              "LOCAL_EXECUTION_FAILED",
+            ].includes(error.code)
+          )
+            throw error;
+          unreadable++;
+          break;
+        }
+        if (!pos) {
+          revision = file.sha256;
+          bytes +=
+            file.window?.size ?? Buffer.byteLength(file.base64, "base64");
+          if (file.content !== null) scannedFiles++;
+        } else if (file.sha256 !== revision || !file.content) {
+          unreadable++;
+          break;
+        }
+        if (file.content === null) break;
+        const lines = file.content.split("\n");
+        for (let i = 0; i < lines.length; i++) {
+          if (i) {
+            line++;
+            tail = "";
+            matched = false;
+          }
+          if (matched) continue;
+          const text = tail + lines[i]!;
+          const at = text.indexOf(query);
+          if (at < 0) {
+            // Preserve matches spanning windows, even on a huge single line.
+            tail = text.slice(-query.length - 100);
+            continue;
+          }
+          matched = true;
+          if (skipped < offset) {
+            skipped++;
+            continue;
+          }
+          const start = Math.max(0, at - 100);
+          const hit = {
+            path,
+            line,
+            text: text.slice(start, Math.max(start + 500, at + query.length)),
+            sha256: revision,
+          };
+          const cost = JSON.stringify(hit).length + 32;
+          if (
+            matches.length >= limit ||
+            (matches.length && used + cost > pageChars)
+          ) {
             truncated = true;
             break traversal;
           }
-          const at = lines[i]!.indexOf(query),
-            start = Math.max(0, at - 100);
-          matches.push({
-            path,
-            line: i + 1,
-            text: lines[i]!.slice(
-              start,
-              Math.max(start + 500, at + query.length),
-            ),
-            sha256: file.sha256,
-          });
+          used += cost;
+          matches.push(hit);
         }
+        pos += file.content.length;
+        if (!file.window || pos >= file.window.chars) break;
+      }
     }
   }
   return {
-    matches,
+    nextOffset: truncated ? offset + matches.length : null,
     truncated,
+    unreadable,
     scannedBytes: bytes,
     scannedFiles,
-    excluded: ["symlinks", ".git", "node_modules", ".runoza", "dist"],
+    excluded: [
+      "symlinks",
+      "binary",
+      "private or out-of-scope paths",
+      ".git",
+      "node_modules",
+      ".runoza",
+      ".runoza-*",
+      "dist",
+      "build",
+    ],
+    matches,
   };
 }
 

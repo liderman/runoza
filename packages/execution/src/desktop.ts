@@ -1,3 +1,11 @@
+import { decodeContent } from "./files.ts";
+import type { TempResponse } from "./index.ts";
+export function decodeTempFile(response: TempResponse) {
+  const file = response.result;
+  if (file && "base64" in file && !file.window)
+    file.content = decodeContent(Buffer.from(file.base64, "base64"));
+  return response;
+}
 import { inSpan, failure, recordMetrics } from "@runoza/telemetry";
 import { workspaceOwner } from "./access.ts";
 import { randomUUID } from "node:crypto";
@@ -77,6 +85,15 @@ export async function desktopLease(
     }
   };
   const executor: Executor = {
+    async temporary(id, request, signal) {
+      if (id !== conversationId) throw new ExecutionError("FILE_PATH");
+      const response = await rpc(
+        "temp.files",
+        { ...request, conversation: conversationId },
+        signal,
+      );
+      return decodeTempFile(response);
+    },
     async observeWorkspace(signal) {
       try {
         const samples: unknown = await rpc("files.observe", {}, signal);
@@ -151,7 +168,11 @@ export async function desktopLease(
         "executor.execute",
         { "runoza.target": "desktop" },
         async () => {
-          const r = await rpc("execute", { command }, signal);
+          const r = await rpc(
+            "execute",
+            { command, conversation: conversationId },
+            signal,
+          );
           if (Number.isSafeInteger(r.durationMs) && r.durationMs >= 0)
             recordMetrics({ "runoza.command_ms": r.durationMs });
           await onOutput(r.output);
@@ -160,19 +181,33 @@ export async function desktopLease(
         },
       );
     },
+    async listPage(path, offset, signal) {
+      const value = await rpc(
+        "files.list",
+        { path, offset, paged: true },
+        signal,
+      );
+      // Older hosts return the complete unpaged list (at most 500 entries).
+      return Array.isArray(value)
+        ? value.slice(offset, offset + 500)
+        : value.entries;
+    },
+    async readSearchFiles(paths, _bytes, signal) {
+      const samples = await rpc("files.searchBatch", { paths }, signal);
+      const files = new Map();
+      for (const [index, base64, sha256] of samples) {
+        const content = decodeContent(Buffer.from(base64, "base64"));
+        files.set(paths[index], { content, base64, sha256 });
+      }
+      return files;
+    },
     async listFiles(path, signal) {
       return rpc("files.list", { path }, signal);
     },
     async readFile(path, signal, window) {
       const file = await rpc("files.read", { path, window }, signal);
       if (file.window) return file;
-      let content: string | null = null;
-      try {
-        content = new TextDecoder("utf-8", { fatal: true }).decode(
-          Buffer.from(file.base64, "base64"),
-        );
-        if (content.includes("\0")) content = null;
-      } catch {}
+      const content = decodeContent(Buffer.from(file.base64, "base64"));
       return { ...file, content };
     },
     async writeFile(path, content, expectedHash, signal, append, splice) {

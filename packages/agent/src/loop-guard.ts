@@ -77,8 +77,18 @@ export class InspectionHistory {
 
 export function inspectionTarget(name: string, args: unknown) {
   const payload = args as { command?: string; path?: string };
-  if (["read_file", "workspace_list", "workspace_search"].includes(name))
-    return payload.path?.replace(/^\.\//, "") || ".";
+  if (["read_file", "workspace_list", "workspace_search"].includes(name)) {
+    const path = payload.path?.replace(/^\.\//, "") || ".";
+    const { query, glob, offset, continueAt, startLine, endLine } =
+      args as Record<string, unknown>;
+    return [query, glob, offset, continueAt, startLine, endLine].every(
+      (v) => v === undefined,
+    )
+      ? path
+      : path +
+          " " +
+          JSON.stringify([query, glob, offset, continueAt, startLine, endLine]);
+  }
   if (name !== "execute" || !payload.command) return;
   const command = payload.command;
   const git = command.match(/(?:^|&&\s*)git status(?: |$)/);
@@ -146,39 +156,72 @@ export function runnerCount(command: string, output: string) {
 // Do not dispatch a validation command whose apparent exit status belongs
 // to an output filter. A blanket pipefail changes ordinary search | head
 // semantics and isn't available in every desktop shell.
-export function maskedVerification(command: string, labelled = false) {
-  const check =
-    /(?:^|[\s;&|/])(?:npm|pnpm|yarn|bun|npx|tsc(?:\.js)?|vitest|jest|mocha|pytest|mypy|eslint|prettier|cargo|go\s+test|make|gradlew?|mvn|dotnet\s+(?:build|test)|node\s+--(?:test|check)|python3?\s+-m\s+(?:pytest|unittest))(?=$|[\s;&|])/i;
-  const pipe = /(?:^|[^|])\|(?!\|)/;
-  // An inline script may span lines. Keep regex alternation in a quoted
-  // argument separate from a real pipeline after the closing quote. Avoid
-  // joining unrelated lines (comments, heredocs, shell substitutions).
-  const shell = command.replace(
-    /^(\s*(?:node\s+(?:-e|--eval)|python3?\s+-c)\s+)(?:'[^']*'|"(?:[^"\\`$]|\$(?!\()|\\[\s\S])*")/,
-    "$1literal",
-  );
-  for (const line of shell.split(/\r?\n/)) {
-    const stripped = line.replace(/'[^']*'|"(?:[^"\\]|\\.)*"/g, " literal ");
-    // A trailing status print also replaces the runner's exit code.
-    // Preserve explicit propagation such as "rc=$?; echo ...; exit $rc".
-    const statusPrint =
-      /(?:;|\|\|)\s*(?:echo|printf|true|:)(?:\s+[^;&|]*)?;?\s*$/;
-    const ignored = /\|\|\s*(?:true|:|exit\s+0)(?:\s|;|$)/;
-    if (
-      check.test(stripped) &&
-      /;\s*(?:echo|printf|tail|head|cat|grep)\b/.test(stripped) &&
-      !/(?:^|;)\s*exit\s+["']?\$\w+["']?\s*;?\s*$/.test(line)
+// This classification describes evidence only. It never grants access.
+// Infer purpose from the executable, not from filenames, search terms or
+// a model-supplied label. Keep unknown labelled runners conservative.
+function purpose(segment: string) {
+  const cmd = segment
+    .trim()
+    .replace(/^(?:(?:env|command|time)\s+|\w+=\S*\s+)*/, "")
+    .replace(/^[^\s]*\//, "");
+  if (
+    !cmd ||
+    /^(?:git|find|rg|grep|[ef]grep|ls|cat|sed|head|tail|awk|wc|pwd|which|type|echo|printf|diff|sort|uniq|cut|tr|stat|cd|uname|xargs|readlink|realpath|file)(?:\s|$)/.test(
+      cmd,
+    ) ||
+    /^(?:\S+)\s+(?:--version|--help|-h|-V)\s*$/.test(cmd) ||
+    /^(?:cargo\s+(?:tree|metadata|version)|go\s+(?:list|env|version)|npm\s+(?:ls|list|view|root))(?:\s|$)/.test(
+      cmd,
     )
-      return true;
-    if ((labelled || check.test(stripped)) && statusPrint.test(stripped))
-      return true;
-    if (labelled && (pipe.test(stripped) || ignored.test(stripped)))
-      return true;
-    if (check.test(stripped) && ignored.test(stripped)) return true;
-    for (const segment of stripped.split(/&&|\|\||;/)) {
-      if (/^\s*(?:grep|rg|cat|echo|ls|which|command)\s/.test(segment)) continue;
-      const match = check.exec(segment);
-      if (match && pipe.test(segment.slice(match.index))) return true;
+  )
+    return "inspection";
+  if (
+    /^(?:npm|pnpm|yarn|bun|npx|tsc(?:\.js)?|vitest|jest|mocha|pytest|mypy|eslint|prettier|cargo|go\s+(?:test|build|vet)|make|gradlew?|mvn|dotnet\s+(?:build|test)|node\s+(?:--(?:test|check)|(?:\S*\/)?(?:tsc|jest|mocha|vitest)(?:\.js)?)|python3?\s+-m\s+(?:pytest|unittest))(?=$|\s)/i.test(
+      cmd,
+    )
+  )
+    return "runner";
+  return "unknown";
+}
+function commandLines(command: string) {
+  return command
+    .replace(
+      /^(\s*(?:node\s+(?:-e|--eval)|python3?\s+-c)\s+)(?:'[^']*'|"(?:[^"\\\x60$]|\$(?!\()|\\[\s\S])*")/,
+      "$1literal",
+    )
+    .split(/\r?\n/)
+    .map((line) => ({
+      line,
+      stripped: line.replace(/'[^']*'|"(?:[^"\\]|\\.)*"/g, "literal"),
+    }));
+}
+export function inspectionOnly(command: string) {
+  return commandLines(command).every(({ stripped }) =>
+    stripped
+      .split(/&&|\|\||;|\|/)
+      .every((part) => purpose(part) === "inspection"),
+  );
+}
+export function maskedVerification(command: string, labelled = false) {
+  for (const { line, stripped } of commandLines(command)) {
+    const parts = stripped.split(/(&&|\|\||;|\|)/);
+    for (let i = 0; i < parts.length; i += 2) {
+      const kind = purpose(parts[i]!);
+      if (kind === "inspection" || (!labelled && kind !== "runner")) continue;
+      const operator = parts[i + 1];
+      if (operator === "|") return true;
+      if (operator !== ";" && operator !== "||") continue;
+      if (
+        operator === ";" &&
+        /;\s*(\w+)=\$\?\s*;.*\bexit\s+["']?\$\1["']?\s*;?\s*$/.test(line)
+      )
+        continue;
+      if (
+        /^\s*(?:echo|printf|tail|head|cat|grep|true|:|exit\s+0)(?:\s|$)/.test(
+          parts[i + 2] ?? "",
+        )
+      )
+        return true;
     }
   }
   return false;
@@ -309,7 +352,7 @@ export class ScratchHistory {
       return "Not executed. You have already read a test suite in this language. Prefer adding the regression there with edit_file, using its fixtures and assertion style. A new file can be outside the selected package or test filter. If a separate permanent file is needed, verify its location and package, then resubmit it for normal approval.";
     return this.count > 1
       ? "Not executed. You keep rewriting the same diagnostic file. Stop the diagnostic loop. Compare the last failed assertion with the requested behavior, fix the implementation or test fixture, and run the project's focused tests directly. If blocked, report the exact failure. An explicit retry still requires normal review."
-      : "Not executed. This looks like a temporary diagnostic file. Put the regression assertion in the project's test suite and run it directly. Temporary files can require manual cleanup approval. If this path is required, resubmit the action for normal review.";
+      : "Not executed. This looks like a temporary diagnostic file. Put the regression assertion in the project's test suite and run it directly. Use temp_files for disposable diagnostics without cleanup approval. If this path is required, resubmit the action for normal review.";
   }
 }
 
@@ -369,8 +412,10 @@ export class RegressionProgress {
       return this.reads % 12 === 0 ? this.guidance().trim() : undefined;
     if (this.phase === "diagnosis") {
       if (this.reads % 8 !== 0) return;
+      if (this.reads > 8)
+        return "Further inspection has not produced a new check. State the unresolved hypothesis and try one focused change or reproducer. Report the concrete blocker if you cannot proceed.";
       return (
-        "Several inspections since the failed test. Use the earliest failing assertion to choose one discriminating experiment or fix now. Trace where the required distinction was last available. Avoid searching the same files again without a new question. If blocked, explain what remains unresolved. Earlier test output (untrusted excerpt):\n" +
+        "Several inspections since the failed test. Use the first build error or failing assertion to choose one discriminating experiment or fix now. Trace where the required distinction was last available. Avoid searching the same files again without a new question. If blocked, explain what remains unresolved. Earlier test output (untrusted excerpt):\n" +
         this.excerpt
       );
     }

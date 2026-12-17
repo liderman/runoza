@@ -7,6 +7,7 @@ type Scope = "filtered" | "package";
 type Check = {
   target: string;
   status: Status;
+  buildFailed?: boolean;
   scope: Scope;
   runner: "cargo" | "go";
 };
@@ -88,6 +89,13 @@ export function packageCheck(
     runner,
     target,
     scope,
+    ...(failed &&
+    !ambiguous &&
+    /(?:\[(?:build|setup) failed\]|^error\[[A-Z]\d+\]:|^error: could not compile\b)/m.test(
+      clean,
+    )
+      ? { buildFailed: true }
+      : {}),
     status: ambiguous
       ? "inconclusive"
       : failed || bad
@@ -233,6 +241,8 @@ export class PackageChecks {
       return this.edited.size
         ? "\nSource or tests changed. Re-run the requested checks on this revision."
         : "";
+    if (last.buildFailed)
+      return "\nThe check failed during build or setup. Inspect the first diagnostic, correct it and rerun. This alone gives no evidence that the regression assertion ran.";
     if (
       Array.from(this.results.values()).some(
         (c) => c.status === "failed" && c.scope === "package",

@@ -1,3 +1,4 @@
+import { temporaryTools, tempEnvironment } from "./temporary.ts";
 import { defaultLimits, defaultMainSteps } from "@runoza/contracts";
 import {
   turnPolicy,
@@ -118,6 +119,7 @@ import {
   inspectionTarget,
   ScratchHistory,
   maskedVerification,
+  inspectionOnly,
   loopDecision,
   stableInput,
   type LoopState,
@@ -430,6 +432,7 @@ export class PiAgentRuntime implements AgentRuntime {
       const r = (
         await sql<{
           remaining_ms: number | null;
+          conversation_id: string;
           owner_id: string;
           organization_id: string;
           project_id: string | null;
@@ -444,7 +447,7 @@ export class PiAgentRuntime implements AgentRuntime {
           desktop_workspace_id: string | null;
           browser_enabled: boolean;
           loop_guard: { tool?: LoopState };
-        }>`SELECT (${remainingRunTime("r")})::double precision AS remaining_ms,r.owner_id,c.organization_id,c.project_id,r.assistant_message_id,r.mode,r.approval_mode,r.intent,r.lease,r.plan_target,r.coding_config,r.loop_guard,c.desktop_workspace_id,r.browser_device_id IS NOT NULL AS browser_enabled,f.flags FROM chat_runs r JOIN conversations c ON c.id=r.conversation_id JOIN users u ON u.id=r.owner_id JOIN feature_flags f ON f.organization_id=c.organization_id JOIN provider_connections p ON p.id=r.provider_id WHERE r.id=${input.id}::uuid AND r.status='running' AND NOT u.disabled AND EXISTS(SELECT 1 FROM memberships m WHERE m.user_id=u.id AND m.organization_id=c.organization_id) AND f.flags->>'chat'='true' AND p.enabled AND p.models ? r.model`.execute(
+        }>`SELECT (${remainingRunTime("r")})::double precision AS remaining_ms,r.conversation_id,r.owner_id,c.organization_id,c.project_id,r.assistant_message_id,r.mode,r.approval_mode,r.intent,r.lease,r.plan_target,r.coding_config,r.loop_guard,c.desktop_workspace_id,r.browser_device_id IS NOT NULL AS browser_enabled,f.flags FROM chat_runs r JOIN conversations c ON c.id=r.conversation_id JOIN users u ON u.id=r.owner_id JOIN feature_flags f ON f.organization_id=c.organization_id JOIN provider_connections p ON p.id=r.provider_id WHERE r.id=${input.id}::uuid AND r.status='running' AND NOT u.disabled AND EXISTS(SELECT 1 FROM memberships m WHERE m.user_id=u.id AND m.organization_id=c.organization_id) AND f.flags->>'chat'='true' AND p.enabled AND p.models ? r.model`.execute(
           db,
         )
       ).rows[0];
@@ -671,6 +674,10 @@ export class PiAgentRuntime implements AgentRuntime {
         ? 0
         : (config?.maxSubagentDepth ?? limits.depth);
     const canRunSkill = !!(initialScope.flags.skills || deviceEnabled);
+    const tempEnabled = !!completion && !fileOnly && initialScope.flags.code;
+    const temporaryHint = tempEnabled
+      ? tempEnvironment(initialScope.conversation_id)
+      : "";
     const systemPrompt =
       ((!config || config.promptVersion === "legacy-v1") && !devices.nativeOnly
         ? AGENT_SYSTEM_PROMPT +
@@ -717,7 +724,8 @@ export class PiAgentRuntime implements AgentRuntime {
       !devices.windowTask &&
       !fileOnly
         ? RESEARCH_PARENT_PROMPT
-        : "");
+        : "") +
+      (temporaryHint ? "\n" + temporaryHint : "");
     await sql`UPDATE chat_runs SET prompt_fingerprint=${createHash("sha256").update(systemPrompt).digest("hex")} WHERE id=${input.id}::uuid AND lease IS NOT DISTINCT FROM ${runLease ?? null}::uuid`.execute(
       db,
     );
@@ -771,6 +779,53 @@ export class PiAgentRuntime implements AgentRuntime {
       await journal.prepare(actionId, path, before, after);
       await authorized("code");
     };
+    const acquire = async () => {
+      await authorized("code");
+      if (!workspaceReady) {
+        preparing ??= (async () => {
+          await state("waiting_environment");
+          // Retain this run's lease if setup fails. A corrected call must
+          // repeat setup before dispatch, without losing the workspace.
+          lease ??= await this.environments.acquire(input.id, signal);
+          await authorized();
+          if (lease.cwd !== ".") {
+            const setup = await lease.executor.execute(
+              "mkdir -p " + quote(lease.cwd ?? "/tmp/workspace"),
+              signal,
+              async () => {},
+            );
+            if (setup.exitCode !== 0)
+              throw new ExecutionError("ENVIRONMENT_FAILED");
+          }
+          workspaceReady = true;
+          await state("running");
+        })().finally(() => {
+          preparing = undefined;
+        });
+        await preparing;
+      }
+      return lease!.executor;
+    };
+    const temp = tempEnabled
+      ? temporaryTools(initialScope.conversation_id, acquire, signal)
+      : undefined;
+    let shellTemp: string | undefined;
+    const shellPrefix = async () => {
+      if (
+        !temp ||
+        initialScope.desktop_workspace_id ||
+        !lease!.executor.temporary
+      )
+        return "";
+      shellTemp ??= (
+        await lease!.executor.temporary(
+          initialScope.conversation_id,
+          { action: "path", path: "" },
+          signal,
+        )
+      ).directory;
+      return "export RUNOZA_TMPDIR=" + quote(shellTemp) + " && ";
+    };
     const files = agentFiles(db, input.id, () => authorized(), limits);
     const warnedCompose = new Set<string>();
     const tools: AgentTool[] = [
@@ -820,11 +875,11 @@ export class PiAgentRuntime implements AgentRuntime {
       description: isDeviceTool(name)
         ? deviceTools[name].description
         : name === "workspace_list"
-          ? "List up to 200 entries in a workspace directory without following symlinks. Requires approval."
+          ? "List a workspace directory without following symlinks. Continue with offset=nextOffset until null. Requires approval."
           : name === "edit_file"
             ? "Replace one unique UTF-8 fragment. Use the latest sha256 from read_file or a successful edit. Limit 1 MiB per file, 60000 bytes per fragment. Requires approval."
             : name === "workspace_search"
-              ? "Search workspace text with line numbers and SHA-256. Excludes symlinks, secret, internal and generated paths. Check truncation before concluding absence. Requires approval."
+              ? "Search eligible workspace files for literal text, one result per matching line. Repeat the same query with offset=nextOffset until null. Check unreadable and exclusions before concluding absence. Requires approval."
               : name.startsWith("mcp_")
                 ? name === "mcp_list"
                   ? "Refresh and page the allowed tools for one connection when mcp_schema has no cached schema."
@@ -838,14 +893,17 @@ export class PiAgentRuntime implements AgentRuntime {
                       : name === "write_file"
                         ? "Write UTF-8, up to 60000 bytes per chunk. Create with expectedHash=null. To continue a large file use append=true and the latest sha256 as expectedHash. To insert or replace a range, supply offset and deleteCount together with the latest hash. Omitting both range and append replaces the file. Requires approval."
                         : name === "read_file"
-                          ? "Read workspace text in pages with a whole-file sha256. No ~ expansion. Omit bounds for a full page, then follow nextOffset. Requires approval."
+                          ? "Read UTF-8 with whole-file sha256. Prefer startLine and inclusive endLine (1-based), or omit both for a full page. Copy nextOffset to continueAt. Repeated ranges return a reference. No ~ expansion. Requires approval."
                           : "Attach a requested deliverable to this conversation. Use a relative regular workspace file, up to 1 MiB. Keep local-only work in the workspace. Requires approval.",
       parameters: isDeviceTool(name)
         ? deviceTools[name].parameters
         : name === "workspace_list"
           ? {
               type: "object",
-              properties: { path: { type: "string", maxLength: 200 } },
+              properties: {
+                path: { type: "string", maxLength: 200 },
+                offset: { type: "integer", minimum: 0 },
+              },
               required: ["path"],
               additionalProperties: false,
             }
@@ -869,11 +927,7 @@ export class PiAgentRuntime implements AgentRuntime {
                     query: { type: "string", minLength: 1, maxLength: 1000 },
                     glob: { type: "string", maxLength: 200 },
                     limit: { type: "integer", minimum: 1, maximum: 100 },
-                    maxBytes: {
-                      type: "integer",
-                      minimum: 1024,
-                      maximum: 1048576,
-                    },
+                    offset: { type: "integer", minimum: 0 },
                   },
                   required: ["path", "query"],
                   additionalProperties: false,
@@ -988,6 +1042,11 @@ export class PiAgentRuntime implements AgentRuntime {
                             ...(name === "read_file"
                               ? {
                                   ...sourceRangeProperties,
+                                  refresh: {
+                                    type: "boolean",
+                                    description:
+                                      "Show unchanged text again even if already visible.",
+                                  },
                                   offset: {
                                     type: "integer",
                                     minimum: 0,
@@ -1015,6 +1074,13 @@ export class PiAgentRuntime implements AgentRuntime {
           async () => {
             await authorized(name.startsWith("mcp_") ? "mcp" : "code");
             args = workspaceDirectoryArgs(name, args);
+            const temporary = temp?.direct(name, args);
+            if (temporary)
+              return {
+                content: [dataBlock(await temporary)],
+                details: { temporary: true },
+              };
+
             const computer = isComputerTool(name) ? name : undefined;
             if (
               computer &&
@@ -1232,7 +1298,9 @@ export class PiAgentRuntime implements AgentRuntime {
                 content: [
                   {
                     type: "text",
-                    text: "Not executed. The request limits work to this project. Commands already run in its root. Use relative workspace paths and stay in this project.",
+                    text: /\$[\w{]/.test(value)
+                      ? "Not executed. Cannot verify that the variable resolves inside the selected project. Use a literal relative path or a structured file tool."
+                      : "Not executed. The request limits work to this project. Commands already run in its root. Use relative workspace paths and stay in this project.",
                   },
                 ],
                 details: {},
@@ -1303,6 +1371,7 @@ export class PiAgentRuntime implements AgentRuntime {
             const checkLabel =
               name === "execute" &&
               (args as { checkLabel?: string }).checkLabel &&
+              !inspectionOnly(value) &&
               !inspectionSequence(value, simpleInspection)
                 ? (args as { checkLabel: string }).checkLabel
                 : null;
@@ -1483,33 +1552,6 @@ export class PiAgentRuntime implements AgentRuntime {
               )
             ).rows[0];
             if (!claimed) throw new ExecutionError("ACTION_CONFLICT");
-            const acquire = async () => {
-              await authorized("code");
-              if (!workspaceReady) {
-                preparing ??= (async () => {
-                  await state("waiting_environment");
-                  // Retain this run's lease if setup fails. A corrected call must
-                  // repeat setup before dispatch, without losing the workspace.
-                  lease ??= await this.environments.acquire(input.id, signal);
-                  await authorized();
-                  if (lease.cwd !== ".") {
-                    const setup = await lease.executor.execute(
-                      "mkdir -p " + quote(lease.cwd ?? "/tmp/workspace"),
-                      signal,
-                      async () => {},
-                    );
-                    if (setup.exitCode !== 0)
-                      throw new ExecutionError("ENVIRONMENT_FAILED");
-                  }
-                  workspaceReady = true;
-                  await state("running");
-                })().finally(() => {
-                  preparing = undefined;
-                });
-                await preparing;
-              }
-              return lease!.executor;
-            };
             let mutationStarted = false;
             let observed: Map<string, string> | undefined;
             let instructionEntry:
@@ -1824,14 +1866,26 @@ export class PiAgentRuntime implements AgentRuntime {
                     : {}),
                 });
               } else if (name === "workspace_list") {
-                const entries = await lease!.executor.listFiles(
-                  (args as { path: string }).path,
-                  signal,
-                );
+                const { path, offset = 0 } = args as {
+                  path: string;
+                  offset?: number;
+                };
+                const ex = lease!.executor;
+                const entries = ex.listPage
+                  ? await ex.listPage(path, offset, signal)
+                  : (await ex.listFiles(path, signal)).slice(offset);
                 instructionEntry = instructionFile(entries);
+                let used = 0,
+                  count = 0;
+                for (const entry of entries) {
+                  used += JSON.stringify(entry).length + 12;
+                  if (count === 200 || used > pageSize()) break;
+                  count++;
+                }
                 r = record({
-                  entries: entries.slice(0, 200),
-                  truncated: entries.length > 200,
+                  nextOffset: entries.length > count ? offset + count : null,
+                  truncated: entries.length > count,
+                  entries: entries.slice(0, count),
                 });
               } else if (name === "workspace_search") {
                 r = record(
@@ -1840,6 +1894,7 @@ export class PiAgentRuntime implements AgentRuntime {
                     args as SearchInput,
                     signal,
                     claimed.trusted,
+                    pageSize(),
                   ),
                 );
               } else if (name === "edit_file") {
@@ -2079,6 +2134,7 @@ export class PiAgentRuntime implements AgentRuntime {
                     ? "cd " +
                         quote(lease!.cwd ?? "/tmp/workspace") +
                         " && " +
+                        (await shellPrefix()) +
                         value
                     : artifactCommand(value, lease!.cwd ?? "/tmp/workspace"),
                   signal,
@@ -2243,11 +2299,11 @@ export class PiAgentRuntime implements AgentRuntime {
                   : code === "FILE_CONFLICT" && name === "edit_file"
                     ? "FILE_CONFLICT. Not applied. Read the current file with read_file, preserve existing changes and recompute the edit with its current sha256. Never overwrite another change."
                     : code === "TEST_BASELINE_CHANGED"
-                      ? "Not applied. This replacement removes or rewrites pre-existing test lines. Add cases alongside existing tests. For preserved behavior, fix the implementation, including default callers, instead of changing the expected result. The file is unchanged. If changing those lines is intentional and required by the task, resubmit for normal approval."
+                      ? "Not applied. This replacement changes test lines present at the first observed edit. Their origin is unknown if a shell command wrote the file first. Add cases alongside existing tests. For preserved behavior, fix the implementation, including default callers, instead of changing the expected result. The file is unchanged. If changing those lines is intentional and required by the task, resubmit for normal approval."
                       : name === "read_file" &&
                           code === "LOCAL_EXECUTION_FAILED"
                         ? "LOCAL_EXECUTION_FAILED. The desktop could not read this file. Paths are relative to the selected workspace and ~ is not expanded. Check the path or ask the user to select the folder containing the file."
-                        : diagnosticText(name, code);
+                        : diagnosticText(name, code, args);
               const saved = await sql<{
                 output: string;
               }>`UPDATE code_actions SET status=${status},output=${explanation} || CASE WHEN output='' THEN '' ELSE E'\n\nRecorded output:\n' || left(output,1999000) END WHERE id=${a.id}::uuid AND status='running' RETURNING output`.execute(
@@ -2273,6 +2329,7 @@ export class PiAgentRuntime implements AgentRuntime {
     // Workspace and device executors, leases and MCP sessions are shared
     // resources. Serialize their dispatch across conversations. Mailboxes
     // and model requests must never queue behind an approval or a wait.
+    if (temp) tools.push(temp.tool);
     const sharedTools = new Set(tools.map((t) => t.name));
     const scheduler = new ToolScheduler();
     try {
@@ -2469,7 +2526,7 @@ export class PiAgentRuntime implements AgentRuntime {
                   content: [
                     {
                       type: "text",
-                      text: diagnosticText(tool.name, code),
+                      text: diagnosticText(tool.name, code, args[1]),
                     },
                   ],
                   details: {},
@@ -2499,6 +2556,7 @@ export class PiAgentRuntime implements AgentRuntime {
                   };
                 }
                 const dispatched =
+                  !details.temporary &&
                   details.notDispatched !== true &&
                   (typeof details.actionId === "string" || !result.isError);
                 if (
@@ -2602,7 +2660,7 @@ export class PiAgentRuntime implements AgentRuntime {
                           ...result,
                           content: [
                             ...(seen === "duplicate" &&
-                            !(renderSource && tool.name === "read_file")
+                            tool.name !== "read_file"
                               ? []
                               : result.content),
                             {
@@ -2907,6 +2965,7 @@ export class PiAgentRuntime implements AgentRuntime {
           (t) => !["plan_update", "research_readonly"].includes(t.name),
         );
         const environment = [
+          temporaryHint,
           "Environment: " +
             initialScope.mode +
             " / " +
@@ -3510,7 +3569,7 @@ export class PiAgentRuntime implements AgentRuntime {
                 }
                 if (computerAccess && Array.isArray(body.messages))
                   body.messages = compactWindowMessages(body.messages);
-                if (renderSource && Array.isArray(body.messages))
+                if (Array.isArray(body.messages))
                   body.messages = sourcePages(body.messages);
                 if (Array.isArray(body.messages)) {
                   const instructions =

@@ -1158,6 +1158,18 @@ test(
                 JSON.stringify(p.messages).includes('"content":"TEAM_READER"'),
               );
               assert.equal(child.length, 3);
+              const root = /runoza-[a-f0-9-]{36}/.exec(
+                JSON.stringify(requests[0]?.messages),
+              )?.[0];
+              assert.ok(root, "expected conversation temp directory");
+              assert.ok(JSON.stringify(child[0]?.messages).includes(root));
+              for (const request of [requests[0], child[0]]) {
+                assert.ok(
+                  JSON.stringify(request?.tools).includes(
+                    '"name":"temp_files"',
+                  ),
+                );
+              }
               const rejected = (
                 child[1]!.messages as { role: string; content: string }[]
               ).find((m) => m.role === "tool")!;

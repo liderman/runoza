@@ -178,7 +178,7 @@ test("directory root aliases use identical inputs for permission review and exec
     assert.equal(workspaceDirectoryArgs(name, { path: "." }).path, ".");
   }
 });
-test("workspace search bounds output and traversal and excludes symlinks", async () => {
+test("workspace search pages output and excludes symlinks", async () => {
   const content = "first\nneedle 😀\nneedle second";
   const executor = {
     async listFiles() {
@@ -841,4 +841,52 @@ test("warn about standalone module lifetime only after an observed runner needin
   assert.equal(h.inlineLifetime("node -e 'console.log(42)'"), false);
   h.clear();
   assert.equal(h.inlineLifetime(cmd), false);
+});
+
+import { diagnosticText } from "../../packages/agent/src/tool-feedback.ts";
+import { inspectionOnly } from "../../packages/agent/src/loop-guard.ts";
+test("labels do not turn inspections into masked checks", () => {
+  for (const cmd of [
+    "git status --short | head",
+    "grep -rn cargo . | sed -n '1,30p'",
+    "find src -type f | xargs ls -la",
+    "git log | wc -l; git show HEAD:file | diff - file; echo done",
+    "node_modules/.bin/mocha --version; node --version",
+  ]) {
+    assert.ok(inspectionOnly(cmd), cmd);
+    assert.equal(maskedVerification(cmd, true), false, cmd);
+  }
+  assert.equal(
+    maskedVerification("git log | head && go vet ./doc; echo done", true),
+    true,
+  );
+  assert.equal(
+    maskedVerification("cargo test; rc=$?; echo done; exit $rc", true),
+    false,
+  );
+  assert.match(
+    diagnosticText("read_file", "FILE_RANGE", {
+      startLine: 1000,
+      endLine: 120,
+    }),
+    /inclusive.*1000/,
+  );
+  assert.match(
+    diagnosticText("read_file", "FILE_RANGE", { startLine: 1, continueAt: 20 }),
+    /Mixed units/,
+  );
+});
+import { PackageChecks } from "../../packages/agent/src/verification.ts";
+test("build failures are not evidence of a failed assertion", () => {
+  for (const [cmd, diagnostic] of [
+    [
+      "cargo test --lib sample",
+      "error[E0373]: closure may outlive borrowed value",
+    ],
+    ["go test ./doc", "FAIL pkg [build failed]"],
+  ] as const) {
+    const checks = new PackageChecks();
+    checks.observe(cmd, diagnostic, true);
+    assert.match(checks.guidance(), /build or setup/);
+  }
 });
