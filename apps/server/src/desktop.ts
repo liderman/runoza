@@ -209,7 +209,7 @@ export async function registerDesktop(app: FastifyInstance, ctx: AuthContext) {
     await sql`UPDATE desktop_devices SET last_seen=now() WHERE id=${d.id}::uuid`.execute(
       db,
     );
-    await sql`UPDATE desktop_jobs SET status='unknown',error_code='EXECUTION_UNKNOWN',payload='{}' WHERE device_id=${d.id}::uuid AND expires_at<now() AND status IN ('queued','dispatched')`.execute(
+    await sql`UPDATE desktop_jobs SET status='unknown',error_code='EXECUTION_TIMEOUT',payload='{}' WHERE device_id=${d.id}::uuid AND expires_at<now() AND status IN ('queued','dispatched')`.execute(
       db,
     );
     for (const j of (

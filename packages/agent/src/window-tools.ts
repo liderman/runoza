@@ -83,11 +83,17 @@ export class WindowTools {
       const code = output.split(/[.\s]/u, 1)[0];
       if (code === "COMPUTER_USER_SWITCH") this.stop = "interrupted";
       else if (
-        ["COMPUTER_ACTION_UNKNOWN", "EXECUTION_UNKNOWN"].includes(code) &&
-        !observations.has(tool)
-      )
-        this.stop = "uncertain";
-      else if (code === "COMPUTER_SCREEN_RESTART") this.stop = "restart";
+        [
+          "COMPUTER_ACTION_UNKNOWN",
+          "EXECUTION_UNKNOWN",
+          "EXECUTION_TIMEOUT",
+        ].includes(code)
+      ) {
+        // Old observations cannot establish the effect. Leave the error
+        // visible and allow the model to inspect the new window state.
+        this.verifiedFill = false;
+        this.choices.clear();
+      } else if (code === "COMPUTER_SCREEN_RESTART") this.stop = "restart";
       else if (
         code === "COMPUTER_SCREEN_DECLINED" ||
         code === "COMPUTER_ACCESS_DECLINED"

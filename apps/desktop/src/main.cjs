@@ -138,7 +138,8 @@ const folderTrust = createFolderTrust({
     return result.response === 1;
   },
 });
-const trustFolder = (root) => folderTrust.approve(root);
+const trustFolder = (root, _command, nonInteractive = false) =>
+  folderTrust.approve(root, nonInteractive);
 const localSources = createExtensionSources(
   process.env.RUNOZA_CONFIG_DIR ?? app.getPath("userData"),
   () => config.folders ?? {},

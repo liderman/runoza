@@ -226,25 +226,20 @@ export async function enqueueConversationInput(
       const last = (
         await sql<{
           status: string;
-          unknown: boolean;
-        }>`SELECT status,EXISTS(SELECT 1 FROM code_actions a WHERE a.run_id=r.id AND a.status='unknown') AS unknown FROM chat_runs r WHERE conversation_id=${id}::uuid AND assistant_message_id=${c.head_id}::uuid`.execute(
+        }>`SELECT status FROM chat_runs r WHERE conversation_id=${id}::uuid AND assistant_message_id=${c.head_id}::uuid`.execute(
           trx,
         )
       ).rows[0];
       if (
         last &&
-        (last.unknown || ["failed", "cancelled"].includes(last.status)) &&
+        ["failed", "cancelled"].includes(last.status) &&
         !q.paused &&
         q.acknowledged_head_id !== c.head_id
       )
         await pauseConversationQueue(
           trx,
           id,
-          last.unknown
-            ? "UNKNOWN_ACTION"
-            : last.status === "failed"
-              ? "RUN_FAILED"
-              : "RUN_CANCELLED",
+          last.status === "failed" ? "RUN_FAILED" : "RUN_CANCELLED",
         );
     }
     const item = (
@@ -486,24 +481,19 @@ export async function claimConversationInput(
     const boundary = (
       await sql<{
         status: string;
-        unknown: boolean;
-      }>`SELECT status,EXISTS(SELECT 1 FROM code_actions a WHERE a.run_id=r.id AND a.status='unknown') AS unknown FROM chat_runs r WHERE conversation_id=${id}::uuid AND assistant_message_id=${c.head_id}::uuid`.execute(
+      }>`SELECT status FROM chat_runs r WHERE conversation_id=${id}::uuid AND assistant_message_id=${c.head_id}::uuid`.execute(
         trx,
       )
     ).rows[0];
     if (
       boundary &&
-      (boundary.unknown || ["failed", "cancelled"].includes(boundary.status)) &&
+      ["failed", "cancelled"].includes(boundary.status) &&
       q.acknowledged_head_id !== c.head_id
     ) {
       await pauseConversationQueue(
         trx,
         id,
-        boundary.unknown
-          ? "UNKNOWN_ACTION"
-          : boundary.status === "failed"
-            ? "RUN_FAILED"
-            : "RUN_CANCELLED",
+        boundary.status === "failed" ? "RUN_FAILED" : "RUN_CANCELLED",
       );
       return null;
     }

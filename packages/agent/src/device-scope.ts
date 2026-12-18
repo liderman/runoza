@@ -104,6 +104,7 @@ export async function deviceInstructions(
 export function controlNotice(
   scope: ReturnType<typeof deviceScope>,
   text: string,
+  autonomous = false,
 ) {
   if (
     !scope.windowTask ||
@@ -125,6 +126,10 @@ export function controlNotice(
   const edit =
     /(?:^|[^\p{L}])(?:настрой|подключи|добавь|заполни|открой|запусти|нажми|введи|выбери|включи|выключи|отключи|переключи|набери|напиши|прокрути|перетащи|замени|кликни|поставь|убери|измени|сохрани|configure|connect|set up|click|type|write|fill|press|open|launch|check the box|uncheck|select|enable|disable|turn on|turn off|drag|scroll|switch|toggle|replace|enter)(?!\p{L})/iu;
   if (!edit.test(request)) return;
+  if (autonomous)
+    return /[а-яё]/iu.test(text)
+      ? "Нет разрешения на управление окном. Изменения не внесены."
+      : "Window control is unavailable. No changes were made.";
   return /[а-яё]/iu.test(text)
     ? "Окно подключено в режиме «Просмотр». Ничего не изменено. Нажмите на индикатор окна в чате, чтобы отключить просмотр. Затем нажмите значок монитора, выберите окно, включите «Управление» и нажмите «Поделиться». Повторите запрос."
     : "The window is shared in View mode. Nothing was changed. Click the shared window indicator to stop sharing. Click the monitor, choose the window, enable Control and click Share. Then repeat your request.";

@@ -168,6 +168,15 @@ test("desktop watchdog executes once and cancellation invalidates pending approv
     assert.equal(r.output, "runoza-local");
     assert.equal(r.exitCode, 0);
     assert.ok(Number.isSafeInteger(r.durationMs) && r.durationMs >= 0);
+    await assert.rejects(
+      normal.action(
+        root,
+        "execute",
+        { command: "yes output | head -c 300000" },
+        "large",
+      ),
+      /EXECUTION_OUTPUT_LIMIT/,
+    );
     normal.stop();
   } finally {
     host.stop();
@@ -223,6 +232,8 @@ test("folder trust: once per folder, persistent grants and invalidation", async 
     },
   };
   const trust = createFolderTrust(store);
+  assert.equal(await trust.approve("/test/a", true), false);
+  assert.equal(prompts, 0);
   assert.deepEqual(
     await Promise.all([trust.approve("/test/a"), trust.approve("/test/a")]),
     [true, true],
@@ -241,6 +252,8 @@ test("folder trust: once per folder, persistent grants and invalidation", async 
       }),
   });
   const decision = waiting.approve("/test/c");
+  assert.equal(await waiting.approve("/test/a", true), true);
+  assert.equal(await waiting.approve("/test/c", true), false);
   await new Promise((r) => setImmediate(r));
   waiting.invalidate();
   resolve(true);

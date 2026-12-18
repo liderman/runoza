@@ -6,7 +6,6 @@ export {
   searchQueryAllowed,
   excludesShell,
   unscopedShellPath,
-  unrequestedStash,
 } from "./risk.ts";
 export { simpleInspection } from "./shell.ts";
 import {
@@ -116,7 +115,7 @@ async function actionFor(db: Database, id: string) {
           WHEN r.coding_config->'computer'->>'canRequest'='true' AND r.coding_config->'computer'->>'control' IS DISTINCT FROM 'true' THEN false
           ELSE (a.tool IN ('computer_snapshot','computer_read','computer_screenshot','computer_windows','computer_select','computer_find','computer_wait') OR
              CASE WHEN a.tool='computer_view' THEN (r.coding_config->'computer'->>'visual'='true' OR (
-               r.coding_config->'computer'->>'canRequestVisual'='true' AND r.coding_config->'computer'->>'control'='true')) ELSE r.coding_config->'computer'->>'control'='true' END) END)
+               r.approval_mode<>'full' AND r.coding_config->'computer'->>'canRequestVisual'='true' AND r.coding_config->'computer'->>'control'='true')) ELSE r.coding_config->'computer'->>'control'='true' END) END)
         AND EXISTS(SELECT 1 FROM desktop_devices d WHERE d.id=r.browser_device_id AND d.owner_id=r.owner_id AND d.revoked_at IS NULL)
       )) AND (c.desktop_workspace_id IS NULL OR EXISTS(SELECT 1 FROM desktop_workspaces w JOIN desktop_devices d ON d.id=w.device_id WHERE w.id=c.desktop_workspace_id AND d.owner_id=u.id AND d.revoked_at IS NULL)) AND f.flags->>'chat'='true' AND (CASE WHEN a.tool IN ('mcp_list','mcp_call') THEN f.flags->>'mcp'='true' ELSE f.flags->>'code'='true' AND r.mode='code' END) AND ((c.project_id IS NULL AND c.owner_id=u.id) OR EXISTS(SELECT 1 FROM projects p LEFT JOIN project_members pm ON pm.project_id=p.id AND pm.user_id=u.id WHERE p.id=c.project_id AND (p.owner_id=u.id OR pm.role='editor')))`.execute(
       db,
@@ -441,24 +440,34 @@ async function reviewEvidence(db: Database, a: Action) {
   }
   return {};
 }
+// Full access may use existing permissions only. A missing grant or failed
+// permission lookup must never become an interactive request.
+export async function closeUnresolvedAction(db: Database, actionId: string) {
+  await sql`UPDATE code_actions a SET status='denied',output='ACCESS_UNAVAILABLE. Cannot authorize this action with the current permissions.',decided_at=now()
+    FROM chat_runs r WHERE a.id=${actionId}::uuid AND a.status='pending' AND a.run_id=r.id AND r.approval_mode='full' AND r.status='running'`.execute(
+    db,
+  );
+}
 // Called once, before the agent starts polling for a human decision.
 export async function attemptAutomaticApproval(
   db: Database,
   actionId: string,
   key: string,
   signal: AbortSignal,
-  requireManual = false,
   scratch?: { directory?: string },
 ) {
   const a = await actionFor(db, actionId);
-  if (!a) return;
+  if (!a) {
+    await closeUnresolvedAction(db, actionId);
+    return;
+  }
   const denied =
     await sql`WITH deny AS (SELECT id FROM permission_grants WHERE blocked AND owner_id=${a.owner_id} AND organization_id=${a.organization_id} AND workspace_key=${scopeKey(a)} AND (scope='workspace' OR conversation_id=${a.conversation_id}) AND action_hash=${hash(a)} AND revoked_at IS NULL AND expires_at>now() LIMIT 1 FOR UPDATE), changed AS (UPDATE code_actions SET status='denied',decided_at=now() WHERE id=${a.id} AND status='pending' AND EXISTS(SELECT 1 FROM deny) RETURNING id)
  INSERT INTO permission_decisions(action_id,action_hash,source,decision,reason_code,grant_id) SELECT changed.id,${hash(a)},'rule','deny','EXPLICIT_BLOCK',deny.id FROM changed,deny RETURNING action_id`.execute(
       db,
     );
-  if (denied.rows.length || requireManual) return;
-  if (a.tool === "computer_screenshot") return;
+  if (denied.rows.length) return;
+  const autonomous = a.approval_mode === "full";
   const localConsent = a.tool === "computer_request_access";
   const sharedRead = [
     "computer_snapshot",
@@ -473,10 +482,18 @@ export async function attemptAutomaticApproval(
     sharedRead || localConsent ? undefined : await computerEvidence(db, a);
   const sharedRule =
     sharedRead || localConsent || (await routineAllowed(db, a, computer));
-  if (computer?.routine && !sharedRule) return;
-  if (a.approval_mode === "full" || sharedRule) {
-    if (signal.aborted || !eligibleForFullAccess(a.tool, a.input)) return;
-    await db.transaction().execute(async (trx) => {
+  if (
+    a.tool === "computer_screenshot" ||
+    (autonomous && localConsent) ||
+    (computer?.routine && !sharedRule) ||
+    ((autonomous || sharedRule) &&
+      (signal.aborted || !eligibleForFullAccess(a.tool, a.input)))
+  ) {
+    if (autonomous) await closeUnresolvedAction(db, actionId);
+    return;
+  }
+  if (autonomous || sharedRule) {
+    const resolved = await db.transaction().execute(async (trx) => {
       await sql`SELECT id FROM chat_runs WHERE id=${a.run_id}::uuid FOR UPDATE`.execute(
         trx,
       );
@@ -509,7 +526,9 @@ export async function attemptAutomaticApproval(
           trx,
         );
       }
+      return changed;
     });
+    if (autonomous && !resolved) await closeUnresolvedAction(db, actionId);
     return;
   }
   // Keep the action pending, with an explicit human-review reason. Missing

@@ -1119,16 +1119,19 @@ export async function registerChat(
           owner_id: string;
         }>`SELECT owner_id FROM chat_runs WHERE id=${r.id}::uuid`.execute(db)
       ).rows[0]!;
-      const pendingId =
-        owner.owner_id === u.id && r.status === "running"
-          ? (
-              await sql<{
-                id: string;
-              }>`SELECT id FROM code_actions WHERE run_id=${r.id} AND status='pending' ORDER BY created_at,id LIMIT 1`.execute(
-                db,
-              )
-            ).rows[0]?.id
-          : undefined;
+      const interactive =
+        owner.owner_id === u.id &&
+        r.status === "running" &&
+        r.approval_mode !== "full";
+      const pendingId = interactive
+        ? (
+            await sql<{
+              id: string;
+            }>`SELECT id FROM code_actions WHERE run_id=${r.id} AND status='pending' ORDER BY created_at,id LIMIT 1`.execute(
+              db,
+            )
+          ).rows[0]?.id
+        : undefined;
       return {
         suggestion: pendingId
           ? {
@@ -1141,21 +1144,20 @@ export async function registerChat(
           : undefined,
         mode: r.mode,
         canManage: owner.owner_id === u.id,
-        questions:
-          owner.owner_id === u.id && r.status === "running"
-            ? (
-                await sql<ToolQuestion>`SELECT q.id,q.action_id AS "actionId",q.server,q.tool,q.message,q.schema FROM mcp_questions q JOIN code_actions a ON a.id=q.action_id WHERE a.run_id=${r.id}::uuid AND a.status='running' AND q.expires_at>now() AND q.response IS NULL AND EXISTS (SELECT 1 FROM feature_flags f WHERE f.organization_id=${u.organization_id}::uuid AND f.flags->>'mcp'='true' AND f.flags->>'mcpForms' IS DISTINCT FROM 'false') AND EXISTS(SELECT 1 FROM conversations c LEFT JOIN projects p ON p.id=c.project_id WHERE c.id=${r.conversation_id}::uuid AND (c.project_id IS NULL OR p.owner_id=${u.id}::uuid OR EXISTS (SELECT 1 FROM project_members m WHERE m.project_id=c.project_id AND m.user_id=${u.id}::uuid AND m.role='editor'))) ORDER BY q.expires_at`.execute(
-                  db,
-                )
-              ).rows
-            : [],
+        questions: interactive
+          ? (
+              await sql<ToolQuestion>`SELECT q.id,q.action_id AS "actionId",q.server,q.tool,q.message,q.schema FROM mcp_questions q JOIN code_actions a ON a.id=q.action_id WHERE a.run_id=${r.id}::uuid AND a.status='running' AND q.expires_at>now() AND q.response IS NULL AND EXISTS (SELECT 1 FROM feature_flags f WHERE f.organization_id=${u.organization_id}::uuid AND f.flags->>'mcp'='true' AND f.flags->>'mcpForms' IS DISTINCT FROM 'false') AND EXISTS(SELECT 1 FROM conversations c LEFT JOIN projects p ON p.id=c.project_id WHERE c.id=${r.conversation_id}::uuid AND (c.project_id IS NULL OR p.owner_id=${u.id}::uuid OR EXISTS (SELECT 1 FROM project_members m WHERE m.project_id=c.project_id AND m.user_id=${u.id}::uuid AND m.role='editor'))) ORDER BY q.expires_at`.execute(
+                db,
+              )
+            ).rows
+          : [],
         state: r.code_state,
         browserScope: !!(
           await sql`SELECT id FROM chat_runs WHERE id=${r.id}::uuid AND coding_config->>'browserScope'='true'`.execute(
             db,
           )
         ).rows.length,
-        canApprove: owner.owner_id === u.id && r.status === "running",
+        canApprove: interactive,
         localWorkspace: Boolean(
           (
             await sql`SELECT id FROM conversations WHERE id=${r.conversation_id}::uuid AND desktop_workspace_id IS NOT NULL`.execute(
@@ -1164,7 +1166,7 @@ export async function registerChat(
           ).rows.length,
         ),
         actions: (
-          await sql`SELECT a.id,a.agent_name,a.tool,a.input,a.status,a.output,a.exit_code,a.file_id,a.check_label,a.review_state,d.source AS approval_source,d.review,d.reason_code AS approval_reason,d.usage AS reviewer_usage,d.elapsed_ms AS reviewer_elapsed_ms FROM code_actions a LEFT JOIN permission_decisions d ON d.action_id=a.id WHERE run_id=${r.id}::uuid ORDER BY a.created_at,a.id`.execute(
+          await sql`SELECT a.id,a.agent_name,a.tool,a.input,a.status,a.output,a.exit_code,a.file_id,a.check_label,a.review_state,d.source AS approval_source,d.review,d.reason_code AS approval_reason,d.usage AS reviewer_usage,d.elapsed_ms AS reviewer_elapsed_ms FROM code_actions a LEFT JOIN permission_decisions d ON d.action_id=a.id WHERE run_id=${r.id}::uuid AND (a.status<>'pending' OR ${r.approval_mode !== "full"}) ORDER BY a.created_at,a.id`.execute(
             db,
           )
         ).rows,
@@ -1265,6 +1267,7 @@ export async function registerChat(
         ).rows[0];
         if (!r || r.owner_id !== u.id) fail(404, "NOT_FOUND");
         await owned(trx, u, r.conversation_id, true);
+        if (r.approval_mode === "full") fail(409, "ACTION_CONFLICT");
         if (r.status !== "running") fail(409, "RUN_FINISHED");
         const enabled = (
           await sql<{

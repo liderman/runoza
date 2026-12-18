@@ -371,9 +371,7 @@ export class WorkEvidence {
       path?: string;
       command?: string;
       checkLabel?: string;
-      temporary?: boolean;
     };
-    if (a.temporary) return;
     const digest = (s: string) => createHash("sha256").update(s).digest("hex");
     const invalidate = () => {
       this.checks.clear();

@@ -11,7 +11,8 @@ export async function desktopBrowserScope(db: Database, runId: string) {
       browser_device_id: string;
       browser_grant_id: string;
       lease: string | null;
-    }>`SELECT r.conversation_id,r.browser_device_id,r.browser_grant_id,r.lease
+      autonomous: boolean;
+    }>`SELECT r.conversation_id,r.browser_device_id,r.browser_grant_id,r.lease,r.approval_mode='full' AS autonomous
       FROM chat_runs r JOIN conversations c ON c.id=r.conversation_id
       JOIN desktop_devices d ON d.id=r.browser_device_id AND d.owner_id=r.owner_id
       JOIN users u ON u.id=r.owner_id
@@ -57,6 +58,7 @@ export async function desktopBrowserAction(
     args,
     grantId: scope.browser_grant_id,
     ...(computerGrant ? { computerGrant } : {}),
+    ...(scope.autonomous ? { nonInteractive: true } : {}),
     lease,
   });
   const accessRequest = [
@@ -87,7 +89,7 @@ export async function desktopBrowserAction(
         throw new ExecutionError(job?.error_code ?? "EXECUTION_UNKNOWN");
       await delay(250, undefined, { signal });
     }
-    throw new ExecutionError("EXECUTION_UNKNOWN");
+    throw new ExecutionError("EXECUTION_TIMEOUT");
   } finally {
     await sql`UPDATE desktop_jobs SET result=NULL,payload='{}',
       status=CASE WHEN status IN ('queued','dispatched') THEN 'cancelled' ELSE status END

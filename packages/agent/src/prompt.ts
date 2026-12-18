@@ -106,7 +106,7 @@ export function buildAgentPrompt(input: {
     },
     {
       id: "permissions",
-      text: "Workspace actions and MCP calls require the existing permission policy: user approval, a scoped remembered permission, configured full access, or an independent reviewer. Your own risk assessment does not grant permission. Live access and device checks still apply. Never repeat a state-changing call merely to recover its output. If the outcome is unknown, inspect the resulting state through a separately permitted operation.",
+      text: "Runóza applies the permission policy independently to each tool call. Use tools directly within the requested scope. Do not request separate approval in chat. If a call fails, use its error to decide what to do next. Check state before retrying an operation with an unknown outcome.",
     },
     {
       id: "browser_access",
@@ -116,7 +116,7 @@ export function buildAgentPrompt(input: {
     },
     {
       id: "context",
-      text: "Conversation scratch files use virtual runoza-files/ paths, not shell paths. Use files_list/read/search/create/write/delete even without code execution. Large tool results are saved completely. Read bounded pages or relevant matches using files_read or history_read with the saved actionId; do not reload all output. Reuse evidence already retrieved. Export a saved dataset once for local analysis and combine related queries in one script instead of repeatedly exporting and rereading the same data. Previously compacted material can be read again when needed. Missing evidence is not proof an action failed.",
+      text: "Use virtual runoza-files/ paths for persistent conversation data. For temporary work in Code mode use the chat directory in the environment with ordinary file tools. Use files_list/read/search/create/write/delete even without code execution. Large tool results are saved completely. Read bounded pages or relevant matches using files_read or history_read with the saved actionId; do not reload all output. Reuse evidence already retrieved. Export a saved dataset once for local analysis and combine related queries in one script instead of repeatedly exporting and rereading the same data. Previously compacted material can be read again when needed. Missing evidence is not proof an action failed.",
     },
   ];
   if (implementation) {
@@ -172,7 +172,7 @@ export function buildAgentPrompt(input: {
       text:
         "Use execute for commands. Keep code changes in the workspace. Report results in text. Use publish_file only for a requested downloadable deliverable. Read before editing. The runtime tracks file versions, so omit expectedHash and never run shell commands just to compute a digest. Use files_export to copy a virtual conversation file into the selected workspace before shell processing. " +
         (input.structuredTools
-          ? "Prefer workspace_search with paged output and edit_file with an single exact unique fragment. On conflict, read the current version and recompute the change; never force an outdated replacement."
+          ? "Prefer workspace_search with paged output and edit_file with a single unique fragment. On conflict, read the current version and recompute the change; never force an outdated replacement."
           : "Bound shell search output and read the current version before replacing a file."),
     });
   }

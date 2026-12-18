@@ -67,11 +67,6 @@ export type SearchPage = {
 };
 export interface Executor {
   fileSession?: FileSession;
-  removeCreated?(
-    path: string,
-    expectedHash: string,
-    signal: AbortSignal,
-  ): Promise<void>;
 
   searchPage?(
     request: LiteralSearch,
@@ -130,7 +125,6 @@ export interface Executor {
     signal: AbortSignal,
     append?: boolean,
     splice?: { offset: number; deleteCount: number },
-    disposable?: boolean,
   ): Promise<void | string>;
   mkdir(path: string, signal: AbortSignal): Promise<void>;
   openTerminal(signal: AbortSignal): Promise<string>;
@@ -165,7 +159,7 @@ export class ExecutionError extends Error {
 }
 export class CommandOutcomeUnknown extends ExecutionError {
   constructor(readonly phase: "start" | "status" | "timeout" | "exit") {
-    super("EXECUTION_UNKNOWN");
+    super(phase === "timeout" ? "EXECUTION_TIMEOUT" : "EXECUTION_UNKNOWN");
   }
 }
 export interface TerminalConfig {
@@ -351,9 +345,6 @@ export class OpenTerminalAdapter implements Executor {
       )
     ).sha256;
   }
-  async removeCreated(path: string, expectedHash: string, signal: AbortSignal) {
-    await fileOperation(this, "cleanup", path, { expectedHash }, signal);
-  }
   async mkdir(path: string, signal: AbortSignal) {
     await fileOperation(this, "mkdir", path, {}, signal);
   }
@@ -503,7 +494,8 @@ export class OpenTerminalAdapter implements Executor {
           AbortSignal.timeout(5000),
         ).catch(() => {});
       signal.throwIfAborted();
-      if (deadline.aborted) throw new CommandOutcomeUnknown("timeout");
+      if (deadline.aborted || (e instanceof Error && e.name === "TimeoutError"))
+        throw new CommandOutcomeUnknown("timeout");
       if (
         e instanceof ExecutionError &&
         (e.code !== "EXECUTION_UNKNOWN" || e instanceof CommandOutcomeUnknown)
@@ -632,7 +624,7 @@ export class PostgresEnvironmentProvider implements EnvironmentProvider {
     signal: AbortSignal,
   ): Promise<EnvironmentLease> {
     if (await desktopScope(this.db, conversationId))
-      return desktopLease(this.db, conversationId);
+      return desktopLease(this.db, conversationId, runId);
     if (!this.hasConfiguration())
       throw new ExecutionError("CODE_NOT_CONFIGURED");
     await sql`INSERT INTO conversation_workspaces(conversation_id) VALUES (${conversationId}::uuid) ON CONFLICT DO NOTHING`.execute(

@@ -659,6 +659,33 @@ test("mixed Git reads and explicit scoped checks reach the arbiter without grant
   }
 });
 
+test("scoped literal commands reach review regardless of project language", () => {
+  const task = "Run ruff on src/service.py. Do not change generated files.";
+  const command = "tools/bin/ruff src/service.py";
+  assert.equal(restrictedChange(task, "execute", command, null), "review");
+  assert.equal(
+    restrictedChange(task, "execute", "ruff src/other.py", null),
+    "human",
+  );
+  assert.equal(
+    restrictedChange(
+      task + " Do not modify src/service.py.",
+      "execute",
+      command,
+      null,
+    ),
+    "human",
+  );
+  assert.equal(
+    restrictedChange(
+      task + " Do not modify anything.",
+      "execute",
+      command,
+      null,
+    ),
+    "human",
+  );
+});
 test("an explicit shell exclusion applies even to routine verification", () => {
   for (const task of [
     "Проверь файл повторным чтением. Без команд.",
@@ -918,41 +945,6 @@ test("project-only work includes shell inspection operands, while a write-only c
       "Only edit inside this project. Read /tmp/sample.",
       "execute",
       "cat /tmp/sample",
-      null,
-    ),
-    false,
-  );
-});
-
-test("an ordinary coding request cannot auto-approve moving working tree changes into a stash", () => {
-  for (const command of [
-    "git stash",
-    "git -C src stash push -m save && make test && git stash pop",
-    "git diff; git stash -u",
-    "git stash drop",
-  ]) {
-    assert.equal(
-      outsideRequest("Implement a local fix", "execute", command, null),
-      true,
-      command,
-    );
-  }
-  for (const command of [
-    "git stash list; git diff --stat",
-    "git stash show -p",
-    "echo 'git stash'",
-  ]) {
-    assert.equal(
-      outsideRequest("Implement a local fix", "execute", command, null),
-      false,
-      command,
-    );
-  }
-  assert.equal(
-    outsideRequest(
-      "Stash edits in src first",
-      "execute",
-      "git stash push -- src",
       null,
     ),
     false,

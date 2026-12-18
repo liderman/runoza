@@ -585,6 +585,35 @@ test(
         await sql`INSERT INTO project_members(project_id,user_id,role) VALUES(${project.id}::uuid,${alice.id}::uuid,'editor'),(${project.id}::uuid,${bob.id}::uuid,'viewer')`.execute(
           db,
         );
+        await sql`UPDATE chat_runs SET status='running',approval_mode='full' WHERE id=${run.id}::uuid`.execute(
+          db,
+        );
+        await sql`UPDATE code_actions SET status='running' WHERE id=${action.id}::uuid`.execute(
+          db,
+        );
+        const unattended = await waitForToolInput(
+          db,
+          action.id,
+          "calendar",
+          "date",
+          "Date?",
+          question.schema,
+          key,
+          AbortSignal.timeout(3000),
+          async () => {},
+        );
+        assert.deepEqual(unattended, { action: "cancel" });
+        assert.equal(
+          (
+            await sql`SELECT id FROM mcp_questions WHERE action_id=${action.id}::uuid`.execute(
+              db,
+            )
+          ).rows.length,
+          0,
+        );
+        await sql`UPDATE chat_runs SET approval_mode='ask' WHERE id=${run.id}::uuid`.execute(
+          db,
+        );
         for (const outcome of ["decline", "timeout", "stop", "restart"]) {
           await sql`UPDATE chat_runs SET status='running',heartbeat_at=now()-interval '2 minutes' WHERE id=${run.id}::uuid`.execute(
             db,

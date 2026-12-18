@@ -33,9 +33,18 @@ export async function desktopScope(db: Database, conversationId: string) {
 export async function desktopLease(
   db: Database,
   conversationId: string,
+  runId?: string | null,
 ): Promise<EnvironmentLease> {
   const scope = await desktopScope(db, conversationId);
   if (!scope?.online) throw new ExecutionError("DEVICE_OFFLINE");
+  const autonomous =
+    !!runId &&
+    !!(
+      await sql`SELECT id FROM chat_runs WHERE id=${runId}::uuid AND conversation_id=${conversationId}::uuid AND approval_mode='full'`.execute(
+        db,
+      )
+    ).rows.length;
+  const interaction = autonomous ? { nonInteractive: true } : {};
   const check = async () => {
     await workspaceOwner(db, scope.owner_id, conversationId);
     const s = await desktopScope(db, conversationId);
@@ -77,7 +86,7 @@ export async function desktopLease(
           throw new ExecutionError(j?.error_code ?? "EXECUTION_UNKNOWN");
         await delay(i < 4 ? 25 : 100, undefined, { signal });
       }
-      throw new ExecutionError("EXECUTION_UNKNOWN");
+      throw new ExecutionError("EXECUTION_TIMEOUT");
     } finally {
       await sql`UPDATE desktop_jobs SET status='cancelled',payload='{}',error_code='EXECUTION_UNKNOWN' WHERE id=${id}::uuid AND status IN ('queued','dispatched')`.execute(
         db,
@@ -159,7 +168,7 @@ export async function desktopLease(
     mcpRequest(sessionId, command, method, params, signal, configuration) {
       return rpc(
         "mcp.request",
-        { sessionId, command, method, params, configuration },
+        { sessionId, command, method, params, configuration, ...interaction },
         signal,
       );
     },
@@ -170,7 +179,7 @@ export async function desktopLease(
         async () => {
           const r = await rpc(
             "execute",
-            { command, conversation: conversationId },
+            { command, conversation: conversationId, ...interaction },
             signal,
           );
           if (Number.isSafeInteger(r.durationMs) && r.durationMs >= 0)
@@ -229,35 +238,11 @@ export async function desktopLease(
       const content = decodeContent(Buffer.from(file.base64, "base64"));
       return { ...file, content };
     },
-    async removeCreated(path, expectedHash, signal) {
-      await rpc(
-        "files.cleanup",
-        { path, expectedHash, conversation: conversationId },
-        signal,
-      );
-    },
-    async writeFile(
-      path,
-      content,
-      expectedHash,
-      signal,
-      append,
-      splice,
-      disposable,
-    ) {
+    async writeFile(path, content, expectedHash, signal, append, splice) {
       return (
         await rpc(
           splice ? "files.splice" : "files.write",
-          {
-            path,
-            content,
-            expectedHash,
-            append,
-            splice,
-            ...(disposable
-              ? { disposable: true, conversation: conversationId }
-              : {}),
-          },
+          { path, content, expectedHash, append, splice },
           signal,
         )
       )?.sha256;
@@ -266,7 +251,7 @@ export async function desktopLease(
       await rpc("files.mkdir", { path }, signal);
     },
     async openTerminal(signal) {
-      return (await rpc("terminal.open", {}, signal)).id;
+      return (await rpc("terminal.open", interaction, signal)).id;
     },
     async closeTerminal(id) {
       await rpc("terminal.close", { id }, AbortSignal.timeout(10000));

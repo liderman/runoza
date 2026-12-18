@@ -44,24 +44,54 @@ const destructive = new Set(["remove", "discard", "privileged"]);
 function classify(program: string, args: string[]): Effect {
   switch (program) {
     case "git": {
-      // Global options can take operands. A possible destructive subcommand
-      // narrows access even if the option layout is unfamiliar.
-      if (
-        args.some((v) =>
+      // Identify the verb before interpreting its operands. A filename,
+      // pattern or commit message is not a second Git invocation.
+      let i = 0;
+      while (i < args.length && args[i]!.startsWith("-")) {
+        const option = args[i++]!;
+        if (option === "--") break;
+        if (
           [
-            "reset",
-            "clean",
-            "checkout",
-            "restore",
-            "switch",
-            "rm",
-            "rebase",
-            "push",
-            "stash",
-          ].includes(v),
+            "-C",
+            "-c",
+            "--git-dir",
+            "--work-tree",
+            "--namespace",
+            "--config-env",
+            "--super-prefix",
+          ].includes(option)
         )
+          i++;
+      }
+      const verb = args[i++];
+      if (verb === "stash")
+        return ["list", "show"].includes(args[i] ?? "") ? "read" : "discard";
+      if (
+        [
+          "reset",
+          "clean",
+          "checkout",
+          "restore",
+          "switch",
+          "rm",
+          "rebase",
+          "push",
+        ].includes(verb ?? "")
       )
         return "discard";
+      if (
+        [
+          "status",
+          "log",
+          "show",
+          "diff",
+          "grep",
+          "ls-files",
+          "rev-parse",
+          "blame",
+        ].includes(verb ?? "")
+      )
+        return "read";
       return "execute";
     }
     case "rm":

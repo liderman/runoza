@@ -51,7 +51,9 @@ function createMcpBroker({ approve, environment, resolveEnvironment }) {
       throw Error("MCP_QUESTION_EXPIRED");
     if (!pending) {
       pending = (async () => {
-        if (!(await approve(root, p.command.join(" "))))
+        if (
+          !(await approve(root, p.command.join(" "), p.nonInteractive === true))
+        )
           throw Error("LOCAL_ACTION_DENIED");
         const transport = new StdioClientTransport({
           command: p.command[0],

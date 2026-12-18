@@ -31,7 +31,6 @@ import {
   regressionGuidance,
   instructionFile,
   repositoryTask,
-  redundantComposeExport,
 } from "../../packages/agent/src/project-instructions.ts";
 import type { AgentTool } from "@earendil-works/pi-agent-core";
 
@@ -50,17 +49,6 @@ test("browser implementation requests do not force a live browser operation", ()
   assert.equal(repositoryTask("Не читай исходники"), false);
   assert.equal(
     repositoryTask("В репозитории прочитай только README.md"),
-    false,
-  );
-  assert.equal(
-    redundantComposeExport(
-      "cd repo && export $(cat .env | xargs) && docker-compose ps",
-    ),
-    true,
-  );
-  assert.equal(redundantComposeExport("docker compose ps"), false);
-  assert.equal(
-    redundantComposeExport("export $(cat .env | xargs) && npm run lint"),
     false,
   );
 });

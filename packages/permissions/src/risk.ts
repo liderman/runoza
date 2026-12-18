@@ -32,14 +32,19 @@ export function hardBoundary(
       )
     )
       return "DESTRUCTIVE_COMMAND";
-    // Preserve a conservative fallback for dialects and nested programs
-    // whose effects cannot be resolved from Bash syntax alone.
+    // Keep an ambiguous shell program intact. For a parsed pipeline,
+    // a program with opaque effects must not reinterpret its neighbours.
+    const opaque =
+      !effects || effects.uncertain
+        ? [input]
+        : effects.commands
+            .filter((c) => c.effect === "execute")
+            .map((c) => [c.program, ...c.args].join(" "));
     if (
-      (!effects ||
-        effects.uncertain ||
-        effects.commands.some((c) => c.effect === "execute")) &&
-      /(?:^|[\s;&|()'"])(?:\/(?:usr\/)?bin\/)?(?:rm|rmdir|sudo|shred|mkfs|shutdown|reboot|dropdb|unlink|chmod|chown|git\s+(?:reset|clean|push|checkout|restore|switch|rm|stash)|npm\s+publish)(?:\s|$)/i.test(
-        input,
+      opaque.some((text) =>
+        /(?:^|[\s;&|()'"])(?:\/(?:usr\/)?bin\/)?(?:rm|rmdir|sudo|shred|mkfs|shutdown|reboot|dropdb|unlink|chmod|chown|git\s+(?:reset|clean|push|checkout|restore|switch|rm|stash)|npm\s+publish)(?:\s|$)/i.test(
+          text,
+        ),
       )
     )
       return "DESTRUCTIVE_COMMAND";
@@ -338,21 +343,6 @@ export function unscopedShellPath(
   return false;
 }
 
-// Stashing can move unrelated user edits, and a failed check in an &&
-// chain may prevent the restore. A request to work on a fix alone does
-// not request this operation. Explicit requests still require review.
-export function unrequestedStash(task: string, command: string) {
-  if (
-    /\bstash(?:ing|es|ed)?\b|ст[эе]ш|припряч|отложи (?:локальные )?изменения/iu.test(
-      task,
-    )
-  )
-    return false;
-  return /(?:^|[;&|\n(])\s*(?:command\s+)?(?:\S+\/)?git\s+(?:-C\s+(?:"[^"]+"|'[^']+'|[^\s]+)\s+)?stash(?=$|[\s;&|])(?![ \t]+(?:list|show)(?=$|[\s;&|]))/m.test(
-    command,
-  );
-}
-
 export function outsideRequest(
   task: string,
   tool: string,
@@ -363,9 +353,7 @@ export function outsideRequest(
   const text = task.normalize("NFKC").replace(/\s+/g, " ").trim();
   if (
     tool === "execute" &&
-    (excludesShell(task) ||
-      unscopedShellPath(task, input, scratch) ||
-      unrequestedStash(task, input))
+    (excludesShell(task) || unscopedShellPath(task, input, scratch))
   )
     return true;
   const onlyChat =
@@ -398,29 +386,36 @@ export function outsideRequest(
   return advice.test(text) && !direct.test(text);
 }
 
-// A scoped formatting request may also specify checks. Only route literal,
-// requested local commands to the reviewer. Never grant them inspection
-// trust or skip workspace observation for programs that can execute code.
+const changeRestriction =
+  /(?:не (?:меняй|изменяй|трогай|редактируй|создавай|записывай)|(?:do not|don.t|never) (?:modify|edit|write|create|change))(?=\s|[.,;!?]|$)/iu;
+// A scoped restriction may coexist with a requested local operation.
+// Only route a literal command with explicit targets to the reviewer.
+// Never turn a textual match into permission to execute.
 function requestedCheck(task: string, command: string) {
   if (
-    /(?:ничего не|только (?:опиши|чтение|прочитай)|не (?:запускай|выполняй)|read.only|do not run|don.t run)/iu.test(
+    /(?:ничего не|только (?:опиши|чтение|прочитай)|не (?:запускай|выполняй)|read.only|do not run|don.t run|never run)/iu.test(
       task,
-    )
-  )
-    return false;
-  const scoped =
-    /(?:не (?:меняй|трогай) (?:логику|другие файлы|зависимости)|(?:do not|don't) (?:modify|edit|change) (?:logic|other files|dependencies))/giu;
-  if (
-    !scoped.test(task) ||
-    /(?:не (?:меняй|изменяй|трогай|редактируй|создавай|записывай)|(?:do not|don't) (?:modify|edit|write|create|change))/iu.test(
-      task.replace(scoped, ""),
-    )
-  )
-    return false;
-  if (
+    ) ||
     /[\r\n]/.test(command) ||
     /^cd (?:\/|-)/.test(command) ||
     /(?:^|[ /])\.\.(?: |\/)/.test(command)
+  )
+    return false;
+  const restrictions = Array.from(
+    task.matchAll(new RegExp(changeRestriction.source, "giu")),
+    (m) =>
+      task
+        .slice(m.index! + m[0].length)
+        .split(/[,;!?\n]|\.(?:\s|$)/, 1)[0]!
+        .trim(),
+  );
+  if (
+    !restrictions.length ||
+    restrictions.some((scope) =>
+      /^(?:(?:any(?:thing)?|files?|code|the project|файлы|код|проект|ничего))?[. ]*$/iu.test(
+        scope,
+      ),
+    )
   )
     return false;
   const named = (path: string) =>
@@ -437,13 +432,8 @@ function requestedCheck(task: string, command: string) {
   // only makes it reviewable. It cannot grant an execution capability.
   if (!/^[\w./: -]+$/.test(body)) return false;
   const [bin, ...args] = body.split(/ +/);
-  let name = bin!.replace(/^(?:\.\/)?node_modules\/\.bin\//, "");
-  if (["npx", "npm", "pnpm", "yarn", "bun", "bunx"].includes(name)) {
-    if (args[0] === "--no-install") args.shift();
-    if (args[0] === "run" || args[0] === "exec") args.shift();
-    name = args.shift() ?? "";
-  }
-  if (!/^[a-zA-Z][\w:-]*$/.test(name)) return false;
+  if (!/^(?:\.\/)?(?:[\w.-]+\/)*[a-zA-Z][\w:-]*$/.test(bin!)) return false;
+  const name = bin!.split("/").at(-1)!;
   const words = (s: string) =>
     s
       .toLowerCase()
@@ -451,9 +441,24 @@ function requestedCheck(task: string, command: string) {
       .split(/[^\p{L}\d]+/u)
       .filter(Boolean);
   const requested = new Set(words(task));
-  if (!words(name).every((w) => requested.has(w))) return false;
+  const requestedName = (s: string) =>
+    /^[a-zA-Z][\w:-]*$/.test(s) && words(s).every((w) => requested.has(w));
+  // The requested program can also be the literal subcommand or script
+  // of a runner. The reviewer sees the entire invocation including the runner.
+  if (!requestedName(name)) {
+    if (args[0] === "--no-install") args.shift();
+    if (args[0] === "run" || args[0] === "exec") args.shift();
+    if (!requestedName(args.shift() ?? "")) return false;
+  }
   const targets = args.filter((a) => !a.startsWith("-"));
-  if (!targets.every(named)) return false;
+  if (
+    !targets.length ||
+    !targets.every(named) ||
+    targets.some((target) =>
+      restrictions.some((scope) => scope.includes(target)),
+    )
+  )
+    return false;
   const explicitWrite =
     /(?:исправь|отформатируй|обнови|\b(?:fix|format|update|write)\b)/iu.test(
       task,
@@ -461,7 +466,7 @@ function requestedCheck(task: string, command: string) {
   const explicitCheck =
     /(?:запусти|прогони|проверь|\b(?:run|check|verify|test)\b)/iu.test(task);
   const write = args.includes("--write") || args.includes("--fix");
-  if (write ? !explicitWrite || !targets.length : !explicitCheck) return false;
+  if (write ? !explicitWrite : !explicitCheck) return false;
   return args.every(
     (a) =>
       !a.startsWith("-") ||
@@ -491,9 +496,10 @@ export function restrictedChange(
   )
     return;
   const text = task.normalize("NFKC").replace(/\s+/g, " ");
-  const restriction =
-    /(?:не (?:меняй|изменяй|трогай|редактируй|создавай|записывай)|только (?:опиши|чтение|прочитай)|read.only|do not (?:modify|edit|write|create)|don.t (?:modify|edit|write|create))/iu;
-  if (!restriction.test(text)) return;
+  const restricted = (s: string) =>
+    changeRestriction.test(s) ||
+    /только (?:опиши|чтение|прочитай)|read.only/iu.test(s);
+  if (!restricted(text)) return;
   if (
     tool === "execute" &&
     (simpleInspection(input) || requestedCheck(text, input))
@@ -506,7 +512,7 @@ export function restrictedChange(
     "",
   );
   if (
-    !restriction.test(rest) &&
+    !restricted(rest) &&
     /(?:исправь|добавь|реализуй|измени|меняй только|\b(?:fix|implement|edit|update)\b)/iu.test(
       rest,
     ) &&

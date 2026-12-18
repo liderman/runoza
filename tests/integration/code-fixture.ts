@@ -15,11 +15,14 @@ export function codeFixture(app: FastifyInstance) {
     const uncertain = body.messages.some(
       (message) =>
         message.role === "tool" &&
-        String(message.content).includes("Command outcome unconfirmed"),
+        /EXECUTION_(?:TIMEOUT|UNKNOWN)/.test(String(message.content)),
     );
     const incomplete = body.messages.some(
       (m) =>
         m.role === "user" && String(m.content).includes("INCOMPLETE_ADAPTER"),
+    );
+    const display = body.messages.some(
+      (m) => m.role === "user" && String(m.content).includes("FILTER_VIEW"),
     );
     const tool =
       String(body.tool_choice) !== "none" &&
@@ -27,7 +30,7 @@ export function codeFixture(app: FastifyInstance) {
       !body.messages.some(
         (m) => m.role === "user" && String(m.content).includes("NO_TOOLS"),
       ) &&
-      step < 2
+      step < (display ? 1 : 2)
         ? {
             id: "call_" + step,
             type: "function",
@@ -67,6 +70,16 @@ export function codeFixture(app: FastifyInstance) {
     const readRecovery = body.messages.some(
       (m) => m.role === "user" && String(m.content).includes("READ_RECOVERY"),
     );
+    if (tool && display) {
+      tool.function = {
+        name: "execute",
+        arguments: JSON.stringify({
+          command: "go test ./... | tail -2",
+          output: { tail: 2 },
+          checkLabel: "Test packages",
+        }),
+      };
+    }
     if (tool && readRecovery) {
       tool.function = {
         name: "read_file",
@@ -363,15 +376,17 @@ export function codeFixture(app: FastifyInstance) {
         tool
           ? { tool_calls: [{ index: 0, ...tool }] }
           : {
-              content: readRecovery
-                ? "42"
-                : incomplete
-                  ? "Done. The feature is fully implemented."
-                  : refused
-                    ? "The action was declined."
-                    : uncertain
-                      ? "The original command outcome is unconfirmed. A separate check was performed."
-                      : "The function was fixed and passed its test. The file is available to download.",
+              content: display
+                ? "The test failed."
+                : readRecovery
+                  ? "42"
+                  : incomplete
+                    ? "Done. The feature is fully implemented."
+                    : refused
+                      ? "The action was declined."
+                      : uncertain
+                        ? "The original command outcome is unconfirmed. A separate check was performed."
+                        : "The function was fixed and passed its test. The file is available to download.",
             },
         null,
       ),

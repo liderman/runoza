@@ -285,7 +285,7 @@ function createComputer(
     }
   }
   async function action(job) {
-    const { computerGrant, tool, args } = job.payload;
+    const { computerGrant, tool, args, nonInteractive } = job.payload;
     const request = tool === "computer_request_access";
     const session = active ?? (request ? prepared : null);
     if (
@@ -298,6 +298,11 @@ function createComputer(
     )
       throw Error("COMPUTER_ACCESS_DENIED");
     if (session.job) throw Error("COMPUTER_BUSY");
+    if (
+      nonInteractive &&
+      (request || (tool === "computer_view" && !session.visual))
+    )
+      throw Error("COMPUTER_ACCESS_DENIED");
     if (request) return requestAccess(job, session);
     const visual = ["computer_screenshot", "computer_view"].includes(tool);
     const observe =
@@ -411,6 +416,7 @@ function createComputer(
       return result;
     } catch (error) {
       if (
+        !nonInteractive &&
         error.message === "COMPUTER_SCREEN_PERMISSION" &&
         active === session &&
         current(session.id)

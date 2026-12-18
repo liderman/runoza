@@ -267,23 +267,13 @@ export async function runEvent(
         trx,
       );
     }
-    if (
-      ["failed", "cancelled"].includes(next) ||
-      (next === "completed" &&
-        (
-          await sql`SELECT id FROM code_actions WHERE run_id=${id}::uuid AND status='unknown' LIMIT 1`.execute(
-            trx,
-          )
-        ).rows.length)
-    ) {
+    // A completed run can include tool errors. Only the outcome of the run
+    // itself should stop later messages in the same conversation.
+    if (next === "failed" || next === "cancelled") {
       await pauseConversationQueue(
         trx,
         r.conversation_id,
-        next === "completed"
-          ? "UNKNOWN_ACTION"
-          : next === "cancelled"
-            ? "RUN_CANCELLED"
-            : "RUN_FAILED",
+        next === "cancelled" ? "RUN_CANCELLED" : "RUN_FAILED",
       );
     }
     const runUsage = usage ?? r.usage;

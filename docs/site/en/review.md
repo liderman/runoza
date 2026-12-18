@@ -18,6 +18,8 @@ The backup receives action details only if the primary check fails, times out or
 
 Saved rules apply first. A reviewer can assess file operations, browser navigation, supported MCP calls and entire shell commands, including pipelines and inline scripts.
 
-High risk, unresolved uncertainty, a failed review or an exhausted review budget hands the decision back to you. Protected paths require manual review. Full access is a separate mode that skips routine confirmations.
+High risk, unresolved uncertainty, a failed review or an exhausted review budget hands the decision back to you. Protected paths require manual review. In Full access mode Runóza skips confirmations and MCP forms. Saved blocks, project access and device permissions still apply. If the operation requires additional access, the agent receives an error and can continue.
+
+A tool execution timeout returns `EXECUTION_TIMEOUT` to the agent. The effects of the operation may be unknown. Runóza evaluates subsequent calls independently under the selected mode.
 
 For a first test, select a [test folder](guide:workspace/) and ask the agent to find the test command without editing files. Read the proposed action before confirming. Local commands run with your operating system permissions.

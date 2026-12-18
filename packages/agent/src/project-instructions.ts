@@ -50,12 +50,6 @@ export async function readProjectGuidance(
   return { id, args, result };
 }
 
-export function redundantComposeExport(command: string) {
-  return /(?:^|&&\s*)export\s+\$\(cat\s+\.env\s*\|\s*xargs\)\s*&&\s*docker(?:-|\s+)compose\s/.test(
-    command,
-  );
-}
-
 // A hint for test-driven fixes. Never grant permissions or suppress an
 // explicitly requested reproduction script.
 export function regressionGuidance(request: string, structuredTools = true) {

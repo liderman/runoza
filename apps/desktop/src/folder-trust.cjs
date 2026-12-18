@@ -6,7 +6,14 @@ function createFolderTrust({ read, remember, confirm }) {
     invalidate() {
       epoch++;
     },
-    approve(root) {
+    approve(root, nonInteractive = false) {
+      // Autonomous jobs must never queue behind an unrelated user prompt.
+      if (nonInteractive) {
+        const current = read();
+        return Promise.resolve(
+          !!current.identity && current.folders.includes(root),
+        );
+      }
       const identity = read().identity,
         generation = epoch;
       const next = pending.then(async () => {

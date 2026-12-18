@@ -43,15 +43,15 @@ process.on("message", (message) => {
     },
   );
   let output = "",
-    failed = false;
+    failure;
   timer = setTimeout(() => {
-    failed = true;
+    failure ??= "EXECUTION_TIMEOUT";
     stop();
   }, 60000);
   const data = (b) => {
     output += b.toString();
     if (output.length > 262144) {
-      failed = true;
+      failure ??= "EXECUTION_OUTPUT_LIMIT";
       stop();
     }
   };
@@ -74,7 +74,5 @@ process.on("message", (message) => {
     else process.exit(1);
   };
   child.on("error", () => done("EXECUTION_UNKNOWN"));
-  child.on("close", (code) =>
-    done(failed ? "EXECUTION_UNKNOWN" : undefined, code),
-  );
+  child.on("close", (code) => done(failure, code));
 });

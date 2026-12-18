@@ -26,7 +26,14 @@ test("evaluate compound shell effects at every stage, including wrappers and red
     "echo $(rm -f file)",
     "find . -delete",
     "git clean -df",
+    "git stash",
+    "git -C src stash push -m save && make test && git stash pop",
+    "git diff; git -c color.ui=false stash -u",
+    "git --no-pager stash drop",
+    "git --git-dir dir -C src reset --hard",
     "git restore --source HEAD file",
+    "git stash list; docker volume rm old",
+    "git diff && sh -c 'rm data'",
   ]) {
     const gate = await evaluateOperation({
       tool: "execute",
@@ -35,6 +42,23 @@ test("evaluate compound shell effects at every stage, including wrappers and red
       task: "Fix this project",
     });
     assert.equal(gate.boundary, "DESTRUCTIVE_COMMAND", command);
+  }
+  for (const command of [
+    "git stash list; git diff --stat",
+    "git stash list; git diff HEAD --stat; git show HEAD:src/a.go | sed -n '1,5p'",
+    "find . -name '*.ts' && git stash list | head",
+    "git -C src stash show -p",
+    "git grep 'reset' -- stash",
+    "git show HEAD -- rm",
+    "echo 'git stash'",
+  ]) {
+    const plan = await evaluateOperation({
+      tool: "execute",
+      task: "Fix this project",
+      input: command,
+      operations: null,
+    });
+    assert.equal(plan.boundary, null, command);
   }
   const inert = 'echo "rm -f a"';
   assert.equal(hardBoundary("execute", inert, await analyzeShell(inert)), null);
@@ -120,12 +144,26 @@ test("a terminal line filter becomes a view of the actual check, never a success
     (await analyzeShell("cargo test; rc=$?; echo done; exit $rc")).maskedExit,
     false,
   );
+  const log = "one\ntwo\nthree\nfour\n";
+  const pipe = (await analyzeShell("go test . | tail -2")).display;
+  assert.equal(
+    displayOutput(log, { tail: 2 }, "abc", pipe),
+    displayOutput(log, { tail: 2 }, "abc"),
+  );
+  assert.equal(
+    displayOutput(log, { tail: 1 }, "abc", pipe),
+    displayOutput(log, { tail: 1 }, "abc"),
+  );
+  assert.equal(
+    displayOutput(log, { head: 1 }, "abc", pipe),
+    "three\n[Omitted 3 lines. Full output: history_read actionId=abc]",
+  );
   assert.equal(
     displayOutput("one\ntwo\nthree\nfour\n", { head: 1, tail: 1 }, "abc"),
     "one\n[Omitted 2 lines. Full output: history_read actionId=abc]\nfour",
   );
 });
-test("optimistic revisions are private to the reader; cleanup owns only exclusive creates", async () => {
+test("optimistic revisions are private to the reader", () => {
   const r = new FileRevisions(),
     a = { path: "a.txt" };
   assert.throws(
@@ -146,33 +184,10 @@ test("optimistic revisions are private to the reader; cleanup owns only exclusiv
     ...a,
     expectedHash: "rev2",
   });
-  assert.throws(
-    () =>
-      r.resolve("child", "write_file", {
-        ...a,
-        expectedHash: "rev1",
-        temporary: true,
-      }),
-    /TEMP_CREATE_ONLY/,
-  );
-  assert.deepEqual(
-    r.resolve(undefined, "write_file", { ...a, temporary: true }),
-    { ...a, temporary: true, expectedHash: null },
-  );
   assert.deepEqual(
     r.resolve("child", "edit_file", { ...a, expectedHash: "stale" }),
     { ...a, expectedHash: "stale" },
   );
-  r.created("probe", "sha");
-  assert.deepEqual(
-    await r.cleanup(async (p, h) => {
-      assert.equal(p, "probe");
-      assert.equal(h, "sha");
-      throw Error("FILE_CONFLICT");
-    }),
-    ["probe"],
-  );
-  assert.deepEqual(await r.cleanup(async () => assert.fail()), []);
 });
 
 import { WorkEvidence } from "../../packages/agent/src/verification.ts";

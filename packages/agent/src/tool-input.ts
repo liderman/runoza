@@ -31,7 +31,7 @@ export async function waitForToolInput(
       id: string;
     }>`INSERT INTO mcp_questions(action_id,server,tool,message,schema,expires_at)
     SELECT a.id,${server},${tool},${message},${JSON.stringify(schema.data)}::jsonb,now()+${seconds} * interval '1 second'
-    FROM code_actions a JOIN chat_runs r ON r.id=a.run_id WHERE a.id=${actionId}::uuid AND a.status='running' AND r.status='running'
+    FROM code_actions a JOIN chat_runs r ON r.id=a.run_id WHERE a.id=${actionId}::uuid AND a.status='running' AND r.status='running' AND r.approval_mode<>'full'
     AND NOT EXISTS(SELECT 1 FROM schedule_runs sr WHERE sr.chat_run_id=r.id) RETURNING id`.execute(
       db,
     )

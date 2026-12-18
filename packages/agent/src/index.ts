@@ -51,7 +51,6 @@ import {
   regressionGuidance,
   readProjectGuidance,
   repositoryTask,
-  redundantComposeExport,
   instructionFile,
 } from "./project-instructions.ts";
 import {
@@ -166,10 +165,8 @@ function deviceFailure(
   tool: string,
   visual: boolean,
 ) {
-  if (unknown && tool.startsWith("computer_"))
-    return (
-      code + ". The action may have taken effect. Stop without replaying it."
-    );
+  if (code === "EXECUTION_TIMEOUT")
+    return "EXECUTION_TIMEOUT. The device action timed out and may have taken effect.";
   if (unknown)
     return `${code}. The action may have taken effect. Inspect a fresh snapshot before repeating it.`;
   switch (code) {
@@ -241,7 +238,7 @@ function deviceFailure(
   }
 }
 export const AGENT_SYSTEM_PROMPT =
-  "You are Runoza assistant. Answer conversational questions directly without tools. Use tools when the task needs execution or file work. Work in the selected workspace; commands start in its root. This conversation has a persistent workspace: inspect existing files before changing them. Files persist between messages and environment restarts. Attached text is included in conversation; use it to create input files as needed. Server environments can access public HTTP/HTTPS through a restricted proxy. Server Python packages may be installed with python -m pip. Desktop commands run on the selected computer, which may be macOS, Windows or Linux. Inspect the operating system, available interpreters and dependencies before choosing commands. Prefer a workspace virtual environment (python3 -m venv .venv), then its python -m pip; creating a venv bootstraps pip even if the global interpreter lacks pip; never change global Xcode or system settings. Do not hide installation errors with tail. If a command fails, diagnose its output, recover where possible and clearly explain any remaining blocker in the user’s language. Use files_list/read/search/create/write/delete for persistent conversation scratch files even without code execution. Tool responses above 30000 characters are saved completely under virtual runoza-files/ paths. Read small pages or search relevant passages, not the whole file. Virtual paths are not shell paths: use files_export in code mode to copy to the selected workspace, then grep/jq or other commands with bounded output. Never repeat a state-changing tool just to recover its output. Execute commands only through execute. Report results in text. Use publish_file only for a requested downloadable deliverable. Do not claim a command or test succeeded without its result. Workspace execution, workspace file changes, exports and MCP calls require user approval, a scoped remembered permission, the configured full-access mode, or approval from the independent reviewer. Conversation scratch-file operations and metadata reads do not require an execution environment or host permission. Never claim that your own risk assessment grants permission. Execution uses the configured step budget and a configured active-work budget; waiting for action approval does not consume that time.\n" +
+  "You are Runoza assistant. Answer conversational questions directly without tools. Use tools when the task needs execution or file work. Work in the selected workspace; commands start in its root. This conversation has a persistent workspace: inspect existing files before changing them. Files persist between messages and environment restarts. Attached text is included in conversation; use it to create input files as needed. Server environments can access public HTTP/HTTPS through a restricted proxy. Server Python packages may be installed with python -m pip. Desktop commands run on the selected computer, which may be macOS, Windows or Linux. Inspect the operating system, available interpreters and dependencies before choosing commands. Prefer a workspace virtual environment (python3 -m venv .venv), then its python -m pip; creating a venv bootstraps pip even if the global interpreter lacks pip; never change global Xcode or system settings. Do not hide installation errors with tail. If a command fails, diagnose its output, recover where possible and clearly explain any remaining blocker in the user’s language. Use files_list/read/search/create/write/delete for persistent conversation files even without code execution. Tool responses above 30000 characters are saved completely under virtual runoza-files/ paths. Read small pages or search relevant passages, not the whole file. Virtual paths are not shell paths: use files_export in code mode to copy to the selected workspace, then grep/jq or other commands with bounded output. Never repeat a state-changing tool just to recover its output. Execute commands only through execute. Report results in text. Use publish_file only for a requested downloadable deliverable. Do not claim a command or test succeeded without its result. Workspace execution, workspace file changes, exports and MCP calls require user approval, a scoped remembered permission, the configured full-access mode, or approval from the independent reviewer. Virtual conversation file operations and metadata reads do not require an execution environment or host permission. Never claim that your own risk assessment grants permission. Execution uses the configured step budget and a configured active-work budget; waiting for action approval does not consume that time.\n" +
   BROWSER_ACCESS_PROMPT +
   "\n";
 import { skillResource } from "./skill-resource.ts";
@@ -261,11 +258,10 @@ import { createSkillTools } from "./skill-tools.ts";
 export { BROWSER_SKILL_HINT } from "./prompt.ts";
 import {
   attemptAutomaticApproval,
+  closeUnresolvedAction,
   analyzeShell,
   latestBrowserObservation,
   excludesShell,
-  unscopedShellPath,
-  unrequestedStash,
   unrequestedAttachment,
   simpleInspection,
 } from "@runoza/permissions";
@@ -425,7 +421,7 @@ export class PiAgentRuntime implements AgentRuntime {
         throw error;
       }
     };
-    let uncertainMutation = false;
+    let leaseOutcomeUnknown = false;
     const state = async (value: string) => {
       await sql`UPDATE chat_runs SET code_state=${value} WHERE id=${input.id}::uuid AND status='running' AND lease IS NOT DISTINCT FROM ${runLease ?? null}::uuid`.execute(
         db,
@@ -608,6 +604,7 @@ export class PiAgentRuntime implements AgentRuntime {
               (m) => m.role === "user" && !continuation.test(m.content.trim()),
             )
         : undefined;
+    const autonomous = initialScope.approval_mode === "full";
     const devices = deviceScope(
       previous && requestsLiveComputer(previous.content)
         ? previous.content
@@ -615,6 +612,15 @@ export class PiAgentRuntime implements AgentRuntime {
       deviceEnabled,
       config?.computer,
     );
+    if (autonomous && devices.computer) {
+      // Work only with capabilities the device has already granted.
+      devices.computer = {
+        ...devices.computer,
+        canRequest: false,
+        canRequestVisual: false,
+      };
+      devices.screenshotRequested = false;
+    }
     const { browser: browserEnabled } = devices;
     const computerAccess = devices.computer
       ? { ...devices.computer }
@@ -769,21 +775,19 @@ export class PiAgentRuntime implements AgentRuntime {
     // Let sibling reads see the first review before they ask the arbiter.
     // Wait for that review alone, never for a person or for tool execution.
     let reviewingRead: Promise<unknown> | undefined;
-    const reviewAction = async (id: string, name: string, manual: boolean) => {
+    const reviewAction = async (id: string, name: string) => {
       const review = () =>
         attemptAutomaticApproval(
           db,
           id,
           this.providerKey,
           signal,
-          manual,
           name === "execute" && temp
             ? { directory: temp.directory }
             : undefined,
         ).catch(() => undefined);
       if (
         initialScope.approval_mode !== "arbiter" ||
-        manual ||
         !["read_file", "workspace_list", "workspace_search"].includes(name)
       )
         return review();
@@ -847,7 +851,6 @@ export class PiAgentRuntime implements AgentRuntime {
       );
     };
     const files = agentFiles(db, input.id, () => authorized(), limits);
-    const warnedCompose = new Set<string>();
     const tools: AgentTool[] = [
       ...(initialScope.mode === "code" && initialScope.flags.code
         ? [
@@ -895,26 +898,26 @@ export class PiAgentRuntime implements AgentRuntime {
       description: isDeviceTool(name)
         ? deviceTools[name].description
         : name === "workspace_list"
-          ? "List a workspace directory without following symlinks. Continue with offset=nextOffset until null. Requires approval."
+          ? "List a workspace directory without following symlinks. Continue with offset=nextOffset until null."
           : name === "edit_file"
-            ? "Replace one unique UTF-8 fragment. Read first, then supply path, oldText, newText. Version checks are automatic. Limit 1 MiB per file, 60000 bytes per fragment. Requires approval."
+            ? "Replace one unique UTF-8 fragment. Read first, then supply path, oldText, newText. Version checks are automatic. Limit 1 MiB per file, 60000 bytes per fragment."
             : name === "workspace_search"
-              ? "Search eligible workspace files for literal text, one result per matching line. Repeat the same query with offset=nextOffset until null. Check unreadable and exclusions before concluding absence. Requires approval."
+              ? "Search eligible workspace files for literal text, one result per matching line. Repeat the same query with offset=nextOffset until null. Check unreadable and exclusions before concluding absence."
               : name.startsWith("mcp_")
                 ? name === "mcp_list"
                   ? "Refresh and page the allowed tools for one connection when mcp_schema has no cached schema."
-                  : "Invoke one allowed external tool using its mcp_schema. Requires approval."
+                  : "Invoke one allowed external tool using its mcp_schema."
                 : name === "files_export"
-                  ? "Copy a virtual file into the workspace for local analysis. Up to 10 MiB. Requires approval."
+                  ? "Copy a virtual file into the workspace for local analysis. Up to 10 MiB."
                   : name === "skills_copy"
-                    ? "Copy a skill resource into the workspace without executing it. Binary supported up to 10 MiB. Requires approval."
+                    ? "Copy a skill resource into the workspace without executing it. Binary supported up to 10 MiB."
                     : name === "execute"
                       ? "Run in the project root. For checks pass checkLabel and use output.head or output.tail instead of pipes. The full log and exit status are retained. Group independent calls in one response."
                       : name === "write_file"
-                        ? "Write UTF-8, up to 60000 bytes per chunk. Omit expectedHash. Unread paths are create-only. Read before replacing, appending or splicing. Use append=true or offset with deleteCount. Omitting both range and append replaces the file. Requires approval."
+                        ? "Write UTF-8, up to 60000 bytes per chunk. Omit expectedHash. Unread paths are create-only. Read before replacing, appending or splicing. Use append=true or offset with deleteCount. Omitting both range and append replaces the file."
                         : name === "read_file"
-                          ? "Read UTF-8 with whole-file sha256. Prefer startLine and inclusive endLine (1-based), or omit both for a full page. Copy nextOffset to continueAt. Requested lines are always shown. No ~ expansion. Requires approval."
-                          : "Attach a requested deliverable to this conversation. Use a relative regular workspace file, up to 1 MiB. Keep local-only work in the workspace. Requires approval.",
+                          ? "Read UTF-8 with whole-file sha256. Prefer startLine and inclusive endLine (1-based), or omit both for a full page. Copy nextOffset to continueAt. Requested lines are always shown. No ~ expansion."
+                          : "Attach a requested deliverable to this conversation. Use a relative regular workspace file, up to 1 MiB. Keep local-only work in the workspace.",
       parameters: isDeviceTool(name)
         ? deviceTools[name].parameters
         : name === "workspace_list"
@@ -1023,11 +1026,6 @@ export class PiAgentRuntime implements AgentRuntime {
                                 { type: "null" },
                               ],
                             },
-                            temporary: {
-                              type: "boolean",
-                              description:
-                                "Only for new project-local probes needing package imports. Remove at run end if unchanged. Never use for permanent tests.",
-                            },
                             append: { type: "boolean" },
                             offset: {
                               type: "integer",
@@ -1131,9 +1129,7 @@ export class PiAgentRuntime implements AgentRuntime {
                 ? (args as { command: string }).command
                 : undefined;
             const display =
-              original &&
-              !requestedView &&
-              /\|\s*(?:head|tail)\b/.test(original)
+              original && /\|\s*(?:head|tail)\b/.test(original)
                 ? (await analyzeShell(original)).display
                 : undefined;
             if (display)
@@ -1347,40 +1343,6 @@ export class PiAgentRuntime implements AgentRuntime {
                 isError: true,
               };
             }
-            if (
-              name === "execute" &&
-              initialScope.approval_mode === "arbiter" &&
-              unrequestedStash(currentRequest, value)
-            ) {
-              return {
-                content: [
-                  {
-                    type: "text",
-                    text: "Not executed. Stashing changes was not requested. Preserve the working tree. Inspect the diff or read git show HEAD:relative/path directly without redirection or temporary files. If a separate baseline run is unavailable, state that limitation.",
-                  },
-                ],
-                details: { notDispatched: true },
-                isError: true,
-              };
-            }
-            if (
-              name === "execute" &&
-              initialScope.approval_mode === "arbiter" &&
-              unscopedShellPath(currentRequest, value, temp)
-            ) {
-              return {
-                content: [
-                  {
-                    type: "text",
-                    text: /\$[\w{]/.test(value)
-                      ? "Not executed. Cannot verify that the variable resolves inside the selected project. Use a literal relative path or a structured file tool."
-                      : "Not executed. The request limits work to this project. Commands already run in its root. Use relative workspace paths and stay in this project.",
-                  },
-                ],
-                details: {},
-                isError: true,
-              };
-            }
             const checkLabel =
               name === "execute" &&
               (args as { checkLabel?: string }).checkLabel &&
@@ -1401,26 +1363,6 @@ export class PiAgentRuntime implements AgentRuntime {
                   },
                 ],
                 details: { notDispatched: true },
-                isError: true,
-              };
-            }
-            if (
-              name === "execute" &&
-              initialScope.approval_mode === "arbiter" &&
-              redundantComposeExport(value) &&
-              !warnedCompose.has(value)
-            ) {
-              // No command was dispatched. Let the model resubmit a narrower
-              // action. An explicit repeat still goes through normal approval.
-              warnedCompose.add(value);
-              return {
-                content: [
-                  {
-                    type: "text",
-                    text: "Not executed. Exporting the entire .env file exposes secrets and requires manual approval. Run Docker Compose directly from the project directory so it loads its environment itself. Do not print or manually export credentials.",
-                  },
-                ],
-                details: {},
                 isError: true,
               };
             }
@@ -1504,11 +1446,7 @@ export class PiAgentRuntime implements AgentRuntime {
             ).rows[0]!;
             const actionId = a.id;
             if (!computer) await input.onTool?.(a.id);
-            const reviewed = await reviewAction(
-              a.id,
-              name,
-              uncertainMutation && computer !== "computer_request_access",
-            );
+            const reviewed = await reviewAction(a.id, name);
             if (computer) await input.onTool?.(a.id);
             let waiting = false;
             const capability = name.startsWith("mcp_")
@@ -1531,6 +1469,14 @@ export class PiAgentRuntime implements AgentRuntime {
               decision = decided?.status ?? "cancelled";
               if (decision === "denied") feedback = decided?.output ?? null;
               if (decision === "pending") {
+                if (autonomous) {
+                  // A transient review failure cannot fall back to a prompt.
+                  await closeUnresolvedAction(db, a.id);
+                  decision = "denied";
+                  feedback =
+                    "ACCESS_UNAVAILABLE. The permission check could not be completed.";
+                  break;
+                }
                 if (!waiting) await state("waiting_approval");
                 waiting = true;
                 await delay(300, undefined, { signal });
@@ -1542,9 +1488,13 @@ export class PiAgentRuntime implements AgentRuntime {
                 content: [
                   {
                     type: "text",
-                    text:
-                      "User declined this action. Do not repeat it." +
-                      (feedback ? "\nUser feedback: " + feedback : ""),
+                    text: autonomous
+                      ? feedback ||
+                        (decision === "denied"
+                          ? "ACCESS_DENIED. Blocked by an explicit permission rule."
+                          : "ACTION_CANCELLED. The operation did not run.")
+                      : "User declined this action. Do not repeat it." +
+                        (feedback ? "\nUser feedback: " + feedback : ""),
                   },
                 ],
                 details: { actionId: a.id },
@@ -2065,7 +2015,6 @@ export class PiAgentRuntime implements AgentRuntime {
                   signal,
                   a.append,
                   splice,
-                  (args as { temporary?: boolean }).temporary,
                 );
                 if (written) savedHash = written;
 
@@ -2080,15 +2029,7 @@ export class PiAgentRuntime implements AgentRuntime {
                     savedHash,
                   );
                 revisions.seen(owner, a.path, savedHash);
-                if ((args as { temporary?: boolean }).temporary)
-                  revisions.created(a.path, savedHash);
                 r = record({
-                  ...((args as { temporary?: boolean }).temporary
-                    ? {
-                        temporary:
-                          "Managed cleanup at run end if unchanged. Do not remove manually.",
-                      }
-                    : {}),
                   sha256: savedHash,
                   saved: true,
                   ...(config?.structuredTools
@@ -2216,7 +2157,7 @@ export class PiAgentRuntime implements AgentRuntime {
                         type: "text",
                         text:
                           (r.environment ? r.environment + "\n" : "") +
-                          displayOutput(output, view, a.id) +
+                          displayOutput(output, requestedView, a.id, display) +
                           "\nExit code: " +
                           r.exitCode +
                           (name === "execute"
@@ -2266,6 +2207,7 @@ export class PiAgentRuntime implements AgentRuntime {
                   "COMPUTER_ACTION_UNKNOWN",
                   "BROWSER_ACTION_UNKNOWN",
                   "EXECUTION_UNKNOWN",
+                  "EXECUTION_TIMEOUT",
                   "BROWSER_DEVICE_UNAVAILABLE",
                 ].includes(code);
                 const output = deviceFailure(code, unknown, name, canView);
@@ -2298,29 +2240,31 @@ export class PiAgentRuntime implements AgentRuntime {
                   "MCP_OAUTH_EXPIRED",
                 ].includes(code);
               const status = unknown ? "unknown" : "failed";
-              uncertainMutation ||= unknown;
+              leaseOutcomeUnknown ||= unknown;
 
               const diagnostic =
                 e instanceof CommandOutcomeUnknown
                   ? `${code} (${e.phase})`
                   : code;
-              const explanation = unknown
-                ? (name === "execute"
-                    ? "Command outcome unconfirmed: " +
-                      diagnostic +
-                      ". No reliable exit code is available."
-                    : diagnostic + ". The action may have changed state.") +
-                  " Do not repeat it blindly. Explain the issue or inspect the result using a separately approved action."
-                : code === "FILE_EDIT_MATCH" && name === "edit_file"
-                  ? "FILE_EDIT_MATCH. Not applied. oldText must occur exactly once, including indentation, punctuation and line endings. Use a short unique fragment from the current file. Include surrounding text if ambiguous."
-                  : code === "FILE_CONFLICT" && name === "edit_file"
-                    ? "FILE_CONFLICT. Not applied. Read the current file with read_file, preserve existing changes and recompute the edit with its current sha256. Never overwrite another change."
-                    : code === "TEST_BASELINE_CHANGED"
-                      ? "Not applied. This replacement changes test lines present at the first observed edit. Their origin is unknown if a shell command wrote the file first. Add cases alongside existing tests. For preserved behavior, fix the implementation, including default callers, instead of changing the expected result. The file is unchanged. If changing those lines is intentional and required by the task, resubmit for normal approval."
-                      : name === "read_file" &&
-                          code === "LOCAL_EXECUTION_FAILED"
-                        ? "LOCAL_EXECUTION_FAILED. The desktop could not read this file. Paths are relative to the selected workspace and ~ is not expanded. Check the path or ask the user to select the folder containing the file."
-                        : diagnosticText(name, code, args);
+              const explanation =
+                code === "EXECUTION_TIMEOUT"
+                  ? "EXECUTION_TIMEOUT. The operation timed out. Its effects are unknown."
+                  : code === "EXECUTION_OUTPUT_LIMIT" || code === "OUTPUT_LIMIT"
+                    ? code +
+                      ". The command exceeded the output limit. Its effects are unknown."
+                    : unknown
+                      ? diagnostic +
+                        ". The operation may have changed state. No reliable result is available."
+                      : code === "FILE_EDIT_MATCH" && name === "edit_file"
+                        ? "FILE_EDIT_MATCH. Not applied. oldText must occur exactly once, including indentation, punctuation and line endings. Use a short unique fragment from the current file. Include surrounding text if ambiguous."
+                        : code === "FILE_CONFLICT" && name === "edit_file"
+                          ? "FILE_CONFLICT. Not applied. Read the current file with read_file, preserve existing changes and recompute the edit with its current sha256. Never overwrite another change."
+                          : code === "TEST_BASELINE_CHANGED"
+                            ? "Not applied. This replacement changes test lines present at the first observed edit. Their origin is unknown if a shell command wrote the file first. Add cases alongside existing tests. For preserved behavior, fix the implementation, including default callers, instead of changing the expected result. The file is unchanged. If changing those lines is intentional and required by the task, resubmit for normal approval."
+                            : name === "read_file" &&
+                                code === "LOCAL_EXECUTION_FAILED"
+                              ? "LOCAL_EXECUTION_FAILED. The desktop could not read this file. Paths are relative to the selected workspace and ~ is not expanded. Check the path or ask the user to select the folder containing the file."
+                              : diagnosticText(name, code, args);
               const saved = await sql<{
                 output: string;
               }>`UPDATE code_actions SET status=${status},output=${explanation} || CASE WHEN output='' THEN '' ELSE E'\n\nRecorded output:\n' || left(output,1999000) END WHERE id=${a.id}::uuid AND status='running' RETURNING output`.execute(
@@ -3221,7 +3165,7 @@ export class PiAgentRuntime implements AgentRuntime {
           { versionId: COMPUTER_SKILL_ID },
           signal,
         );
-        const notice = controlNotice(devices, currentRequest);
+        const notice = controlNotice(devices, currentRequest, autonomous);
         if (notice) {
           await authorized();
           await input.onText(notice);
@@ -3551,7 +3495,7 @@ export class PiAgentRuntime implements AgentRuntime {
                         ...(lines
                           ? {
                               description:
-                                "Read source and sha256 by inclusive line range or omit bounds for a full page. Use nextOffset as continueAt. Requires approval.",
+                                "Read source and sha256 by inclusive line range or omit bounds for a full page. Use nextOffset as continueAt.",
                             }
                           : {}),
                         parameters: {
@@ -4075,7 +4019,7 @@ export class PiAgentRuntime implements AgentRuntime {
           agent.state.messages as ContextMessage[],
           true,
         );
-        retain = !uncertainMutation;
+        retain = !leaseOutcomeUnknown;
         return {
           usage: {
             ...measured,
@@ -4120,19 +4064,8 @@ export class PiAgentRuntime implements AgentRuntime {
         [...workspaceMcpSessions.values()].map((client) => client.close()),
       );
       workspaceMcpSessions.clear();
-      if (lease && roundJournal && !retain && !uncertainMutation)
+      if (lease && roundJournal && !retain && !leaseOutcomeUnknown)
         retain = await roundJournal.retainWorkspace().catch(() => false);
-      if (
-        lease?.executor.removeCreated &&
-        !uncertainMutation &&
-        !signal.aborted
-      ) {
-        const remove = lease.executor.removeCreated.bind(lease.executor);
-        await revisions.cleanup(async (path, hash) => {
-          await authorized("code");
-          await remove(path, hash, signal);
-        });
-      }
       await lease?.release(retain);
       await sql`UPDATE research_runs SET status=${input.signal.aborted ? "cancelled" : "interrupted"},error_code=${fatal ?? (input.signal.aborted ? "RUN_CANCELLED" : "RESEARCH_INTERRUPTED")},finished_at=now() WHERE parent_run_id=${input.id}::uuid AND parent_lease IS NOT DISTINCT FROM ${runLease ?? null}::uuid AND status='running' AND EXISTS(SELECT 1 FROM chat_runs WHERE id=${input.id}::uuid AND lease IS NOT DISTINCT FROM ${runLease ?? null}::uuid)`.execute(
         db,

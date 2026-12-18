@@ -587,17 +587,13 @@ test(
       await t.test(
         "claim detects a missed terminal notification; resume while active cannot acknowledge a future failure",
         async () => {
-          for (const outcome of ["failed", "cancelled", "unknown"] as const) {
+          for (const outcome of ["failed", "cancelled"] as const) {
             const { id, run } = await setup();
             await enqueue(id);
             await resume(id); // This acknowledges no outcome while the run is active.
-            if (outcome === "unknown")
-              await sql`INSERT INTO code_actions(run_id,tool,input,status) VALUES (${run!.id}::uuid,'execute','{}','unknown')`.execute(
-                db,
-              );
             // Model the terminal event racing the first queue INSERT: the state
             // update committed, but its pause UPDATE did not see the new row.
-            await sql`UPDATE chat_runs SET status=${outcome === "unknown" ? "completed" : outcome},finished_at=now() WHERE id=${run!.id}::uuid`.execute(
+            await sql`UPDATE chat_runs SET status=${outcome},finished_at=now() WHERE id=${run!.id}::uuid`.execute(
               db,
             );
             assert.equal((await queue(id)).paused, false);
@@ -610,9 +606,32 @@ test(
         },
       );
       await t.test(
-        "stop, failure and unknown effects pause the queue until an explicit versioned resume",
+        "a completed run with an unknown tool outcome leaves the next message runnable",
         async () => {
-          for (const outcome of ["cancelled", "failed", "unknown"] as const) {
+          for (const before of [true, false]) {
+            const { id, run } = await setup();
+            if (before) await enqueue(id);
+            await sql`INSERT INTO code_actions(run_id,tool,input,status,output) VALUES (${run!.id}::uuid,'execute','{}','unknown','EXECUTION_TIMEOUT')`.execute(
+              db,
+            );
+            await runEvent(
+              db,
+              run!.id,
+              "run.finished",
+              "done",
+              "completed",
+              null,
+            );
+            if (!before) await enqueue(id);
+            assert.equal((await queue(id)).paused, false);
+            assert.ok(await claimConversationInput(db, id, storage));
+          }
+        },
+      );
+      await t.test(
+        "stop and failure pause the queue until an explicit versioned resume",
+        async () => {
+          for (const outcome of ["cancelled", "failed"] as const) {
             const { id, run } = await setup();
             await enqueue(id);
             if (outcome === "cancelled")
@@ -627,17 +646,13 @@ test(
                 200,
               );
             else {
-              if (outcome === "unknown")
-                await sql`INSERT INTO code_actions(run_id,tool,input,status) VALUES (${run!.id}::uuid,'execute','{}','unknown')`.execute(
-                  db,
-                );
               await runEvent(
                 db,
                 run!.id,
                 "run.finished",
                 "partial",
-                outcome === "failed" ? "failed" : "completed",
-                outcome === "failed" ? "PROVIDER_UNAVAILABLE" : null,
+                "failed",
+                "PROVIDER_UNAVAILABLE",
               );
             }
             const q = await queue(id);

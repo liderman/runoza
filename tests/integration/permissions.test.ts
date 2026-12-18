@@ -351,14 +351,29 @@ test("scoped permissions and independent reviewer preserve human control, ACL, b
         await review(click);
         assert.equal(await status(click), "approved");
         const shot = await action(r.id, "{}", "computer_screenshot");
+        const activity = await call("/runs/" + r.id + "/activity");
+        assert.equal(activity.canApprove, false);
+        assert.equal(activity.suggestion, undefined);
+        assert.ok(
+          !activity.actions.some(
+            (a: { status: string }) => a.status === "pending",
+          ),
+        );
+        await call(
+          "/runs/" + r.id + "/approval",
+          "POST",
+          { actionId: shot, allow: true },
+          alice,
+          409,
+        );
         await review(shot);
-        assert.equal(await status(shot), "pending");
+        assert.equal(await status(shot), "denied");
         await sql`UPDATE desktop_devices SET revoked_at=now() WHERE id=${device}::uuid`.execute(
           db,
         );
         const revoked = await action(r.id, "{}", "computer_snapshot");
         await review(revoked);
-        assert.equal(await status(revoked), "pending");
+        assert.equal(await status(revoked), "denied");
       },
     );
     await t.test(

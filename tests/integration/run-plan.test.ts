@@ -684,7 +684,7 @@ test(
                   db,
                 )
               ).rows[0]?.status,
-              "pending",
+              "denied",
             );
           }
           await finish(f.run);

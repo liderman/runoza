@@ -220,7 +220,7 @@ export function createFileTools(files: AgentFiles): AgentTool[] {
         files_write:
           "Replace or append UTF-8 text in a conversation file, requiring its current SHA-256 to avoid conflicts. Up to 50000 characters per chunk, 10 MiB per file. Does not execute code.",
         files_delete:
-          "Delete a conversation scratch file using its current SHA-256. Does not delete host files or original action history.",
+          "Delete a virtual conversation file using its current SHA-256. Does not delete host files or original action history.",
       } as Record<string, string>
     )[name]!,
     parameters: {

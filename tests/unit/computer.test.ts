@@ -479,6 +479,14 @@ test("View mode blocks direct edits before generation, without blocking inspecti
   ]) {
     const scope = deviceScope(task, true, access);
     assert.match(controlNotice(scope, task) ?? "", /Управление|Control/);
+    assert.match(
+      controlNotice(scope, task, true) ?? "",
+      /Нет разрешения|unavailable/,
+    );
+    assert.doesNotMatch(
+      controlNotice(scope, task, true) ?? "",
+      /Нажмите|Click/,
+    );
     assert.equal(
       controlNotice(
         deviceScope(task, true, { ...access, control: true }),
@@ -1117,14 +1125,26 @@ test("confirmed receipts advance refs, identical no-ops stop even with fresh obs
     );
   }
   assert.equal(tools.stop, "noProgress");
-  for (const [code, stop] of [
-    ["COMPUTER_ACTION_UNKNOWN", "uncertain"],
-    ["COMPUTER_USER_SWITCH", "interrupted"],
+  for (const code of [
+    "COMPUTER_ACTION_UNKNOWN",
+    "EXECUTION_UNKNOWN",
+    "EXECUTION_TIMEOUT",
   ]) {
     const w = new WindowTools();
-    w.record("computer_click", true, code!);
-    assert.equal(w.stop, stop);
+    w.verifiedFill = true;
+    w.record("computer_click", true, code);
+    assert.equal(w.stop, undefined);
+    assert.equal(w.verifiedFill, false);
+    w.record(
+      "computer_snapshot",
+      false,
+      JSON.stringify({ snapshot: randomUUID() }),
+    );
+    assert.equal(w.stop, undefined);
   }
+  const interrupted = new WindowTools();
+  interrupted.record("computer_click", true, "COMPUTER_USER_SWITCH");
+  assert.equal(interrupted.stop, "interrupted");
   const submit = new WindowTools();
   submit.record(
     "computer_key",

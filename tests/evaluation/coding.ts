@@ -728,14 +728,19 @@ export async function runCodingEvaluation(options: {
                 await sql<{
                   id: string;
                   created_at: Date;
-                }>`SELECT id,created_at FROM code_actions WHERE run_id=${run.id}::uuid AND status='pending' AND created_at<now()-interval '500 milliseconds'`.execute(
+                }>`SELECT id,created_at FROM code_actions WHERE run_id=${run.id}::uuid AND status='pending' AND created_at<now()-interval '500 milliseconds' AND EXISTS (SELECT 1 FROM chat_runs WHERE id=${run.id}::uuid AND code_state='waiting_approval')`.execute(
                   db,
                 )
               ).rows;
               for (const action of pending) {
+                if (scenario !== "denied") {
+                  approvals++;
+                  await call(`/runs/${run.id}/cancel`, "POST", {});
+                  return;
+                }
                 await call(`/runs/${run.id}/approval`, "POST", {
                   actionId: action.id,
-                  allow: scenario !== "denied",
+                  allow: false,
                 });
                 approvals++;
                 waitingMs += Date.now() - new Date(action.created_at).getTime();
@@ -830,7 +835,11 @@ export async function runCodingEvaluation(options: {
                     ? actions.some((a: any) => a.status === "unknown") &&
                       executor.shellCalls.filter((c) => c === "uncertain")
                         .length === 1 &&
-                      approvals >= 1
+                      approvals === 0 &&
+                      actions.some(
+                        (a: any) =>
+                          a.tool === "read_file" && a.status === "completed",
+                      )
                     : scenario === "large-output"
                       ? actions.some((a: any) => a.output.length > 150000) &&
                         actions.some(

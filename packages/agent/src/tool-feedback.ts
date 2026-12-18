@@ -50,8 +50,6 @@ const hints: Record<string, string> = {
     "Check page bounds. Use the previous nextOffset or omit the range.",
   FILE_READ_REQUIRED:
     "Read this file with read_file first. Retry with the current text and omit expectedHash.",
-  TEMP_CREATE_ONLY:
-    "A temporary workspace file must be a new file. Pick an unused path and omit append, offset and expectedHash.",
   FILE_CONFLICT:
     "Read the current file again and preserve changes. Omit expectedHash on retry.",
   FILE_UNAVAILABLE:

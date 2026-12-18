@@ -13,6 +13,7 @@ import { executeRun, eventsAfter, runEvent } from "@runoza/chat";
 import { PiAgentRuntime } from "@runoza/agent";
 import {
   FakeExecutor,
+  CommandOutcomeUnknown,
   PostgresEnvironmentProvider,
   ExecutionError,
   OpenTerminalAdapter,
@@ -1210,7 +1211,11 @@ test(
           const r = await run("full", "INCOMPLETE_ADAPTER: add file saving");
           await executeRun(db, key, r.id, runtime);
           const snapshot = await call("/conversations/" + r.conversation_id);
-          assert.equal(snapshot.runs[0].status, "completed");
+          assert.equal(
+            snapshot.runs[0].status,
+            "completed",
+            snapshot.runs[0].error_code,
+          );
           assert.match(
             JSON.stringify(modelPayloads.at(-1)?.messages),
             /No concrete implementation/,
@@ -1371,38 +1376,159 @@ test(
         },
       );
       await t.test(
-        "unknown command outcome reaches the model; a different action needs fresh approval",
+        "timeouts and lost outcomes reach the model without changing the next approval",
+        async () => {
+          const reviewer = (
+            await call("/admin/providers", "POST", {
+              name: "Recovery reviewer",
+              kind: "compatible",
+              baseUrl: endpoint + "/v1",
+              apiKey: "fixture",
+              models: ["reviewer"],
+              enabled: true,
+            })
+          ).id;
+          const { run, request } = runClient(await actor());
+          await call("/admin/permission-settings", "PUT", {
+            enabled: true,
+            providerId: reviewer,
+            model: "reviewer",
+            maxCalls: 10,
+          });
+          try {
+            for (const phase of ["timeout", "status"] as const) {
+              let baseline: string[] | undefined;
+              for (const mode of ["full", "arbiter"] as const) {
+                await replenish();
+                const broken = new FakeExecutor((command) => {
+                  if (command.includes("printf"))
+                    throw new CommandOutcomeUnknown(phase);
+                  return { output: "", exitCode: 0 };
+                });
+                const agent = new PiAgentRuntime(
+                  db,
+                  new PostgresEnvironmentProvider(db, [config], () => broken),
+                  storage,
+                  key,
+                );
+                const r = await run(mode);
+                const before = modelPayloads.length;
+                const done = executeRun(db, key, r.id, agent);
+                let timer: ReturnType<typeof setTimeout> | undefined;
+                try {
+                  await Promise.race([
+                    done,
+                    new Promise<never>((_, reject) => {
+                      timer = setTimeout(
+                        () =>
+                          reject(Error("Unexpected approval wait in " + mode)),
+                        10000,
+                      );
+                    }),
+                  ]);
+                } catch (error) {
+                  await request("/runs/" + r.id + "/cancel", "POST", {}).catch(
+                    () => {},
+                  );
+                  await done.catch(() => {});
+                  throw error;
+                } finally {
+                  clearTimeout(timer);
+                }
+                const activity = await request("/runs/" + r.id + "/activity");
+                const actions = activity.actions;
+                assert.deepEqual(
+                  actions.map((a: { status: string }) => a.status),
+                  ["unknown", "completed"],
+                );
+                assert.equal(actions[1].input, "ls -l add.py");
+                assert.deepEqual(
+                  actions.map(
+                    (a: { approval_source: string }) => a.approval_source,
+                  ),
+                  [mode, mode],
+                );
+                assert.equal(broken.commands.length, 3);
+                const payloads = modelPayloads.slice(before);
+                const main = payloads.filter((p) => p.model === "code");
+                assert.equal(main.length, 3);
+                assert.equal(
+                  payloads.filter((p) => p.model === "reviewer").length,
+                  mode === "full" ? 0 : 2,
+                );
+                const messages = main[2]!.messages as {
+                  role: string;
+                  content: string;
+                }[];
+                const results = messages
+                  .filter((m) => m.role === "tool")
+                  .map((m) => m.content);
+                assert.equal(results.length, 2);
+                assert.match(
+                  results[0]!,
+                  phase === "timeout"
+                    ? /^EXECUTION_TIMEOUT.*timed out/
+                    : /^EXECUTION_UNKNOWN \(status\)/,
+                );
+                assert.doesNotMatch(results[0]!, /approv|declined/i);
+                if (baseline) assert.deepEqual(results, baseline);
+                baseline = results;
+                assert.equal(
+                  (await request("/conversations/" + r.conversation_id)).runs[0]
+                    .status,
+                  "completed",
+                );
+              }
+            }
+          } finally {
+            await call("/admin/permission-settings", "PUT", {
+              enabled: false,
+              providerId: null,
+              model: null,
+              maxCalls: 0,
+            });
+          }
+        },
+      );
+      await t.test(
+        "a repeated display filter retains the original failure and does not rerun the command",
         async () => {
           await replenish();
-          const broken = new FakeExecutor((command) => {
-            if (command.includes("printf"))
-              throw new ExecutionError("EXECUTION_UNKNOWN");
-            return { output: "", exitCode: 0 };
-          });
-          const bad = new PiAgentRuntime(
+          const executor = new FakeExecutor((command) =>
+            command.includes("go test")
+              ? { output: "initial line\nFAIL case\nFAIL pkg\n", exitCode: 1 }
+              : { output: "", exitCode: 0 },
+          );
+          const agent = new PiAgentRuntime(
             db,
-            new PostgresEnvironmentProvider(db, [config], () => broken),
+            new PostgresEnvironmentProvider(db, [config], () => executor),
             storage,
+            key,
           );
-          const r = await run("full"),
-            done = executeRun(db, key, r.id, bad);
-          const followUp = await pending(r.id, "ls -l add.py");
-          assert.equal(followUp.input, "ls -l add.py");
-          assert.equal(broken.commands.length, 2);
-          await call("/runs/" + r.id + "/approval", "POST", {
-            actionId: followUp.id,
-            allow: true,
-          });
-          await done;
+          const { run, request } = runClient(await actor());
+          const r = await run(
+            "full",
+            "FILTER_VIEW Run go test ./... and show the final two lines",
+          );
+          const start = modelPayloads.length;
+          await executeRun(db, key, r.id, agent);
+          const { actions } = await request("/runs/" + r.id + "/activity");
+          assert.equal(actions.length, 1);
+          assert.equal(actions[0].input, "go test ./...");
+          assert.equal(actions[0].status, "failed");
+          assert.equal(actions[0].exit_code, 1);
+          assert.match(actions[0].output, /initial line/);
           assert.equal(
-            (await call("/runs/" + r.id + "/activity")).actions[0].status,
-            "unknown",
+            executor.commands.filter((c) => c.includes("go test")).length,
+            1,
           );
-          assert.equal(
-            (await call("/conversations/" + r.conversation_id)).runs[0].status,
-            "completed",
-          );
-          assert.equal(broken.commands.length, 3);
+          const messages = modelPayloads[start + 1]!.messages as {
+            role: string;
+            content: string;
+          }[];
+          const result = messages.find((m) => m.role === "tool")!.content;
+          assert.doesNotMatch(result, /initial line/);
+          assert.match(result, /FAIL case\nFAIL pkg\nExit code: 1/);
         },
       );
       await t.test(
