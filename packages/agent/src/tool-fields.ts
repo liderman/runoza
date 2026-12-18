@@ -20,8 +20,7 @@ const fields: Record<string, string> = {
   arguments: "Object matching the selected tool's input schema.",
   versionId: "Exact versionId from skills_search.",
   command: "Shell command in the selected workspace.",
-  checkLabel:
-    "Only for a real test, build or validation. Omit for inspection, search and setup.",
+  checkLabel: "Optional label for a command outcome in the activity panel.",
   task: "Goal, constraints, paths and required evidence.",
   input: "Self-contained assignment for this skill.",
   name: "Exact name of your direct child.",

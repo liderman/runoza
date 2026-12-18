@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   currentClock,
   withClock,
+  withEnvironment,
   requiresWebSearch,
   requiresSourceAudit,
   fileOnlyAudit,
@@ -136,4 +137,31 @@ test("file-only audits honor the selected tools without changing mixed requests"
   assert.ok(
     !fileOnlyAudit("Review the codebase with read_file and git status"),
   );
+});
+
+test("the environment reuses the assignment prefix and keeps tool groups and live state separate", () => {
+  const input = [
+    { role: "system", content: "stable" },
+    { role: "user", content: "request" },
+  ];
+  const first = withEnvironment(input, "scratch");
+  const next = [
+    ...input,
+    { role: "assistant", tool_calls: [] },
+    { role: "tool", content: "output" },
+  ];
+  const wire = withClock(withEnvironment(next, "scratch"), "budget");
+  assert.deepEqual(wire.slice(0, first.length), first);
+  assert.deepEqual(wire.slice(first.length), [
+    ...next.slice(2),
+    { role: "system", content: "budget" },
+  ]);
+  assert.deepEqual(
+    withEnvironment(
+      [...next, { role: "user", content: "new" }],
+      "new snapshot",
+    ).at(-1),
+    { role: "system", content: "new snapshot" },
+  );
+  assert.equal(input.length, 2);
 });

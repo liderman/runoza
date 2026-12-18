@@ -360,7 +360,7 @@ export function editWarning(path: string, before: string, after: string) {
       return (
         "Check the removed semicolon before a line starting with " +
         ch +
-        ". JavaScript may parse it as a continuation of the previous expression. Verify the statement boundary and run the relevant tests."
+        ". JavaScript may parse it as a continuation of the previous expression. Check the statement boundary."
       );
   }
 }

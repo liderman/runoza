@@ -141,6 +141,26 @@ function createHost({ approve, pty, sources }) {
         throw Error("EXECUTION_CANCELLED");
     };
     root = await fs.realpath(root);
+    if (operation === "workspace.contains") {
+      if (!Array.isArray(p.paths) || p.paths.length > 64)
+        throw Error("FILE_PATH");
+      return Promise.all(
+        p.paths.map(async (candidate) => {
+          if (
+            typeof candidate !== "string" ||
+            !path.isAbsolute(candidate) ||
+            candidate.split(/[\\/]/).includes("..")
+          )
+            return false;
+          try {
+            await safePath(root, path.relative(root, candidate), true);
+            return true;
+          } catch {
+            return false;
+          }
+        }),
+      );
+    }
     if (operation === "mcp.request") {
       const controller = new AbortController();
       if (cancelled.has(id)) controller.abort();

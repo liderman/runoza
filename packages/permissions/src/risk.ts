@@ -242,8 +242,13 @@ export function excludesShell(task: string) {
   );
 }
 
-type ScratchScope = { directory?: string };
+type ScratchScope = {
+  directory?: string;
+  effects?: ShellEffects;
+  local?: ReadonlySet<string>;
+};
 function externalOperand(value: string, scratch?: ScratchScope) {
+  if (scratch?.local?.has(value)) return false;
   const path = value.replaceAll("\\", "/");
   // This only admits a known local operand to normal review. It is not
   // a grant for the shell command or for any other operand in a pipeline.
@@ -332,6 +337,30 @@ export function unscopedShellPath(
     )
   )
     return true;
+  // For a parsed command, use argument boundaries, including multi-target
+  // commands and redirects. A quoted search pattern is never a redirect.
+  const effects = scratch?.effects;
+  if (effects?.commands.length) {
+    const reads = limitReads.test(normalized);
+    for (const { program, args, startsAtRoot } of effects.commands) {
+      if (startsAtRoot) continue;
+      if (
+        /^(?:cd|pushd|mkdir|tee|touch|mv|cp|ln|install|rmdir|rm)$/.test(
+          program,
+        ) ||
+        (reads &&
+          /^(?:ls|find|tree|du|stat|file|cat|head|tail|wc|realpath|readlink|nl)$/.test(
+            program,
+          ))
+      ) {
+        if (args.some((arg) => externalOperand(arg, scratch))) return true;
+      }
+    }
+    return effects.redirects.some(
+      (r) =>
+        (reads || r.access === "write") && externalOperand(r.path, scratch),
+    );
+  }
   if (limitReads.test(normalized) && externalInspection(scopeCommand, scratch))
     return true;
   const destinations =

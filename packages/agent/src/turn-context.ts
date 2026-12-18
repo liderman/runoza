@@ -28,7 +28,7 @@ export function codingClock(timeZone: string | undefined, request: string) {
     /(?:врем[яе]|который час|часов|дат[ау]|сегодня|time\b|today|date\b|clock\b)/iu.test(
       request,
     );
-  return (now = new Date(), fresh = false) => {
+  const read = (now = new Date(), fresh = false) => {
     const clock = currentClock(timeZone, now);
     if (live || fresh) return clock;
     const at = now.getTime();
@@ -44,10 +44,27 @@ export function codingClock(timeZone: string | undefined, request: string) {
       " Time shown is a snapshot for this coding task, not a stopwatch."
     );
   };
+  return Object.assign(read, { live });
+}
+
+// Providers can reuse the complete previous request when the next assistant
+// turn follows it verbatim. Keep the stable environment with the assignment,
+// never between an assistant call and its replies. Render live state separately.
+export function withEnvironment(
+  messages: readonly { role?: string }[],
+  environment: string,
+) {
+  if (!environment) return messages.slice();
+  const result = messages.slice();
+  let lastUser = messages.length - 1;
+  while (lastUser >= 0 && messages[lastUser]?.role !== "user") lastUser--;
+  const entry = { role: "system", content: environment };
+  result.splice(lastUser === -1 ? result.length : lastUser + 1, 0, entry);
+  return result;
 }
 
 export function withClock(messages: unknown[], clock: string) {
-  return [...messages, { role: "system", content: clock }];
+  return clock ? [...messages, { role: "system", content: clock }] : messages;
 }
 
 // Focus only high-confidence public requests. Other tasks keep normal tool

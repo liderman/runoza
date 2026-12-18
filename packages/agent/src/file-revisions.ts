@@ -28,25 +28,17 @@ export function displayOutput(
   text: string,
   view: OutputView | undefined,
   id: string,
-  pipe?: OutputView,
 ) {
-  if (!view?.head && !view?.tail && !pipe) return text;
+  if (!view?.head && !view?.tail) return text;
   const lines = text.replace(/\n$/, "").split("\n");
-  // Apply the terminal filter first and the requested view second. Count
-  // real lines only, so one filter never consumes another filter's notice.
-  const start = pipe?.tail ? Math.max(0, lines.length - pipe.tail) : 0;
-  const end = pipe?.head ? Math.min(lines.length, pipe.head) : lines.length;
-  const head = view?.head ?? 0,
-    tail = view?.tail ?? 0;
-  const crop = head + tail > 0 && head + tail < end - start;
-  if (!crop && start === 0 && end === lines.length) return text;
-  const firstEnd = crop ? start + head : end;
-  const lastStart = crop ? end - tail : end;
-  const skipped = start + (lastStart - firstEnd) + lines.length - end;
+  const head = view.head ?? 0,
+    tail = view.tail ?? 0;
+  const skipped = lines.length - head - tail;
+  if (skipped <= 0) return text;
   const notice = `[Omitted ${skipped} lines. Full output: history_read actionId=${id}]`;
-  const first = lines.slice(start, firstEnd);
-  const last = lines.slice(lastStart, end);
-  return start && !crop
-    ? [notice, ...first].join("\n")
-    : [...first, notice, ...last].join("\n");
+  return [
+    ...lines.slice(0, head),
+    notice,
+    ...lines.slice(lines.length - tail),
+  ].join("\n");
 }

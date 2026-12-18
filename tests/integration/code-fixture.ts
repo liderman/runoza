@@ -74,7 +74,7 @@ export function codeFixture(app: FastifyInstance) {
       tool.function = {
         name: "execute",
         arguments: JSON.stringify({
-          command: "go test ./... | tail -2",
+          command: "go clean -testcache && go test ./... | grep FAIL | tail -2",
           output: { tail: 2 },
           checkLabel: "Test packages",
         }),
@@ -381,7 +381,7 @@ export function codeFixture(app: FastifyInstance) {
                 : readRecovery
                   ? "42"
                   : incomplete
-                    ? "Done. The feature is fully implemented."
+                    ? "Two files were written."
                     : refused
                       ? "The action was declined."
                       : uncertain

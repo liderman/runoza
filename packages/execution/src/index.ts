@@ -79,6 +79,10 @@ export interface Executor {
     signal: AbortSignal,
   ): Promise<TempResponse>;
   readonly workspaceRoot?: string;
+  workspaceMembership?(
+    paths: string[],
+    signal: AbortSignal,
+  ): Promise<boolean[]>;
   installBytes?(
     path: string,
     bytes: Buffer,
@@ -148,7 +152,53 @@ export interface EnvironmentLease {
   check(): Promise<void>;
   release(retain?: boolean): Promise<void>;
 }
+// This is review evidence, never a capability. A remote host resolves paths
+// against its own root. No user command or file contents enter the probe.
+export async function workspaceOperands(
+  lease: Pick<EnvironmentLease, "cwd" | "executor" | "check">,
+  paths: string[],
+  signal: AbortSignal,
+) {
+  const { executor, cwd } = lease;
+  if (!paths.length || paths.length > 64) return [];
+  await lease.check();
+  if (executor.workspaceMembership) {
+    const membership = await executor.workspaceMembership(paths, signal);
+    return paths.filter((_, i) => membership[i] === true);
+  }
+  const root = cwd ?? "/tmp/workspace";
+  if (
+    !root.startsWith("/") ||
+    root !== (executor.workspaceRoot ?? "/tmp/workspace")
+  )
+    return [];
+  const local: string[] = [],
+    nested: string[] = [];
+  for (const original of paths) {
+    const path = original.replace(/\/+$/, "");
+    if (path === root) local.push(original);
+    else if (path.startsWith(root + "/") && !path.split("/").includes(".."))
+      nested.push(original);
+  }
+  if (nested.length) {
+    const matches = await fileOperation<boolean[]>(
+      executor,
+      "contains",
+      "",
+      {
+        paths: nested.map((p) => p.slice(root.length + 1).replace(/\/+$/, "")),
+      },
+      signal,
+    );
+    local.push(...nested.filter((_, i) => matches[i] === true));
+  }
+  return local;
+}
 export interface EnvironmentProvider {
+  // Inspect a current workspace without provisioning a new one on a pending action.
+  inspect?(
+    runId: string,
+  ): Promise<Pick<EnvironmentLease, "cwd" | "executor" | "check">>;
   acquire(runId: string, signal: AbortSignal): Promise<EnvironmentLease>;
   sweep(): Promise<void>;
 }

@@ -119,45 +119,17 @@ test("structured read scope is ineligible for mutations, restricted reads and sh
     undefined,
   );
 });
-test("a terminal line filter becomes a view of the actual check, never a successful shell filter", async () => {
-  const cmd = "cd lib && cargo test --lib 2>&1";
-  assert.deepEqual((await analyzeShell(cmd + " | tail -20")).display, {
-    command: cmd,
-    tail: 20,
-  });
-  assert.deepEqual((await analyzeShell("go test . | head -n 10")).display, {
-    command: "go test .",
-    head: 10,
-  });
+test("display limits retain the action id without changing shell syntax", async () => {
   for (const command of [
-    "echo 'go test . | head'",
-    "go test . | tail file",
-    "go test . | tail -3 && echo x",
-    "cat x | head -1",
-    "go test | sed -n 1p",
-  ])
-    assert.equal((await analyzeShell(command)).display, undefined);
-  assert.ok(
-    (await analyzeShell("cd doc && go test . 2>&1; ls; cat log")).maskedExit,
-  );
-  assert.equal(
-    (await analyzeShell("cargo test; rc=$?; echo done; exit $rc")).maskedExit,
-    false,
-  );
-  const log = "one\ntwo\nthree\nfour\n";
-  const pipe = (await analyzeShell("go test . | tail -2")).display;
-  assert.equal(
-    displayOutput(log, { tail: 2 }, "abc", pipe),
-    displayOutput(log, { tail: 2 }, "abc"),
-  );
-  assert.equal(
-    displayOutput(log, { tail: 1 }, "abc", pipe),
-    displayOutput(log, { tail: 1 }, "abc"),
-  );
-  assert.equal(
-    displayOutput(log, { head: 1 }, "abc", pipe),
-    "three\n[Omitted 3 lines. Full output: history_read actionId=abc]",
-  );
+    "cd pkg && cargo test --lib | tail -2",
+    "go test ./... | grep pkg | head",
+    "echo hello | tail",
+    "cd lib; app || true",
+  ]) {
+    const effects = await analyzeShell(command);
+    assert.ok(effects.commands.length >= 2, command);
+    assert.ok(!("display" in effects) && !("maskedExit" in effects));
+  }
   assert.equal(
     displayOutput("one\ntwo\nthree\nfour\n", { head: 1, tail: 1 }, "abc"),
     "one\n[Omitted 2 lines. Full output: history_read actionId=abc]\nfour",
@@ -190,36 +162,6 @@ test("optimistic revisions are private to the reader", () => {
   );
 });
 
-import { WorkEvidence } from "../../packages/agent/src/verification.ts";
-test("review guidance follows observed versions without injecting tool output", () => {
-  const w = new WorkEvidence(),
-    path = "secret.ts",
-    sha256 = "a".repeat(64);
-  w.observe("edit_file", { path }, JSON.stringify({ sha256 }), false, false);
-  w.observe(
-    "execute",
-    { command: "test-script", checkLabel: "checks" },
-    "secret output",
-    false,
-    false,
-  );
-  w.observe(
-    "execute",
-    { command: "git diff" },
-    "diff --git a b\n@@ -1 +1 @@",
-    false,
-    true,
-  );
-  assert.match(w.guidance(), /summarize now/);
-  assert.doesNotMatch(w.guidance(), /secret/);
-  const body = JSON.stringify({ sha256: "b".repeat(64) });
-  for (let i = 0; i < 3; i++)
-    w.observe("read_file", { path }, body, false, false);
-  assert.match(w.guidance(), /repeated/);
-  w.observe("edit_file", { path }, body, false, false);
-  assert.match(w.guidance(), /latest change: 0/);
-});
-
 test("scoped requests are reviewed by literal tool and named inputs, independent of ecosystem", async () => {
   const task = "Run ruff --check lib/a.py. Do not edit other files.";
   for (const [input, accepted] of [
@@ -237,5 +179,82 @@ test("scoped requests are reviewed by literal tool and named inputs, independent
     });
     assert.equal(plan.boundary, accepted ? null : "READ_ONLY_REQUEST", input);
     if (accepted) assert.equal(plan.requireReview, true);
+  }
+});
+
+test("only host-verified absolute operands can rejoin ordinary review", async () => {
+  const root = "/selected repo";
+  let calls = 0;
+  const run = (input: string, available = true) =>
+    evaluateOperation({
+      tool: "execute",
+      task: "Only local work inside this project is authorized.",
+      input,
+      operations: null,
+      scratch: {
+        workspacePaths: async (paths) => {
+          calls++;
+          if (!available) throw Error("offline");
+          return paths.filter((path) =>
+            [root, root + "/src", root + "/log"].includes(path),
+          );
+        },
+      },
+    });
+  assert.equal((await run("cd src && pwd")).boundary, null);
+  assert.equal(calls, 0);
+  for (const command of [
+    'cd "/selected repo" && pwd',
+    "ls '/selected repo/src' | head",
+    'echo ok > "/selected repo/log"',
+  ]) {
+    const policy = await run(command);
+    assert.equal(policy.boundary, null, command);
+    assert.equal(policy.requireReview, true);
+    assert.equal(policy.shell?.verifiedWorkspaceOperands?.length, 1);
+  }
+  for (const command of [
+    'cd "/selected repo-other" && pwd',
+    'cd "/selected repo/../other"',
+    'cd "/selected repo" && cat /tmp/private',
+    'ls "/selected repo/src" | tee /tmp/log',
+    'touch "/selected repo/log" /tmp/log',
+    'cd "$HOME" && pwd',
+    "cat < /tmp/log",
+  ]) {
+    assert.equal((await run(command)).boundary, "OUTSIDE_REQUEST", command);
+  }
+  assert.equal(
+    (await run('cd "/selected repo"', false)).boundary,
+    "OUTSIDE_REQUEST",
+  );
+});
+
+test("working directory references are scoped by their position, never by running shell text", async () => {
+  const check = (input: string) =>
+    evaluateOperation({
+      tool: "execute",
+      input,
+      task: "Only work in the workspace.",
+      operations: null,
+    });
+  for (const input of [
+    'cd "$PWD" && pwd',
+    'cd "$(pwd)" && ls',
+    'cd "${PWD}" && ls',
+  ]) {
+    const p = await check(input);
+    assert.equal(p.boundary, null, input);
+    assert.ok(p.requireReview);
+  }
+  for (const input of [
+    'PWD=/tmp; cd "$PWD"',
+    'cd "$PWD" && cd ..',
+    'cd "$PWD/../other"',
+    'cd "$(pwd; echo /tmp)"',
+    "cd /$(ls)",
+    'cd "$PWD" && ls /tmp',
+  ]) {
+    assert.equal((await check(input)).boundary, "OUTSIDE_REQUEST", input);
   }
 });

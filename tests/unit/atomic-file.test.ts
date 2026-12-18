@@ -12,7 +12,7 @@ import {
   observeFileHashes,
 } from "../../packages/execution/src/files.ts";
 import { installResource } from "../../packages/execution/src/install-resource.ts";
-import type { Executor } from "@runoza/execution";
+import { workspaceOperands, type Executor } from "@runoza/execution";
 const require = createRequire(import.meta.url);
 const { createHost, safePath } = require("../../apps/desktop/src/host.cjs");
 const {
@@ -858,6 +858,41 @@ test("persistent filesystem worker serves multiple operations and native search 
     assert.equal(starts, 1);
   } finally {
     await transport.close();
+    await fs.rm(root, { recursive: true, force: true });
+  }
+});
+
+test("server review checks membership relative to the leased workspace without reading contents", async () => {
+  const root = await fs.mkdtemp(join(tmpdir(), "runoza-membership-"));
+  try {
+    await fs.mkdir(join(root, "dir"));
+    await fs.symlink(tmpdir(), join(root, "link"));
+    const paths = [
+      root,
+      root + "/",
+      root + "/dir",
+      root + "/dir/new",
+      root + "/link",
+      root + "/link/new",
+      root + "-other",
+      root + "/../other",
+      "/tmp/other",
+    ];
+    const lease = {
+      cwd: root,
+      executor: executor(root),
+      async check() {},
+      async release() {},
+    };
+    assert.deepEqual(
+      await workspaceOperands(lease, paths, signal()),
+      paths.slice(0, 4),
+    );
+    assert.deepEqual(
+      await workspaceOperands({ ...lease, cwd: "." }, paths, signal()),
+      [],
+    );
+  } finally {
     await fs.rm(root, { recursive: true, force: true });
   }
 });

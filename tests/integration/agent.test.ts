@@ -1205,7 +1205,7 @@ test(
         },
       );
       await t.test(
-        "missing adapter evidence reaches the model and prevents unqualified completion in the transcript",
+        "general tool execution never infers an implementation gap or rewrites the final answer",
         async () => {
           await replenish();
           const r = await run("full", "INCOMPLETE_ADAPTER: add file saving");
@@ -1216,15 +1216,14 @@ test(
             "completed",
             snapshot.runs[0].error_code,
           );
-          assert.match(
+          assert.doesNotMatch(
             JSON.stringify(modelPayloads.at(-1)?.messages),
-            /No concrete implementation/,
+            /No concrete implementation|Source or tests changed|[Rr]e-run the requested checks/,
           );
           const answer = snapshot.messages.find(
             (m: { role: string }) => m.role === "assistant",
           ).content;
-          assert.match(answer, /Functionality unverified.*saveNote/);
-          assert.doesNotMatch(answer, /fully implemented/);
+          assert.equal(answer, "Two files were written.");
         },
       );
       await t.test(
@@ -1491,7 +1490,7 @@ test(
         },
       );
       await t.test(
-        "a repeated display filter retains the original failure and does not rerun the command",
+        "compound commands run verbatim once and output limits preserve the reported shell status",
         async () => {
           await replenish();
           const executor = new FakeExecutor((command) =>
@@ -1514,7 +1513,17 @@ test(
           await executeRun(db, key, r.id, agent);
           const { actions } = await request("/runs/" + r.id + "/activity");
           assert.equal(actions.length, 1);
-          assert.equal(actions[0].input, "go test ./...");
+          assert.equal(
+            actions[0].input,
+            "go clean -testcache && go test ./... | grep FAIL | tail -2",
+          );
+          assert.ok(
+            executor.commands.some((cmd) => cmd.endsWith(actions[0].input)),
+          );
+          assert.doesNotMatch(
+            JSON.stringify(modelPayloads[start + 1]!.messages),
+            /Not executed: filtering|Source or tests changed|Many actions since/,
+          );
           assert.equal(actions[0].status, "failed");
           assert.equal(actions[0].exit_code, 1);
           assert.match(actions[0].output, /initial line/);

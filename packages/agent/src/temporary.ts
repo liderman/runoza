@@ -21,7 +21,7 @@ export function tempEnvironment(id: string) {
   return (
     "Environment: conversation scratch path $RUNOZA_TMPDIR (PowerShell $env:RUNOZA_TMPDIR). The host assigns the directory named runoza-" +
     id +
-    ". Shared with this chat's subagents and later turns on this host. Use this directory for disposable files with read_file, write_file, edit_file, workspace_list, workspace_search or execute. For scratch files pass the literal path $RUNOZA_TMPDIR/example.txt to write_file to create a new file. This creates missing parent directories without approval. Use that variable in commands too. Do not guess /tmp or ../tmp paths. Keep permanent changes and regression tests in the workspace. Leave temporary files here for system cleanup. For project imports, use the working directory or the project test suite. Other shell effects follow the normal approval policy."
+    ". Shared with this chat's subagents and later turns on this host. Use this directory for disposable files with read_file, write_file, edit_file, workspace_list, workspace_search or execute. For scratch files pass the literal path $RUNOZA_TMPDIR/example.txt to write_file to create a new file. This creates missing parent directories without approval. Use that variable in commands too. Do not guess /tmp or ../tmp paths. Keep permanent changes in the workspace. Leave temporary files here for system cleanup. Other shell effects follow the normal approval policy."
   );
 }
 

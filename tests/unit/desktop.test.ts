@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
-import { mkdtemp, rm, readFile, symlink } from "node:fs/promises";
+import { mkdtemp, rm, readFile, symlink, realpath } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { observeWorkspace } from "../../packages/agent/src/change-journal.ts";
@@ -297,4 +297,30 @@ test("egress failover keeps one validated DNS answer and rejects mixed private a
       { address: "10.0.0.1" },
     ]),
   );
+});
+
+test("workspace review on desktop handles new files without following links", async () => {
+  const root = await realpath(
+    await mkdtemp(join(tmpdir(), "runoza-membership-")),
+  );
+  const host = createHost({ approve: async () => true, pty: {} });
+  try {
+    await symlink(tmpdir(), join(root, "link"));
+    const paths = [
+      root,
+      root + "/",
+      root + "/new",
+      root + "-other",
+      root + "/../other",
+      root + "/link",
+      root + "/link/new",
+      "relative",
+    ];
+    assert.deepEqual(
+      await host.action(root, "workspace.contains", { paths }, "id"),
+      [true, true, true, false, false, false, false, false],
+    );
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
 });

@@ -28,7 +28,6 @@ import type { CodeAction } from "@runoza/contracts";
 import type { Executor } from "@runoza/execution";
 import {
   readProjectGuidance,
-  regressionGuidance,
   instructionFile,
   repositoryTask,
 } from "../../packages/agent/src/project-instructions.ts";
@@ -300,11 +299,8 @@ test("microcompaction preserves complete batches, errors and recent results and 
 });
 
 import {
-  RegressionProgress,
   InspectionHistory,
   inspectionTarget,
-  maskedVerification,
-  inspectionOnly,
 } from "../../packages/agent/src/loop-guard.ts";
 test("interleaved successful reads refocus without suppressing a changed result", () => {
   const h = new InspectionHistory();
@@ -322,35 +318,7 @@ test("interleaved successful reads refocus without suppressing a changed result"
   );
   assert.equal(inspectionTarget("browser_wait", {}), undefined);
 });
-test("reject masked verification status without affecting inspection pipelines", () => {
-  for (const command of [
-    "cd repo && node node_modules/typescript/bin/tsc.js --noEmit 2>&1 | grep error | head -20",
-    "npm run test:ui 2>&1 | tail -80",
-    'PATH="$PWD/bin:$PATH" npm run typecheck | tee log',
-    "python3 -m pytest | head",
-    "npm run test:ui || true",
-    'go test ./doc -run "TestA|TestB" 2>&1; echo "exit=$?"',
-    "cargo test || printf failed",
-    'cargo test > test.log 2>&1; echo "exit=$?"; tail -8 test.log',
-    "npm test; true",
-  ])
-    assert.ok(maskedVerification(command), command);
-  assert.ok(maskedVerification("custom-check | tail", true));
-  for (const command of [
-    "npm run test:ui",
-    'grep -n "vitest|npm" src | head',
-    "grep npm README.md | head",
-    "npm test && git status | head",
-    "npm run typecheck || exit 1",
-    'go test .; rc=$?; echo "$rc"; exit "$rc"',
-    "go test ./doc && echo ok",
-    'echo "go test"; echo done',
-  ])
-    assert.equal(maskedVerification(command), false, command);
-});
-
 import { diagnosticText } from "../../packages/agent/src/tool-feedback.ts";
-import { checkEvidence } from "../../packages/agent/src/loop-guard.ts";
 test("Git blob and worktree variants keep the same inspection history", () => {
   const h = new InspectionHistory();
   const commands = [
@@ -376,25 +344,6 @@ test("Git blob and worktree variants keep the same inspection history", () => {
   }
   assert.equal(h.observe("5", "elsewhere/tests/a.tsx"), undefined);
 });
-test("runner evidence distinguishes current totals, partial and failed checks", () => {
-  const c = "cd repo && npm run test:ui -- tests/x.test.tsx";
-  assert.match(
-    checkEvidence(c, " Tests  \x1b[32m8 passed\x1b[0m (8)\n", 0),
-    /8 passing cases/,
-  );
-  for (const msg of [
-    "Tests 1 failed | 7 passed (8)",
-    "Tests 3 passed (4)",
-    "Tests 2 passed (2)\nTests 3 passed (3)",
-  ])
-    assert.equal(checkEvidence(c, msg, 0), "");
-  assert.equal(checkEvidence(c, "Tests 8 passed (8)", 1), "");
-  assert.match(
-    checkEvidence("git diff HEAD --stat src", "", 0),
-    /specified paths/,
-  );
-});
-
 test("bare response requests are distinct from restrictions on actions", () => {
   for (const text of [
     "Если его нет, верни только номер порта.",
@@ -503,66 +452,6 @@ test("only explicit skill reads take priority in live browser requests", () => {
     assert.equal(requestsBrowserSkill(task), false, task);
 });
 
-test("quoted multiline checks distinguish pattern alternatives from shell filters", () => {
-  for (const script of [
-    "node -e \"\nconst re = /^(a|b)$/\nconsole.log(re.test('a'))\n\"",
-    'python3 -c \'import re\nprint(re.match("a|b", "a"))\'',
-  ]) {
-    assert.equal(maskedVerification(script, true), false);
-    assert.equal(maskedVerification(script + " | tail -2", true), true);
-    assert.equal(maskedVerification(script + " || true", true), true);
-    assert.equal(maskedVerification(script + "\nnpm test | head"), true);
-  }
-  assert.equal(
-    maskedVerification("# don't change\nnpm test | tail\n# don't hide"),
-    true,
-  );
-});
-
-test("requested regression coverage favors durable assertions without overriding explicit repros", () => {
-  assert.match(
-    regressionGuidance("Add regression tests for duration parsing"),
-    /failing assertion/,
-  );
-  assert.match(
-    regressionGuidance("Добавь регрессионный тест"),
-    /existing test suite/,
-  );
-  assert.equal(
-    regressionGuidance("Add regression tests and a standalone demo"),
-    "",
-  );
-  assert.equal(regressionGuidance("Review the project"), "");
-});
-
-test("test counts reflect single successful local Mocha and Jest summaries", () => {
-  const cmd = "node_modules/.bin/mocha specs --grep 'open|close'";
-  assert.match(
-    checkEvidence(cmd, "  7 passing (160ms)\n", 0),
-    /7 passing cases/,
-  );
-  assert.match(
-    checkEvidence("./node_modules/.bin/jest", "Tests: 34 passed, 34 total", 0),
-    /34 passing cases/,
-  );
-  for (const output of [
-    "0 passing",
-    "7 passing\n8 passing",
-    "7 passing\n 2 failing",
-  ])
-    assert.equal(checkEvidence(cmd, output, 0), "");
-  assert.equal(checkEvidence(cmd, "7 passing", 1), "");
-  assert.equal(checkEvidence("echo mocha", "7 passing", 0), "");
-  assert.equal(checkEvidence(cmd + " | tail", "7 passing", 0), "");
-  assert.ok(maskedVerification("node_modules/.bin/mocha specs | tail"));
-  assert.equal(checkEvidence("jest", "Tests: 3 passed, 4 total", 0), "");
-  assert.match(
-    regressionGuidance("React form input regression tests"),
-    /DOM event/,
-  );
-  assert.doesNotMatch(regressionGuidance("Go regression tests"), /DOM event/);
-});
-
 test("JS edits flag lost statement separators without rewriting source", () => {
   for (const next of ["[a,b] = values", "(function () {})()", "`template`"]) {
     const before = "const values = fn();\r\n  " + next;
@@ -579,119 +468,6 @@ test("JS edits flag lost statement separators without rewriting source", () => {
     );
   }
   assert.equal(editWarning("a.js", "fn();\n[x]", "fn()\n;[x]"), undefined);
-});
-
-test("repository prompts prioritize the caller contract over unrelated audit instructions", () => {
-  const request = "Implement a regression test for a repository bug";
-  const input = {
-    code: true,
-    target: "server" as const,
-    instructions: "Local convention",
-    request,
-  };
-  assert.doesNotMatch(
-    buildAgentPrompt({
-      ...input,
-      request: "Audit the unit tests in this repository",
-    }).text,
-    /remove the test name filter/,
-  );
-  assert.doesNotMatch(
-    buildAgentPrompt({ ...input, structuredTools: false }).text,
-    /edit_file/,
-  );
-  const scoped = buildAgentPrompt(input);
-  assert.match(scoped.text, /behavior to preserve/);
-  assert.match(scoped.text, /remove the test name filter/);
-  assert.match(scoped.text, /Local convention/);
-  assert.match(scoped.text, /permission policy/);
-  assert.doesNotMatch(
-    scoped.text,
-    /sensor capabilities|one-hour active|expect.*Version=null/,
-  );
-  assert.doesNotMatch(
-    buildAgentPrompt({ ...input, planning: true }).text,
-    /remove the test name filter/,
-  );
-  assert.match(
-    buildAgentPrompt({ ...input, browserSkill: true }).text,
-    /browser_snapshot/,
-  );
-  assert.match(
-    buildAgentPrompt({ ...input, code: false }).text,
-    /sensor capabilities/,
-  );
-});
-
-test("test retries and unexecuted commands preserve inspection history until a change", () => {
-  const history = new InspectionHistory();
-  for (const command of [
-    'cd pkg && go test -run "A|B" -v 2>&1',
-    "cargo test -p lib --lib",
-    "npm test",
-    "./node_modules/.bin/mocha specs",
-    "python3 -m pytest",
-  ]) {
-    history.clear();
-    history.observe("v1", "src");
-    history.advance("execute", command, true);
-    assert.equal(history.observe("v1", "src"), "refocus", command);
-    history.advance("execute", "rejected command", false);
-    assert.equal(history.observe("v1", "src"), "duplicate");
-    assert.notEqual(history.observe("v2", "src"), "duplicate");
-    history.advance("edit_file", "", true);
-    assert.equal(history.observe("v1", "src"), undefined);
-    history.advance("execute", command + " && make format", true);
-    assert.equal(history.observe("v1", "src"), undefined);
-  }
-});
-
-test("discovery guidance stops after verification or a successful edit even when investigation continues", () => {
-  for (const [tool, cmd] of [
-    ["edit_file", ""],
-    ["execute", "cargo test --lib"],
-  ] as const) {
-    const d = new RegressionProgress();
-    d.observe("edit_file", "", true);
-    for (let i = 0; i < 11; i++)
-      assert.equal(d.observe("read_file", "", false), undefined);
-    assert.match(
-      d.observe("execute", "grep -n symbol f", false)!,
-      /Review progress/,
-    );
-    d.observe(tool, cmd, tool === "execute");
-    for (let i = 0; i < 30; i++)
-      assert.doesNotMatch(
-        d.observe("read_file", "", false) ?? "",
-        /Review progress/,
-      );
-  }
-});
-
-test("failed checks refocus later investigations even across compound shell reads and reset on edits", () => {
-  const p = new RegressionProgress();
-  const read = () =>
-    p.observe("execute", "grep symbol lib.rs; sed -n 1,3p lib.rs", false);
-  p.observe(
-    "execute",
-    "cargo test -p lib --lib",
-    true,
-    "running...\nthread 'check' panicked at f.rs:10\nleft: 42\nright: 0\n" +
-      "x".repeat(9000),
-  );
-  for (let i = 0; i < 7; i++) assert.equal(read(), undefined);
-  const reminder = read()!;
-  assert.match(reminder, /left: 42/);
-  assert.ok(reminder.length < 1300);
-  p.observe("edit_file", "", false);
-  for (let i = 0; i < 11; i++) assert.equal(read(), undefined);
-  const verify = read()!;
-  assert.match(verify, /validate the current change/);
-  assert.doesNotMatch(verify, /left: 42/);
-  assert.match(p.guidance(), /test command/);
-  p.observe("execute", "cd lib && cargo test --lib", false, "test result: ok");
-  assert.equal(p.guidance(), "");
-  for (let i = 0; i < 24; i++) assert.equal(read(), undefined);
 });
 
 import { inspectionSequence } from "../../packages/agent/src/loop-guard.ts";
@@ -720,33 +496,7 @@ test("composed inspections avoid redundant workspace scans without expanding gra
   }
 });
 
-test("long inspections preserve verification guidance independently of compaction", () => {
-  const p = new RegressionProgress();
-  p.observe("edit_file", "", false);
-  for (let i = 0; i < 24; i++) p.observe("read_file", "", false);
-  assert.match(p.guidance(), /validate the current change/);
-  p.observe("execute", "go test ./pkg", true, "--- FAIL: TestRun");
-  assert.equal(p.guidance(), "");
-});
-test("labels do not turn inspections into masked checks", () => {
-  for (const cmd of [
-    "git status --short | head",
-    "grep -rn cargo . | sed -n '1,30p'",
-    "find src -type f | xargs ls -la",
-    "git log | wc -l; git show HEAD:file | diff - file; echo done",
-    "node_modules/.bin/mocha --version; node --version",
-  ]) {
-    assert.ok(inspectionOnly(cmd), cmd);
-    assert.equal(maskedVerification(cmd, true), false, cmd);
-  }
-  assert.equal(
-    maskedVerification("git log | head && go vet ./doc; echo done", true),
-    true,
-  );
-  assert.equal(
-    maskedVerification("cargo test; rc=$?; echo done; exit $rc", true),
-    false,
-  );
+test("range errors explain the coordinate system", () => {
   assert.match(
     diagnosticText("read_file", "FILE_RANGE", {
       startLine: 1000,
@@ -758,18 +508,4 @@ test("labels do not turn inspections into masked checks", () => {
     diagnosticText("read_file", "FILE_RANGE", { startLine: 1, continueAt: 20 }),
     /Mixed units/,
   );
-});
-import { PackageChecks } from "../../packages/agent/src/verification.ts";
-test("build failures are not evidence of a failed assertion", () => {
-  for (const [cmd, diagnostic] of [
-    [
-      "cargo test --lib sample",
-      "error[E0373]: closure may outlive borrowed value",
-    ],
-    ["go test ./doc", "FAIL pkg [build failed]"],
-  ] as const) {
-    const checks = new PackageChecks();
-    checks.observe(cmd, diagnostic, true);
-    assert.match(checks.guidance(), /build or setup/);
-  }
 });

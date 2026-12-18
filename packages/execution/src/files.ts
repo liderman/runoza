@@ -156,6 +156,20 @@ try:
    except FileExistsError:pass
    n=os.open(part,os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW,dir_fd=fd);os.close(fd);fd=n
  if op=='mkdir' and 'conversation' in p:print('{}')
+ elif op=='contains':
+  def contains(rel):
+   bits=rel.split('/')
+   if any(x in ('','.','..') for x in bits):return False
+   parent=os.dup(root)
+   try:
+    for bit in bits[:-1]:
+     child=os.open(bit,os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW,dir_fd=parent)
+     os.close(parent);parent=child
+    try:return not stat.S_ISLNK(os.stat(bits[-1],dir_fd=parent,follow_symlinks=False).st_mode)
+    except FileNotFoundError:return True
+   except OSError:return False
+   finally:os.close(parent)
+  print(json.dumps([contains(rel) for rel in p['paths']]))
  elif op=='search':
   import re,codecs,fnmatch
   a=p['search'];query=a['query'];start=p['path'];queue=[start];used=skipped=0
@@ -301,7 +315,10 @@ export async function fileOperation<T>(
   args: Record<string, unknown>,
   signal: AbortSignal,
 ): Promise<T> {
-  workspacePath(path, op === "list" || op === "temp" || op === "search");
+  workspacePath(
+    path,
+    op === "contains" || op === "list" || op === "temp" || op === "search",
+  );
   // Bound argv even when the fragment contains many escaped control bytes.
   if (op === "write" && typeof args.content === "string") {
     const { content, ...other } = args;

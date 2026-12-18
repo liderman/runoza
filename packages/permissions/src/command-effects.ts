@@ -14,14 +14,13 @@ type Invocation = {
   effect: Effect;
   args: string[];
   dynamic: boolean;
+  startsAtRoot?: boolean;
 };
 export type ShellEffects = {
   commands: Invocation[];
   redirects: { path: string; access: "read" | "write" }[];
   uncertain: boolean;
   destructive: boolean;
-  maskedExit: boolean;
-  display?: { command: string; head?: number; tail?: number };
 };
 
 let grammar: Promise<Language> | undefined;
@@ -171,26 +170,6 @@ function invocation(n: Node): Invocation {
     ]).length;
   return { program, args: words, effect: classify(program, words), dynamic };
 }
-const check =
-  /^(?:cargo|npm|pnpm|yarn|bun|npx|tsc|vitest|jest|mocha|pytest|mypy|eslint|prettier|make|gradlew?|mvn|dotnet)$/i;
-function runner(c: Invocation) {
-  if (
-    c.args.some((a) => a === "--version" || a === "--help") ||
-    (c.program === "cargo" &&
-      ["tree", "metadata", "version"].includes(c.args[0] ?? "")) ||
-    (c.program === "npm" &&
-      ["ls", "list", "root", "view"].includes(c.args[0] ?? ""))
-  )
-    return false;
-  return (
-    check.test(c.program) ||
-    (c.program === "go" && /^(?:test|build|vet)$/.test(c.args[0] ?? "")) ||
-    (c.program === "node" && /^--(?:test|check)$/.test(c.args[0] ?? "")) ||
-    (/^python3?$/.test(c.program) &&
-      c.args[0] === "-m" &&
-      /^(pytest|unittest)$/.test(c.args[1] ?? ""))
-  );
-}
 // The AST is evidence, never authority. Only the exact literal rule grammar
 // may confer shell access. Unknown programs still go through normal review.
 export async function analyzeShell(source: string): Promise<ShellEffects> {
@@ -199,7 +178,6 @@ export async function analyzeShell(source: string): Promise<ShellEffects> {
     redirects: [],
     uncertain: true,
     destructive: false,
-    maskedExit: false,
   };
   if (!source.trim() || source.length > 65536 || source.includes("\0"))
     return result;
@@ -214,6 +192,18 @@ export async function analyzeShell(source: string): Promise<ShellEffects> {
       const nodes = root.descendantsOfType("command").filter((n) => n !== null);
       if (!nodes.length || nodes.length > 256) return result;
       const calls = nodes.map(invocation);
+      // Only a literal initial change to the inherited working directory
+      // is a known no-op. No shell substitution is ever evaluated here.
+      const first = nodes[0]!,
+        call = calls[0]!;
+      if (
+        first.startIndex === source.length - source.trimStart().length &&
+        call.program === "cd" &&
+        /^cd[ \t]+(?:"(?:\$PWD|\$\{PWD\}|\$\(pwd\))"|\$PWD|\$\{PWD\}|\$\(pwd\))$/.test(
+          first.text,
+        )
+      )
+        call.startsAtRoot = true;
       result.commands = calls;
       result.uncertain =
         calls.some(
@@ -240,42 +230,6 @@ export async function analyzeShell(source: string): Promise<ShellEffects> {
           path: literal(target.text),
         });
       }
-      for (const [i, n] of nodes.entries()) {
-        if (!runner(calls[i]!)) continue;
-        let outer = n;
-        while (
-          outer.parent?.type === "list" &&
-          outer.parent.endIndex === outer.endIndex
-        )
-          outer = outer.parent;
-        if (outer.parent?.type === "redirected_statement") outer = outer.parent;
-        const rest = source.slice(outer.endIndex);
-        if (
-          /^\s*(?:\|(?!\|)|;|\|\||\n)/.test(rest) &&
-          rest.trim() !== ";" &&
-          !/^\s*;\s*(\w+)=\$\?\s*;.*\bexit\s+["']?\$\1["']?\s*;?\s*$/.test(rest)
-        )
-          result.maskedExit = true;
-        // A terminal display filter can be implemented by the renderer.
-        // Never reinterpret scripts, substitutions, files or additional stages.
-        if (
-          outer.parent?.type === "pipeline" &&
-          outer.parent.namedChildren[0]?.id === outer.id &&
-          outer.parent.namedChildCount === 2 &&
-          outer.parent.endIndex === source.trimEnd().length &&
-          ["program", "list"].includes(outer.parent.parent?.type ?? "") &&
-          !/[\n\r]/.test(source)
-        ) {
-          const m = /^\s*\|\s*(head|tail)(?:\s+-(?:n\s*)?(\d{1,5}))?\s*$/.exec(
-            rest,
-          );
-          if (m && Number(m[2] ?? 10) > 0)
-            result.display = {
-              command: source.slice(0, outer.endIndex),
-              [m[1]!]: Number(m[2] ?? 10),
-            };
-        }
-      }
       return result;
     } finally {
       tree.delete();
@@ -288,7 +242,8 @@ export async function analyzeShell(source: string): Promise<ShellEffects> {
 export function reviewEffects(e: ShellEffects) {
   return {
     uncertain: e.uncertain,
-    commands: e.commands.map(({ program, effect, dynamic }) => ({
+    commands: e.commands.map(({ program, effect, dynamic, startsAtRoot }) => ({
+      ...(startsAtRoot ? { startsAtRoot } : {}),
       program,
       effect,
       dynamic,

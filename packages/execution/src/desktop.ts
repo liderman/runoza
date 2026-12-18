@@ -94,6 +94,9 @@ export async function desktopLease(
     }
   };
   const executor: Executor = {
+    workspaceMembership(paths, signal) {
+      return rpc("workspace.contains", { paths }, signal);
+    },
     async temporary(id, request, signal) {
       if (id !== conversationId) throw new ExecutionError("FILE_PATH");
       const response = await rpc(

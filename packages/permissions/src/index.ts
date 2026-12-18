@@ -1,4 +1,4 @@
-import { evaluateOperation } from "./operation.ts";
+import { evaluateOperation, type ShellScope } from "./operation.ts";
 import { analyzeShell } from "./command-effects.ts";
 export { analyzeShell };
 export { inspectReviewer } from "./diagnostics.ts";
@@ -454,7 +454,7 @@ export async function attemptAutomaticApproval(
   actionId: string,
   key: string,
   signal: AbortSignal,
-  scratch?: { directory?: string },
+  scratch?: ShellScope,
 ) {
   const a = await actionFor(db, actionId);
   if (!a) {

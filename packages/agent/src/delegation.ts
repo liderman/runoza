@@ -20,7 +20,7 @@ import {
 } from "@runoza/providers";
 import { dataBlock, executionScope, outputLimit } from "./tool-output.ts";
 import { searchLocalTools } from "./agent-team-store.ts";
-import { currentClock } from "./turn-context.ts";
+import { codingClock, withClock, withEnvironment } from "./turn-context.ts";
 import { textEnd, sourcePages } from "./result-budget.ts";
 
 const names = ["Bob", "Ada", "Lin", "Max", "Iris", "Sam", "Kai", "Eva"];
@@ -462,6 +462,7 @@ export class AgentTeam {
       ...controls.map(o.bind),
     ];
     tools.push(o.bind(searchLocalTools(tools)));
+    const clock = codingClock(o.timeZone, task);
     const environment = [
       o.environment,
       "Agent " +
@@ -567,19 +568,17 @@ export class AgentTeam {
               if (!o.model.maxTokens) delete body.max_tokens;
               delete body.max_completion_tokens;
               if (Array.isArray(body.messages))
-                body.messages = [
-                  ...sourcePages(body.messages),
-                  {
-                    role: "system",
-                    content: [
-                      environment,
-                      currentClock(o.timeZone),
-                      box.status(),
-                    ]
+                body.messages = withClock(
+                  withEnvironment(
+                    sourcePages(body.messages),
+                    [environment, clock.live ? "" : clock()]
                       .filter(Boolean)
                       .join("\n"),
-                  },
-                ];
+                  ),
+                  [clock.live ? clock() : "", box.status()]
+                    .filter(Boolean)
+                    .join("\n"),
+                );
               finishPayload(body, context.messages, policy);
               const { fits, estimate, common } = meter(body);
               if (!fits) throw new ExecutionError("CONTEXT_LIMIT");
