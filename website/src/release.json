@@ -1,42 +1,42 @@
 {
-  "tag": "v0.1.0-alpha.68",
+  "tag": "v0.1.0-alpha.69",
   "origin": "http://127.0.0.1:3000",
   "assets": {
     "compose.yaml": {
       "bytes": 5518,
-      "sha256": "a9313d74f9551cd8b129b9c828557f9239e890772bebd97197663f6974e750f2"
+      "sha256": "8d8e05d558c863ae470a19c269c8f546e60dec1f8e9689aaaafe0b7c7d1cc04f"
     },
     "env.example": {
       "bytes": 2847,
       "sha256": "d9a53e2bd2c4a232814546a891fe6aa97a764f7e16f1cac866b8776e04f1a7bf"
     },
-    "Runoza-v0.1.0-alpha.68-linux-arm64.tar.gz": {
-      "bytes": 142939807,
-      "sha256": "2338048060a99c3fb68742968c4ff010fda530f53605bfff89b4ef81450e1935"
+    "Runoza-v0.1.0-alpha.69-linux-arm64.tar.gz": {
+      "bytes": 142940050,
+      "sha256": "b1685f0bee6d028834d8836396931adf93583487fba870167d9fddc175477f47"
     },
-    "Runoza-v0.1.0-alpha.68-linux-x64.tar.gz": {
-      "bytes": 141852673,
-      "sha256": "7e2761f5c9fbe16e97a2013d63be6125109b6a64ed6ce968c3db8c172190a517"
+    "Runoza-v0.1.0-alpha.69-linux-x64.tar.gz": {
+      "bytes": 141859210,
+      "sha256": "5dc501074120d4a886d374578458653c6c5214bca5af07239f63ceb7d02a251a"
     },
-    "Runoza-v0.1.0-alpha.68-mac-arm64.zip": {
-      "bytes": 139248573,
-      "sha256": "6f6c1650caee7aa4e662d59c089231c4986b0adf548e43abeb2c62e892b2977d"
+    "Runoza-v0.1.0-alpha.69-mac-arm64.zip": {
+      "bytes": 139248848,
+      "sha256": "e3561270236e0afd9db9b59e1a5f55a250a92d502064c61c6e292922ab14a045"
     },
-    "Runoza-v0.1.0-alpha.68-mac-x64.zip": {
-      "bytes": 143181735,
-      "sha256": "0459d4e10802ed2253c8aa8141f3123049e71e83a339703766a792de3b5e3e80"
+    "Runoza-v0.1.0-alpha.69-mac-x64.zip": {
+      "bytes": 143182002,
+      "sha256": "3e156b5623b0a6ddfe8d7605fc6e1eee26dd9ec499e4bb663aab9e833c2f7a71"
     },
-    "Runoza-v0.1.0-alpha.68-win-arm64.zip": {
-      "bytes": 188256529,
-      "sha256": "0fac092791c9201cc49394c09822a3f05e8da25cabcd035713473c7393de7a5f"
+    "Runoza-v0.1.0-alpha.69-win-arm64.zip": {
+      "bytes": 188274414,
+      "sha256": "2ed1f79c27375774a68c160d037ba12796156304c2088c00482f65e528cdb517"
     },
-    "Runoza-v0.1.0-alpha.68-win-x64.zip": {
-      "bytes": 190178029,
-      "sha256": "c545bbe19d67ec74b57c7aa4aa94b7abd7ddbb4b1b078a24a7c4ffc045d25041"
+    "Runoza-v0.1.0-alpha.69-win-x64.zip": {
+      "bytes": 190193022,
+      "sha256": "6cc446384a60fbab1a7c43f6893200ed399133f1f7a6040ab29b52cc1dd6adf2"
     },
     "SHA256SUMS.txt": {
       "bytes": 779,
-      "sha256": "e63d3f6838f29c54b679f728207ef5442a5d3eb05c6e9483ca94c43e1e8eb097"
+      "sha256": "4bc9c25f082bc02d63a52a96053b708663bc6b9ddda9e9e43999a93a61492f85"
     }
   }
 }
