@@ -34,7 +34,14 @@ process.on("message", (message) => {
     process.platform === "win32" ? "powershell.exe" : "/bin/sh",
     process.platform === "win32"
       ? ["-NoProfile", "-Command", message.command]
-      : ["-c", message.command],
+      : [
+          "-c",
+          // Parse the entire script before executing even the first line.
+          // PowerShell parses its -Command input as a single script block.
+          'if ! /bin/sh -n -c "$1"; then echo "SHELL_SYNTAX. Nothing executed. Correct the shell syntax and supply tool options as separate fields." >&2; exit 2; fi\nexec /bin/sh -c "$1"',
+          "/bin/sh",
+          message.command,
+        ],
     {
       cwd: message.root,
       env,
@@ -47,7 +54,7 @@ process.on("message", (message) => {
   timer = setTimeout(() => {
     failure ??= "EXECUTION_TIMEOUT";
     stop();
-  }, 60000);
+  }, message.timeoutMs);
   const data = (b) => {
     output += b.toString();
     if (output.length > 262144) {

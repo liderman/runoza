@@ -24,13 +24,16 @@ export function codeFixture(app: FastifyInstance) {
     const display = body.messages.some(
       (m) => m.role === "user" && String(m.content).includes("FILTER_VIEW"),
     );
+    const cycle = body.messages.some(
+      (m) => m.role === "user" && String(m.content).includes("PROGRESS_CYCLE"),
+    );
     const tool =
       String(body.tool_choice) !== "none" &&
       !refused &&
       !body.messages.some(
         (m) => m.role === "user" && String(m.content).includes("NO_TOOLS"),
       ) &&
-      step < (display ? 1 : 2)
+      step < (cycle ? 8 : display ? 1 : 2)
         ? {
             id: "call_" + step,
             type: "function",
@@ -70,6 +73,30 @@ export function codeFixture(app: FastifyInstance) {
     const readRecovery = body.messages.some(
       (m) => m.role === "user" && String(m.content).includes("READ_RECOVERY"),
     );
+    if (tool && cycle) {
+      tool.function =
+        step % 2 === 0
+          ? {
+              name: "plan_update",
+              arguments: JSON.stringify({
+                expectedVersion: step ? 1 : 0,
+                plan: {
+                  summary: "Measure",
+                  steps: [
+                    { id: "sample", title: "Sample", status: "in_progress" },
+                  ],
+                },
+              }),
+            }
+          : {
+              name: "execute",
+              arguments: JSON.stringify({
+                command: "printf sample",
+                timeout: 120000,
+                checkLabel: "Sample " + step,
+              }),
+            };
+    }
     if (tool && display) {
       tool.function = {
         name: "execute",

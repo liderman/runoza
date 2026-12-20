@@ -80,10 +80,19 @@ function createHost({ approve, pty, sources }) {
     running = new Map(),
     cancelled = new Set();
   let epoch = 0;
-  async function execute(root, command, id, conversation, nonInteractive) {
+  async function execute(
+    root,
+    command,
+    id,
+    conversation,
+    nonInteractive,
+    timeoutMs = 60000,
+  ) {
     const generation = epoch;
     if (typeof command !== "string" || command.length > 65536)
       throw Error("COMMAND_SIZE");
+    if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 600000)
+      throw Error("INVALID_COMMAND_TIMEOUT");
     if (!(await approve(root, command, nonInteractive)))
       throw Error("LOCAL_ACTION_DENIED");
     const dir = conversation
@@ -131,7 +140,7 @@ function createHost({ approve, pty, sources }) {
           reject(Error("EXECUTION_UNKNOWN"));
         }
       });
-      runner.send({ root, command });
+      runner.send({ root, command, timeoutMs });
     });
   }
   async function action(root, operation, p, id) {
@@ -178,6 +187,7 @@ function createHost({ approve, pty, sources }) {
         id,
         p.conversation,
         p.nonInteractive === true,
+        p.timeoutMs,
       );
     if (operation === "temp.files") {
       const directory = await temporaryDirectory(p.conversation);

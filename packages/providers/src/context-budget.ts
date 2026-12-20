@@ -1,6 +1,5 @@
 import { createHash } from "node:crypto";
-import { getEncoding, type Tiktoken } from "js-tiktoken";
-const encoders = new Map<string, Tiktoken>();
+import { countOrdinaryTokens } from "./token-count.ts";
 export const DEFAULT_CONTEXT_TOKENS = 131072;
 export const DEFAULT_OUTPUT_TOKENS = 8192;
 const positive = (n: unknown): n is number =>
@@ -28,13 +27,8 @@ export function countContextTokens(text: string, model: string): number {
   );
   const known = modern || /^(gpt-4(?:-|$)|gpt-3\.5-turbo)/.test(id);
   const name = modern ? "o200k_base" : "cl100k_base";
-  let encoder = encoders.get(name);
-  if (!encoder) {
-    encoder = getEncoding(name);
-    encoders.set(name, encoder);
-  }
-  // Treat token-looking user text literally; never reject it as a special token.
-  const count = encoder.encode(text, [], []).length;
+  // Treat token-looking user text literally.
+  const count = countOrdinaryTokens(text, name);
   return known ? count : Math.ceil(count * 1.2);
 }
 export function contextBudget(

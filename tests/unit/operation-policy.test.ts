@@ -258,3 +258,88 @@ test("working directory references are scoped by their position, never by runnin
     assert.equal((await check(input)).boundary, "OUTSIDE_REQUEST", input);
   }
 });
+
+test("scratch aliases inform review only in the same straight-line script", async () => {
+  const check = (input: string) =>
+    evaluateOperation({
+      tool: "execute",
+      input,
+      operations: null,
+      task: "Only local work inside this project is authorized.",
+      scratch: {},
+    });
+  for (const input of [
+    'dir="$RUNOZA_TMPDIR/copy"; mkdir -p "$dir"; cat "$dir/log"',
+    'set -e\nX="$RUNOZA_TMPDIR"\nY="$X/a"\necho yes > "$Y/output"',
+    'Z="$RUNOZA_TMPDIR/log"; cat < "$Z"',
+    'A="$RUNOZA_TMPDIR/copy"; cat > "$A/log" <<\\EOF\nok\nEOF\n',
+  ]) {
+    const policy = await check(input);
+    assert.equal(policy.boundary, null, input);
+    assert.equal(policy.requireReview, true);
+    assert.equal(policy.shell?.uncertain, true);
+  }
+  for (const input of [
+    'cat "$dir/log"',
+    'cat "$dir/log"; dir="$RUNOZA_TMPDIR"',
+    'dir="$RUNOZA_TMPDIR"; dir=/tmp; cat "$dir/log"',
+    'dir="$RUNOZA_TMPDIR"; unset dir; cat "$dir/log"',
+    'dir="$RUNOZA_TMPDIR"; read dir; cat "$dir/log"',
+    'dir="$RUNOZA_TMPDIR"; cat "$dir/../log"',
+    'dir="$RUNOZA_TMPDIR"; cat "$dir/log" >/tmp/leak',
+    'dir="$RUNOZA_TMPDIR"; cat "$dir/log" "$HOME/file"',
+    'dir="$RUNOZA_TMPDIR" echo hello; cat "$dir/log"',
+    'dir="$RUNOZA_TMPDIR" & cat "$dir/log"',
+    'if true; then dir="$RUNOZA_TMPDIR"; fi; cat "$dir/log"',
+    'dir="$RUNOZA_TMPDIR"; cat "$(echo "$dir")/log"',
+    'dir="$RUNOZA_TMPDIR"; cat "$dir/$(pwd)"',
+    'dir="$RUNOZA_TMPDIR"; echo ok > "$dir"; ls ..',
+    'dir="$RUNOZA_TMPDIR"; cat "$dir" | tee /tmp/log',
+  ])
+    assert.equal((await check(input)).boundary, "OUTSIDE_REQUEST", input);
+  assert.equal(
+    (await check('dir="$RUNOZA_TMPDIR"; rm -f "$dir/log"')).boundary,
+    "DESTRUCTIVE_COMMAND",
+  );
+});
+
+test("protecting a workspace still requires review of scratch writes and explicit opaque commands", async () => {
+  const check = (
+    input: string,
+    task = "Run compiler ./src --level=3. Do not edit the project or use network.",
+  ) =>
+    evaluateOperation({
+      task,
+      input,
+      tool: "execute",
+      operations: null,
+      scratch: {},
+    });
+  const local =
+    'D="$RUNOZA_TMPDIR/samples"\nmkdir -p "$D"\necho yes > "$D/status"\ncat "$D/status"';
+  for (const input of [local, "compiler ./src --level=3"]) {
+    const policy = await check(input);
+    assert.equal(policy.boundary, null, input);
+    assert.equal(policy.requireReview, true);
+  }
+  for (const input of [
+    local + "; echo x > repo",
+    local + "; touch other",
+    local + '; unknown "$D"',
+    "compiler ./src --level=2",
+    "compiler ./src",
+    local + "; git diff --output=local",
+    "compiler ./src --level=3 > x",
+    "compiler ./src --level=3 && touch x",
+  ]) {
+    assert.equal((await check(input)).boundary, "READ_ONLY_REQUEST", input);
+  }
+  for (const task of [
+    "Do not edit anything.",
+    "Ничего не меняй.",
+    "Do not edit the project. Do not write files.",
+    "Do not edit the project. Do not run any scripts.",
+  ]) {
+    assert.ok((await check(local, task)).boundary, task);
+  }
+});

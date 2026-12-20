@@ -1132,7 +1132,7 @@ async function executeRunInternal(
   const stop = () => controller.abort();
   let validateReferences: (() => Promise<void>) | undefined;
   let nextLeaseRefresh = 0;
-  const refresh = async () => {
+  const renew = async () => {
     await validateReferences?.();
     const ok = (
       await sql<{
@@ -1154,12 +1154,36 @@ async function executeRunInternal(
     } else if (run.mode === "code" && Date.now() >= nextLeaseRefresh) {
       // A long approval or a longer active budget must not strand a healthy
       // workspace at its initial lease duration. Never revive expired leases.
-      nextLeaseRefresh = Date.now() + 60000;
       await sql`UPDATE execution_environments e SET expires_at=now()+interval '15 minutes'
         FROM chat_runs r WHERE r.id=${id}::uuid AND r.status='running' AND r.lease=${lease}::uuid
           AND e.run_id=r.id AND e.state='leased' AND e.expires_at>now() AND e.expires_at<now()+interval '5 minutes'`.execute(
         db,
       );
+      nextLeaseRefresh = Date.now() + 60000;
+    }
+  };
+  let checking = 0;
+  let checkFailure: ProviderError | undefined;
+  const refresh = async () => {
+    controller.signal.throwIfAborted();
+    checking++;
+    try {
+      // Only the fenced, idempotent lease check can be retried. Never
+      // repeat an action, a model request, or an access denial here.
+      try {
+        await renew();
+      } catch (error) {
+        // A pool timeout can occur before PostgreSQL assigns a SQLSTATE.
+        // Bound retries by the idempotent operation, not driver error strings.
+        if (error instanceof ProviderError) throw error;
+        controller.signal.throwIfAborted();
+        await renew();
+      }
+    } catch (error) {
+      if (error instanceof ProviderError) throw error;
+      throw new ProviderError("RUN_CHECK_FAILED");
+    } finally {
+      checking--;
     }
   };
   try {
@@ -1238,9 +1262,16 @@ async function executeRunInternal(
         scope.project_id,
       );
     timer = setInterval(() => {
-      void refresh().catch(() => {
-        if (!deadlineExpired) lost = true;
-        stop();
+      // Never build a backlog of timer queries. Foreground operations
+      // still require a fresh access check, even during a slow heartbeat.
+      if (checking || controller.signal.aborted) return;
+      void refresh().catch((error: unknown) => {
+        if (controller.signal.aborted) return;
+        checkFailure =
+          error instanceof ProviderError
+            ? error
+            : new ProviderError("RUN_CHECK_FAILED");
+        controller.abort(checkFailure);
       });
     }, 1000);
     timer.unref();
@@ -1285,7 +1316,7 @@ async function executeRunInternal(
       run.project_instructions = await modelRecoveryInstructions(db, id);
     else if (durablePlan)
       run.project_instructions +=
-        "\n\nCurrent durable plan (update via plan_update; statuses are intent, not test evidence):\n" +
+        "\n\nCurrent durable plan (update via plan_update; statuses describe intent only):\n" +
         JSON.stringify(durablePlan);
     const sourceHash = contextSourceHash(history, run.project_instructions);
     const contextHistory = run.compaction_only ? history.slice(0, -1) : history;
@@ -1302,6 +1333,49 @@ async function executeRunInternal(
         run.coding_config?.microcompaction === true,
       run.mode === "code" && !run.compaction_only,
     );
+    // Providers may send many tiny deltas per second. Each durable event
+    // contains the full snapshot for SSE replay, so coalesce adjacent updates
+    // of one kind. Never buffer across a channel change, a tool or a turn.
+    type Channel = "message.delta" | "reasoning.delta";
+    let pendingChannel: Channel | undefined;
+    let publishing: Promise<void> | undefined;
+    const flush = async () => {
+      if (publishing) await publishing;
+      if (!pendingChannel) return;
+      const channel = pendingChannel;
+      pendingChannel = undefined;
+      publishing = runEvent(
+        db,
+        id,
+        channel,
+        channel === "message.delta" ? content : undefined,
+        undefined,
+        null,
+        null,
+        lease,
+        thoughts,
+      ).then((active) => {
+        if (!active) {
+          lost = true;
+          stop();
+          throw new ProviderError("RUN_CANCELLED");
+        }
+        lastFlush = Date.now();
+      });
+      try {
+        await publishing;
+      } finally {
+        publishing = undefined;
+      }
+    };
+    const publish = async (channel: Channel, snapshot: string) => {
+      signal.throwIfAborted();
+      if (pendingChannel && pendingChannel !== channel) await flush();
+      if (channel === "message.delta") content = snapshot;
+      else thoughts = snapshot;
+      pendingChannel = channel;
+      if (Date.now() - lastFlush >= 100) await flush();
+    };
     const generation = generationBudget(db, id, {
       lease,
       authorize: async () => {
@@ -1421,6 +1495,7 @@ async function executeRunInternal(
           }));
         },
         onTool: async (actionId) => {
+          await flush();
           if (
             !(await runEvent(
               db,
@@ -1437,38 +1512,12 @@ async function executeRunInternal(
           )
             throw new ExecutionError("RUN_CANCELLED");
         },
-        onThinking: async (text) => {
-          thoughts = text;
-          await runEvent(
-            db,
-            id,
-            "reasoning.delta",
-            undefined,
-            undefined,
-            null,
-            null,
-            lease,
-            thoughts,
-          );
-        },
         signal,
-        onText: async (text) => {
-          content = text;
-          if (
-            !(await runEvent(
-              db,
-              id,
-              "message.delta",
-              content,
-              undefined,
-              null,
-              null,
-              lease,
-            ))
-          )
-            throw new ExecutionError("RUN_CANCELLED");
-        },
+        onTurnEnd: flush,
+        onThinking: (text) => publish("reasoning.delta", text),
+        onText: (text) => publish("message.delta", text),
       });
+      signal.throwIfAborted();
       await runEvent(
         db,
         id,
@@ -1495,7 +1544,6 @@ async function executeRunInternal(
       db,
     );
     let completed = false;
-    let lastKind: "thinking" | "delta" | undefined;
     for await (const event of generate(
       c,
       run.model,
@@ -1513,68 +1561,13 @@ async function executeRunInternal(
       },
     )) {
       if (lost) throw new ProviderError("RUN_CANCELLED");
-      // Flush the previous kind before changing channels; otherwise buffered text
-      // could be persisted after a later thought (or the other way around).
-      if (
-        (event.type === "thinking" || event.type === "delta") &&
-        lastKind &&
-        event.type !== lastKind
-      ) {
-        if (
-          !(await runEvent(
-            db,
-            id,
-            "message.delta",
-            content,
-            undefined,
-            null,
-            null,
-            lease,
-            thoughts,
-          ))
-        )
-          throw new ProviderError("RUN_CANCELLED");
-      }
-      if (event.type === "thinking" || event.type === "delta")
-        lastKind = event.type;
+      signal.throwIfAborted();
       if (event.type === "thinking") {
-        thoughts += event.text;
-        if (Date.now() - lastFlush >= 100) {
-          await runEvent(
-            db,
-            id,
-            "reasoning.delta",
-            undefined,
-            undefined,
-            null,
-            null,
-            lease,
-            thoughts,
-          );
-          lastFlush = Date.now();
-        }
+        await publish("reasoning.delta", thoughts + event.text);
       } else if (event.type === "delta") {
-        content += event.text;
-        if (content.length > 2_000_000) throw new ProviderError("OUTPUT_LIMIT");
-        if (Date.now() - lastFlush >= 100) {
-          if (
-            !(await runEvent(
-              db,
-              id,
-              "message.delta",
-              content,
-              undefined,
-              null,
-              null,
-              lease,
-            ))
-          ) {
-            lost = true;
-            stop();
-            break;
-          }
-          lastFlush = Date.now();
-        }
+        if (content.length + event.text.length > 2_000_000)
+          throw new ProviderError("OUTPUT_LIMIT");
+        await publish("message.delta", content + event.text);
       } else {
         await prepareContext(
           [
@@ -1603,11 +1596,14 @@ async function executeRunInternal(
   } catch (e) {
     const code = deadlineExpired
       ? "AGENT_TIMEOUT"
-      : e instanceof ProviderError || e instanceof ExecutionError
-        ? e.code
-        : "PROVIDER_UNAVAILABLE";
+      : checkFailure
+        ? checkFailure.code
+        : e instanceof ProviderError || e instanceof ExecutionError
+          ? e.code
+          : "PROVIDER_UNAVAILABLE";
     if (
       !lost &&
+      !checkFailure &&
       e instanceof DeferredModelRetry &&
       !deadlineExpired &&
       (await queueModelRecovery(db, id, { lease, reason: code }))

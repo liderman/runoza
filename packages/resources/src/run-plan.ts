@@ -31,6 +31,20 @@ export async function writeRunPlan(
     expectedVersion < 0
   )
     fail(400, "PLAN_INVALID");
+  // Compare canonical content, independent of JSONB key order. Preserve
+  // ordering of steps and treat a blank optional reason as absent.
+  const normalize = (plan: PlanContent) => ({
+    summary: plan.summary.trim(),
+    steps: plan.steps.map((s) => ({
+      id: s.id,
+      title: s.title.trim(),
+      status: s.status,
+      ...(s.reason?.trim() ? { reason: s.reason.trim() } : {}),
+    })),
+  });
+  const next = normalize(content);
+  const same = (other: PlanContent) =>
+    JSON.stringify(normalize(other)) === JSON.stringify(next);
   const write = async (trx: Database) => {
     if (!runtime)
       await sql`SELECT c.id FROM conversations c JOIN chat_runs r ON r.conversation_id=c.id WHERE r.id=${runId}::uuid FOR UPDATE OF c`.execute(
@@ -59,26 +73,7 @@ export async function writeRunPlan(
         )
       ).rows[0];
       if (previous) {
-        if (
-          previous.content.summary !== content.summary.trim() ||
-          JSON.stringify(
-            previous.content.steps.map((s) => [
-              s.id,
-              s.title,
-              s.status,
-              s.reason ?? "",
-            ]),
-          ) !==
-            JSON.stringify(
-              content.steps.map((s) => [
-                s.id,
-                s.title.trim(),
-                s.status,
-                s.reason?.trim() ?? "",
-              ]),
-            )
-        )
-          fail(409, "PLAN_CONFLICT");
+        if (!same(previous.content)) fail(409, "PLAN_CONFLICT");
         return { ...previous.content, runId, version: previous.version };
       }
     } else if (
@@ -93,6 +88,7 @@ export async function writeRunPlan(
     const old = await readRunPlan(trx, runId);
     // Retained steps keep their order; status updates never reorder the plan.
     if (old) {
+      if (same(old)) return old;
       const ids = new Set(content.steps.map((s) => s.id));
       const retained = new Set(old.steps.map((s) => s.id));
       if (
@@ -107,15 +103,6 @@ export async function writeRunPlan(
       )
         fail(400, "PLAN_ORDER_INVALID");
     }
-    const next = {
-      summary: content.summary.trim(),
-      steps: content.steps.map((s) => ({
-        id: s.id,
-        title: s.title.trim(),
-        status: s.status,
-        ...(s.reason ? { reason: s.reason.trim() } : {}),
-      })),
-    };
     const version = expectedVersion + 1;
     await sql`INSERT INTO run_plan_versions(run_id,version,content,operation_id) VALUES (${runId}::uuid,${version},${JSON.stringify(next)}::jsonb,${runtime?.operationId ?? null})`.execute(
       trx,

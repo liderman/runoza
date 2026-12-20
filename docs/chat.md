@@ -147,7 +147,9 @@ The effective maximum output (manual setting, then catalog) is reserved and sent
 window. An additional 1% of the window (at least 128 tokens) is reserved for protocol
 overhead. Context and output settings are snapshotted when a run is queued.
 
-Input is counted locally with BPE (`js-tiktoken`): modern GPT/o-series identifiers use
+Local BPE counting uses the patterns and merge ranks from `js-tiktoken`. A priority
+queue updates only adjacent pairs after each merge to keep long words responsive.
+Modern GPT/o-series identifiers use
 o200k_base, older GPT identifiers use cl100k_base. Other/local models use cl100k_base
 with a 20% margin, which is an estimate, not their native tokenizer. Provider-side
 counting can differ. Literal special-token strings are treated as text.

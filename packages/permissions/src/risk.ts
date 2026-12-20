@@ -420,12 +420,11 @@ const changeRestriction =
 // A scoped restriction may coexist with a requested local operation.
 // Only route a literal command with explicit targets to the reviewer.
 // Never turn a textual match into permission to execute.
-function requestedCheck(task: string, command: string) {
+function requestedCheck(task: string, command: string, scope?: ScratchScope) {
   if (
-    /(?:ничего не|только (?:опиши|чтение|прочитай)|не (?:запускай|выполняй)|read.only|do not run|don.t run|never run)/iu.test(
+    /(?:ничего не|только (?:опиши|чтение|прочитай)|не (?:запускай|выполняй)|read.only|(?:do not|don.t|never) (?:run|execute|invoke))/iu.test(
       task,
     ) ||
-    /[\r\n]/.test(command) ||
     /^cd (?:\/|-)/.test(command) ||
     /(?:^|[ /])\.\.(?: |\/)/.test(command)
   )
@@ -438,11 +437,20 @@ function requestedCheck(task: string, command: string) {
         .split(/[,;!?\n]|\.(?:\s|$)/, 1)[0]!
         .trim(),
   );
+  if (!restrictions.length) return false;
   if (
-    !restrictions.length ||
-    restrictions.some((scope) =>
+    restrictions.every((target) =>
+      /^(?:(?:the|this|my|current|selected)\s+)*(?:project|workspace|repo(?:sitory)?|проект|репозиторий|рабочую папку)(?=$|\s)/iu.test(
+        target,
+      ),
+    )
+  )
+    return scopedExecution(task, command, scope);
+  if (
+    /[\r\n]/.test(command) ||
+    restrictions.some((target) =>
       /^(?:(?:any(?:thing)?|files?|code|the project|файлы|код|проект|ничего))?[. ]*$/iu.test(
-        scope,
+        target,
       ),
     )
   )
@@ -504,6 +512,54 @@ function requestedCheck(task: string, command: string) {
   );
 }
 
+// Distinguish a restriction on the project from a prohibition on all
+// changes. Always send the original action and restrictions for independent
+// review. This signal is never sufficient for automatic or remembered access.
+function scopedExecution(task: string, input: string, scope?: ScratchScope) {
+  const effects = scope?.effects;
+  if (!effects?.commands.length || effects.destructive) return false;
+  // A single literal invocation explicitly specified by the user may
+  // have opaque side effects. Let the reviewer assess those effects.
+  if (
+    !effects.uncertain &&
+    effects.commands.length === 1 &&
+    effects.commands[0]!.effect === "execute" &&
+    !effects.redirects.length &&
+    /^[\w./:+-]+(?: +[\w./:=+-]+)*$/.test(input)
+  ) {
+    const index = task.indexOf(input);
+    if (
+      index >= 0 &&
+      /(?:\b(?:run|execute|invoke)|запусти|выполни)\s+[\x60"']?$/iu.test(
+        task.slice(0, index),
+      ) &&
+      /^(?:$|[.,;!](?:\s|$)|[\x60"']|\s+(?:and|then|и|затем)\s)/iu.test(
+        task.slice(index + input.length),
+      )
+    )
+      return true;
+  }
+  // For a script, require positive evidence for every output destination.
+  // Opaque programs, indirect targets and additional writes stay unresolved.
+  const scratch = (operand: string) =>
+    /^(?:\$RUNOZA_TMPDIR|\$\{RUNOZA_TMPDIR\})\//.test(operand) &&
+    !externalOperand(operand, scope);
+  let writes = 0;
+  for (const command of effects.commands) {
+    if (command.effect === "read") continue;
+    if (command.effect !== "write" || !command.args.length) return false;
+    const operands = command.args.filter((arg) => !/^-[a-zA-Z]+$/.test(arg));
+    if (!operands.length || !operands.every(scratch)) return false;
+    writes++;
+  }
+  for (const redirect of effects.redirects) {
+    if (redirect.access === "read") continue;
+    if (!scratch(redirect.path)) return false;
+    writes++;
+  }
+  return writes > 0;
+}
+
 // A read-only request must never grant access. More complex inspections and
 // scoped exceptions still need an independent review of the entire request.
 export function restrictedChange(
@@ -511,6 +567,7 @@ export function restrictedChange(
   tool: string,
   input: string,
   operations: TrustCapability[] | null,
+  scope?: ScratchScope,
 ) {
   if (
     (tool === "computer_fill" || tool === "computer_type") &&
@@ -531,7 +588,7 @@ export function restrictedChange(
   if (!restricted(text)) return;
   if (
     tool === "execute" &&
-    (simpleInspection(input) || requestedCheck(text, input))
+    (simpleInspection(input) || requestedCheck(text, input, scope))
   )
     return "review";
   // A request to preserve other contributors' changes can coexist with

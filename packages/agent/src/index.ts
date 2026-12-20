@@ -115,6 +115,7 @@ import {
 } from "./workspace-tools.ts";
 import {
   InspectionHistory,
+  ActionCycles,
   inspectionSequence,
   inspectionTarget,
   loopDecision,
@@ -274,6 +275,7 @@ import { sql, type Database } from "@runoza/db";
 import { projectAccess, extractText } from "@runoza/resources";
 import type { StorageService } from "@runoza/storage";
 import {
+  maxCommandTimeout,
   CommandOutcomeUnknown,
   ExecutionError,
   McpError,
@@ -310,6 +312,7 @@ export interface RuntimeInput {
   signal: AbortSignal;
   onText(text: string): Promise<void>;
   onThinking?(text: string): Promise<void>;
+  onTurnEnd?(): Promise<void>;
   onTool?(actionId: string): Promise<void>;
   takeInputs?(): Promise<import("@earendil-works/pi-ai").UserMessage[]>;
   maxSteps?: number;
@@ -736,9 +739,10 @@ export class PiAgentRuntime implements AgentRuntime {
       "runoza.prompt_version": config?.promptVersion ?? "legacy-v1",
     });
     const inspections = new InspectionHistory();
+    const cycles = new ActionCycles();
     const childGuards = new Map<
       string,
-      { inspections: InspectionHistory; loop: LoopState }
+      { inspections: InspectionHistory; cycles: ActionCycles; loop: LoopState }
     >();
     // A turn has one stable read schema. No classifier inferred from user prose.
     const renderSource =
@@ -900,7 +904,7 @@ export class PiAgentRuntime implements AgentRuntime {
                   : name === "skills_copy"
                     ? "Copy a skill resource into the workspace without executing it. Binary supported up to 10 MiB."
                     : name === "execute"
-                      ? "Run a shell command from the workspace root. Each call starts there. The exit code belongs to the whole command, which may mask an earlier failure. Use output.head or output.tail to limit displayed lines without altering the command."
+                      ? "Run a shell script. Each call starts in the workspace root. Use relative paths; no initial cd needed. Pass timeout separately in milliseconds. The exit code belongs to the whole command, which may mask an earlier failure. Use output.head or output.tail to limit displayed lines without altering the command."
                       : name === "write_file"
                         ? "Write UTF-8, up to 60000 bytes per chunk. Omit expectedHash. Unread paths are create-only. Read before replacing, appending or splicing. Use append=true or offset with deleteCount. Omitting both range and append replaces the file."
                         : name === "read_file"
@@ -1043,6 +1047,13 @@ export class PiAgentRuntime implements AgentRuntime {
                             },
                             ...(name === "execute"
                               ? {
+                                  timeout: {
+                                    type: "integer",
+                                    minimum: 1,
+                                    maximum: maxCommandTimeout,
+                                    description:
+                                      "Command time limit in milliseconds, e.g. 120000 for two minutes. Default 60000. The run deadline still applies.",
+                                  },
                                   output: {
                                     type: "object",
                                     description:
@@ -1320,6 +1331,17 @@ export class PiAgentRuntime implements AgentRuntime {
                 isError: true,
               };
             }
+            if (name === "execute" && (value.includes("\0") || !value.trim()))
+              return {
+                content: [
+                  {
+                    type: "text",
+                    text: "Invalid command. Provide a nonempty shell script without NUL characters.",
+                  },
+                ],
+                isError: true,
+                details: { notDispatched: true },
+              };
             const checkLabel =
               name === "execute" &&
               (args as { checkLabel?: string }).checkLabel &&
@@ -2038,9 +2060,11 @@ export class PiAgentRuntime implements AgentRuntime {
                 mutationStarted = name === "execute";
                 r = await lease!.executor.execute(
                   name === "execute"
-                    ? "cd " +
-                        quote(lease!.cwd ?? "/tmp/workspace") +
-                        " && " +
+                    ? (initialScope.desktop_workspace_id
+                        ? ""
+                        : "cd " +
+                          quote(lease!.cwd ?? "/tmp/workspace") +
+                          " && ") +
                         (await shellPrefix()) +
                         value
                     : artifactCommand(value, lease!.cwd ?? "/tmp/workspace"),
@@ -2052,6 +2076,9 @@ export class PiAgentRuntime implements AgentRuntime {
                         db,
                       );
                   },
+                  name === "execute"
+                    ? { timeout: (args as { timeout?: number }).timeout }
+                    : undefined,
                 );
               }
               let fileId: string | null = null;
@@ -2294,20 +2321,32 @@ export class PiAgentRuntime implements AgentRuntime {
             const scope = await authorized("code");
             const a = args as { expectedVersion: number; plan: PlanContent };
             try {
+              const expected = planVersion === 0 ? 0 : a.expectedVersion;
               const plan = await writeRunPlan(
                 db,
                 input.id,
                 // Only an empty run can start at zero. The locked write still
                 // rejects a concurrent creation and every stale update.
-                planVersion === 0 ? 0 : a.expectedVersion,
+                expected,
                 a.plan,
                 { lease: scope.lease, operationId: callId },
               );
               planVersion = plan.version;
               await authorized("code");
               return {
-                content: [dataBlock(plan)],
-                details: {},
+                content: [
+                  dataBlock(
+                    plan.version === expected
+                      ? {
+                          version: plan.version,
+                          unchanged: true,
+                          message:
+                            "Already saved. Only update the plan when its contents change.",
+                        }
+                      : plan,
+                  ),
+                ],
+                details: { unchangedPlan: plan.version === expected },
               };
             } catch (error) {
               const current = await readRunPlan(db, input.id);
@@ -2452,6 +2491,7 @@ export class PiAgentRuntime implements AgentRuntime {
                   if (owner && !childGuards.has(owner.name))
                     childGuards.set(owner.name, {
                       inspections: new InspectionHistory(),
+                      cycles: new ActionCycles(),
                       loop: {},
                     });
                   const guard = owner ? childGuards.get(owner.name) : undefined;
@@ -2497,6 +2537,24 @@ export class PiAgentRuntime implements AgentRuntime {
                       }
                     }
                   } else inspected.advance(tool.name, dispatched);
+                  const advice = (guard?.cycles ?? cycles).feedback(
+                    tool.name,
+                    args[1],
+                    (result.details as { actionId: string }).actionId,
+                    result.isError === true,
+                    details.unchangedPlan === true,
+                  );
+                  if (
+                    advice &&
+                    (target === undefined || tool.name === "execute")
+                  )
+                    result = {
+                      ...result,
+                      content: [
+                        ...result.content,
+                        { type: "text", text: advice },
+                      ],
+                    };
                   const next = loopDecision(
                     guard?.loop ?? loop,
                     signature,
@@ -2817,6 +2875,10 @@ export class PiAgentRuntime implements AgentRuntime {
           maxDepth,
           limits,
           prepare: input.prepareChildContext,
+          onInput: (name) => {
+            if (name === "main") cycles.clear();
+            else childGuards.get(name)?.cycles.clear();
+          },
           onRestart: (name) => {
             childGuards.delete(name);
           },
@@ -3602,6 +3664,7 @@ export class PiAgentRuntime implements AgentRuntime {
               JSON.stringify(additions),
             );
             inspections.clear();
+            cycles.clear();
           }
           for (const addition of additions) agent.steer(addition);
           await team?.finish(
@@ -3741,6 +3804,7 @@ export class PiAgentRuntime implements AgentRuntime {
           }
           possibleEcho = "";
           startOfTurn = true;
+          await input.onTurnEnd?.();
           if (e.message.stopReason === "length") fatal = "OUTPUT_LIMIT";
           const u = e.message.usage;
           if (u.totalTokens > 0) {

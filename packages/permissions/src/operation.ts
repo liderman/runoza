@@ -67,7 +67,13 @@ export async function evaluateOperation(op: Operation) {
     else if (op.control && excludesControl(task, op.control))
       boundary = "READ_ONLY_REQUEST";
     else {
-      const restriction = restrictedChange(task, tool, input, operations);
+      const restriction = restrictedChange(
+        task,
+        tool,
+        input,
+        operations,
+        scope,
+      );
       if (restriction === "human") boundary = "READ_ONLY_REQUEST";
       requireReview ||= restriction === "review";
     }

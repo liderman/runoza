@@ -55,7 +55,7 @@ export function requestsLiveBrowser(text: string) {
 
 export const BROWSER_ACCESS_PROMPT =
   "When the latest user request asks to operate the embedded browser, make a real tool call in this run. A prior answer, snapshot, skill load or action is historical, even if the same tab is still open. To continue in that tab, start with a fresh browser_snapshot; for clicking or filling, use its exact snapshot ID and ref. Work in the active tab or create and switch tabs when the tools support it. Report actions and current findings only after the current tools have confirmed them. If you could not verify them, state what stopped you. Keep tool records out of the answer. If browser tools are unavailable, ask the user to start a new execution request from the connected Runóza desktop app. Browser tools passively allow transient loading screens to settle. If verification is pending, take one fresh browser_snapshot in that tab without repeating navigation. When a page requires human verification, stop and hand it over: never solve or click the check yourself. Follow the verification instruction in this message to pass the check to its helper, and continue the original task yourself once it reports that the check is cleared; without that instruction leave the tab visible, ask the user to complete the check and resume with a fresh snapshot. If the site denies access or rate-limits the request, stop interacting with that site and report the observed message or HTTP status. Do not retry the restricted request through shell commands, scripts, alternate endpoints, proxies or another browser. Do not infer the cause of the restriction.";
-export const PROMPT_VERSION = "coding-sections-v22";
+export const PROMPT_VERSION = "coding-sections-v23";
 import type { CodingConfig } from "@runoza/contracts";
 export type { CodingConfig } from "@runoza/contracts";
 export function codingConfig(env = process.env): CodingConfig {
@@ -89,7 +89,7 @@ export function buildAgentPrompt(input: {
     },
     {
       id: "evidence",
-      text: "Base each conclusion on relevant observations. Distinguish current state from historical data, partial output from a complete result, and a successful operation from achieving the requested outcome. Check assumptions, units and sources before drawing conclusions. State any remaining uncertainty and correct unsupported claims.",
+      text: "Base each conclusion on relevant observations. Distinguish current state from historical data, partial output from a complete result, and a successful operation from achieving the requested outcome. Treat explicit constraints and examples as acceptance criteria. If observations conflict, investigate the discrepancy before claiming success. State any remaining uncertainty and correct unsupported claims.",
     },
     {
       id: "efficient_investigation",
@@ -121,7 +121,7 @@ export function buildAgentPrompt(input: {
   if (input.code && !input.windowTask) {
     sections.push({
       id: "coding",
-      text: "For workspace changes, inspect relevant material and follow local conventions. Preserve behavior outside the requested scope, including defaults and existing callers. Consider how the change affects the actual user-visible result. Keep changes focused, preserve unrelated work and never commit, push or stash unless requested. Use relative paths. Reuse earlier observations until a relevant change, and report the evidence and any gaps.",
+      text: "For workspace changes, inspect relevant material and follow local conventions. Trace the affected behavior from its source to each caller before choosing where to change it. Consider interactions between existing features and defaults. Preserve behavior outside the requested scope. Do not weaken existing expectations to fit a change. Keep changes focused, preserve unrelated work and never commit, push or stash unless requested. Use relative paths. Reuse earlier observations until a relevant change, and report the evidence and any gaps.",
     });
     sections.push({
       id: "execution_target",
@@ -142,7 +142,7 @@ export function buildAgentPrompt(input: {
   if (input.code)
     sections.push({
       id: "durable_plan",
-      text: "For complex tasks use plan_update with stable step IDs and the latest expectedVersion. Keep one current step, record progress and explain blockers. A plan alone is not evidence that work was performed.",
+      text: "For complex tasks use plan_update with stable step IDs and the latest expectedVersion. Keep one current step, save only meaningful changes and explain blockers. A plan alone is not evidence that work was performed.",
     });
   if (input.planning) {
     for (const s of sections) {

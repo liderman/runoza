@@ -285,6 +285,8 @@ export const chatDictionaries = {
       "Generation was interrupted by a worker restart. The saved text is available; you can retry.",
     STREAM_INTERRUPTED: "The provider interrupted the response. You can retry.",
     RUN_CANCELLED: "Response stopped.",
+    RUN_CHECK_FAILED:
+      "The server could not confirm the run is still active. Check the last action before retrying.",
     RATE_LIMITED: "Too many requests. Please wait and try again.",
     UNAUTHENTICATED: "Your session expired. Sign in again.",
     FORBIDDEN: "Access denied.",
@@ -583,6 +585,8 @@ export const chatDictionaries = {
       "Генерация прервана перезапуском обработчика. Полученный текст сохранён; можно повторить запрос.",
     STREAM_INTERRUPTED: "Провайдер прервал ответ. Можно повторить запрос.",
     RUN_CANCELLED: "Ответ остановлен.",
+    RUN_CHECK_FAILED:
+      "Сервер не смог проверить состояние запуска. Перед повтором проверьте последнее действие.",
     RATE_LIMITED: "Слишком много запросов. Подождите и повторите попытку.",
     UNAUTHENTICATED: "Сессия истекла. Войдите снова.",
     FORBIDDEN: "Нет доступа.",

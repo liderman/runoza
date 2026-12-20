@@ -13,6 +13,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { sql, type Database } from "@runoza/db";
 import {
   ExecutionError,
+  commandTimeout,
   type Executor,
   type EnvironmentLease,
   type TerminalConnection,
@@ -55,15 +56,17 @@ export async function desktopLease(
     operation: string,
     payload: unknown,
     signal: AbortSignal,
+    lifetimeMs = 70_000,
   ) => {
     await check();
     signal.throwIfAborted();
     const id = randomUUID();
-    await sql`INSERT INTO desktop_jobs(id,device_id,workspace_id,conversation_id,operation,payload) VALUES (${id}::uuid,${scope.device_id}::uuid,${scope.workspace_id}::uuid,${conversationId}::uuid,${operation},${JSON.stringify(payload)}::jsonb)`.execute(
+    const deadline = performance.now() + lifetimeMs;
+    await sql`INSERT INTO desktop_jobs(id,device_id,workspace_id,conversation_id,operation,payload,expires_at) VALUES (${id}::uuid,${scope.device_id}::uuid,${scope.workspace_id}::uuid,${conversationId}::uuid,${operation},${JSON.stringify(payload)}::jsonb, now()+${lifetimeMs} * interval '1 millisecond')`.execute(
       db,
     );
     try {
-      for (let i = 0; i < 700; i++) {
+      for (let i = 0; performance.now() < deadline; i++) {
         signal.throwIfAborted();
         await check();
         const j = (
@@ -175,15 +178,22 @@ export async function desktopLease(
         signal,
       );
     },
-    async execute(command, signal, onOutput) {
+    async execute(command, signal, onOutput, shell) {
+      const timeoutMs = commandTimeout(shell);
       return inSpan(
         "executor.execute",
         { "runoza.target": "desktop" },
         async () => {
           const r = await rpc(
             "execute",
-            { command, conversation: conversationId, ...interaction },
+            {
+              command,
+              conversation: conversationId,
+              ...interaction,
+              ...(shell ? { timeoutMs } : {}),
+            },
             signal,
+            Math.max(70_000, timeoutMs + 10_000),
           );
           if (Number.isSafeInteger(r.durationMs) && r.durationMs >= 0)
             recordMetrics({ "runoza.command_ms": r.durationMs });

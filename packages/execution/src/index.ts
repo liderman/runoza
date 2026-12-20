@@ -25,6 +25,27 @@ export type { WorkspaceEntry, WorkspaceFile } from "./files.ts";
 import { randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 import { sql, type Database } from "@runoza/db";
+// The command is a single quoted argument, never parsed by the outer
+// shell. Use the same interpreter for syntax validation and dispatch.
+// $0 is /bin/sh on a normal terminal, bash on a per-user terminal.
+export function checkedShellCommand(command: string) {
+  const script = "'" + command.replaceAll("'", "'\\''") + "'";
+  return (
+    "set -- " +
+    script +
+    "\n" +
+    'if ! "$0" -n -c "$1"; then echo "SHELL_SYNTAX. Nothing executed. Correct the shell syntax and supply tool options as separate fields." >&2; exit 2; fi\n' +
+    'exec "$0" -c "$1"'
+  );
+}
+export const maxCommandTimeout = 600_000;
+export type ShellOptions = { timeout?: number };
+export function commandTimeout(options?: ShellOptions) {
+  const ms = options?.timeout ?? 60_000;
+  if (!Number.isSafeInteger(ms) || ms < 1 || ms > maxCommandTimeout)
+    throw new ExecutionError("INVALID_COMMAND_TIMEOUT");
+  return ms;
+}
 export interface CommandResult {
   environment?: string;
   output: string;
@@ -144,6 +165,7 @@ export interface Executor {
     command: string,
     signal: AbortSignal,
     onOutput: (text: string) => Promise<void>,
+    shell?: ShellOptions,
   ): Promise<CommandResult>;
 }
 export interface EnvironmentLease {
@@ -482,12 +504,18 @@ export class OpenTerminalAdapter implements Executor {
     command: string,
     signal: AbortSignal,
     onOutput: (text: string) => Promise<void>,
+    shell?: ShellOptions,
   ) {
     return inSpan(
       "executor.execute",
       { "runoza.target": "server" },
       async () => {
-        const result = await this.executeInternal(command, signal, onOutput);
+        const result = await this.executeInternal(
+          shell ? checkedShellCommand(command) : command,
+          signal,
+          onOutput,
+          commandTimeout(shell),
+        );
         if (result.exitCode !== 0) failure("COMMAND_FAILED");
         return result;
       },
@@ -497,12 +525,13 @@ export class OpenTerminalAdapter implements Executor {
     command: string,
     signal: AbortSignal,
     onOutput: (text: string) => Promise<void>,
+    timeoutMs: number,
   ) {
     await this.check();
     signal.throwIfAborted();
     let id: string | undefined,
       output = "";
-    const deadline = AbortSignal.timeout(60000);
+    const deadline = AbortSignal.timeout(timeoutMs);
     const limit = AbortSignal.any([signal, deadline]);
     try {
       let r = await this.api(

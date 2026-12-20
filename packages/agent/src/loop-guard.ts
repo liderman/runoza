@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+
 export interface LoopState {
   signature?: string;
   failures?: number;
@@ -27,6 +29,70 @@ export function stableInput(value: unknown): string {
       "}"
     );
   return JSON.stringify(value) ?? "null";
+}
+
+// A successful call can produce different output even in a tight loop
+// (clocks, durations, counters). Compare inputs, never cache or skip a call.
+// Keep a bounded, per-agent history of digests and durable result references.
+export class ActionCycles {
+  private calls: { key: string; id: string }[] = [];
+  private announced = false;
+  private unchangedPlans = 0;
+  clear() {
+    this.calls = [];
+    this.announced = false;
+    this.unchangedPlans = 0;
+  }
+  feedback(
+    tool: string,
+    input: unknown,
+    id: string,
+    failed: boolean,
+    unchangedPlan: boolean,
+  ) {
+    if (failed || tool === "browser_wait" || tool === "wait_for_agent") {
+      this.clear();
+      return;
+    }
+    if (tool === "plan_update") {
+      if (!unchangedPlan) this.clear();
+      else if (++this.unchangedPlans === 3)
+        return "The plan has not changed in three updates. Use the existing plan to continue or report the result.";
+      return;
+    }
+    this.unchangedPlans = 0;
+    // Display options and labels do not change what the shell runs.
+    const action =
+      tool === "execute" ? (input as { command: string }).command : input;
+    const key = createHash("sha256")
+      .update(stableInput([tool, action]))
+      .digest("hex");
+    const cycle = this.observe(key, id);
+    if (!cycle) return;
+    return (
+      "Repeated successful tool sequence (" +
+      cycle.period +
+      " calls per cycle). Prior results for this action: " +
+      cycle.previous.join(", ") +
+      ". Compare what changed. If waiting for a change, allow time for it. Otherwise reuse the evidence and address a remaining requirement or answer now."
+    );
+  }
+  observe(key: string, id: string) {
+    const calls = this.calls;
+    calls.push({ key, id });
+    if (calls.length > 12) calls.shift();
+    for (let period = 1; period * 3 <= calls.length; period++) {
+      const tail = calls.slice(-3 * period);
+      if (tail.some((call, i) => call.key !== tail[i % period]!.key)) continue;
+      if (this.announced) return;
+      this.announced = true;
+      return {
+        period,
+        previous: [tail[period - 1]!.id, tail[2 * period - 1]!.id],
+      };
+    }
+    this.announced = false;
+  }
 }
 
 // Measure only repository inspection, never browser waits, test retries or

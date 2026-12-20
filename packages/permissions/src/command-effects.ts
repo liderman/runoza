@@ -78,6 +78,8 @@ function classify(program: string, args: string[]): Effect {
         ].includes(verb ?? "")
       )
         return "discard";
+      if (args.slice(i).some((arg) => /^--output(?:=|$)/.test(arg)))
+        return "write";
       if (
         [
           "status",
@@ -143,14 +145,100 @@ function classify(program: string, args: string[]): Effect {
       return "execute";
   }
 }
-function invocation(n: Node): Invocation {
+// Resolve only single-assignment aliases of the host's scratch root. Only
+// use these as operands in the scope check, never to rewrite a command or
+// qualify for a remembered grant. Do not execute shell expansions.
+function scratchAliases(root: Node) {
+  const aliases = new Map<string, { value: string; after: number }>();
+  const expansion =
+    /^\$(?:\{([a-zA-Z_]\w*)\}|([a-zA-Z_]\w*))((?:\/[\p{L}\p{N}_.-]+)*\/?)$/u;
+  const resolve = (node: Node) => {
+    if (node.type === "raw_string") return;
+    const match = expansion.exec(literal(node.text));
+    if (!match) return;
+    const name = match[1] ?? match[2]!;
+    const suffix = match[3]!;
+    if (suffix.split("/").some((part) => part === "." || part === "..")) return;
+    if (name === "RUNOZA_TMPDIR") return "$RUNOZA_TMPDIR" + suffix;
+    const alias = aliases.get(name);
+    if (
+      alias &&
+      alias.after < node.startIndex &&
+      alias.value.length + suffix.length <= 1024
+    )
+      return alias.value + suffix;
+  };
+  if (!root.text.includes("RUNOZA_TMPDIR")) return;
+  const assignments = root.descendantsOfType("variable_assignment");
+  if (!assignments.length || assignments.length > 32) return;
+  // Ambiguous control flow, substitutions, shell state mutations or an
+  // assignment scoped to one invocation invalidate the inference.
+  if (
+    root.descendantsOfType([
+      "if_statement",
+      "case_statement",
+      "for_statement",
+      "while_statement",
+      "function_definition",
+      "subshell",
+      "command_substitution",
+      "process_substitution",
+      "arithmetic_expansion",
+      "arithmetic_command",
+      "unset_command",
+      "declaration_command",
+    ]).length ||
+    root
+      .descendantsOfType("command_name")
+      .some(
+        (n) =>
+          n &&
+          (!/^[\w./+-]+$/.test(n.text) ||
+            /^(?:\.|eval|source|read|readarray|mapfile|let|trap|typeset|declare|export|unset|alias|printf|builtin)$/.test(
+              n.text,
+            )),
+      ) ||
+    root
+      .descendantsOfType("expansion")
+      .some((n) => n && !expansion.test(n.text))
+  )
+    return;
+  const seen = new Set<string>();
+  for (const assignment of assignments) {
+    if (
+      !assignment ||
+      assignment.parent?.type !== "program" ||
+      assignment.nextSibling?.type === "&"
+    )
+      return;
+    const name = assignment.childForFieldName("name")?.text;
+    const value = assignment.childForFieldName("value");
+    if (
+      !name ||
+      !value ||
+      !assignment.text.startsWith(name + "=") ||
+      seen.has(name) ||
+      ["RUNOZA_TMPDIR", "PWD", "OLDPWD", "IFS", "PATH", "CDPATH"].includes(name)
+    )
+      return;
+    seen.add(name);
+    const resolved = resolve(value);
+    if (resolved)
+      aliases.set(name, { value: resolved, after: assignment.endIndex });
+  }
+  return aliases.size ? resolve : undefined;
+}
+function invocation(
+  n: Node,
+  resolve?: (node: Node) => string | undefined,
+): Invocation {
   const name = n.childForFieldName("name");
   const words = [
     literal(name?.text ?? ""),
     ...n
       .childrenForFieldName("argument")
       .filter((a) => a !== null)
-      .map((a) => literal(a.text)),
+      .map((a) => resolve?.(a) ?? literal(a.text)),
   ];
   let program = executable(words.shift()!);
   while (wrappers.has(program) && words.length) {
@@ -191,7 +279,8 @@ export async function analyzeShell(source: string): Promise<ShellEffects> {
       if (root.hasError) return result;
       const nodes = root.descendantsOfType("command").filter((n) => n !== null);
       if (!nodes.length || nodes.length > 256) return result;
-      const calls = nodes.map(invocation);
+      const resolve = scratchAliases(root);
+      const calls = nodes.map((n) => invocation(n, resolve));
       // Only a literal initial change to the inherited working directory
       // is a known no-op. No shell substitution is ever evaluated here.
       const first = nodes[0]!,
@@ -206,6 +295,7 @@ export async function analyzeShell(source: string): Promise<ShellEffects> {
         call.startsAtRoot = true;
       result.commands = calls;
       result.uncertain =
+        !!resolve ||
         calls.some(
           (c) =>
             c.dynamic ||
@@ -227,7 +317,7 @@ export async function analyzeShell(source: string): Promise<ShellEffects> {
         if (!target || /^\d*[<>]&\d+$/.test(r.text)) continue;
         result.redirects.push({
           access: /^\d*</.test(r.text) ? "read" : "write",
-          path: literal(target.text),
+          path: resolve?.(target) ?? literal(target.text),
         });
       }
       return result;

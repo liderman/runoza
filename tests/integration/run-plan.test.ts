@@ -436,6 +436,28 @@ test(
             (await writeRunPlan(db, f.run.id, 0, plan, runtime)).version,
             1,
           );
+          const unchanged = await writeRunPlan(
+            db,
+            f.run.id,
+            1,
+            {
+              ...plan,
+              summary: " " + plan.summary + " ",
+              steps: plan.steps.map((s) => ({ ...s, title: s.title + " " })),
+            },
+            { lease, operationId: "no-change" },
+          );
+          assert.deepEqual(unchanged, await readRunPlan(db, f.run.id));
+          assert.equal(unchanged.version, 1);
+          await assert.rejects(() =>
+            writeRunPlan(
+              db,
+              f.run.id,
+              1,
+              { ...plan, summary: "Changed" },
+              runtime,
+            ),
+          );
           await assert.rejects(() =>
             writeRunPlan(db, f.run.id, 0, plan, {
               lease,

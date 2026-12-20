@@ -1205,6 +1205,51 @@ test(
         },
       );
       await t.test(
+        "unchanged plans cannot hide successful cycles and the runtime never skips a requested command",
+        async () => {
+          await replenish();
+          const seen: number[] = [];
+          const executor = new FakeExecutor();
+          const execute = executor.execute.bind(executor);
+          Object.assign(executor, {
+            async execute(
+              ...args: Parameters<
+                import("@runoza/execution").Executor["execute"]
+              >
+            ) {
+              if (args[3]) {
+                seen.push(args[3].timeout!);
+                return { output: "Sample " + seen.length, exitCode: 0 };
+              }
+              return execute(args[0], args[1], args[2]);
+            },
+          });
+          const agent = new PiAgentRuntime(
+            db,
+            new PostgresEnvironmentProvider(db, [config], () => executor),
+            storage,
+            key,
+          );
+          const r = await run("full", "PROGRESS_CYCLE");
+          await executeRun(db, key, r.id, agent);
+          const snapshot = await call("/conversations/" + r.conversation_id);
+          assert.equal(
+            snapshot.runs[0].status,
+            "completed",
+            snapshot.runs[0].error_code,
+          );
+          assert.equal(snapshot.runs[0].plan_version, 1);
+          assert.deepEqual(seen, [120000, 120000, 120000, 120000]);
+          const payload = JSON.stringify(modelPayloads.at(-1)?.messages);
+          assert.equal(
+            payload.match(/Repeated successful tool sequence/g)?.length,
+            1,
+          );
+          assert.match(payload, /Sample 4/);
+          assert.match(payload, /Already saved/);
+        },
+      );
+      await t.test(
         "general tool execution never infers an implementation gap or rewrites the final answer",
         async () => {
           await replenish();

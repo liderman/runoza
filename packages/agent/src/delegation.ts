@@ -112,6 +112,7 @@ type Settings = {
   ) => Promise<import("@runoza/providers").ContextMessage[]>;
   limits: AgentLimits;
   onRestart: (name: string) => void;
+  onInput?: (name: string) => void;
   account: (usage: Usage) => void;
   estimate?: (input: number, common: number) => void;
   environment: string;
@@ -295,6 +296,7 @@ export class AgentTeam {
     const inputs: UserMessage[] = [];
     const limit = outputLimit(box.depth);
     let used = 0;
+    if (box.inbox.length) this.options.onInput?.(box.name);
     for (const n of box.inbox.splice(0)) {
       let body = n.body;
       if (used + body.length > limit) body = await this.options.save(body);

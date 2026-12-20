@@ -522,6 +522,149 @@ test("chat: owner ACL, durable runs, branching, streaming and provider controls"
       },
     );
     await t.test(
+      "a transient heartbeat timeout retries only the lease check and a persistent failure is not cancellation",
+      async () => {
+        // Sequences retain increments across failed statements. Inject the
+        // PostgreSQL timeout only after the runtime has begun work.
+        await sql`CREATE SEQUENCE heartbeat_attempt`.execute(db);
+        await sql`CREATE FUNCTION fail_heartbeat() RETURNS trigger LANGUAGE plpgsql AS $$
+          BEGIN
+            IF nextval('heartbeat_attempt') <= TG_ARGV[0]::int THEN
+              RAISE EXCEPTION 'fixture heartbeat timeout' USING ERRCODE = '57014';
+            END IF;
+            RETURN NEW;
+          END $$`.execute(db);
+        for (const failures of [1, 2]) {
+          const r = await send();
+          let starts = 0;
+          let attempts = 0;
+          await sql`ALTER SEQUENCE heartbeat_attempt RESTART WITH 1`.execute(
+            db,
+          );
+          await executeRun(db, key, r.id, {
+            run: async ({ signal }) => {
+              starts++;
+              await sql`CREATE TRIGGER heartbeat_timeout BEFORE UPDATE OF heartbeat_at ON chat_runs
+                FOR EACH ROW WHEN (OLD.status = 'running' AND NEW.seq = OLD.seq)
+                EXECUTE FUNCTION fail_heartbeat(${sql.lit(String(failures))})`.execute(
+                db,
+              );
+              try {
+                for (let i = 0; i < 100 && !signal.aborted; i++) {
+                  const row = (
+                    await sql<{
+                      attempts: number;
+                    }>`SELECT last_value::int AS attempts FROM heartbeat_attempt WHERE is_called`.execute(
+                      db,
+                    )
+                  ).rows[0];
+                  if ((row?.attempts ?? 0) >= 2 && failures === 1) break;
+                  await delay(50);
+                }
+                attempts =
+                  (
+                    await sql<{
+                      attempts: number;
+                    }>`SELECT last_value::int AS attempts FROM heartbeat_attempt WHERE is_called`.execute(
+                      db,
+                    )
+                  ).rows[0]?.attempts ?? 0;
+              } finally {
+                await sql`DROP TRIGGER heartbeat_timeout ON chat_runs`.execute(
+                  db,
+                );
+              }
+            },
+          });
+          const s: ChatSnapshot = await call(alice, "/conversations/" + conv);
+          const outcome = s.runs.find((x) => x.id === r.id)!;
+          assert.equal(starts, 1);
+          assert.equal(attempts, 2);
+          assert.equal(outcome.status, failures === 1 ? "completed" : "failed");
+          assert.equal(
+            outcome.error_code,
+            failures === 1 ? null : "RUN_CHECK_FAILED",
+          );
+        }
+      },
+    );
+    await t.test(
+      "lease checks recover if the pool fails before sending SQL",
+      async () => {
+        const r = await send();
+        let unavailable = false,
+          attempts = 0,
+          starts = 0;
+        const flaky = db.withPlugin({
+          transformQuery({ node }) {
+            if (unavailable) {
+              // pg-pool can fail before receiving any SQLSTATE from PostgreSQL.
+              unavailable = false;
+              attempts++;
+              throw new Error("pool unavailable");
+            }
+            return node;
+          },
+          async transformResult({ result }) {
+            return result;
+          },
+        });
+        await executeRun(flaky, key, r.id, {
+          run: async ({ takeInputs, onText }) => {
+            starts++;
+            unavailable = true;
+            await takeInputs!();
+            await onText("Recovered");
+          },
+        });
+        const events = await eventsAfter(db, r.id, 0);
+        assert.equal(attempts, 1);
+        assert.equal(starts, 1);
+        assert.equal(events.at(-1)?.type, "run.completed");
+        assert.equal(events.at(-1)?.content, "Recovered");
+      },
+    );
+    await t.test(
+      "stream snapshots coalesce and preserve text, reasoning, tool order and the tail",
+      async (t) => {
+        const r = await send();
+        const tool = randomUUID();
+        const text = "a".repeat(12000);
+        const started = Date.now();
+        await executeRun(db, key, r.id, {
+          run: async ({ onThinking, onText, onTool, onTurnEnd }) => {
+            for (let i = 1; i <= text.length; i++)
+              await onText(text.slice(0, i));
+            await onThinking!("one");
+            await onThinking!("one two");
+            await onTool!(tool);
+            await onText(text + " end");
+            await onTurnEnd!();
+            await onThinking!("one two three");
+            await onText(text + " end.");
+          },
+        });
+        const events = await eventsAfter(db, r.id, 0);
+        t.diagnostic(
+          `Recorded ${events.length} events for ${text.length} incoming fragments and channel changes`,
+        );
+        assert.ok(
+          events.length <= 16 + Math.ceil((Date.now() - started) / 100),
+        );
+        const last = events.at(-1)!;
+        assert.equal(last.type, "run.completed");
+        assert.equal(last.content, text + " end.");
+        assert.equal(last.reasoning, "one two three");
+        assert.deepEqual(
+          last.parts?.map((p) => (p.type === "tool" ? p.actionId : p.text)),
+          [text, "one two", tool, " end", " three", "."],
+        );
+        const created = events.find((x) => x.type === "tool.created")!;
+        assert.equal(created.content, text);
+        assert.equal(created.reasoning, "one two");
+      },
+    );
+    await t.test(
       "provider failure is stable and does not expose provider payload",
       async () => {
         const r = await send("broken");
