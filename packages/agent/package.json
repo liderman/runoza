@@ -23,6 +23,7 @@
     "@runoza/resources": "0.0.0",
     "@runoza/storage": "0.0.0",
     "@runoza/telemetry": "0.0.0",
-    "@toon-format/toon": "4.4.0"
+    "@toon-format/toon": "4.4.0",
+    "re2js": "2.11.0"
   }
 }

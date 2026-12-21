@@ -178,13 +178,19 @@ try:
   protected=re.compile(r'^(AGENTS\.md|CLAUDE\.md|QWEN\.md|SKILL\.md|package\.json|Makefile|Dockerfile|node_modules|id_rsa|id_ed25519|.*\.(pem|p12|pfx|key|kdbx))$',re.I)
   def allowed(name):
    return not (not name or name in ('.','..','node_modules','dist','build') or name.startswith('.runoza-') or private.match(name) or re.search(r'[\\:\x00-\x1f\x7f\ud800-\udfff]',name) or (a['trustedOnly'] and (name.startswith('.') or protected.match(name))))
+  before=a.get('before',0);after=a.get('after',0)
+  assert all(type(n)==int and 0<=n<=100 for n in (before,after)),'FILE_SEARCH_INPUT'
+  # Keep a bounded lookbehind and enough lookahead to finish the context
+  # even when a match or its neighbours straddle UTF-8 transport chunks.
+  radius=max(100,(a['pageChars']-len(query)-512)//2);context=before or after
+  pre=radius if context else 100;post=radius if context else 500
   def scanfile(f,path):
    global used,skipped
    info=os.fstat(f)
    if not stat.S_ISREG(info.st_mode):return
    if 'conversation' in p and info.st_nlink!=1:raise ValueError('FILE_PATH')
    h=hashlib.sha256();decoder=codecs.getincrementaldecoder('utf-8-sig')()
-   pending=[];line=1;carry='';matched=False;extra=removed=0;more=False
+   pending=[];line=1;source='';cursor=0;found=False;extra=removed=0;more=False
    result['scannedBytes']+=info.st_size
    left=info.st_size
    while left:
@@ -194,19 +200,37 @@ try:
     text=decoder.decode(b,final=not left)
     if '\x00' in text:return
     if more:continue
-    for i,chunk in enumerate(text.split('\n')):
-     if i:line+=1;carry='';matched=False
-     if matched:continue
-     value=carry+chunk;at=value.find(query)
-     if at<0:carry=value[-len(query)-100:];continue
-     matched=True
-     if skipped+removed<a['offset']:removed+=1;continue
-     begin=max(0,at-100)
-     hit=dict(path=path,line=line,text=value[begin:max(begin+500,at+len(query))],sha256='0'*64)
-     cost=len(json.dumps(hit,ensure_ascii=False).encode())+32
-     if len(result['matches'])+len(pending)>=a['limit'] or ((pending or result['matches']) and used+extra+cost>a['pageChars']):
-      more=True;break
-     pending.append(hit);extra+=cost
+    source+=text
+    stop=len(source) if not left else len(source)-post-len(query)
+    if stop<=cursor:continue
+    at=source.find(query,cursor)
+    while 0<=at<stop:
+     breaks=source.count('\n',cursor,at);line+=breaks
+     if breaks:found=False
+     if not found:
+      if skipped+removed<a['offset']:removed+=1
+      else:
+       end=at+len(query)
+       prev=source[max(0,at-pre):at].split('\n');nxt=source[end:end+post].split('\n')
+       if not left and end+post>=len(source) and len(nxt)>1 and not nxt[-1]:nxt.pop()
+       head='\n'.join(prev[-before-1:]);tail='\n'.join(nxt[:after+1])
+       value=head+query+tail
+       if not context:value=value[:max(500,len(head)+len(query))]
+       hit=dict(path=path,line=line,text=value,sha256='0'*64)
+       if context:hit.update(startLine=line-min(before,len(prev)-1),endLine=line+min(after,len(nxt)-1))
+       if (at>pre and len(prev)<=before+1) or ((end+post<len(source) or left) and len(nxt)<=after+1) or len(value)<len(head)+len(query)+len(tail):hit['clipped']=True
+       cost=len(json.dumps(hit,ensure_ascii=False).encode())+32
+       if len(result['matches'])+len(pending)>=a['limit'] or ((pending or result['matches']) and used+extra+cost>a['pageChars']):
+        more=True;break
+       pending.append(hit);extra+=cost
+      found=True
+     cursor=at
+     newline=source.find('\n',at,stop)
+     if newline<0:break
+     at=source.find(query,newline+1)
+    breaks=source.count('\n',cursor,stop);line+=breaks
+    if breaks:found=False
+    drop=max(0,stop-pre-1);source=source[drop:];cursor=stop-drop
    if os.fstat(f).st_mtime_ns!=info.st_mtime_ns:raise ValueError('FILE_CONFLICT')
    for hit in pending:hit['sha256']=h.hexdigest()
    result['scannedFiles']+=1;result['matches'].extend(pending)
@@ -215,23 +239,36 @@ try:
    if result['truncated']:break
    d=os.dup(root)
    try:
-    for part in directory.split('/') if directory else []:
+    segments=directory.split('/') if directory else []
+    for index,part in enumerate(segments):
      assert allowed(part),'FILE_PATH'
+     if directory==start and index==len(segments)-1:
+      info=os.stat(part,dir_fd=d,follow_symlinks=False)
+      if not stat.S_ISDIR(info.st_mode):
+       if not stat.S_ISREG(info.st_mode):result['unreadable']+=1
+       elif fnmatch.fnmatchcase(part,a['glob']):
+        f=os.open(part,os.O_RDONLY|os.O_NONBLOCK|os.O_NOFOLLOW,dir_fd=d)
+        try:scanfile(f,start)
+        except UnicodeDecodeError:pass
+        except ValueError:result['unreadable']+=1
+        finally:os.close(f)
+       break
      n=os.open(part,os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW,dir_fd=d);os.close(d);d=n
-    for name in sorted(os.listdir(d)):
-     if result['truncated']:break
-     if not allowed(name):continue
-     path=directory+'/'+name if directory else name
-     if len(path)>512:result['unreadable']+=1;continue
-     try:
-      st=os.stat(name,dir_fd=d,follow_symlinks=False)
-      if stat.S_ISDIR(st.st_mode):queue.append(path)
-      elif stat.S_ISREG(st.st_mode) and fnmatch.fnmatchcase(path[len(start)+1:] if start else path,a['glob']):
-       f=os.open(name,os.O_RDONLY|os.O_NONBLOCK|os.O_NOFOLLOW,dir_fd=d)
-       try:scanfile(f,path)
-       finally:os.close(f)
-     except UnicodeDecodeError:pass
-     except (ValueError,OSError):result['unreadable']+=1
+    else:
+     for name in sorted(os.listdir(d)):
+      if result['truncated']:break
+      if not allowed(name):continue
+      path=directory+'/'+name if directory else name
+      if len(path)>512:result['unreadable']+=1;continue
+      try:
+       st=os.stat(name,dir_fd=d,follow_symlinks=False)
+       if stat.S_ISDIR(st.st_mode):queue.append(path)
+       elif stat.S_ISREG(st.st_mode) and fnmatch.fnmatchcase(path[len(start)+1:] if start else path,a['glob']):
+        f=os.open(name,os.O_RDONLY|os.O_NONBLOCK|os.O_NOFOLLOW,dir_fd=d)
+        try:scanfile(f,path)
+        finally:os.close(f)
+      except UnicodeDecodeError:pass
+      except (ValueError,OSError):result['unreadable']+=1
    except OSError:result['unreadable']+=1
    finally:os.close(d)
   print(json.dumps(result,ensure_ascii=False))

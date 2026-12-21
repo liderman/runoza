@@ -165,6 +165,92 @@ test("directory root aliases use identical inputs for permission review and exec
     assert.equal(workspaceDirectoryArgs(name, { path: "." }).path, ".");
   }
 });
+test("overlapping context is shown once while pagination counts matching lines", async () => {
+  const content = "before\nx1\nmiddle\nx2\nthen\nx3\nend";
+  const ex = {
+    async listFiles() {
+      return [{ name: "one", kind: "file" as const, size: content.length }];
+    },
+    async readFile() {
+      return { content, base64: "", sha256: contentHash(content) };
+    },
+  };
+  const args = { path: "", query: "x", limit: 2, context: 1 };
+  const signal = AbortSignal.timeout(10000);
+  const page = await workspaceSearch(ex, args, signal);
+  assert.equal(page.matches.length, 1);
+  assert.deepEqual(page.matches[0]?.matchedLines, [2, 4]);
+  assert.equal(page.matches[0]?.text, "before\nx1\nmiddle\nx2\nthen");
+  assert.equal(page.nextOffset, 2);
+  const more = await workspaceSearch(ex, { ...args, offset: 2 }, signal);
+  assert.equal(more.matches[0]?.line, 6);
+  assert.equal(more.nextOffset, null);
+});
+
+test("workspace search uses RE2 only on request, preserving exact lines and match offsets", async () => {
+  const content = "a.b\r\n😀a0b\r\n" + "x".repeat(30000) + "\n\nabc\nA9B";
+  const sha256 = contentHash(content);
+  const ex = {
+    async listFiles() {
+      return [{ name: "one", kind: "file" as const, size: content.length }];
+    },
+    async readFile(
+      _path: string,
+      _signal: AbortSignal,
+      window?: { offset?: number },
+    ) {
+      const offset = window?.offset ?? 0;
+      return {
+        content: content.slice(offset, offset + 7_000),
+        base64: "",
+        sha256,
+        window: {
+          offset,
+          chars: content.length,
+          size: Buffer.byteLength(content),
+          firstLine: 1,
+          totalLines: 6,
+        },
+      };
+    },
+  };
+  const signal = AbortSignal.timeout(10000);
+  const literal = await workspaceSearch(ex, { path: "", query: "a.b" }, signal);
+  assert.deepEqual(
+    literal.matches.map((h) => h.line),
+    [1],
+  );
+  const args = {
+    path: "",
+    mode: "regex" as const,
+    query: "(?i)a.b$",
+    limit: 1,
+    before: 1,
+  };
+  const page = await workspaceSearch(ex, args, signal);
+  assert.equal(page.nextOffset, 1);
+  const second = await workspaceSearch(ex, { ...args, offset: 1 }, signal);
+  assert.equal(second.matches[0]?.text, "a.b\r\n😀a0b\r");
+  assert.equal(second.matches[0]?.sha256, sha256);
+  assert.equal(second.nextOffset, 2);
+  const last = await workspaceSearch(ex, { ...args, offset: 2 }, signal);
+  assert.equal(last.matches[0]?.text, "abc\nA9B");
+  assert.equal(last.nextOffset, null);
+  const anchors = await workspaceSearch(
+    ex,
+    { ...args, query: "^$|A9B$", before: 0, limit: 10 },
+    signal,
+  );
+  assert.deepEqual(
+    anchors.matches.map((h) => h.line),
+    [4, 6],
+  );
+  await assert.rejects(
+    workspaceSearch(ex, { ...args, query: "(" }, signal),
+    /FILE_SEARCH_PATTERN/,
+  );
+});
+
 test("workspace search pages output and excludes symlinks", async () => {
   const content = "first\nneedle 😀\nneedle second";
   const executor = {

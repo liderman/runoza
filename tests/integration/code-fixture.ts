@@ -230,6 +230,21 @@ export function codeFixture(app: FastifyInstance) {
             invoke("files_list", {}),
           );
         else answer = "ERRORS_HANDLED";
+      } else if (assignment === "TEAM_SEARCH_EDIT") {
+        const path = "example.ts";
+        if (!step)
+          next.push(
+            invoke("workspace_search", { path, query: "old", before: 1 }),
+          );
+        else if (step === 1)
+          next.push(
+            invoke("edit_file", {
+              path,
+              oldText: "// selected\nold()",
+              newText: "// selected\nupdated()",
+            }),
+          );
+        else answer = "EDIT_DONE";
       } else if (assignment === "TEAM_WORKSPACE") {
         if (!step) next.push(invoke("workspace_list", { path: "." }));
         else if (step === 1)

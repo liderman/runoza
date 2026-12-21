@@ -36,15 +36,23 @@ const fields: Record<string, string> = {
   x: "Pixel column from the left.",
   y: "Pixel row from the top.",
   "edit_file.expectedHash":
-    "Optional file sha256. Omit to use the revision from your last read.",
+    "Optional file sha256. Omit to use the last read or matching search excerpt.",
   "write_file.expectedHash":
     "Optional file sha256. Omit for automatic revision checks. Null forces exclusive creation.",
   "workspace_list.path": "Relative directory. Use . for the root.",
-  "workspace_search.path": "Relative directory. Use . for the root.",
-  "workspace_search.query": "Literal case-sensitive text.",
+  "workspace_search.path":
+    "Relative file or directory. Use . for the project root.",
+  "workspace_search.query": "Case-sensitive text or pattern for one line.",
+  "workspace_search.mode":
+    "literal by default. Use regex for RE2 patterns without delimiters.",
+  "workspace_search.before": "Lines before each match (default 0).",
+  "workspace_search.after": "Lines after each match (default 0).",
+  "workspace_search.context":
+    "Lines on both sides. Overrides before and after.",
   "workspace_search.limit":
     "Matching lines per page (default 30, maximum 100).",
-  "workspace_search.glob": "File pattern with * or ? wildcards.",
+  "workspace_search.glob":
+    "Pattern with * or ? relative to the directory, or the basename for a single file.",
   "workspace_search.offset":
     "Matching lines to skip. Copy nextOffset, starting at 0.",
   "files_list.prefix": "Filter virtual paths by prefix.",

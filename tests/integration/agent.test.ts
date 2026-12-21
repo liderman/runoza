@@ -4,7 +4,7 @@ import { createCanvas, loadImage } from "@napi-rs/canvas";
 import { startWorkspaceWorker } from "../../apps/worker/src/workspace.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { Pool } from "pg";
 import Fastify from "fastify";
 import { createDatabase, migrate, sql } from "@runoza/db";
@@ -977,6 +977,66 @@ test(
             recorded.rows.map((v) => v.text),
             wire,
           );
+        },
+      );
+      await t.test(
+        "search supplies a revision for an immediate unique edit without a read tool call",
+        async () => {
+          await replenish();
+          let content = "// other\nold()\n// selected\nold()\n";
+          const hash = () => createHash("sha256").update(content).digest("hex");
+          class Workspace extends FakeExecutor {
+            override async listFiles(path: string) {
+              if (path === "example.ts")
+                throw new ExecutionError("FILE_UNAVAILABLE");
+              return super.listFiles(path);
+            }
+            override async readFile(path: string) {
+              assert.equal(path, "example.ts");
+              return {
+                content,
+                base64: Buffer.from(content).toString("base64"),
+                sha256: hash(),
+              };
+            }
+            override async writeFile(
+              path: string,
+              next: string,
+              expectedHash: string | null,
+            ) {
+              assert.equal(path, "example.ts");
+              assert.equal(expectedHash, hash());
+              content = next;
+            }
+          }
+          const files = new Workspace();
+          const agent = new PiAgentRuntime(
+            db,
+            new PostgresEnvironmentProvider(db, [config], () => files),
+            storage,
+          );
+          const r = await run("full", "TEAM_SEARCH_EDIT");
+          await sql`UPDATE chat_runs SET coding_config=coding_config || '{"structuredTools":true}' WHERE id=${r.id}::uuid`.execute(
+            db,
+          );
+          const start = modelPayloads.length;
+          await executeRun(db, key, r.id, agent);
+          const { actions } = await call("/runs/" + r.id + "/activity");
+          assert.deepEqual(
+            actions.map((a: { tool: string; status: string }) => [
+              a.tool,
+              a.status,
+            ]),
+            [
+              ["workspace_search", "completed"],
+              ["edit_file", "completed"],
+            ],
+          );
+          assert.match(
+            JSON.stringify(modelPayloads[start + 1]!.messages),
+            /selected/,
+          );
+          assert.equal(content, "// other\nold()\n// selected\nupdated()\n");
         },
       );
       await t.test(

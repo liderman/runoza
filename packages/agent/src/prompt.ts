@@ -135,7 +135,7 @@ export function buildAgentPrompt(input: {
       text:
         "Use execute for commands. Keep code changes in the workspace. Report results in text. Use publish_file only for a requested downloadable deliverable. Read before editing. The runtime tracks file versions, so omit expectedHash and never run shell commands just to compute a digest. Use files_export to copy a virtual conversation file into the selected workspace before shell processing. " +
         (input.structuredTools
-          ? "Prefer workspace_search with paged output and edit_file with a single unique fragment. On conflict, read the current version and recompute the change; never force an outdated replacement."
+          ? "An unclipped workspace_search excerpt counts as a read for edit_file when it shows the entire unique fragment. Read more only if needed. On conflict, read the current version and recompute the change; never force an outdated replacement."
           : "Bound shell search output and read the current version before replacing a file."),
     });
   }

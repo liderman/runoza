@@ -678,6 +678,21 @@ test("conversation scratch is shared across turns and children, isolated from ot
         query: "onethree",
       });
       assert.match(JSON.stringify(found), /nested\/probe/);
+      const single = await scoped.direct("workspace_search", {
+        path: "$RUNOZA_TMPDIR/nested/probe",
+        query: "onethree",
+        context: 1,
+      });
+      assert.deepEqual(single && "matches" in single && single.matches, [
+        {
+          path: "$RUNOZA_TMPDIR/nested/probe",
+          line: 1,
+          startLine: 1,
+          endLine: 1,
+          text: "onethree",
+          sha256: sha("onethree"),
+        },
+      ]);
       assert.equal(
         (await use(first, { action: "read", path })).content,
         "onethree",
@@ -860,6 +875,225 @@ test("persistent filesystem worker serves multiple operations and native search 
     await transport.close();
     await fs.rm(root, { recursive: true, force: true });
   }
+});
+
+test("file and directory search return the same numbered context across desktop, server and paged reads", async () => {
+  const root = await fs.mkdtemp(join(tmpdir(), "runoza-context-"));
+  const host = createHost({
+    approve: async () => assert.fail("no shell"),
+    pty: {},
+  });
+  const e = executor(root);
+  e.listPage = (dir, offset, sig) =>
+    fileOperation(e, "list", dir, { offset }, sig);
+  e.readFile = (file, sig, window) =>
+    fileOperation(e, "read", file, { window }, sig);
+  const desktop: Executor["searchPage"] = (request) =>
+    host.action(root, "files.search", request, randomUUID());
+  const server: Executor["searchPage"] = (request, sig) =>
+    fileOperation(e, "search", request.path, { search: request }, sig);
+  const path = "dir/example.ts";
+  const body =
+    "\ufeffПривет\r\n  needle needle\r\n\r\n  next\r\nneedle end\r\n";
+  try {
+    await fs.mkdir(join(root, "dir"));
+    await fs.writeFile(join(root, path), body);
+    await fs.writeFile(join(root, "dir", "sibling.txt"), "needle");
+    await fs.symlink(join(root, path), join(root, "dir", "link"));
+    for (const searchPage of [desktop, server, undefined]) {
+      const ex = { ...e, searchPage };
+      const base = { path, query: "needle", limit: 1, before: 1, after: 2 };
+      const first = await workspaceSearch(ex, base, signal());
+      assert.equal(first.scannedFiles, 1);
+      assert.deepEqual(first.matches, [
+        {
+          path,
+          line: 2,
+          startLine: 1,
+          endLine: 4,
+          text: "Привет\r\n  needle needle\r\n\r\n  next\r",
+          sha256: sha(body),
+        },
+      ]);
+      assert.equal(first.nextOffset, 1);
+      const second = await workspaceSearch(
+        ex,
+        { ...base, path: "dir", glob: "*.ts", context: 1, offset: 1 },
+        signal(),
+      );
+      assert.deepEqual(second.matches, [
+        {
+          path,
+          line: 5,
+          startLine: 4,
+          endLine: 5,
+          text: "  next\r\nneedle end\r",
+          sha256: sha(body),
+        },
+      ]);
+      assert.equal(second.nextOffset, null);
+      assert.equal(
+        (await workspaceSearch(ex, { ...base, glob: "*.txt" }, signal()))
+          .matches.length,
+        0,
+      );
+      assert.equal(
+        (await workspaceSearch(ex, { ...base, path: "dir/link" }, signal()))
+          .matches.length,
+        0,
+      );
+      const simple = await workspaceSearch(
+        ex,
+        { ...base, context: 0 },
+        signal(),
+      );
+      assert.equal(simple.matches[0]?.text, "  needle needle\r");
+      assert.equal(simple.matches[0]?.startLine, undefined);
+    }
+    // Split a multibyte character across 64 KiB reads and a match across
+    // a 100k UTF-16 window. The searchable file exceeds the 1 MiB read cap.
+    const large = "dir/large.txt";
+    const first = "x".repeat(65535) + "🦊\nprev\nneedle\nnext\n";
+    const prefix =
+      first + "y".repeat(99997 - first.length - "\nprev\n".length) + "\nprev\n";
+    const largeBody = prefix + "needle\nnext\n" + "z".repeat(1000000);
+    await fs.writeFile(join(root, large), largeBody);
+    const quoted = "dir/quoted.txt";
+    await fs.writeFile(
+      join(root, quoted),
+      '"'.repeat(16000) + "needle" + '"'.repeat(16000) + "\nneedle",
+    );
+    for (const searchPage of [desktop, server, undefined]) {
+      const ex = { ...e, searchPage };
+      const found = await workspaceSearch(
+        ex,
+        { path: large, query: "needle", context: 1 },
+        signal(),
+      );
+      assert.deepEqual(
+        found.matches.map(({ line, text }) => [line, text]),
+        [
+          [3, "prev\nneedle\nnext"],
+          [7, "prev\nneedle\nnext"],
+        ],
+      );
+      assert.equal(found.matches[1]?.sha256, sha(largeBody));
+      const clipped = await workspaceSearch(
+        ex,
+        { path: quoted, query: "needle", context: 1 },
+        signal(),
+      );
+      assert.equal(clipped.nextOffset, 1);
+      assert.ok(JSON.stringify(clipped).length < 30000);
+      assert.equal(clipped.matches[0]?.clipped, true);
+      assert.ok(clipped.matches[0]?.text.includes("needle"));
+      assert.equal(clipped.matches[0]?.endLine, 1);
+    }
+    // A previous desktop release ignores context and cannot list a file.
+    const legacy = {
+      ...e,
+      searchPage: async () => ({
+        matches: [],
+        scannedFiles: 0,
+        scannedBytes: 0,
+        unreadable: 1,
+        truncated: false,
+      }),
+    };
+    assert.equal(
+      (
+        await workspaceSearch(
+          legacy,
+          { path, query: "needle", after: 2 },
+          signal(),
+        )
+      ).matches[0]?.endLine,
+      4,
+    );
+    for (const restricted of [
+      ".env",
+      "dir/dist/file",
+      "node_modules/demo",
+      "dir/.runoza-tmp",
+      "../file",
+    ]) {
+      await assert.rejects(
+        workspaceSearch(e, { path: restricted, query: "x" }, signal()),
+        /FILE_PATH/,
+      );
+    }
+    await assert.rejects(
+      workspaceSearch(
+        e,
+        { path: "dir/package.json", query: "x" },
+        signal(),
+        true,
+      ),
+      /FILE_PATH/,
+    );
+    for (const args of [
+      { before: -1 },
+      { after: 1.2 },
+      { context: 101 },
+      { context: 1, before: Infinity },
+    ]) {
+      await assert.rejects(
+        workspaceSearch(e, { path, query: "x", ...args }, signal()),
+        /FILE_SEARCH_INPUT/,
+      );
+    }
+  } finally {
+    await fs.rm(root, { recursive: true, force: true });
+  }
+});
+
+test("search discards earlier windows when a file changes during a paged read", async () => {
+  const ex = {
+    async listFiles() {
+      return ["a", "b"].map((name) => ({
+        name,
+        kind: "file" as const,
+        size: 20000,
+      }));
+    },
+    async readFile(
+      path: string,
+      _sig: AbortSignal,
+      window?: { offset?: number },
+    ) {
+      const offset = window?.offset ?? 0;
+      const content =
+        path === "a" && !offset
+          ? "needle\nneedle\n" + "x".repeat(16000)
+          : "needle\nneedle";
+      return {
+        content,
+        base64: "",
+        sha256: sha(content),
+        ...(path === "a"
+          ? {
+              window: {
+                offset,
+                chars: 20000,
+                size: 20000,
+                firstLine: 1,
+                totalLines: 3,
+              },
+            }
+          : {}),
+      };
+    },
+  };
+  const page = await workspaceSearch(
+    ex,
+    { path: "", query: "needle", offset: 1, context: 1 },
+    signal(),
+  );
+  assert.equal(page.unreadable, 1);
+  assert.deepEqual(
+    page.matches.map((h) => [h.path, h.line]),
+    [["b", 2]],
+  );
 });
 
 test("server review checks membership relative to the leased workspace without reading contents", async () => {

@@ -162,6 +162,72 @@ test("optimistic revisions are private to the reader", () => {
   );
 });
 
+test("search revisions only cover visible fragments of the same version for the same reader", () => {
+  const r = new FileRevisions();
+  const path = "src/file.ts";
+  const edit = { path, oldText: "first\r\n  needle", newText: "changed" };
+  r.searched("child", [
+    { path, sha256: "v1", text: edit.oldText, clipped: true },
+  ]);
+  assert.throws(
+    () => r.resolve("child", "edit_file", edit),
+    /FILE_READ_REQUIRED/,
+  );
+  r.searched("child", [
+    { path, sha256: "v1", text: edit.oldText + "\r\nlast" },
+  ]);
+  assert.throws(
+    () => r.resolve(undefined, "edit_file", edit),
+    /FILE_READ_REQUIRED/,
+  );
+  assert.deepEqual(r.resolve("child", "edit_file", edit), {
+    ...edit,
+    expectedHash: "v1",
+  });
+  for (const oldText of [
+    "unknown",
+    "first\n  needle",
+    "needle\r\nlast\nunknown",
+  ]) {
+    assert.throws(
+      () => r.resolve("child", "edit_file", { ...edit, oldText }),
+      /FILE_READ_REQUIRED/,
+    );
+  }
+  for (const write of [
+    { path },
+    { path, offset: 0 },
+    { path, append: true },
+    { path, expectedHash: "v1" },
+  ]) {
+    assert.throws(
+      () => r.resolve("child", "write_file", write),
+      /FILE_READ_REQUIRED/,
+    );
+  }
+  r.searched("child", [{ path, sha256: "v1", text: "page two" }]);
+  assert.deepEqual(r.resolve("child", "edit_file", edit), {
+    ...edit,
+    expectedHash: "v1",
+  });
+  r.searched("child", [{ path, sha256: "v2", text: "changed" }]);
+  assert.throws(
+    () => r.resolve("child", "edit_file", edit),
+    /FILE_READ_REQUIRED/,
+  );
+  r.seen("child", path, "v2");
+  r.searched("child", [{ path, sha256: "v2", text: "changed" }]);
+  assert.deepEqual(r.resolve("child", "write_file", { path }), {
+    path,
+    expectedHash: "v2",
+  });
+  r.searched("child", [{ path, sha256: "v3", text: "other" }]);
+  assert.throws(
+    () => r.resolve("child", "write_file", { path }),
+    /FILE_READ_REQUIRED/,
+  );
+});
+
 test("scoped requests are reviewed by literal tool and named inputs, independent of ecosystem", async () => {
   const task = "Run ruff --check lib/a.py. Do not edit other files.";
   for (const [input, accepted] of [

@@ -127,15 +127,25 @@ export function inspectionTarget(name: string, args: unknown) {
   const payload = args as { command?: string; path?: string };
   if (["read_file", "workspace_list", "workspace_search"].includes(name)) {
     const path = payload.path?.replace(/^\.\//, "") || ".";
-    const { query, glob, offset, continueAt, startLine, endLine } =
-      args as Record<string, unknown>;
-    return [query, glob, offset, continueAt, startLine, endLine].every(
-      (v) => v === undefined,
-    )
+    const {
+      query,
+      mode,
+      glob,
+      offset,
+      continueAt,
+      startLine,
+      endLine,
+      before,
+      after,
+      context,
+    } = args as Record<string, unknown>;
+    const target = [query, glob, offset, continueAt, startLine, endLine];
+    if (name === "workspace_search" && mode === "regex") target.push(mode);
+    if (name === "workspace_search" && (context ?? (before || after)))
+      target.push(context ?? before ?? 0, context ?? after ?? 0);
+    return target.every((v) => v === undefined)
       ? path
-      : path +
-          " " +
-          JSON.stringify([query, glob, offset, continueAt, startLine, endLine]);
+      : path + " " + JSON.stringify(target);
   }
   if (name !== "execute" || !payload.command) return;
   const command = payload.command;

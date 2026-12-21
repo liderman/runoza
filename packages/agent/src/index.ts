@@ -30,6 +30,7 @@ import {
   observationJson,
   executionScope,
   dataBlock,
+  dataValue,
   renderResult,
 } from "./tool-output.ts";
 import { imageTool, RunImages, visionConfig } from "./vision.ts";
@@ -286,6 +287,7 @@ import {
   desktopBrowserAction,
   type EnvironmentProvider,
   type EnvironmentLease,
+  type SearchPage,
 } from "@runoza/execution";
 export interface RuntimeInput {
   imageIds?: string[];
@@ -892,9 +894,9 @@ export class PiAgentRuntime implements AgentRuntime {
         : name === "workspace_list"
           ? "List a workspace directory without following symlinks. Continue with offset=nextOffset until null."
           : name === "edit_file"
-            ? "Replace one unique UTF-8 fragment. Read first, then supply path, oldText, newText. Version checks are automatic. Limit 1 MiB per file, 60000 bytes per fragment."
+            ? "Replace one unique UTF-8 fragment from read_file or a workspace_search excerpt. Supply path, oldText and newText. Version checks are automatic. Limit 1 MiB per file, 60000 bytes per fragment."
             : name === "workspace_search"
-              ? "Search eligible workspace files for literal text, one result per matching line. Repeat the same query with offset=nextOffset until null. Check unreadable and exclusions before concluding absence."
+              ? "Search a file or directory for literal text or a regex. Use before/after or context for surrounding lines. Pass a unique, unclipped fragment directly to edit_file. Page matching lines with offset=nextOffset until null. Check unreadable and exclusions before concluding absence."
               : name.startsWith("mcp_")
                 ? name === "mcp_list"
                   ? "Refresh and page the allowed tools for one connection when mcp_schema has no cached schema."
@@ -940,7 +942,15 @@ export class PiAgentRuntime implements AgentRuntime {
                   properties: {
                     path: { type: "string", maxLength: 200 },
                     query: { type: "string", minLength: 1, maxLength: 1000 },
+                    mode: {
+                      type: "string",
+                      enum: ["literal", "regex"],
+                      default: "literal",
+                    },
                     glob: { type: "string", maxLength: 200 },
+                    before: { type: "integer", minimum: 0, maximum: 100 },
+                    after: { type: "integer", minimum: 0, maximum: 100 },
+                    context: { type: "integer", minimum: 0, maximum: 100 },
                     limit: { type: "integer", minimum: 1, maximum: 100 },
                     offset: { type: "integer", minimum: 0 },
                   },
@@ -2622,6 +2632,18 @@ export class PiAgentRuntime implements AgentRuntime {
                     Math.floor((input.contextLimit ?? 131072) * 0.4),
                   ),
                 ),
+              }
+            : undefined,
+          tool.name === "workspace_search"
+            ? (original) => {
+                const first = original.content[0];
+                if (first?.type !== "text") return;
+                const page = dataValue(first) as SearchPage | undefined;
+                if (page?.matches)
+                  revisions.searched(
+                    executionScope.getStore()?.name,
+                    page.matches,
+                  );
               }
             : undefined,
         );

@@ -54,9 +54,11 @@ export function limitToolResult(
   tool: AgentTool,
   save: (text: string, result: ToolResult) => Promise<string>,
   budget?: { model: string; maxTokens: number },
+  onVisible?: (original: ToolResult) => void,
 ): AgentTool {
   return formattedTool(tool, async (args, format) => {
-    const result = renderResult(tool.name, await tool.execute(...args), format);
+    const original = await tool.execute(...args);
+    const result = renderResult(tool.name, original, format);
     const chars = outputLimit();
     const fits = (value: string) =>
       value.length <= chars &&
@@ -74,7 +76,10 @@ export function limitToolResult(
       windowImage && result.content[0]?.type === "text"
         ? result.content[0].text
         : resultText(result);
-    if (fits(text)) return result;
+    if (fits(text)) {
+      if (!result.isError) onVisible?.(original);
+      return result;
+    }
     const saved = await save(text, result);
     const rawNotice = { type: "text" as const, text: saved };
     const data = dataValue(rawNotice);

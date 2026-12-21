@@ -58,8 +58,10 @@ const hints: Record<string, string> = {
   FILE_SIZE: "The file exceeds this tool's size limit. Select a smaller file.",
   FILE_QUOTA: "Storage quota reached. Do not retry until space is available.",
   FILE_LIST_LIMIT: "Choose a narrower directory or use a bounded search.",
+  FILE_SEARCH_PATTERN:
+    "Use a valid RE2 pattern without backreferences or lookaround, or choose literal mode.",
   FILE_SEARCH_INPUT:
-    "Use a single-line literal, a glob with * or ?, offset >= 0 and limit 1–100.",
+    "Use a single-line query, mode literal or regex, a glob with * or ?, offset >= 0, limit 1–100 and 0–100 lines for before, after or context.",
   FILE_EDIT_INPUT: "Use a UTF-8 file and a nonempty exact oldText fragment.",
   ARTIFACT_PATH: "Choose a relative path to the requested deliverable.",
   ARTIFACT_INVALID: "Choose a nonempty regular file up to 1 MiB.",
@@ -113,6 +115,8 @@ const hints: Record<string, string> = {
   DEVICE_OFFLINE: "Reconnect the selected desktop before continuing.",
 };
 export function errorHint(name: string, code: string) {
+  if (name === "edit_file" && code === "FILE_READ_REQUIRED")
+    return "Use a complete, unclipped search excerpt containing oldText or read the target lines with read_file. Omit expectedHash.";
   if (name === "files_export" && code === "FILE_PATH")
     return "Use a runoza-files/ source and a relative destination with an existing parent directory in the workspace.";
   if (name.startsWith("files_") && code === "FILE_PATH")

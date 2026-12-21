@@ -43,10 +43,99 @@ function matches(glob, path) {
   while (p[j] === "*") j++;
   return j === p.length;
 }
-// One local traversal per page. Only matching lines leave the desktop.
+// Keep a bounded lookbehind and delay hits near a chunk boundary until the
+// next chunk. The match cursor counts lines once, independently of context.
+function lineSearch(query, before, after, pageChars, skip) {
+  const context = before || after;
+  const radius = Math.max(
+    100,
+    Math.floor((pageChars - query.length - 512) / 2),
+  );
+  const left = context ? radius : 100;
+  const right = context ? radius : 500;
+  let source = "",
+    cursor = 0,
+    line = 1,
+    found = false;
+  function advance(to) {
+    for (
+      let i = source.indexOf("\n", cursor);
+      i >= 0 && i < to;
+      i = source.indexOf("\n", i + 1)
+    ) {
+      line++;
+      found = false;
+    }
+    cursor = to;
+  }
+  return function* feed(chunk, final) {
+    source += chunk;
+    const stop = final ? source.length : source.length - right - query.length;
+    if (stop <= cursor) return;
+    let at = source.indexOf(query, cursor);
+    // Consume each line at most once even when the query occurs many times.
+    while (at >= 0 && at < stop) {
+      advance(at);
+      if (!found && skip > 0) {
+        skip--;
+        yield null;
+        found = true;
+      } else if (!found) {
+        const end = at + query.length;
+        const prev = source.slice(Math.max(0, at - left), at).split("\n");
+        const next = source.slice(end, end + right).split("\n");
+        if (
+          final &&
+          end + right >= source.length &&
+          next.length > 1 &&
+          next.at(-1) === ""
+        )
+          next.pop();
+        const head = prev.slice(-before - 1).join("\n");
+        const tail = next.slice(0, after + 1).join("\n");
+        let text = head + query + tail;
+        if (!context)
+          text = text.slice(0, Math.max(500, head.length + query.length));
+        if (/^[\udc00-\udfff]/.test(text)) text = text.slice(1);
+        if (/[\ud800-\udbff]$/.test(text)) text = text.slice(0, -1);
+        const clipped =
+          (at > left && prev.length <= before + 1) ||
+          ((end + right < source.length || !final) &&
+            next.length <= after + 1) ||
+          text.length < head.length + query.length + tail.length;
+        yield {
+          line,
+          text,
+          ...(context
+            ? {
+                startLine: line - Math.min(before, prev.length - 1),
+                endLine: line + Math.min(after, next.length - 1),
+              }
+            : {}),
+          ...(clipped ? { clipped: true } : {}),
+        };
+        found = true;
+      }
+      const newline = source.indexOf("\n", at);
+      at =
+        newline < 0 || newline >= stop
+          ? -1
+          : source.indexOf(query, newline + 1);
+    }
+    advance(stop);
+    const drop = Math.max(0, stop - left - 1);
+    source = source.slice(drop);
+    cursor = stop - drop;
+  };
+}
+
+// One local traversal per page. Only matching excerpts leave the desktop.
 exports.search = async function (p, check, resolve) {
   const { path: root, query, trustedOnly, glob, offset, limit, pageChars } = p;
+  const { before = 0, after = 0 } = p;
   if (
+    [before, after].some((n) => !Number.isSafeInteger(n) || n < 0 || n > 100) ||
+    typeof query !== "string" ||
     !query ||
     query.length > 1000 ||
     query.includes("\n") ||
@@ -85,10 +174,14 @@ exports.search = async function (p, check, resolve) {
         hash = createHash("sha256");
       page.scannedBytes += st.size;
       const pending = [];
-      let line = 1,
-        tail = "",
-        found = false,
-        taken = 0,
+      const feed = lineSearch(
+        query,
+        before,
+        after,
+        pageChars,
+        offset - skipped,
+      );
+      let taken = 0,
         bytes = 0,
         more = false,
         left = st.size;
@@ -112,31 +205,12 @@ exports.search = async function (p, check, resolve) {
         }
         if (value.includes("\0")) return;
         if (more) continue;
-        for (const [i, part] of value.split("\n").entries()) {
-          if (i) {
-            line++;
-            found = false;
-            tail = "";
-          }
-          if (found) continue;
-          const text = tail + part,
-            at = text.indexOf(query);
-          if (at < 0) {
-            tail = text.slice(-query.length - 100);
-            continue;
-          }
-          found = true;
-          if (skipped + taken < offset) {
+        for (const excerpt of feed(value, !left)) {
+          if (!excerpt) {
             taken++;
             continue;
           }
-          const start = Math.max(0, at - 100);
-          const hit = {
-            path,
-            line,
-            text: text.slice(start, Math.max(start + 500, at + query.length)),
-            sha256: "0".repeat(64),
-          };
+          const hit = { path, ...excerpt, sha256: "0".repeat(64) };
           const cost = JSON.stringify(hit).length + 32;
           const count = page.matches.length + pending.length;
           if (count >= limit || (count && used + bytes + cost > pageChars)) {
@@ -157,6 +231,21 @@ exports.search = async function (p, check, resolve) {
       used += bytes;
     } finally {
       await f.close();
+    }
+  }
+  if (root) {
+    try {
+      const stat = await fs.lstat(await resolve(root));
+      if (!stat.isDirectory()) {
+        if (!stat.isFile()) page.unreadable++;
+        else if (matches(glob, root.slice(root.lastIndexOf("/") + 1)))
+          await scan(root);
+        return page;
+      }
+    } catch {
+      check();
+      page.unreadable++;
+      return page;
     }
   }
   const queue = [root];

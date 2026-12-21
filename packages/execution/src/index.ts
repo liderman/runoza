@@ -73,14 +73,26 @@ export type TempResponse = {
 export type LiteralSearch = {
   path: string;
   query: string;
+  before?: number;
+  after?: number;
   glob: string;
   offset: number;
   limit: number;
   pageChars: number;
   trustedOnly: boolean;
 };
+export type SearchHit = {
+  path: string;
+  line: number;
+  matchedLines?: number[];
+  text: string;
+  sha256: string;
+  startLine?: number;
+  endLine?: number;
+  clipped?: boolean;
+};
 export type SearchPage = {
-  matches: { path: string; line: number; text: string; sha256: string }[];
+  matches: SearchHit[];
   truncated: boolean;
   unreadable: number;
   scannedFiles: number;

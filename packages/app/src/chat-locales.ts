@@ -135,6 +135,8 @@ export const chatDictionaries = {
       "The requested text was not found exactly once. Read the current file and provide a unique replacement target.",
     FILE_EDIT_INPUT:
       "The file edit parameters are invalid. Check the path, original text and replacement.",
+    FILE_SEARCH_PATTERN:
+      "Invalid search pattern. Check the RE2 syntax or use literal mode.",
     FILE_SEARCH_INPUT:
       "The file search parameters are invalid. Check the path and search options.",
     REVISION_UNAVAILABLE:
@@ -434,6 +436,8 @@ export const chatDictionaries = {
       "Искомый текст должен встречаться в файле ровно один раз. Прочитайте текущий файл и укажите уникальный фрагмент для замены.",
     FILE_EDIT_INPUT:
       "Некорректные параметры изменения файла. Проверьте путь, исходный текст и замену.",
+    FILE_SEARCH_PATTERN:
+      "Проверьте синтаксис регулярного выражения RE2 или выберите поиск по точному тексту.",
     FILE_SEARCH_INPUT:
       "Некорректные параметры поиска файлов. Проверьте путь и параметры поиска.",
     REVISION_UNAVAILABLE:

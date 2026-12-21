@@ -83,6 +83,35 @@ test("every tool result crosses the same 30000-character boundary without losing
     assert.ok(resultText(result).length <= 30000);
   }
 });
+test("only successful search results shown in full supply edit revisions", async () => {
+  for (const outputFormat of ["toon", "json"]) {
+    let visible = 0;
+    const tool: AgentTool = {
+      name: "workspace_search",
+      label: "Search",
+      description: "",
+      parameters: { type: "object", properties: {} },
+      execute: async (id) => ({
+        content: [
+          { type: "text", text: id === "big" ? "x".repeat(30001) : "result" },
+        ],
+        details: {},
+        isError: id === "error",
+      }),
+    };
+    const wrapped = limitToolResult(
+      tool,
+      async () => '{"path":"saved"}',
+      undefined,
+      () => visible++,
+    );
+    for (const id of ["big", "error", "ok"]) {
+      await wrapped.execute(id, { outputFormat });
+      assert.equal(visible, Number(id === "ok"));
+    }
+  }
+});
+
 test("multiblock and non-text results are archived completely", async () => {
   const content = [
     { type: "image" as const, data: "a".repeat(60000), mimeType: "image/png" },
