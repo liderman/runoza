@@ -156,6 +156,10 @@ for (const real of [false, true])
             (await a.executor.readFile("installed.txt", signal)).content,
             "installed",
           );
+          const payload = Buffer.alloc(260083, 0xab);
+          await installResource(a.executor, "large.bin", payload, null, signal);
+          const large = await a.executor.readFile("large.bin", signal);
+          assert.deepEqual(Buffer.from(large.base64, "base64"), payload);
           const source = `import sys,json,os
 for line in sys.stdin:
  q=json.loads(line)

@@ -230,6 +230,19 @@ export function codeFixture(app: FastifyInstance) {
             invoke("files_list", {}),
           );
         else answer = "ERRORS_HANDLED";
+      } else if (assignment === "TEAM_RECOVER_EDIT") {
+        const path = "example.ts";
+        if (!step) next.push(invoke("read_file", { path }));
+        else if (step === 1) next.push(invoke("execute", { command: "pwd" }));
+        else if (step === 2)
+          next.push(
+            invoke("edit_file", {
+              path,
+              oldText: "// selected\nprocessValue(13)\n// end",
+              newText: "// selected\nupdated()\n// end",
+            }),
+          );
+        else answer = "EDIT_DONE";
       } else if (assignment === "TEAM_SEARCH_EDIT") {
         const path = "example.ts";
         if (!step)

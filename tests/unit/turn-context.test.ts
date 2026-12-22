@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   currentClock,
+  environmentLog,
   withClock,
   withEnvironment,
   requiresWebSearch,
@@ -156,12 +157,73 @@ test("the environment reuses the assignment prefix and keeps tool groups and liv
     ...next.slice(2),
     { role: "system", content: "budget" },
   ]);
-  assert.deepEqual(
-    withEnvironment(
-      [...next, { role: "user", content: "new" }],
-      "new snapshot",
-    ).at(-1),
-    { role: "system", content: "new snapshot" },
+  const followup = withClock(
+    withEnvironment([...next, { role: "user", content: "new" }], "scratch"),
+    "Temporary directory: /tmp/context\nnew clock",
   );
+  assert.deepEqual(followup.slice(0, wire.length - 1), wire.slice(0, -1));
+  assert.deepEqual(followup.at(-2), { role: "user", content: "new" });
+  assert.match(JSON.stringify(followup.at(-1)), /Temporary directory/);
   assert.equal(input.length, 2);
+});
+
+test("environment changes extend the entire wire prefix, including the last record", () => {
+  const render = environmentLog();
+  const question = [{ role: "user", content: "task" }];
+  const first = { planVersion: 0, clock: "clock one" };
+  const a = render(question, first);
+  const call = (id: string) => [
+    { role: "assistant", tool_calls: [{ id }] },
+    { role: "tool", tool_call_id: id, content: "output" },
+  ];
+  const batch = [...question, ...call("a")];
+  const b = render(batch, first);
+  assert.deepEqual(b, [...a, ...call("a")]);
+  const next = { ...first, directory: "/tmp/work" };
+  const c = render(batch, next);
+  assert.deepEqual(c, [
+    ...b,
+    { role: "system", content: 'Temporary directory: "/tmp/work"' },
+  ]);
+  assert.deepEqual(render(batch, next), c);
+  const d = render([...batch, ...call("b")], { ...next, planVersion: 1 });
+  assert.deepEqual(d, [
+    ...c,
+    ...call("b"),
+    { role: "system", content: "Plan expectedVersion=1" },
+  ]);
+  const e = render(
+    [...batch, ...call("b"), { role: "user", content: "more" }],
+    { ...next, planVersion: 1, clock: "clock two" },
+  );
+  assert.deepEqual(e.slice(0, d.length), d);
+  assert.equal(e.at(-1)?.content, "clock two");
+  assert.deepEqual(environmentLog()(question, { clock: "child" }), [
+    ...question,
+    { role: "system", content: "child" },
+  ]);
+});
+
+test("environment folds after replaced history and never interrupts a multi-tool reply", () => {
+  const render = environmentLog();
+  const q = [{ role: "user", content: "task" }];
+  const a = { role: "assistant", tool_calls: [{ id: "one" }, { id: "two" }] };
+  const one = { role: "tool", tool_call_id: "one", content: "ok" };
+  const two = { role: "tool", tool_call_id: "two", content: "ok" };
+  render(q, { planVersion: 0 });
+  render([...q, a, one], { planVersion: 1 });
+  const group = [...q, a, one, two];
+  const result = render(group, { planVersion: 2 });
+  assert.deepEqual(result, [
+    ...group,
+    { role: "system", content: "Plan expectedVersion=2" },
+  ]);
+  const compacted = [...q, { role: "user", content: "summary" }];
+  assert.deepEqual(render(compacted, { planVersion: 3 }), [
+    ...compacted,
+    { role: "system", content: "Plan expectedVersion=3" },
+  ]);
+  const live = render(compacted, {});
+  assert.deepEqual(live, compacted);
+  assert.equal(q.length, 1);
 });

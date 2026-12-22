@@ -84,7 +84,20 @@ export class FileSession {
         },
       };
       signal.addEventListener("abort", abort, { once: true });
-      Promise.resolve(this.pipe!.input(data + "\n")).catch(abort);
+      const pipe = this.pipe!;
+      const send = async () => {
+        // The worker reads one newline-delimited payload. Split only the
+        // transport frames so a resource never becomes a large argv or WS frame.
+        const frame = 64 * 1024;
+        for (let i = 0; i < data.length; i += frame) {
+          signal.throwIfAborted();
+          if (this.pipe !== pipe) throw new ExecutionError("EXECUTION_UNKNOWN");
+          await pipe.input(
+            data.slice(i, i + frame) + (i + frame >= data.length ? "\n" : ""),
+          );
+        }
+      };
+      send().catch(abort);
     });
   }
   async close() {

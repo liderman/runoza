@@ -56,7 +56,7 @@ test(
     fixture.post("/v1/chat/completions", async (req, reply) => {
       await beforeModelRequest?.();
       const body = req.body as {
-        messages: { content: unknown }[];
+        messages: { role: string; content: unknown }[];
         tools?: {
           function: {
             name: string;
@@ -78,9 +78,13 @@ test(
           update.function.parameters.properties.expectedVersion.minimum,
           0,
         );
-        const match = JSON.stringify(body.messages).match(
-          /Plan expectedVersion=(\d+)/,
-        );
+        // A new plan version is appended after the call that changed it.
+        const match = body.messages
+          .filter((m) => m.role === "system")
+          .flatMap((m) => [
+            ...String(m.content).matchAll(/Plan expectedVersion=(\d+)/g),
+          ])
+          .at(-1);
         assert.ok(match);
         planVersions.push([Number(match[1])]);
       }

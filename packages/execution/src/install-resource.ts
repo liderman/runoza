@@ -1,5 +1,5 @@
 import { randomUUID, createHash } from "node:crypto";
-import { atomicWriteScript, workspacePath } from "./files.ts";
+import { atomicWriteScript, installInSession, workspacePath } from "./files.ts";
 import { ExecutionError, type Executor } from "./index.ts";
 const script =
   atomicWriteScript() +
@@ -65,6 +65,17 @@ export async function installResource(
     );
     return;
   }
+  if (
+    await installInSession(
+      executor,
+      workspaceRoot,
+      path,
+      bytes,
+      expectedHash,
+      signal,
+    )
+  )
+    return;
   const transfer = randomUUID(),
     code = Buffer.from(script).toString("base64");
   async function run(payload: Record<string, unknown>, requestSignal = signal) {

@@ -980,6 +980,82 @@ test(
         },
       );
       await t.test(
+        "a prior read resolves the approved range and allocating scratch preserves the model prefix",
+        async () => {
+          await replenish();
+          const block = "// selected\nprocessValue(12)\n// end";
+          const prefix = "// example 😀\n";
+          let content = prefix + block + "\n";
+          const hash = () => createHash("sha256").update(content).digest("hex");
+          class Workspace extends FakeExecutor {
+            async temporary() {
+              return { directory: "/tmp/example-scratch" };
+            }
+            override async readFile(path: string) {
+              assert.equal(path, "example.ts");
+              return {
+                content,
+                base64: Buffer.from(content).toString("base64"),
+                sha256: hash(),
+              };
+            }
+            override async writeFile(
+              path: string,
+              next: string,
+              expectedHash: string | null,
+              _signal?: AbortSignal,
+              _append?: boolean,
+              splice?: { offset: number; deleteCount: number },
+            ) {
+              assert.equal(path, "example.ts");
+              assert.equal(expectedHash, hash());
+              assert.deepEqual(splice, {
+                offset: prefix.length,
+                deleteCount: block.length,
+              });
+              assert.equal(next, "// selected\nupdated()\n// end");
+              content = prefix + next + "\n";
+            }
+          }
+          const files = new Workspace();
+          const agent = new PiAgentRuntime(
+            db,
+            new PostgresEnvironmentProvider(db, [config], () => files),
+            storage,
+          );
+          const r = await run("full", "TEAM_RECOVER_EDIT");
+          await sql`UPDATE chat_runs SET coding_config=coding_config || '{"structuredTools":true}' WHERE id=${r.id}::uuid`.execute(
+            db,
+          );
+          const start = modelPayloads.length;
+          await executeRun(db, key, r.id, agent);
+          const { actions } = await call("/runs/" + r.id + "/activity");
+          assert.deepEqual(
+            actions.map((a: { tool: string; status: string }) => [
+              a.tool,
+              a.status,
+            ]),
+            [
+              ["read_file", "completed"],
+              ["execute", "completed"],
+              ["edit_file", "completed"],
+            ],
+          );
+          assert.equal(content, prefix + "// selected\nupdated()\n// end\n");
+          const before = modelPayloads[start + 1]!.messages as unknown[];
+          const after = modelPayloads[start + 2]!.messages as unknown[];
+          assert.doesNotMatch(JSON.stringify(before), /example-scratch/);
+          assert.deepEqual(after.slice(0, before.length), before);
+          const completed = modelPayloads[start + 3]!.messages as unknown[];
+          assert.deepEqual(completed.slice(0, after.length), after);
+          assert.doesNotMatch(
+            JSON.stringify(after.slice(0, -1)),
+            /Temporary directory:/,
+          );
+          assert.match(JSON.stringify(after.at(-1)), /example-scratch/);
+        },
+      );
+      await t.test(
         "search supplies a revision for an immediate unique edit without a read tool call",
         async () => {
           await replenish();
@@ -1003,10 +1079,17 @@ test(
               path: string,
               next: string,
               expectedHash: string | null,
+              _signal?: AbortSignal,
+              _append?: boolean,
+              splice?: { offset: number; deleteCount: number },
             ) {
               assert.equal(path, "example.ts");
               assert.equal(expectedHash, hash());
-              content = next;
+              assert.deepEqual(splice, { offset: 15, deleteCount: 17 });
+              content =
+                content.slice(0, splice!.offset) +
+                next +
+                content.slice(splice!.offset + splice!.deleteCount);
             }
           }
           const files = new Workspace();

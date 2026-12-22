@@ -1,8 +1,5 @@
-import {
-  editContent,
-  workspaceSearch,
-  type SearchInput,
-} from "./workspace-tools.ts";
+import { planEdit } from "./file-edit.ts";
+import { workspaceSearch, type SearchInput } from "./workspace-tools.ts";
 import {
   ExecutionError,
   type Executor,
@@ -161,14 +158,14 @@ export function temporaryTools(
       if (file.sha256 !== a.expectedHash)
         throw new ExecutionError("FILE_CONFLICT");
       if (file.content === null) throw new ExecutionError("FILE_EDIT_INPUT");
-      editContent(file.content, a.oldText, a.newText);
+      const edit = planEdit(file.content, a.oldText, a.newText);
       return perform({
         action: "write",
         path,
-        offset: file.content.indexOf(a.oldText),
-        deleteCount: a.oldText.length,
+        offset: edit.offset,
+        deleteCount: edit.deleteCount,
         expectedHash: a.expectedHash,
-        content: a.newText,
+        content: edit.newText,
       });
     }
     if (name === "workspace_search") {

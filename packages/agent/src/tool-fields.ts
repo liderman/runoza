@@ -11,7 +11,7 @@ const fields: Record<string, string> = {
   destination: "Relative workspace path with an existing parent.",
   content: "UTF-8 text to write.",
   append: "Append instead of replacing. Default false.",
-  oldText: "Exact unique fragment, including whitespace.",
+  oldText: "Copy a unique fragment. Include surrounding lines for context.",
   newText: "Replacement text. Empty deletes the fragment.",
   query: "Search terms. Empty lists available entries.",
   offset: "Zero-based item index. Continue with nextOffset.",

@@ -62,6 +62,10 @@ const hints: Record<string, string> = {
     "Use a valid RE2 pattern without backreferences or lookaround, or choose literal mode.",
   FILE_SEARCH_INPUT:
     "Use a single-line query, mode literal or regex, a glob with * or ?, offset >= 0, limit 1–100 and 0–100 lines for before, after or context.",
+  FILE_EDIT_AMBIGUOUS:
+    "Multiple matches. Include unique surrounding lines in oldText and keep them in newText.",
+  FILE_EDIT_MATCH:
+    "No matching fragment. Read the current lines and copy a short unique block into oldText.",
   FILE_EDIT_INPUT: "Use a UTF-8 file and a nonempty exact oldText fragment.",
   ARTIFACT_PATH: "Choose a relative path to the requested deliverable.",
   ARTIFACT_INVALID: "Choose a nonempty regular file up to 1 MiB.",

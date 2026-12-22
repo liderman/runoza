@@ -7,23 +7,7 @@ import {
   type SearchHit,
   type SearchPage,
 } from "@runoza/execution";
-export function editContent(content: string, oldText: string, newText: string) {
-  if (
-    !oldText ||
-    Buffer.byteLength(oldText) > 60000 ||
-    Buffer.byteLength(newText) > 60000 ||
-    content.includes("\0")
-  )
-    throw new ExecutionError("FILE_EDIT_INPUT");
-  const start = content.indexOf(oldText);
-  if (start < 0 || content.indexOf(oldText, start + 1) >= 0)
-    throw new ExecutionError("FILE_EDIT_MATCH");
-  const result =
-    content.slice(0, start) + newText + content.slice(start + oldText.length);
-  if (Buffer.byteLength(result) > 1048576)
-    throw new ExecutionError("FILE_SIZE");
-  return result;
-}
+export { editContent } from "./file-edit.ts";
 export const contentHash = (content: string) =>
   createHash("sha256").update(content).digest("hex");
 // Normalize the two conventional root aliases before constructing the

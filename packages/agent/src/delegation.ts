@@ -20,7 +20,12 @@ import {
 } from "@runoza/providers";
 import { dataBlock, executionScope, outputLimit } from "./tool-output.ts";
 import { searchLocalTools } from "./agent-team-store.ts";
-import { codingClock, withClock, withEnvironment } from "./turn-context.ts";
+import {
+  codingClock,
+  environmentLog,
+  withClock,
+  withEnvironment,
+} from "./turn-context.ts";
 import { textEnd, sourcePages } from "./result-budget.ts";
 
 const names = ["Bob", "Ada", "Lin", "Max", "Iris", "Sam", "Kai", "Eva"];
@@ -465,6 +470,7 @@ export class AgentTeam {
     ];
     tools.push(o.bind(searchLocalTools(tools)));
     const clock = codingClock(o.timeZone, task);
+    const recordEnvironment = environmentLog();
     const environment = [
       o.environment,
       "Agent " +
@@ -571,11 +577,9 @@ export class AgentTeam {
               delete body.max_completion_tokens;
               if (Array.isArray(body.messages))
                 body.messages = withClock(
-                  withEnvironment(
-                    sourcePages(body.messages),
-                    [environment, clock.live ? "" : clock()]
-                      .filter(Boolean)
-                      .join("\n"),
+                  recordEnvironment(
+                    withEnvironment(sourcePages(body.messages), environment),
+                    { clock: clock.live ? undefined : clock() },
                   ),
                   [clock.live ? clock() : "", box.status()]
                     .filter(Boolean)

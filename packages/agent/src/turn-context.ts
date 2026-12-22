@@ -56,11 +56,74 @@ export function withEnvironment(
 ) {
   if (!environment) return messages.slice();
   const result = messages.slice();
-  let lastUser = messages.length - 1;
-  while (lastUser >= 0 && messages[lastUser]?.role !== "user") lastUser--;
+  // A follow-up user input must not move this immutable entry past previous tools.
+  const assignment = messages.findIndex((m) => m.role === "user");
   const entry = { role: "system", content: environment };
-  result.splice(lastUser === -1 ? result.length : lastUser + 1, 0, entry);
+  result.splice(assignment === -1 ? result.length : assignment + 1, 0, entry);
   return result;
+}
+
+type EnvironmentState = {
+  planVersion?: number;
+  directory?: string;
+  clock?: string;
+};
+type WireMessage = { role?: string; tool_call_id?: string; content?: unknown };
+
+// Keep each fact where the model first saw it. Moving even an unchanged
+// last message past the next assistant turn loses the provider's KV suffix.
+// State belongs to one run, outside the durable conversation. Store no file
+// contents or model messages. Transient directives and live clocks stay last.
+export function environmentLog() {
+  let previous: EnvironmentState = {};
+  const entries: { at: number; anchor: string; content: string }[] = [];
+  const anchor = (m?: WireMessage) =>
+    m?.role === "tool" ? "tool:" + m.tool_call_id : (m?.role ?? "");
+
+  return (messages: WireMessage[], state: EnvironmentState) => {
+    // After compaction or replacement, fold the current facts into one
+    // fresh entry. Never insert an event inside a group of tool replies.
+    if (
+      entries.some(
+        ({ at, anchor: key }) =>
+          at > messages.length ||
+          anchor(messages[at - 1]) !== key ||
+          messages[at]?.role === "tool",
+      ) ||
+      (previous.clock && !state.clock) ||
+      (previous.directory && !state.directory) ||
+      (previous.planVersion != null && state.planVersion == null)
+    ) {
+      entries.length = 0;
+      previous = {};
+    }
+
+    const changes: string[] = [];
+    if (state.planVersion !== previous.planVersion)
+      changes.push("Plan expectedVersion=" + state.planVersion);
+    if (state.directory !== previous.directory)
+      changes.push("Temporary directory: " + JSON.stringify(state.directory));
+    if (state.clock && state.clock !== previous.clock)
+      changes.push(state.clock);
+    if (changes.length) {
+      entries.push({
+        at: messages.length,
+        anchor: anchor(messages.at(-1)),
+        content: changes.join("\n"),
+      });
+      previous = { ...state };
+    }
+
+    if (!entries.length) return messages;
+    const result: WireMessage[] = [];
+    let start = 0;
+    for (const { at, content } of entries) {
+      for (; start < at; start++) result.push(messages[start]!);
+      result.push({ role: "system", content });
+    }
+    for (; start < messages.length; start++) result.push(messages[start]!);
+    return result;
+  };
 }
 
 export function withClock(messages: unknown[], clock: string) {

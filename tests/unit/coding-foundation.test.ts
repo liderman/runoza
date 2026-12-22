@@ -133,7 +133,7 @@ test("exact edit preserves BOM, CRLF and unicode and rejects stale/ambiguous int
     editContent("\ufeffone\r\n😀two\r\n", "😀two", "три"),
     "\ufeffone\r\nтри\r\n",
   );
-  assert.throws(() => editContent("aaa", "aa", "b"), /FILE_EDIT_MATCH/);
+  assert.throws(() => editContent("aaa", "aa", "b"), /FILE_EDIT_AMBIGUOUS/);
   assert.throws(() => editContent("hello", "missing", "x"), /FILE_EDIT_MATCH/);
   assert.throws(() => editContent("hello", "", "x"), /FILE_EDIT_INPUT/);
 });

@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { ExecutionError, type Executor } from "./index.ts";
+import { ExecutionError, type CommandResult, type Executor } from "./index.ts";
 export interface WorkspaceEntry {
   name: string;
   kind: "file" | "directory" | "link" | "other";
@@ -272,6 +272,11 @@ try:
    except OSError:result['unreadable']+=1
    finally:os.close(d)
   print(json.dumps(result,ensure_ascii=False))
+ elif op=='install':
+  data=base64.b64decode(p['chunk'],validate=True)
+  assert len(data)<=10485760,'FILE_SIZE'
+  assert hashlib.sha256(data).hexdigest()==p['sha256'],'FILE_CONFLICT'
+  print(json.dumps(dict(sha256=atomic_write(root,parts,data,p['expectedHash'],max_size=10485760))))
  elif op=='write':
   data=base64.b64decode(p['chunk'],validate=True);assert len(data)<=60000,'FILE_SIZE'
   print(json.dumps(dict(sha256=atomic_write(root,parts,data,p['expectedHash'],p.get('append',False),splice=p.get('splice')))))
@@ -378,10 +383,44 @@ export async function fileOperation<T>(
       signal,
       async () => {},
     ));
+  return decodeOperation<T>(op, r);
+}
+
+export async function installInSession(
+  executor: Executor,
+  root: string,
+  path: string,
+  bytes: Buffer,
+  expectedHash: string | null,
+  signal: AbortSignal,
+) {
+  if (!executor.fileSession) return false;
+  workspacePath(path);
+  const sha256 = createHash("sha256").update(bytes).digest("hex");
+  const payload = Buffer.from(
+    JSON.stringify({
+      op: "install",
+      root,
+      path,
+      expectedHash,
+      sha256,
+      chunk: bytes.toString("base64"),
+    }),
+  ).toString("base64");
+  const result = await executor.fileSession.run(code, payload, signal);
+  // Only unavailable before dispatch may use the legacy transport.
+  if (!result) return false;
+  if (decodeOperation<{ sha256: string }>("install", result)?.sha256 !== sha256)
+    throw new ExecutionError("EXECUTION_UNKNOWN");
+  return true;
+}
+
+function decodeOperation<T>(op: string, r: CommandResult): T {
+  const write = op === "write" || op === "install";
   if (r.exitCode !== 0)
     throw new ExecutionError(
       r.output.includes("RUNOZA_FILE_OUTCOME_UNKNOWN") ||
-      (op === "write" && !r.output.includes("RUNOZA_FILE_PRECOMMIT_FAILURE"))
+      (write && !r.output.includes("RUNOZA_FILE_PRECOMMIT_FAILURE"))
         ? "EXECUTION_UNKNOWN"
         : r.output.includes("FILE_CONFLICT") ||
             r.output.includes("FileExistsError")
@@ -400,9 +439,7 @@ export async function fileOperation<T>(
       value.content = decodeContent(Buffer.from(value.base64, "base64"));
     return value;
   } catch {
-    throw new ExecutionError(
-      op === "write" ? "EXECUTION_UNKNOWN" : "FILE_UNAVAILABLE",
-    );
+    throw new ExecutionError(write ? "EXECUTION_UNKNOWN" : "FILE_UNAVAILABLE");
   }
 }
 

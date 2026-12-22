@@ -839,6 +839,46 @@ test("persistent filesystem worker serves multiple operations and native search 
   });
   Object.assign(adapter, { fileSession: transport });
   try {
+    adapter.execute = async () =>
+      assert.fail("file operations must stay on the worker");
+    const large = Buffer.alloc(260083, 173);
+    await installResource(adapter, "resource.bin", large, null, signal());
+    const saved = await adapter.readFile("resource.bin", signal());
+    assert.equal(saved.sha256, sha(large));
+    await assert.rejects(
+      installResource(adapter, "resource.bin", large, sha("stale"), signal()),
+      /FILE_CONFLICT/,
+    );
+    const text = "\ufeff" + "a".repeat(65532) + "😀\r\n" + "b".repeat(110000);
+    await installResource(
+      adapter,
+      "resource.bin",
+      Buffer.from(text),
+      saved.sha256,
+      signal(),
+    );
+    const hash = await adapter.writeFile(
+      "resource.bin",
+      "ю",
+      sha(text),
+      signal(),
+      false,
+      { offset: 65532, deleteCount: 2 },
+    );
+    const changed = text.replace("😀", "ю");
+    assert.equal(hash, sha(changed));
+    await assert.rejects(
+      adapter.writeFile("resource.bin", "x", sha(text), signal(), false, {
+        offset: 65532,
+        deleteCount: 2,
+      }),
+      /FILE_CONFLICT/,
+    );
+    assert.equal(
+      await fs.readFile(join(root, "resource.bin"), "utf8"),
+      changed,
+    );
+    await fs.unlink(join(root, "resource.bin"));
     const first = "z".repeat(65534) + "needle";
     await fs.writeFile(join(root, "first.txt"), first);
     await adapter.writeFile("second.txt", "needle two", null, signal());

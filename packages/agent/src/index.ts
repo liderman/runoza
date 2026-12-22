@@ -107,8 +107,8 @@ import {
 } from "./prompt.ts";
 import { buildAgentPrompt, type CodingConfig } from "./prompt.ts";
 export { buildAgentPrompt, codingConfig, PLANNING_PROMPT } from "./prompt.ts";
+import { applyEdit, planEdit } from "./file-edit.ts";
 import {
-  editContent,
   editWarning,
   workspaceSearch,
   workspaceDirectoryArgs,
@@ -141,6 +141,7 @@ import { historyTool } from "./history-tools.ts";
 import {
   codingClock,
   currentClock,
+  environmentLog,
   withClock,
   withEnvironment,
   requiresWebSearch,
@@ -749,6 +750,7 @@ export class PiAgentRuntime implements AgentRuntime {
     // A turn has one stable read schema. No classifier inferred from user prose.
     const renderSource =
       interactiveWorkspace && !fileOnly && !!config?.structuredTools;
+    const recordEnvironment = environmentLog();
     let taskClock = codingClock(config?.timeZone, currentRequest);
     let loop: LoopState = initialScope.loop_guard?.tool ?? {};
     const journal = changeJournal(db, input.id);
@@ -894,7 +896,7 @@ export class PiAgentRuntime implements AgentRuntime {
         : name === "workspace_list"
           ? "List a workspace directory without following symlinks. Continue with offset=nextOffset until null."
           : name === "edit_file"
-            ? "Replace one unique UTF-8 fragment from read_file or a workspace_search excerpt. Supply path, oldText and newText. Version checks are automatic. Limit 1 MiB per file, 60000 bytes per fragment."
+            ? "Replace one unique UTF-8 fragment from read_file or an exact workspace_search excerpt. Recent reads support matching by surrounding lines. Version checks are automatic. Limit 1 MiB per file, 60000 bytes per fragment."
             : name === "workspace_search"
               ? "Search a file or directory for literal text or a regex. Use before/after or context for surrounding lines. Pass a unique, unclipped fragment directly to edit_file. Page matching lines with offset=nextOffset until null. Check unreadable and exclusions before concluding absence."
               : name.startsWith("mcp_")
@@ -1858,52 +1860,57 @@ export class PiAgentRuntime implements AgentRuntime {
                   newText: string;
                   expectedHash: string;
                 };
-                const before = await lease!.executor.readFile(
+                const executor = lease!.executor;
+                let source = revisions.source(
+                  owner,
                   edit.path,
-                  signal,
+                  edit.expectedHash,
                 );
-                if (before.sha256 !== edit.expectedHash)
-                  throw new ExecutionError("FILE_CONFLICT");
-                if (before.content === null)
-                  throw new ExecutionError("FILE_EDIT_INPUT");
-                const next = Buffer.from(
-                  editContent(
-                    new TextDecoder("utf-8", {
-                      fatal: true,
-                      ignoreBOM: true,
-                    }).decode(Buffer.from(before.base64, "base64")),
-                    edit.oldText,
-                    edit.newText,
-                  ),
+                if (source === undefined) {
+                  const before = await executor.readFile(edit.path, signal);
+                  if (before.sha256 !== edit.expectedHash)
+                    throw new ExecutionError("FILE_CONFLICT");
+                  if (before.content === null)
+                    throw new ExecutionError("FILE_EDIT_INPUT");
+                  source = before.content;
+                }
+                const change = planEdit(
+                  source,
+                  edit.oldText,
+                  edit.newText,
+                  false,
                 );
+                const next = applyEdit(source, change);
                 await authorized("code");
                 mutationStarted = true;
-                await installResource(
-                  lease!.executor,
+                // The host checks expectedHash under its write lock and preserves
+                // the BOM. Only send the changed span, even for large files.
+                let hash = await executor.writeFile(
                   edit.path,
-                  next,
+                  change.newText,
                   edit.expectedHash,
                   signal,
+                  false,
+                  { offset: change.offset, deleteCount: change.deleteCount },
                 );
-                await journal.record(
-                  a.id,
-                  edit.path,
-                  edit.expectedHash,
-                  createHash("sha256").update(next).digest("hex"),
-                );
-                const warning = editWarning(
-                  edit.path,
-                  before.content,
-                  next.toString("utf8"),
-                );
+                if (hash === undefined) {
+                  const written = await executor.readFile(edit.path, signal);
+                  if (written.content !== next)
+                    throw new ExecutionError("EXECUTION_UNKNOWN");
+                  hash = written.sha256;
+                }
+                await journal.record(a.id, edit.path, edit.expectedHash, hash);
+                const warning = editWarning(edit.path, source, next);
+                // A leading U+FEFF may be consumed as a BOM on the next read.
                 revisions.seen(
                   owner,
                   edit.path,
-                  createHash("sha256").update(next).digest("hex"),
+                  hash,
+                  next.startsWith("\ufeff") ? undefined : next,
                 );
                 r = record({
                   path: edit.path,
-                  sha256: createHash("sha256").update(next).digest("hex"),
+                  sha256: hash,
                   edited: true,
                   warning,
                   change: {
@@ -2012,7 +2019,12 @@ export class PiAgentRuntime implements AgentRuntime {
                   startLine: a.startLine,
                   offset: a.offset ?? a.continueAt,
                 });
-                revisions.seen(owner, a.path, file.sha256);
+                revisions.seen(
+                  owner,
+                  a.path,
+                  file.sha256,
+                  file.window ? undefined : file.content,
+                );
                 r = record({
                   sha256: file.sha256,
                   size:
@@ -2217,7 +2229,7 @@ export class PiAgentRuntime implements AgentRuntime {
                       ? diagnostic +
                         ". The operation may have changed state. No reliable result is available."
                       : code === "FILE_EDIT_MATCH" && name === "edit_file"
-                        ? "FILE_EDIT_MATCH. Not applied. oldText must occur exactly once, including indentation, punctuation and line endings. Use a short unique fragment from the current file. Include surrounding text if ambiguous."
+                        ? "FILE_EDIT_MATCH. No matching fragment. Read the current lines and copy a short unique block into oldText."
                         : code === "FILE_CONFLICT" && name === "edit_file"
                           ? "FILE_CONFLICT. Not applied. Read the current file with read_file, preserve existing changes and recompute the edit with its current sha256. Never overwrite another change."
                           : name === "read_file" &&
@@ -3455,28 +3467,17 @@ export class PiAgentRuntime implements AgentRuntime {
                     !verifyComputer &&
                     !verificationAvailable &&
                     !taskClock.live;
-                  const stableMessages = withEnvironment(
-                    body.messages,
-                    [
-                      temporaryHint,
-                      temp?.directory
-                        ? "Temporary directory: " +
-                          JSON.stringify(temp.directory)
-                        : "",
-                      snapshot ? taskClock() : "",
-                    ]
-                      .filter(Boolean)
-                      .join("\n"),
+                  const stableMessages = recordEnvironment(
+                    withEnvironment(body.messages, temporaryHint),
+                    {
+                      planVersion:
+                        initialScope.mode === "code" ? planVersion : undefined,
+                      directory: temp?.directory,
+                      clock: snapshot ? taskClock() : undefined,
+                    },
                   );
                   const instructions =
-                    [
-                      initialScope.mode === "code"
-                        ? "Plan expectedVersion=" + planVersion
-                        : "",
-                      snapshot ? "" : currentClock(config?.timeZone),
-                    ]
-                      .filter(Boolean)
-                      .join("\n") +
+                    (snapshot ? "" : currentClock(config?.timeZone)) +
                     (searchFirst
                       ? "\nPublic web lookup requested. Call web_search now with public keywords for the user's topic, including any requested date. Resolve follow-ups from the user's messages. Earlier assistant claims are not evidence. Do not send private data."
                       : focusSearch && !searchAvailable
