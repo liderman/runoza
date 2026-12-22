@@ -135,7 +135,8 @@ class CodingExecutor extends FakeExecutor {
     const content = this.repo.get(path);
     if (content === undefined) throw new ExecutionError("FILE_UNAVAILABLE");
     return {
-      content,
+      // Character offsets in file tools exclude the BOM, hashes include it.
+      content: content.replace(/^\ufeff/, ""),
       sha256: sha(content),
       base64: Buffer.from(content).toString("base64"),
     };
@@ -146,6 +147,7 @@ class CodingExecutor extends FakeExecutor {
     expectedHash: string | null,
     signal?: AbortSignal,
     append = false,
+    splice?: { offset: number; deleteCount: number },
   ) {
     signal?.throwIfAborted();
     if (!/^[\w.-]+$/.test(path) || path.startsWith("."))
@@ -153,7 +155,15 @@ class CodingExecutor extends FakeExecutor {
     const old = this.repo.get(path);
     if ((old === undefined ? null : sha(old)) !== expectedHash)
       throw new ExecutionError("FILE_CONFLICT");
-    const next = (append ? (old ?? "") : "") + content;
+    let next = (append ? (old ?? "") : "") + content;
+    if (splice) {
+      if (append || old === undefined) throw new ExecutionError("FILE_RANGE");
+      const { offset, deleteCount } = splice;
+      const start = offset + (old.startsWith("\ufeff") ? 1 : 0);
+      if (offset < 0 || deleteCount < 0 || start + deleteCount > old.length)
+        throw new ExecutionError("FILE_RANGE");
+      next = old.slice(0, start) + content + old.slice(start + deleteCount);
+    }
     if (Buffer.byteLength(next) > 1048576)
       throw new ExecutionError("FILE_SIZE");
     this.repo.set(path, next);
