@@ -120,6 +120,21 @@ export function commandCapabilities(source: string): TrustCapability[] | null {
 // Deliberately separate from remembered grants. Only recognize fixed read
 // forms, even inside a pipeline. Preserve quoted flags and reject expansions.
 export function simpleInspection(source: string) {
+  return inspection(source, inspectionWords);
+}
+
+// Scheduling only. This never grants access. Git may refresh its index or
+// invoke an external diff driver. On a desktop the shell may be PowerShell,
+// so require literal arguments without POSIX-only redirects or globbing.
+export function concurrentInspection(source: string, portable: boolean) {
+  if (portable && !parseInspectionChain(source)) return false;
+  return inspection(
+    source,
+    (words) => words[0] !== "git" && inspectionWords(words),
+  );
+}
+
+function inspection(source: string, accepts: (words: string[]) => boolean) {
   if (source.length > 65536 || /[\x00-\x1f\x7f$\x60]/.test(source))
     return false;
   const token =
@@ -134,7 +149,7 @@ export function simpleInspection(source: string) {
       continue;
     }
     if (t === "&&" || t === "|") {
-      if (!inspectionWords(words)) return false;
+      if (!accepts(words)) return false;
       words = [];
       spaced = true;
       continue;
@@ -151,7 +166,7 @@ export function simpleInspection(source: string) {
       words.push(word);
     } else words.push(t);
   }
-  return inspectionWords(words);
+  return accepts(words);
 }
 
 function inspectionWords(words: string[]) {

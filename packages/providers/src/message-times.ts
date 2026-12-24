@@ -1,5 +1,6 @@
-// Keep content (including machine-readable tool results) intact. One timestamp
-// header per turn keeps an assistant call contiguous with all its tool replies.
+// The provider has already generated the assistant prefix. Keep it directly
+// after the previous request and append timing metadata after the whole tool
+// group. User timestamps still introduce the input they belong to.
 export function addMessageTimes(
   body: Record<string, unknown>,
   history: readonly { role: string; timestamp?: number }[],
@@ -7,8 +8,14 @@ export function addMessageTimes(
   if (!Array.isArray(body.messages)) return;
   const messages: unknown[] = [];
   let i = 0;
-  for (const entry of body.messages) {
+  for (let j = 0; j < body.messages.length; j++) {
+    const entry = body.messages[j];
     const role = entry.role;
+    if (role === "assistant") {
+      messages.push(entry);
+      while (body.messages[j + 1]?.role === "tool")
+        messages.push(body.messages[++j]);
+    }
     if (role === "user" || role === "assistant") {
       while (i < history.length && history[i]?.role !== role) i++;
       const stamps: string[] = [];
@@ -28,7 +35,7 @@ export function addMessageTimes(
           content: "[Message times · " + stamps.join(", ") + "]",
         });
     }
-    messages.push(entry);
+    if (role !== "assistant") messages.push(entry);
   }
   body.messages = messages;
 }

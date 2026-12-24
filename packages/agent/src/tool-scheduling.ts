@@ -1,3 +1,5 @@
+import { concurrentInspection } from "@runoza/permissions";
+
 // Pi preserves model order for batches with dependent calls. Across actors
 // guard the shared workspace as well. Never gate a mailbox on its own child.
 const reads = new Set([
@@ -18,7 +20,13 @@ const reads = new Set([
   "web_read",
   "analyze_image",
 ]);
-export function parallelTool(name: string) {
+export function parallelTool(name: string, args?: unknown, desktop = false) {
+  if (name === "execute") {
+    const command = (args as { command?: unknown } | undefined)?.command;
+    return (
+      typeof command === "string" && concurrentInspection(command, desktop)
+    );
+  }
   return reads.has(name) || name === "run_skill" || name === "run_subagent";
 }
 export class ToolScheduler {
@@ -26,8 +34,12 @@ export class ToolScheduler {
   private readers = new Set<Promise<void>>();
   private lanes = Array.from({ length: 8 }, () => Promise.resolve());
   private lane = 0;
-  dispatch<T>(name: string, work: () => Promise<T>) {
-    const read = reads.has(name);
+  constructor(private readonly desktop = false) {}
+
+  dispatch<T>(name: string, work: () => Promise<T>, args?: unknown) {
+    const read =
+      reads.has(name) ||
+      (name === "execute" && parallelTool(name, args, this.desktop));
     const index = this.lane++ % this.lanes.length;
     const prerequisites = read
       ? [this.writer, this.lanes[index]!]

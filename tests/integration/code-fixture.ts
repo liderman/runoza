@@ -209,6 +209,14 @@ export function codeFixture(app: FastifyInstance) {
         if (!step) next.push(invoke("run_subagent", { task: "TEAM_READER" }));
         else if (wire.includes("READER_DONE")) answer = "PARENT_DONE";
         else next.push(invoke("wait_for_agent", {}));
+      } else if (assignment === "TEAM_SCHEDULE") {
+        if (!step)
+          next.push(
+            ...["cat first", "cat second", "touch marker", "cat marker"].map(
+              (command) => invoke("execute", { command }),
+            ),
+          );
+        else answer = "SCHEDULE_DONE";
       } else if (assignment === "TEAM_READER") {
         if (!step)
           next.push(invoke("read_file", { limit: -2, outputFormat: "json" }));

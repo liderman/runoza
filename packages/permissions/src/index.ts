@@ -7,7 +7,7 @@ export {
   excludesShell,
   unscopedShellPath,
 } from "./risk.ts";
-export { simpleInspection } from "./shell.ts";
+export { simpleInspection, concurrentInspection } from "./shell.ts";
 import {
   hardBoundary,
   copiesPrivateValue,

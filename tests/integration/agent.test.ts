@@ -980,6 +980,61 @@ test(
         },
       );
       await t.test(
+        "shell reads overlap but the model sees ordered results across a write barrier",
+        async () => {
+          await replenish();
+          const seen: string[] = [];
+          let notify!: () => void;
+          const both = new Promise<void>((resolve) => {
+            notify = resolve;
+          });
+          let active = 0,
+            peak = 0;
+          class Workspace extends FakeExecutor {
+            override async execute(command: string, signal: AbortSignal) {
+              signal.throwIfAborted();
+              const op = command.split(" && ").at(-1)!;
+              if (op === "cat first" || op === "cat second") {
+                peak = Math.max(peak, ++active);
+                if (active === 2) notify();
+                await Promise.race([both, delay(2500)]);
+                active--;
+              }
+              seen.push(op);
+              return { output: op, exitCode: 0 };
+            }
+          }
+          const workspace = new Workspace();
+          const agent = new PiAgentRuntime(
+            db,
+            new PostgresEnvironmentProvider(db, [config], () => workspace),
+            storage,
+          );
+          const r = await run("full", "TEAM_SCHEDULE");
+          const start = modelPayloads.length;
+          await executeRun(db, key, r.id, agent);
+          assert.equal(peak, 2);
+          assert.deepEqual(seen.slice(-2), ["touch marker", "cat marker"]);
+          const first = modelPayloads[start]!.messages as unknown[];
+          const next = modelPayloads[start + 1]!.messages as {
+            role: string;
+            content: string;
+          }[];
+          assert.deepEqual(next.slice(0, first.length), first);
+          assert.equal(next[first.length]!.role, "assistant");
+          assert.deepEqual(
+            next
+              .slice(first.length + 1, first.length + 5)
+              .map((m) => m.content.split("\n")[0]),
+            ["cat first", "cat second", "touch marker", "cat marker"],
+          );
+          assert.match(
+            next[first.length + 5]!.content,
+            /Message times .*assistant .*tool .*tool .*tool .*tool /,
+          );
+        },
+      );
+      await t.test(
         "a prior read resolves the approved range and allocating scratch preserves the model prefix",
         async () => {
           await replenish();

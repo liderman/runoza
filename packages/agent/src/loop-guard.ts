@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import type { Message } from "@earendil-works/pi-ai";
 
 export interface LoopState {
   signature?: string;
@@ -29,6 +30,93 @@ export function stableInput(value: unknown): string {
       "}"
     );
   return JSON.stringify(value) ?? "null";
+}
+
+// Compare a small, contiguous run of single-command turns. A shared exit
+// status is not evidence. Batches, user input, other actions, and failures
+// are boundaries. Never skip execution or change the tool's actual response.
+function commandTurn(messages: readonly Message[], end: number) {
+  const result = messages[end - 1];
+  const request = messages[end - 2];
+  if (
+    result?.role !== "toolResult" ||
+    result.toolName !== "execute" ||
+    result.isError ||
+    request?.role !== "assistant"
+  )
+    return;
+  const calls = request.content.filter((part) => part.type === "toolCall");
+  const call = calls[0];
+  const part = result.content[0];
+  if (
+    calls.length !== 1 ||
+    call?.id !== result.toolCallId ||
+    call.name !== "execute" ||
+    part?.type !== "text"
+  )
+    return;
+  const command = call.arguments.command;
+  if (
+    typeof command !== "string" ||
+    !command ||
+    command.length > 8192 ||
+    part.text.length > 8192
+  )
+    return;
+  const output = part.text.replace(/\nExit code: \d+$/, "").trim();
+  if (!output) return;
+  return { command, output };
+}
+
+// Estimate novelty against observations from the current streak. Formatting
+// and order can change without adding information. This is advisory only:
+// token overlap is not semantic equality, and must never authorize a call.
+function terms(text: string) {
+  return new Set(text.match(/[\p{L}\p{N}_]+/gu));
+}
+
+function familiar(current: Set<string>, seen: Set<string>) {
+  let shared = 0;
+  for (const word of current) if (seen.has(word)) shared++;
+  return shared >= 3 && shared >= 0.75 * current.size;
+}
+
+function repeatedObservation(messages: readonly Message[], end: number) {
+  const latest = commandTurn(messages, end);
+  if (!latest) return false;
+  const inputs = new Set<string>(),
+    outputs = new Set<string>();
+  let count = 0;
+  while (count < 6) {
+    const prior = commandTurn(messages, end - 2 * (count + 1));
+    if (!prior) break;
+    // Exact calls already have their own cycle guard, including polling.
+    if (!count && prior.command === latest.command) return false;
+    for (const word of terms(prior.command)) inputs.add(word);
+    for (const word of terms(prior.output)) outputs.add(word);
+    count++;
+  }
+  return (
+    count >= 2 &&
+    familiar(terms(latest.command), inputs) &&
+    familiar(terms(latest.output), outputs)
+  );
+}
+
+export function shellAdvisory(messages: readonly Message[]) {
+  // A stall may start at any point in a long sequence. Advise on its
+  // leading edge and once more after three further low-novelty turns.
+  // Derive both edges from bounded history so retries are idempotent.
+  let consecutive = 0;
+  while (
+    consecutive < 5 &&
+    repeatedObservation(messages, messages.length - 2 * consecutive)
+  )
+    consecutive++;
+  if (consecutive === 1)
+    return "Recent command variations returned nearly the same evidence. Reuse it. Identify what is still unknown before another command, or proceed with the requested change or answer.";
+  if (consecutive === 4)
+    return "The same command pattern is continuing without clear progress. Change approach now. Use the existing observations to act, wait for a real state change if necessary, or explain the specific blocker.";
 }
 
 // A successful call can produce different output even in a tight loop

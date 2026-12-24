@@ -55,7 +55,12 @@ export function requestsLiveBrowser(text: string) {
 
 export const BROWSER_ACCESS_PROMPT =
   "When the latest user request asks to operate the embedded browser, make a real tool call in this run. A prior answer, snapshot, skill load or action is historical, even if the same tab is still open. To continue in that tab, start with a fresh browser_snapshot; for clicking or filling, use its exact snapshot ID and ref. Work in the active tab or create and switch tabs when the tools support it. Report actions and current findings only after the current tools have confirmed them. If you could not verify them, state what stopped you. Keep tool records out of the answer. If browser tools are unavailable, ask the user to start a new execution request from the connected Runóza desktop app. Browser tools passively allow transient loading screens to settle. If verification is pending, take one fresh browser_snapshot in that tab without repeating navigation. When a page requires human verification, stop and hand it over: never solve or click the check yourself. Follow the verification instruction in this message to pass the check to its helper, and continue the original task yourself once it reports that the check is cleared; without that instruction leave the tab visible, ask the user to complete the check and resume with a fresh snapshot. If the site denies access or rate-limits the request, stop interacting with that site and report the observed message or HTTP status. Do not retry the restricted request through shell commands, scripts, alternate endpoints, proxies or another browser. Do not infer the cause of the restriction.";
-export const PROMPT_VERSION = "coding-sections-v23";
+export const PROMPT_VERSION = "coding-sections-v24";
+
+// Only for agents that can change code. Use the requested artifact as the
+// reproducer, without prescribing a test framework or a verification command.
+export const changeGuidance =
+  "If asked to demonstrate a bug as part of the change, put the minimal reproducer in the requested artifact first. Separate the stimulus from the observation. Supply real inputs of the reported type. Control external events at their source. Keep observers and callbacks passive unless their behavior is the subject of the request. When feasible, confirm the same example distinguishes the original and corrected behavior. Skip separate demos.";
 import type { CodingConfig } from "@runoza/contracts";
 export type { CodingConfig } from "@runoza/contracts";
 export function codingConfig(env = process.env): CodingConfig {
@@ -102,8 +107,10 @@ export function buildAgentPrompt(input: {
     {
       id: "browser_access",
       text:
-        BROWSER_ACCESS_PROMPT +
-        (input.browserSkill ? "\n" + BROWSER_SKILL_HINT : ""),
+        input.browserSkill === false && input.code
+          ? "Embedded browser controls are unavailable. For live interaction ask the user to connect the desktop app. Never bypass site restrictions or human verification."
+          : BROWSER_ACCESS_PROMPT +
+            (input.browserSkill ? "\n" + BROWSER_SKILL_HINT : ""),
     },
     {
       id: "context",
@@ -121,21 +128,23 @@ export function buildAgentPrompt(input: {
   if (input.code && !input.windowTask) {
     sections.push({
       id: "coding",
-      text: "For workspace changes, inspect relevant material and follow local conventions. Trace the affected behavior from its source to each caller before choosing where to change it. Consider interactions between existing features and defaults. Preserve behavior outside the requested scope. Do not weaken existing expectations to fit a change. Keep changes focused, preserve unrelated work and never commit, push or stash unless requested. Use relative paths. Reuse earlier observations until a relevant change, and report the evidence and any gaps.",
+      text:
+        "Read the relevant definitions and follow local conventions. Make the smallest complete change. Prefer existing files over extra scripts. Use the requested checks directly. Once they pass, expand only to resolve a specific gap. Preserve unrelated work and existing expectations. Never commit, push, stash or revert work unless requested.\n" +
+        changeGuidance,
     });
     sections.push({
       id: "execution_target",
       text:
         input.target === "desktop"
-          ? "Commands run on the selected desktop host, which may use macOS, Windows or Linux. Inspect OS, interpreters and dependencies first. The selected folder is a working scope, not an OS sandbox. Prefer a workspace virtual environment (python3 -m venv .venv), then its python -m pip; never change global Xcode or system settings."
+          ? "Commands run on the selected desktop host, which may use macOS, Windows or Linux. Check host details only when needed to choose a command. The selected folder is a working scope, not an OS sandbox. Prefer a workspace virtual environment (python3 -m venv .venv), then its python -m pip; never change global Xcode or system settings."
           : "Commands start in the selected persistent server workspace. Files survive messages and environment restarts. Inspect existing files before changing them. Public HTTP/HTTPS uses a restricted proxy. Prefer a workspace Python virtual environment and its python -m pip; do not hide installation errors.",
     });
     sections.push({
       id: "tools",
       text:
-        "Use execute for commands. Keep code changes in the workspace. Report results in text. Use publish_file only for a requested downloadable deliverable. Read before editing. The runtime tracks file versions, so omit expectedHash and never run shell commands just to compute a digest. Use files_export to copy a virtual conversation file into the selected workspace before shell processing. " +
+        "Use dedicated tools for file operations. Use read_file for known paths. Request independent searches and reads together. Shell output does not register a file version for editing. Read before editing and omit expectedHash. Use files_export to copy virtual files into the workspace and publish_file only for requested downloads. " +
         (input.structuredTools
-          ? "An unclipped workspace_search excerpt counts as a read for edit_file when it shows the entire unique fragment. Read more only if needed. On conflict, read the current version and recompute the change; never force an outdated replacement."
+          ? "Use workspace_search for text or patterns, edit_file for focused changes and write_file for new files. A complete, unclipped search match counts as a read for that exact edit. On conflict read the current version and recompute the change. Never force an outdated replacement."
           : "Bound shell search output and read the current version before replacing a file."),
     });
   }

@@ -57,8 +57,8 @@ test("main and child budget thresholds, final dispatch and ordered ISO metadata"
   );
   assert.equal(body.tool_choice, "none");
   assert.match(body.messages[0]!.content, /1970-01-01T00:00:00.000Z/);
-  assert.match(body.messages[2]!.content, /assistant .*001Z, tool .*002Z/);
-  assert.deepEqual(body.messages.slice(3, 5), entries.slice(1));
+  assert.deepEqual(body.messages.slice(2, 4), entries.slice(1));
+  assert.match(body.messages[4]!.content, /assistant .*001Z, tool .*002Z/);
   assert.match(body.messages.at(-1)!.content, /Step limit reached.*forbidden/);
 });
 test("independent reads overlap, mutations and later reads respect ordering even after rejection", async () => {
@@ -107,4 +107,69 @@ test("hover and native option selection require a snapshot and valid control", (
   assert.ok(
     !validBrowserInput("browser_select_option", { ...target, label: " " }),
   );
+});
+
+test("only literal shell inspections can share a read lock", async () => {
+  for (const command of [
+    "pwd",
+    "ls -la",
+    "cat notes.txt",
+    "grep -n word notes.txt | head -5",
+    "sed -n '2,5p' notes.txt",
+  ]) {
+    assert.equal(parallelTool("execute", { command }), true, command);
+  }
+  for (const command of [
+    "",
+    "git diff",
+    "touch a",
+    "cat x > y",
+    "cat $(pwd)",
+    "sed -i s/a/b/ x",
+    "cat x && rm x",
+    "cat a;pwd",
+    "go test",
+    "find . -delete",
+  ]) {
+    assert.equal(parallelTool("execute", { command }), false, command);
+  }
+  assert.equal(parallelTool("execute", { command: "ls -la" }, true), true);
+  assert.equal(
+    parallelTool("execute", { command: "cat a 2>/dev/null" }, true),
+    false,
+  );
+  const scheduler = new ToolScheduler();
+  const order: string[] = [];
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const read = scheduler.dispatch(
+    "execute",
+    async () => {
+      await gate;
+      order.push("read");
+    },
+    { command: "cat a" },
+  );
+  const other = scheduler.dispatch("workspace_search", async () => {
+    order.push("search");
+    release();
+  });
+  const write = scheduler.dispatch(
+    "execute",
+    async () => {
+      order.push("write");
+    },
+    { command: "touch marker" },
+  );
+  const last = scheduler.dispatch(
+    "execute",
+    async () => {
+      order.push("last");
+    },
+    { command: "cat marker" },
+  );
+  await Promise.all([read, other, write, last]);
+  assert.deepEqual(order, ["search", "read", "write", "last"]);
 });

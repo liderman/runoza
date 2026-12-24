@@ -87,13 +87,21 @@ test("workspace instructions prefer AGENTS, respect a missing file and refuse sy
         },
       },
     ] as unknown as AgentTool[];
-    await readProjectGuidance(
+    const guidance = await readProjectGuidance(
       tools,
       new AbortController().signal,
       "fixture",
       1024,
     );
     assert.deepEqual(reads, expected ? [expected] : []);
+    assert.equal(
+      guidance?.name,
+      expected
+        ? "read_file"
+        : entries.some((e) => e.kind === "link")
+          ? undefined
+          : "workspace_list",
+    );
   }
 });
 
@@ -108,6 +116,25 @@ test("prompt is deterministic, capability scoped and preserves permission/recove
   assert.match(buildAgentPrompt(input).text, /edit_file/);
   assert.match(buildAgentPrompt(input).text, /macOS/);
   assert.match(buildAgentPrompt(input).text, /unknown/);
+  assert.match(buildAgentPrompt(input).text, /If asked to demonstrate a bug/);
+  assert.doesNotMatch(
+    buildAgentPrompt({ ...input, browserSkill: false }).text,
+    /browser_snapshot/,
+  );
+  assert.match(
+    buildAgentPrompt({ ...input, browserSkill: true }).text,
+    /browser_snapshot/,
+  );
+  for (const options of [
+    { code: false },
+    { planning: true },
+    { windowTask: true },
+  ]) {
+    assert.doesNotMatch(
+      buildAgentPrompt({ ...input, ...options }).text,
+      /If asked to demonstrate a bug/,
+    );
+  }
   const plain = buildAgentPrompt({ ...input, code: false });
   assert.ok(
     !plain.sections.some(

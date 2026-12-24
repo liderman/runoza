@@ -1,11 +1,103 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { ActionCycles } from "../../packages/agent/src/loop-guard.ts";
+import {
+  ActionCycles,
+  shellAdvisory,
+} from "../../packages/agent/src/loop-guard.ts";
+import type { Message } from "@earendil-works/pi-ai";
 import {
   checkedShellCommand,
   commandTimeout,
 } from "../../packages/execution/src/index.ts";
+
+test("shell progress compares complete observations, without treating polls, batches or user input as repeated experiments", () => {
+  const sample = (
+    id: string,
+    label = id,
+    evidence = "missing project dependency",
+  ) =>
+    [
+      {
+        role: "assistant",
+        content: [
+          {
+            type: "toolCall",
+            name: "execute",
+            id,
+            arguments: {
+              command:
+                "node -e 'console.log(\"" + label + ":\", inspectProject())'",
+            },
+          },
+        ],
+      },
+      {
+        role: "toolResult",
+        toolCallId: id,
+        toolName: "execute",
+        content: [
+          { type: "text", text: label + ": " + evidence + "\nExit code: 0" },
+        ],
+        isError: false,
+      },
+    ] as unknown as Message[];
+  const earlier = [...sample("A"), ...sample("B")];
+  const third = [...earlier, ...sample("C")];
+  const original = structuredClone(third);
+  assert.equal(shellAdvisory(earlier), undefined);
+  assert.match(shellAdvisory(third)!, /nearly the same evidence/);
+  assert.deepEqual(third, original);
+  assert.equal(shellAdvisory([...third, ...sample("D")]), undefined);
+  assert.match(
+    shellAdvisory([...third, ...sample("D"), ...sample("E"), ...sample("F")])!,
+    /Change approach/,
+  );
+  assert.equal(
+    shellAdvisory([...earlier, ...sample("C", "C", "project is ready")]),
+    undefined,
+  );
+  assert.equal(
+    shellAdvisory([
+      ...sample("A", "poll"),
+      ...sample("B", "poll"),
+      ...sample("C", "poll"),
+    ]),
+    undefined,
+  );
+  assert.equal(
+    shellAdvisory([
+      ...earlier,
+      { role: "user", timestamp: 1, content: "Try once more" },
+      ...sample("C"),
+    ]),
+    undefined,
+  );
+  const exploration = Array.from({ length: 6 }, (_, i) =>
+    sample(String(i), String(i), "finding" + i),
+  ).flat();
+  const late = [...exploration, ...sample("A"), ...sample("B")];
+  assert.equal(shellAdvisory(late.slice(0, -2)), undefined);
+  assert.match(shellAdvisory(late)!, /nearly the same evidence/);
+  assert.equal(shellAdvisory([...late, ...sample("C", "B")]), undefined);
+  const extended = [
+    ...late,
+    ...Array.from("CDEFGHIJKLM", (id) => sample(id)).flat(),
+  ];
+  assert.equal(shellAdvisory(extended), undefined);
+  const failure = sample("C");
+  if (failure[1]?.role === "toolResult") failure[1].isError = true;
+  assert.equal(shellAdvisory([...earlier, ...failure]), undefined);
+  const batch = sample("C");
+  if (batch[0]?.role === "assistant")
+    batch[0].content.push({
+      type: "toolCall",
+      id: "other",
+      name: "read_file",
+      arguments: {},
+    });
+  assert.equal(shellAdvisory([...earlier, ...batch]), undefined);
+});
 
 test("successful cycles advise once per sequence and retain earlier result IDs", () => {
   for (const sequence of ["a", "ab", "abc", "abcd"]) {

@@ -117,6 +117,7 @@ import {
 import {
   InspectionHistory,
   ActionCycles,
+  shellAdvisory,
   inspectionSequence,
   inspectionTarget,
   loopDecision,
@@ -830,7 +831,13 @@ export class PiAgentRuntime implements AgentRuntime {
     const temp = tempEnabled
       ? temporaryTools(initialScope.conversation_id, acquire, signal)
       : undefined;
-    let shellTemp: string | undefined;
+    // Only disclose a root already acquired for authorized file or shell work.
+    // The desktop lease exposes "." deliberately, never the host's absolute path.
+    const workspaceState = () => ({
+      cwd: workspaceReady ? (lease?.cwd ?? "/tmp/workspace") : undefined,
+      directory: temp?.directory,
+    });
+    let shellTemp: Promise<string> | undefined;
     const shellPrefix = async () => {
       if (
         !temp ||
@@ -838,11 +845,18 @@ export class PiAgentRuntime implements AgentRuntime {
         !lease!.executor.temporary
       )
         return "";
-      shellTemp ??=
-        temp.directory ?? (await temp.perform({ action: "path" })).directory;
+      shellTemp ??= temp.directory
+        ? Promise.resolve(temp.directory)
+        : temp.perform({ action: "path" }).then(
+            ({ directory }) => directory,
+            (error) => {
+              shellTemp = undefined;
+              throw error;
+            },
+          );
       return (
         "export RUNOZA_TMPDIR=" +
-        quote(shellTemp) +
+        quote(await shellTemp) +
         ' && export TMPDIR="$RUNOZA_TMPDIR" TEMP="$RUNOZA_TMPDIR" TMP="$RUNOZA_TMPDIR" && '
       );
     };
@@ -850,15 +864,14 @@ export class PiAgentRuntime implements AgentRuntime {
     const tools: AgentTool[] = [
       ...(initialScope.mode === "code" && initialScope.flags.code
         ? [
+            "workspace_list",
+            ...(config?.structuredTools ? ["workspace_search"] : []),
+            "read_file",
+            ...(config?.structuredTools ? ["edit_file"] : []),
+            "write_file",
             "execute",
             "publish_file",
-            "read_file",
-            "workspace_list",
-            "write_file",
             "files_export",
-            ...(config?.structuredTools
-              ? ["workspace_search", "edit_file"]
-              : []),
           ]
         : []),
       ...(initialScope.mode === "code" &&
@@ -894,11 +907,11 @@ export class PiAgentRuntime implements AgentRuntime {
       description: isDeviceTool(name)
         ? deviceTools[name].description
         : name === "workspace_list"
-          ? "List a workspace directory without following symlinks. Continue with offset=nextOffset until null."
+          ? "List directory entries including hidden names, without following symlinks. Continue with offset=nextOffset until null. A complete listing also establishes which names are absent."
           : name === "edit_file"
             ? "Replace one unique UTF-8 fragment from read_file or an exact workspace_search excerpt. Recent reads support matching by surrounding lines. Version checks are automatic. Limit 1 MiB per file, 60000 bytes per fragment."
             : name === "workspace_search"
-              ? "Search a file or directory for literal text or a regex. Use before/after or context for surrounding lines. Pass a unique, unclipped fragment directly to edit_file. Page matching lines with offset=nextOffset until null. Check unreadable and exclusions before concluding absence."
+              ? "Locate symbols or examples with literal text or regex, even inside a single file. Use context or before/after to read the relevant lines in one call. Pass a unique, unclipped fragment directly to edit_file. Page matching lines with offset=nextOffset until null. Check unreadable and exclusions before concluding absence."
               : name.startsWith("mcp_")
                 ? name === "mcp_list"
                   ? "Refresh and page the allowed tools for one connection when mcp_schema has no cached schema."
@@ -908,9 +921,16 @@ export class PiAgentRuntime implements AgentRuntime {
                   : name === "skills_copy"
                     ? "Copy a skill resource into the workspace without executing it. Binary supported up to 10 MiB."
                     : name === "execute"
-                      ? "Run a shell script. Each call starts in the workspace root. Use relative paths; no initial cd needed. Pass timeout separately in milliseconds. The exit code belongs to the whole command, which may mask an earlier failure. Use output.head or output.tail to limit displayed lines without altering the command."
+                      ? "Run project commands, builds and version control directly from the workspace root. No initial cd. Use dedicated tools for file operations unless explicitly asked or no dedicated tool fits:\n- workspace_list instead of ls\n- read_file for full files or line ranges instead of cat, head, tail or sed" +
+                        (config?.structuredTools
+                          ? "\n- workspace_search for text or regex instead of grep or rg\n- edit_file for changes instead of sed or awk"
+                          : "") +
+                        "\n- write_file for new files instead of shell redirection.\nLimit output with output.head or output.tail. Pipes can mask failures."
                       : name === "write_file"
-                        ? "Write UTF-8, up to 60000 bytes per chunk. Omit expectedHash. Unread paths are create-only. Read before replacing, appending or splicing. Use append=true or offset with deleteCount. Omitting both range and append replaces the file."
+                        ? (config?.structuredTools
+                            ? "Prefer edit_file for existing files. "
+                            : "") +
+                          "Write UTF-8, up to 60000 bytes per chunk. Omit expectedHash. Unread paths are create-only. Read before replacing, appending or splicing. Use append=true or offset with deleteCount. Omitting both range and append replaces the file."
                         : name === "read_file"
                           ? "Read UTF-8 with whole-file sha256. Prefer startLine and inclusive endLine (1-based), or omit both for a full page. Copy nextOffset to continueAt. Requested lines are always shown. No ~ expansion."
                           : "Attach a requested deliverable to this conversation. Use a relative regular workspace file, up to 1 MiB. Keep local-only work in the workspace.",
@@ -2263,7 +2283,7 @@ export class PiAgentRuntime implements AgentRuntime {
     // and model requests must never queue behind an approval or a wait.
 
     const sharedTools = new Set(tools.map((t) => t.name));
-    const scheduler = new ToolScheduler();
+    const scheduler = new ToolScheduler(!!initialScope.desktop_workspace_id);
     try {
       tools.push(
         historyTool(db, input.id, () => authorized()),
@@ -2446,17 +2466,9 @@ export class PiAgentRuntime implements AgentRuntime {
                 const scope = await authorized();
                 if (!toolAllowedInIntent(scope.intent, tool.name))
                   throw new ExecutionError("PLAN_TOOL_DENIED");
-                const dispatch = async () => {
-                  if (outOfTime((await authorized()).remaining_ms))
-                    throw new ExecutionError("AGENT_TIMEOUT");
-                  return tool.execute(...args);
-                };
-                result =
-                  sharedTools.has(tool.name) ||
-                  tool.name.startsWith("files_") ||
-                  (parallelTool(tool.name) && !tool.name.startsWith("run_"))
-                    ? await scheduler.dispatch(tool.name, dispatch)
-                    : await dispatch();
+                if (outOfTime(scope.remaining_ms))
+                  throw new ExecutionError("AGENT_TIMEOUT");
+                result = await tool.execute(...args);
               } catch (error) {
                 if (signal.aborted || fatal) throw error;
                 const code =
@@ -2659,29 +2671,40 @@ export class PiAgentRuntime implements AgentRuntime {
               }
             : undefined,
         );
+        const scheduled =
+          sharedTools.has(tool.name) ||
+          tool.name.startsWith("files_") ||
+          (parallelTool(tool.name) && !tool.name.startsWith("run_"));
+        const execute: AgentTool["execute"] = async (...args) => {
+          const result = await (roundJournal
+            ? journalOperation(() =>
+                roundJournal!.execute(args[0], tool.name, () =>
+                  bounded.execute(...args),
+                ),
+              )
+            : bounded.execute(...args));
+          if ((args[1] as { outputFormat?: string }).outputFormat === "json") {
+            const action = (result.details as { actionId?: string })?.actionId;
+            if (action)
+              await sql`UPDATE code_actions SET result_format='json' WHERE id=${action}::uuid AND run_id=${input.id}::uuid`.execute(
+                db,
+              );
+          }
+          return result;
+        };
         return {
           ...bounded,
-          executionMode: parallelTool(tool.name) ? "parallel" : "sequential",
-          execute: async (...args) => {
-            const result = await (roundJournal
-              ? journalOperation(() =>
-                  roundJournal!.execute(args[0], tool.name, () =>
-                    bounded.execute(...args),
-                  ),
-                )
-              : bounded.execute(...args));
-            if (
-              (args[1] as { outputFormat?: string }).outputFormat === "json"
-            ) {
-              const action = (result.details as { actionId?: string })
-                ?.actionId;
-              if (action)
-                await sql`UPDATE code_actions SET result_format='json' WHERE id=${action}::uuid AND run_id=${input.id}::uuid`.execute(
-                  db,
-                );
-            }
-            return result;
-          },
+          // Pi otherwise serializes the entire batch before seeing arguments.
+          // Reserve in model order, before journal I/O or authorization can
+          // reorder the calls. Only verified inspections share the read lock.
+          executionMode:
+            tool.name === "execute" || parallelTool(tool.name)
+              ? "parallel"
+              : "sequential",
+          execute: scheduled
+            ? (...args) =>
+                scheduler.dispatch(tool.name, () => execute(...args), args[1])
+            : execute,
         };
       };
       const noShell = excludesShell(currentRequest);
@@ -2906,6 +2929,7 @@ export class PiAgentRuntime implements AgentRuntime {
         ).rows.flatMap(({ name }) => (name ? [name] : []));
         team = new AgentTeam({
           previousChildren,
+          loopGuard: config?.loopGuard,
           maxDepth,
           limits,
           prepare: input.prepareChildContext,
@@ -2918,6 +2942,7 @@ export class PiAgentRuntime implements AgentRuntime {
           },
           model,
           environment,
+          workspaceState,
           tools: childTools,
           bind: bound,
           signal,
@@ -3065,7 +3090,7 @@ export class PiAgentRuntime implements AgentRuntime {
           Math.min(12000, Math.max(256, Math.floor(model.contextWindow / 16))),
         );
         if (guidance) {
-          const { id, args, result } = guidance;
+          const { id, name, args, result } = guidance;
           const timestamp = Date.now();
           messages.push(
             {
@@ -3075,17 +3100,15 @@ export class PiAgentRuntime implements AgentRuntime {
               model: model.id,
               usage,
               timestamp,
-              content: [
-                { type: "toolCall", id, name: "read_file", arguments: args },
-              ],
+              content: [{ type: "toolCall", id, name, arguments: args }],
               stopReason: "toolUse",
             },
             {
               role: "toolResult",
               toolCallId: id,
-              toolName: "read_file",
+              toolName: name,
               timestamp,
-              content: renderResult("read_file", result, "toon").content,
+              content: renderResult(name, result, "toon").content,
               details: result.details,
               isError: !!result.isError,
             },
@@ -3430,7 +3453,7 @@ export class PiAgentRuntime implements AgentRuntime {
                         ...(lines
                           ? {
                               description:
-                                "Read source and sha256 by inclusive line range or omit bounds for a full page. Use nextOffset as continueAt.",
+                                "Read source and register its version for editing. Use inclusive startLine/endLine for an excerpt, no bounds for a full page. Only set continueAt to resume a truncated page, without startLine.",
                             }
                           : {}),
                         parameters: {
@@ -3465,16 +3488,18 @@ export class PiAgentRuntime implements AgentRuntime {
                     !focusSearch &&
                     !verifyBrowser &&
                     !verifyComputer &&
-                    !verificationAvailable &&
-                    !taskClock.live;
+                    !verificationAvailable;
                   const stableMessages = recordEnvironment(
                     withEnvironment(body.messages, temporaryHint),
                     {
                       planVersion:
                         initialScope.mode === "code" ? planVersion : undefined,
-                      directory: temp?.directory,
+                      ...workspaceState(),
                       clock: snapshot ? taskClock() : undefined,
                     },
+                    config?.loopGuard && !policy.final
+                      ? shellAdvisory(c.messages)
+                      : undefined,
                   );
                   const instructions =
                     (snapshot ? "" : currentClock(config?.timeZone)) +
@@ -3490,13 +3515,7 @@ export class PiAgentRuntime implements AgentRuntime {
                         ? "\nRead the requested browser skill now with skills_read and versionId builtin:runoza-browser. Wait for its result before observing the live tab."
                         : firstTool === "workspace_search"
                           ? "\nUse workspace_search now with a literal query, a relative path (empty for the workspace root) and the requested glob."
-                          : initialScope.mode === "code" &&
-                              !devices.windowTask &&
-                              !focusSearch &&
-                              !verifyBrowser &&
-                              !currentResults.size
-                            ? "\nFor a named workspace file, try read_file with the given relative path first. If you need to locate it, use workspace_list in the selected workspace. Do not search the host filesystem or guess absolute directories."
-                            : "") +
+                          : "") +
                       (bareAnswer
                         ? "\nThe user requires an exact answer format. Make tool calls silently. On success return only the requested value or data, without progress text, labels or Markdown wrappers. Never guess a missing result. Report failures or uncertainty honestly."
                         : "") +

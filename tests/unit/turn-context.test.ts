@@ -97,6 +97,17 @@ test("coding requests reuse a short clock snapshot except for live lookups, long
     /2026-12-14, current time 00:00:01/,
   );
   assert.match(clock(new Date(+t + 500000)), /00:07:20/);
+  for (const word of [
+    "validate",
+    "update",
+    "runtime",
+    "deadline_clock",
+    "датасет",
+    "block",
+  ]) {
+    const stable = codingClock("UTC", word);
+    assert.equal(stable(t), stable(later));
+  }
   const live = codingClock("UTC", "Который час?");
   assert.notEqual(live(t), live(later));
 });
@@ -202,6 +213,40 @@ test("environment changes extend the entire wire prefix, including the last reco
     ...question,
     { role: "system", content: "child" },
   ]);
+});
+
+test("a turn advisory follows tool results once without modifying the cached prefix or the tool output", () => {
+  const render = environmentLog();
+  const batch = [
+    { role: "assistant" },
+    { role: "tool", tool_call_id: "a", content: "unchanged" },
+  ];
+  const warned = render(batch, {}, "review");
+  assert.deepEqual(warned, [...batch, { role: "system", content: "review" }]);
+  assert.deepEqual(render(batch, {}, "review"), warned);
+  const user = { role: "user", content: "continue" };
+  assert.deepEqual(render([...batch, user], {}), [...warned, user]);
+  assert.deepEqual(render([user], {}), [user]);
+});
+
+test("a workspace acquired after dispatch extends the prefix once and can be withdrawn", () => {
+  const render = environmentLog();
+  const question = [{ role: "user", content: "task" }];
+  const batch = [
+    ...question,
+    { role: "assistant" },
+    { role: "tool", tool_call_id: "one" },
+  ];
+  const before = render(question, { planVersion: 0 });
+  const state = { planVersion: 0, cwd: "/tmp/folder with spaces" };
+  const current = render(batch, state);
+  assert.deepEqual(current.slice(0, before.length), before);
+  assert.match(
+    String(current.at(-1)?.content),
+    /Workspace root .*folder with spaces/,
+  );
+  assert.deepEqual(render(batch, state), current);
+  assert.deepEqual(render(batch, {}), batch);
 });
 
 test("environment folds after replaced history and never interrupts a multi-tool reply", () => {

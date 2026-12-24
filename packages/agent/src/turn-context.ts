@@ -25,7 +25,7 @@ export function currentClock(timeZone = "UTC", now = new Date()) {
 export function codingClock(timeZone: string | undefined, request: string) {
   let snapshot: { at: number; text: string } | undefined;
   const live =
-    /(?:врем[яе]|который час|часов|дат[ау]|сегодня|time\b|today|date\b|clock\b)/iu.test(
+    /(?<![\p{L}\p{N}_])(?:врем[яе]|который час|часов|дат[ау]|сегодня|time|today|date|clock)(?![\p{L}\p{N}_])/iu.test(
       request,
     );
   const read = (now = new Date(), fresh = false) => {
@@ -44,7 +44,7 @@ export function codingClock(timeZone: string | undefined, request: string) {
       " Time shown is a snapshot for this coding task, not a stopwatch."
     );
   };
-  return Object.assign(read, { live });
+  return read;
 }
 
 // Providers can reuse the complete previous request when the next assistant
@@ -63,9 +63,12 @@ export function withEnvironment(
   return result;
 }
 
-type EnvironmentState = {
-  planVersion?: number;
+export type WorkspaceState = {
+  cwd?: string;
   directory?: string;
+};
+type EnvironmentState = WorkspaceState & {
+  planVersion?: number;
   clock?: string;
 };
 type WireMessage = { role?: string; tool_call_id?: string; content?: unknown };
@@ -80,7 +83,11 @@ export function environmentLog() {
   const anchor = (m?: WireMessage) =>
     m?.role === "tool" ? "tool:" + m.tool_call_id : (m?.role ?? "");
 
-  return (messages: WireMessage[], state: EnvironmentState) => {
+  return (
+    messages: WireMessage[],
+    state: EnvironmentState,
+    advisory?: string,
+  ) => {
     // After compaction or replacement, fold the current facts into one
     // fresh entry. Never insert an event inside a group of tool replies.
     if (
@@ -92,6 +99,7 @@ export function environmentLog() {
       ) ||
       (previous.clock && !state.clock) ||
       (previous.directory && !state.directory) ||
+      (previous.cwd && !state.cwd) ||
       (previous.planVersion != null && state.planVersion == null)
     ) {
       entries.length = 0;
@@ -101,10 +109,20 @@ export function environmentLog() {
     const changes: string[] = [];
     if (state.planVersion !== previous.planVersion)
       changes.push("Plan expectedVersion=" + state.planVersion);
+    if (state.cwd !== previous.cwd)
+      changes.push(
+        "Workspace root (initial command directory): " +
+          JSON.stringify(state.cwd) +
+          ". Use relative paths.",
+      );
     if (state.directory !== previous.directory)
       changes.push("Temporary directory: " + JSON.stringify(state.directory));
     if (state.clock && state.clock !== previous.clock)
       changes.push(state.clock);
+    // Keep a progress reminder after its completed turn, even on a retry.
+    // Never edit old messages, tool data, or the declaration of a tool.
+    if (advisory && entries.at(-1)?.at !== messages.length)
+      changes.push(advisory);
     if (changes.length) {
       entries.push({
         at: messages.length,
