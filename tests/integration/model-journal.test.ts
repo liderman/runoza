@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { defaultLimits } from "@runoza/contracts";
 import { Pool } from "pg";
 import Fastify from "fastify";
 import { createDatabase, migrate, migrator, sql } from "@runoza/db";
@@ -442,10 +443,10 @@ test(
           await finish(f, "a");
           await finish(f, "b");
           await db.transaction().execute(async (trx) => {
-            await sql`UPDATE chat_runs SET generation_started_at=now()-interval '2 hours' WHERE id=${f.id}::uuid`.execute(
+            await sql`UPDATE chat_runs SET generation_started_at=now()-make_interval(mins => ${defaultLimits.codeMinutes + 60}) WHERE id=${f.id}::uuid`.execute(
               trx,
             );
-            await sql`INSERT INTO code_actions(run_id,tool,input,status,created_at,decided_at) VALUES (${f.id}::uuid,'execute','approved fixture','completed',now()-interval '119 minutes',now())`.execute(
+            await sql`INSERT INTO code_actions(run_id,tool,input,status,created_at,decided_at) VALUES (${f.id}::uuid,'execute','approved fixture','completed',now()-make_interval(mins => ${defaultLimits.codeMinutes + 59}),now())`.execute(
               trx,
             );
           });
@@ -474,7 +475,7 @@ test(
               db,
             );
           if (ceiling === "time")
-            await sql`UPDATE chat_runs SET generation_started_at=now()-interval '2 hours' WHERE id=${f.id}::uuid`.execute(
+            await sql`UPDATE chat_runs SET generation_started_at=now()-make_interval(mins => ${defaultLimits.codeMinutes + 60}) WHERE id=${f.id}::uuid`.execute(
               db,
             );
           if (ceiling === "tools") {

@@ -11,7 +11,11 @@ import { runEvent, executeRun } from "@runoza/chat";
 import { newSession, secretBox } from "@runoza/auth";
 import { FakeExecutor, ExecutionError } from "@runoza/execution";
 import type { StorageService } from "@runoza/storage";
-import { RESEARCH_TOOLS, type ResearchRun } from "@runoza/contracts";
+import {
+  defaultLimits,
+  RESEARCH_TOOLS,
+  type ResearchRun,
+} from "@runoza/contracts";
 import { agentFiles } from "../../packages/agent/src/agent-files.ts";
 import { queueModelRecovery } from "../../packages/agent/src/model-journal.ts";
 import { createResearchTool } from "../../packages/agent/src/research.ts";
@@ -968,7 +972,7 @@ test(
           async () => {
             const f = await setup("slow");
             if (inherited)
-              await sql`UPDATE chat_runs SET generation_started_at=now()-interval '1 hour'+interval '2 seconds' WHERE id=${f.id}::uuid`.execute(
+              await sql`UPDATE chat_runs SET generation_started_at=now()-make_interval(mins => ${defaultLimits.codeMinutes})+interval '2 seconds' WHERE id=${f.id}::uuid`.execute(
                 db,
               );
 

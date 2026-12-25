@@ -16,7 +16,7 @@ import { summaryWriter } from "@runoza/providers";
 import { FakeExecutor, type EnvironmentProvider } from "@runoza/execution";
 import type { StorageService } from "@runoza/storage";
 import type { ChatRun, GenerationAttempt } from "@runoza/contracts";
-import { recordedActionHeader } from "@runoza/contracts";
+import { defaultLimits, recordedActionHeader } from "@runoza/contracts";
 import { createApp } from "../../apps/server/src/app.ts";
 const rootUrl = process.env.TEST_DATABASE_URL;
 if (!rootUrl) throw Error("TEST_DATABASE_URL required");
@@ -510,10 +510,10 @@ test(
             }
             assert.ok(action, "runtime reaches the approval gate");
             await db.transaction().execute(async (trx) => {
-              await sql`UPDATE chat_runs SET generation_started_at=now()-interval '2 hours' WHERE id=${run.id}::uuid`.execute(
+              await sql`UPDATE chat_runs SET generation_started_at=now()-make_interval(mins => ${defaultLimits.codeMinutes + 60}) WHERE id=${run.id}::uuid`.execute(
                 trx,
               );
-              await sql`UPDATE code_actions SET created_at=now()-interval '119 minutes' WHERE id=${action.id}::uuid`.execute(
+              await sql`UPDATE code_actions SET created_at=now()-make_interval(mins => ${defaultLimits.codeMinutes + 59}) WHERE id=${action.id}::uuid`.execute(
                 trx,
               );
             });
@@ -552,13 +552,13 @@ test(
         "overlapping decisions do not multiply approval credit; metadata is not waiting",
         async () => {
           const run = await setup("summary", "code", 0);
-          await sql`UPDATE chat_runs SET status='running',generation_started_at=now()-interval '2 hours' WHERE id=${run.id}::uuid`.execute(
+          await sql`UPDATE chat_runs SET status='running',generation_started_at=now()-make_interval(mins => ${defaultLimits.codeMinutes + 60}) WHERE id=${run.id}::uuid`.execute(
             db,
           );
           await sql`INSERT INTO code_actions(run_id,tool,input,status,created_at,decided_at) VALUES
           (${run.id}::uuid,'execute','first','completed',now()-interval '90 minutes',now()-interval '50 minutes'),
           (${run.id}::uuid,'execute','second','denied',now()-interval '80 minutes',now()-interval '40 minutes'),
-          (${run.id}::uuid,'mcp_schema','{}','completed',now()-interval '2 hours',NULL)`.execute(
+          (${run.id}::uuid,'mcp_schema','{}','completed',now()-make_interval(mins => ${defaultLimits.codeMinutes + 60}),NULL)`.execute(
             db,
           );
           const remaining = (
@@ -592,7 +592,7 @@ test(
           const run = await setup("summary", "code", 0);
           await executeRun(db, key, run.id, {
             async run(input) {
-              await sql`UPDATE chat_runs SET generation_started_at=now()-interval '2 hours' WHERE id=${run.id}::uuid`.execute(
+              await sql`UPDATE chat_runs SET generation_started_at=now()-make_interval(mins => ${defaultLimits.codeMinutes + 60}) WHERE id=${run.id}::uuid`.execute(
                 db,
               );
               await delay(10000, undefined, { signal: input.signal });
@@ -662,7 +662,7 @@ test(
             outputLimit: 128,
           });
           assert.equal((await state(run.id)).generation_calls, 2);
-          await sql`UPDATE chat_runs SET generation_started_at=now()-interval '2 hours' WHERE id=${run.id}::uuid`.execute(
+          await sql`UPDATE chat_runs SET generation_started_at=now()-make_interval(mins => ${defaultLimits.codeMinutes + 60}) WHERE id=${run.id}::uuid`.execute(
             db,
           );
           await assert.rejects(
