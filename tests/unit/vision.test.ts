@@ -74,6 +74,9 @@ test("Vision: MCP image blocks and embedded resources use bounded, run-local han
     assert.ok(!JSON.stringify(out).includes(data));
     assert.ok(!JSON.stringify(mcpImageContent(block)).includes(data));
     for (let i = 0; i < 16; i++) images.remember(Buffer.from("temp"), "code");
+    // All sixteen inputs and a separate mask remain usable together.
+    assert.equal(images.get(id)?.capability, "mcp");
+    images.remember(Buffer.from("next"), "code");
     assert.equal(images.get(id), undefined);
   }
   const message = { type: "text", text: "plain" };

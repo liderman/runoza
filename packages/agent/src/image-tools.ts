@@ -337,6 +337,8 @@ export function creativeImageTool(
               width,
               height,
               attached: true,
+              message:
+                "Delivered to chat. Count this toward the requested number of images.",
               markdown: "![image](" + name + ")",
             }),
           ],
