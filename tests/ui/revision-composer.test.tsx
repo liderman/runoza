@@ -248,12 +248,17 @@ test.each([false, true])(
     if (compact) {
       await user.click(await screen.findByRole("radio", { name: "Files" }));
       await user.click(
-        await screen.findByRole("menuitemcheckbox", { name: "unsaved.ts" }),
+        await screen.findByRole("button", { name: "unsaved.ts" }),
       );
-      await user.type(
-        await screen.findByRole("textbox", { name: "File contents" }),
-        " unsaved",
-      );
+      const editor = await screen.findByRole("textbox", {
+        name: "File contents",
+      });
+      const download = screen.getByRole("button", {
+        name: "Download unsaved.ts",
+      }) as HTMLButtonElement;
+      await waitFor(() => expect(download.disabled).toBe(false));
+      await user.type(editor, " unsaved");
+      expect(download.disabled).toBe(true);
     }
     const reviewTrigger = () =>
       within(
