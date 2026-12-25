@@ -396,6 +396,17 @@ export function codeFixture(app: FastifyInstance) {
         .map((m) => String(m.content))
         .join(" ")
         .match(/"imageId":"([a-f0-9-]+)"/)?.[1];
+      const compare = body.messages.some((m) =>
+        String(m.content).includes("VISION_FIXTURE compare"),
+      );
+      const sample = compare
+        ? [
+            ...body.messages
+              .map((m) => String(m.content))
+              .join(" ")
+              .matchAll(/"imageId":"([a-f0-9-]+)"/g),
+          ].at(-1)?.[1]
+        : undefined;
       const isReader = body.model === "vision-test";
       const call = !isReader && !step;
       reply.raw.write(
@@ -411,6 +422,7 @@ export function codeFixture(app: FastifyInstance) {
                       name: "analyze_image",
                       arguments: JSON.stringify({
                         imageId: id,
+                        ...(sample ? { referenceIds: [sample] } : {}),
                         question: "Read the chart",
                         crop: { x: 1, y: 2, width: 8, height: 5 },
                         zoom: 3,

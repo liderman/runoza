@@ -10,6 +10,7 @@ import {
 } from "@runoza/contracts";
 import { sql, type Database } from "@runoza/db";
 import { requestImage, type ImageInput } from "@runoza/providers";
+import type { ConversationImages } from "./conversation-images.ts";
 import { dataBlock } from "./tool-output.ts";
 import { decodeImage, readRunImage, type ImageAccess } from "./vision.ts";
 
@@ -65,7 +66,7 @@ export function imageParameters(edit: boolean, p: ImageProfile) {
       minLength: 1,
       maxLength: 16000,
       description: edit
-        ? "Describe the new scene or edit. Identify each source by its 1-based position and specify what to preserve."
+        ? "Number inputs from 1. Describe the desired result, which features to copy from each sample and what to preserve. Keep exact requested text."
         : "Describe the desired image, composition, style and any exact lettering.",
     },
   };
@@ -73,7 +74,7 @@ export function imageParameters(edit: boolean, p: ImageProfile) {
     properties.imageId = {
       ...handle,
       description:
-        "First imageId. Use the base image for an edit or the first reference for a new composition.",
+        "Image 1. For edits use the scene to modify, often an earlier assistant result. For new compositions use the first source.",
     };
     if (p.maxInputs > 1)
       properties.referenceIds = {
@@ -83,7 +84,7 @@ export function imageParameters(edit: boolean, p: ImageProfile) {
         minItems: Math.max(p.minInputs - 1, 1),
         maxItems: p.maxInputs - 1,
         description:
-          "Additional imageIds in prompt order, e.g. the object to insert or the garment to copy. Exclude the first image and mask.",
+          "Images 2 onward in order. Include the supplied sample when replacing an object in a different image. Exclude imageId and maskId.",
       };
     if (p.mask)
       properties.maskId = {
@@ -143,11 +144,13 @@ const hints: Record<string, string> = {
   IMAGE_DISABLED:
     "The administrator changed or disabled the image model. Start a new turn.",
   IMAGE_SIZE:
-    "Use a smaller image, up to 10 MiB and 20 megapixels. Request a smaller output if necessary.",
+    "Use a smaller image, up to 10 MiB and 20 megapixels. Keep all inputs including the mask within 32 MiB. Request a smaller output if necessary.",
   IMAGE_FORMAT:
     "Expected a valid PNG, JPEG or still WebP. The provider must return inline image bytes.",
   IMAGE_MASK:
     "Use a same-size PNG mask with transparent pixels on a mask-capable editor.",
+  IMAGE_REFERENCES:
+    "Pass the scene once as imageId, distinct sample IDs as referenceIds and a separate maskId. Do not repeat IDs.",
   IMAGE_OPTIONS:
     "Check source count, dimensions and allowed options. Choose pixel size or aspect ratio and resolution, never both.",
   IMAGE_REJECTED:
@@ -176,6 +179,7 @@ export function creativeImageTool(
     attach: boolean,
     mediaType: string,
   ) => Promise<string>,
+  inventory?: Pick<ConversationImages, "add">,
 ): AgentTool {
   const { operation, profile: p } = destination;
   const edit = operation === "edit";
@@ -184,7 +188,11 @@ export function creativeImageTool(
     name: edit ? "edit_image" : "generate_image",
     label: edit ? "Edit image" : "Generate image",
     description: edit
-      ? "Create artwork from image references or modify a previous result or attachment. Use exact imageIds. Returns a new attachment and preserves originals."
+      ? "Edit the image identified by imageId. " +
+        (p.maxInputs > 1
+          ? "For replacement, pass the scene as imageId and the object sample in referenceIds. For composition, include every requested source in order. "
+          : "") +
+        "Use exact IDs. Returns a new attachment."
       : "Generate one new image from text and attach it to the answer. Use only for requested image creation. Returns the filename and reusable imageId.",
     parameters,
     replay: "never",
@@ -220,6 +228,11 @@ export function creativeImageTool(
             throw Error("IMAGE_OPTIONS");
         }
         if (
+          edit &&
+          (new Set(ids).size !== ids.length || (maskId && ids.includes(maskId)))
+        )
+          throw Error("IMAGE_REFERENCES");
+        if (
           !prompt.trim() ||
           prompt.length > 16000 ||
           (size &&
@@ -227,10 +240,7 @@ export function creativeImageTool(
               aspectRatio ||
               (!p.sizes && !new RegExp(sizePattern).test(size)))) ||
           (edit &&
-            (!imageId ||
-              ids.length < p.minInputs ||
-              ids.length > p.maxInputs ||
-              new Set(ids).size !== ids.length))
+            (!imageId || ids.length < p.minInputs || ids.length > p.maxInputs))
         )
           throw Error("IMAGE_OPTIONS");
         const rechecks: (() => Promise<void>)[] = [];
@@ -328,6 +338,7 @@ export function creativeImageTool(
         saving = true;
         const id = await save(name, bytes, true, "image/" + format);
         access.attached.add(id);
+        inventory?.add(id, name, width, height, bytes.length);
         return {
           content: [
             dataBlock({

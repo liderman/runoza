@@ -6,7 +6,10 @@ import {
   isImageAttachment,
   toolAllowedInIntent,
 } from "@runoza/contracts";
-import { imageParameters } from "../../packages/agent/src/image-tools.ts";
+import {
+  creativeImageTool,
+  imageParameters,
+} from "../../packages/agent/src/image-tools.ts";
 import { decodeImage } from "../../packages/agent/src/vision.ts";
 import {
   imagePayload,
@@ -244,4 +247,41 @@ test("PNG, JPEG and WebP files decode at original dimensions, unsafe data cannot
     }),
   );
   await assert.rejects(decodeImage(Buffer.from("<svg></svg>")), /IMAGE_FORMAT/);
+});
+
+test("Edit requires separate scene, reference and mask IDs before reading or dispatching", async () => {
+  const profile = imageProfile(
+    "compatible",
+    imageMetadata(
+      { id: "local" },
+      {
+        mode: "image_generation",
+        supports_image_editing: true,
+        supports_mask: true,
+        max_input_images: 8,
+      },
+    ),
+  );
+  const tool = creativeImageTool(
+    { operation: "edit", profile } as Parameters<typeof creativeImageTool>[0],
+    { signal: new AbortController().signal } as Parameters<
+      typeof creativeImageTool
+    >[1],
+    async () => {
+      throw Error("unexpected save");
+    },
+  );
+  for (const refs of [
+    { referenceIds: ["base"] },
+    { referenceIds: ["item"], maskId: "item" },
+    { maskId: "base" },
+  ]) {
+    const result = await tool.execute("bad", {
+      prompt: "replace",
+      imageId: "base",
+      ...refs,
+    });
+    assert.equal(result.isError, true);
+    assert.match(JSON.stringify(result.content), /IMAGE_REFERENCES/);
+  }
 });

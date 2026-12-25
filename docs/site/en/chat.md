@@ -10,6 +10,8 @@ Use **+ → Attachments**, drop files on the composer or paste from the clipboar
 
 Try “Create a living room with the table from the first photo and the sofa from the second.” For a replacement, attach the original and a sample. Try “Replace the jacket in the first photo with the jacket from the second. Keep the face and background.” To edit a previous result in this branch, refer to that answer and attach the new sample.
 
+To compare a result with its sample, ask “Compare the jacket in the latest answer with the second photo. Check the color, cut and pockets.” The image analysis model receives both images together. To limit an edit to a region, attach a [mask](guide:models/) and identify it by name. When replacing an object, specify the scene to keep and the photo to take the object from.
+
 For precise lettering, ask “Use Python to add Happy New Year! to the last poster and return a PNG.” With code execution enabled, the assistant can copy the image into the [workspace](guide:workspace/) for processing. The usual write and command approvals apply.
 
 ## Explore alternatives

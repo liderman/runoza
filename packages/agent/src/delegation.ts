@@ -125,6 +125,7 @@ type Settings = {
   account: (usage: Usage) => void;
   estimate?: (input: number, common: number) => void;
   environment: string;
+  listImages?: () => string;
   workspaceState?: () => WorkspaceState;
   timeZone?: string;
   tools: AgentTool[];
@@ -590,7 +591,7 @@ export class AgentTeam {
                       ? shellAdvisory(context.messages)
                       : undefined,
                   ),
-                  box.status(),
+                  box.status() + (o.listImages?.() ?? ""),
                 );
               finishPayload(body, context.messages, policy);
               const { fits, estimate, common } = meter(body);

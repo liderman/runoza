@@ -297,15 +297,17 @@ test(
             },
           );
           assert.equal(upload.status, 200, await upload.text());
-          const inspect = async () => {
+          const inspect = async (second?: string) => {
             const c = await call("/conversations", "POST", { title: "Vision" });
             const run = await call("/conversations/" + c.id + "/runs", "POST", {
               mode: "chat",
               requestId: randomUUID(),
               providerId: provider,
               model: "code",
-              content: "VISION_FIXTURE inspect chart",
-              fileIds: [f.id],
+              content: second
+                ? "VISION_FIXTURE compare charts"
+                : "VISION_FIXTURE inspect chart",
+              fileIds: second ? [f.id, second] : [f.id],
             });
             await executeRun(
               db,
@@ -343,13 +345,70 @@ test(
             JSON.stringify([turns[0], turns[2]]),
             /data:image|iVBOR/,
           );
+          const secondData = createCanvas(28, 21).toBuffer("image/jpeg", 90);
+          const sample = await call("/files", "POST", {
+            name: "other.jpeg",
+            size: secondData.length,
+            mediaType: "image/jpeg",
+          });
+          const extra = await fetch(
+            base + "/api/v1/files/" + sample.id + "/content",
+            {
+              method: "PUT",
+              headers: {
+                ...alice.headers,
+                "content-type": "application/octet-stream",
+              },
+              body: new Uint8Array(secondData),
+            },
+          );
+          assert.equal(extra.status, 200, await extra.text());
+          const start = modelPayloads.length;
+          assert.equal(await inspect(sample.id), "Read 14:30");
+          const requests = modelPayloads.slice(start);
+          assert.deepEqual(
+            requests.map((r) => r.model),
+            ["code", "vision-test", "code"],
+          );
+          const [main, readerRequest, answer] = requests;
+          const listing = JSON.stringify(main?.messages);
+          assert.ok(
+            listing.includes("new user attachment | " + f.id + " | 32x16"),
+          );
+          assert.ok(
+            listing.includes("new user attachment | " + sample.id + " | 28x21"),
+          );
+          const sent = [
+            ...JSON.stringify(readerRequest).matchAll(
+              /data:image\/png;base64,([A-Za-z0-9+/=]+)/g,
+            ),
+          ];
+          assert.equal(sent.length, 2);
+          const sizes = await Promise.all(
+            sent.map(async (match) => {
+              const im = await loadImage(Buffer.from(match[1]!, "base64"));
+              return [im.width, im.height];
+            }),
+          );
+          assert.deepEqual(sizes, [
+            [24, 15],
+            [28, 21],
+          ]);
+          assert.doesNotMatch(
+            JSON.stringify([main, answer]),
+            /data:image|iVBOR/,
+          );
+          assert.doesNotMatch(
+            JSON.stringify(readerRequest),
+            /VISION_FIXTURE|other.jpeg/,
+          );
           await call(path, "PUT", {
             ...baseSettings,
             vision_provider_id: null,
             vision_model: null,
           });
           assert.match(await inspect(), /administrator/);
-          assert.equal(modelPayloads.length, before + 3);
+          assert.equal(modelPayloads.length, start + requests.length);
         },
       );
       await t.test(
@@ -497,6 +556,13 @@ test(
             );
             const result = await send("EDIT", ["edit_image", "generate_image"]);
             assert.notEqual(source, result);
+            const context = JSON.stringify(modelPayloads.at(-1)?.messages);
+            assert.ok(
+              context.includes("assistant result | " + source + " | 44x40"),
+            );
+            assert.ok(
+              context.includes("current result | " + result + " | 44x40"),
+            );
             const ordered = {
               mode: "chat",
               requestId: randomUUID(),
