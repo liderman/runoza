@@ -1,5 +1,5 @@
 import { test, expect, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ThemeProvider } from "@gravity-ui/uikit";
 import type { IdentityClient } from "@runoza/api-client";
@@ -68,11 +68,18 @@ for (const locale of ["ru", "en"] as const)
       const edit = screen.getByLabelText(
         ru ? "Модель для редактирования изображений" : "Image editing model",
       );
-      await user.click(gen);
-      expect(screen.queryByText("Studio · Router")).toBeNull();
-      await user.click(await screen.findByText("Studio · Local"));
-      await user.click(edit);
-      await user.click(await screen.findByText("Studio · Router"));
+      async function options(control: HTMLElement) {
+        await user.click(control);
+        const id = control.getAttribute("aria-controls");
+        expect(id).toBeTruthy();
+        return within(document.getElementById(id!)!);
+      }
+      const creation = await options(gen);
+      expect(creation.queryByText("Studio · Router")).toBeNull();
+      await user.click(await creation.findByText("Studio · Local"));
+      const editing = await options(edit);
+      expect(editing.queryByText("Studio · Local")).toBeNull();
+      await user.click(await editing.findByText("Studio · Router"));
       const save = screen.getByRole("button", {
         name: ru ? "Сохранить" : "Save",
       });
@@ -87,10 +94,8 @@ for (const locale of ["ru", "en"] as const)
           edit_provider_id: "or",
         }),
       );
-      await user.click(gen);
-      await user.click(
-        (await screen.findAllByText(ru ? "Отключено" : "Off")).at(-1)!,
-      );
+      const reopened = await options(gen);
+      await user.click(await reopened.findByText(ru ? "Отключено" : "Off"));
       await user.click(save);
       expect(request).toHaveBeenLastCalledWith(
         "/admin/assistant-settings",
