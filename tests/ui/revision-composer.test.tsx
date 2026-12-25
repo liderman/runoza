@@ -304,6 +304,15 @@ test.each([false, true])(
       name: "Add to message · Attachments (2)",
     });
     await waitFor(() => expect(input.disabled).toBe(false));
+    for (const [index, file] of [first, second].entries()) {
+      const thumbnail = screen.getByAltText(file.name);
+      expect(thumbnail.getAttribute("src")).toBe(
+        api.url("/files/image-" + index + "/content?inline=1"),
+      );
+      expect(
+        screen.getByRole("button", { name: "Remove attachment " + file.name }),
+      ).toBeTruthy();
+    }
     await user.type(input, "Explain the change");
     input.setSelectionRange(3, 7);
     await user.click(screen.getByRole("button", { name: "Files & terminal" }));

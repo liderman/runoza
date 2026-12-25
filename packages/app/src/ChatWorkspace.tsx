@@ -1659,43 +1659,71 @@ export function ChatWorkspace({
                     wrap="wrap"
                     className="composer-attachments"
                   >
-                    {fileIds.map((fileId) => {
+                    {fileIds.map((fileId, index) => {
                       const f = attachmentQuery.data?.find(
                         (f) => f.id === fileId,
                       );
+                      const name =
+                        f?.name ??
+                        (locale === "ru" ? "Вложение" : "Attachment");
+                      const preview =
+                        f && isImageAttachment(f)
+                          ? api.url("/files/" + fileId + "/content?inline=1")
+                          : undefined;
                       return (
-                        <FilePreview
+                        <Flex
                           key={fileId}
-                          file={
-                            new File(
-                              [],
-                              f?.name ??
-                                (locale === "ru" ? "Вложение" : "Attachment"),
-                              { type: f?.mediaType },
-                            )
-                          }
-                          description={
-                            f
-                              ? new Intl.NumberFormat(locale).format(f.size) +
-                                " B"
-                              : undefined
-                          }
-                          actions={[
-                            {
-                              id: "remove",
-                              icon: <Icon data={Xmark} />,
-                              title:
-                                locale === "ru"
-                                  ? "Убрать вложение"
-                                  : "Remove attachment",
-                              disabled: busy || Boolean(active),
-                              onClick: () =>
-                                setFileIds((ids) =>
-                                  ids.filter((id) => id !== fileId),
-                                ),
-                            },
-                          ]}
-                        />
+                          alignItems="center"
+                          gap="spacing-1"
+                          minWidth="0"
+                          maxWidth="100%"
+                          borderColor="generic"
+                          borderWidth={1}
+                          borderRadius="m"
+                          paddingInlineEnd="spacing-1"
+                        >
+                          <FilePreview
+                            key={preview ?? name}
+                            view="compact"
+                            file={new File([], name, { type: f?.mediaType })}
+                            imageSrc={preview}
+                          />
+                          <Flex
+                            direction="column"
+                            minWidth="0"
+                            maxWidth="10rem"
+                          >
+                            <Text variant="body-1" ellipsis title={name}>
+                              {index + 1}. {name}
+                            </Text>
+                            {f && (
+                              <Text
+                                variant="caption-2"
+                                color="secondary"
+                                ellipsis
+                              >
+                                {new Intl.NumberFormat(locale).format(f.size)} B
+                              </Text>
+                            )}
+                          </Flex>
+                          <Button
+                            size="s"
+                            view="flat"
+                            disabled={busy}
+                            aria-label={
+                              (locale === "ru"
+                                ? "Убрать вложение "
+                                : "Remove attachment ") + name
+                            }
+                            onClick={() =>
+                              setFileIds((ids) =>
+                                ids.filter((id) => id !== fileId),
+                              )
+                            }
+                          >
+                            <Icon data={Xmark} />
+                          </Button>
+                        </Flex>
                       );
                     })}
                   </Flex>
