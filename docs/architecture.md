@@ -6,7 +6,7 @@ Decision Date: 2026-11-11 Status: Basic architecture to implement; specific vers
 
 Runoza is deployed through Docker Compose within an organization. All clients access the Runoza server; the server infrastructure accesses models and storage. Multi-user, local authorization, SSO OIDC, roles, administration, projects, chat rooms, code mode, skill hubs and MCP, and background tasks.
 
-Image generation and editing have been removed from the current implementation plan, with a separate solution coming later, a mobile client also delayed, and web adaptability included in the current plan.
+The worker routes [image generation and editing](chat.md#image-generation-and-editing) to the models selected by the administrator. The server stores each result as a new attachment subject to the same access checks as other chat files. Mobile users can use the responsive web client.
 
 ## Stack and Process Boundaries
 

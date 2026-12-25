@@ -1,6 +1,6 @@
 # Phased development plan for Runoza
 
-Date: 2026-11-11. The plan consists of verifiable deliveries without calendar promises. Each stage ends with a demonstration of a user script and verification of criteria. Image generation and editing, mobile shell and full offline work are excluded.
+Date: 2026-11-11. The plan consists of verifiable deliveries without calendar promises. Each stage ends with a demonstration of a user script and verification of criteria. The initial plan excluded a mobile shell, offline work and image tools. [Image generation and editing](chat.md#image-generation-and-editing) shipped in 1.1.1.
 
 ## Step 0 Testing of selected components
 
@@ -138,7 +138,7 @@ Preparedness: Installation and recovery are document-reproducible, mandatory fea
 
 ## Deferred directions
 
-Image generation/editing; mobile applications; dynamic autoscaling environments; enhanced VM isolation for untrusted public multi-tenant hosting; offline inference on desktop. Each direction receives its own requirements and ADR before implementation.
+Mobile applications, dynamic autoscaling environments, enhanced VM isolation for untrusted public multi-tenant hosting and offline desktop inference remain deferred. Each direction receives its own requirements and ADR before implementation.
 
 ## Next cycle: Stages 10–21
 

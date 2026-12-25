@@ -43,7 +43,7 @@ Manual thinking budget must be at least 1024 and strictly below the known effect
 
 ## Current boundaries
 
-- Text chat-completions path and text tools; Responses API, image generation/editing, and raw reasoning text display are not implemented by this revision.
+- Chat uses Chat Completions. Administrators select [image generation and editing](chat.md#image-generation-and-editing) models independently. The Responses API is unavailable.
 - When the effective limit is exhausted, the agent informs OUTPUT_LIMIT. The override does not override the physical limitations of the model or provider.
 - A large directory is shown in groups, within a group in portions of 30. The server limits the discovery of 2000 ID and the response to 4 million characters. It is not a limit on the length of the files that the agent writes.
 - The administrator is responsible for the compatibility of the manual profile with the endpoint. An unsupported format may be rejected by the provider. The presence of a model in the directory does not guarantee access to it at this tariff / key.

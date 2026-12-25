@@ -20,6 +20,14 @@ Click a model name to edit its group and reasoning settings. In chat, filter the
 
 For sensitive work, also check the models used for [auto-approval](guide:review/), visual analysis and [browser checks](guide:browser/#captcha). Each call can send some data to another provider.
 
+## Generate and edit images
+
+1. Under **Models**, refresh the catalog, enable the model and click its name. Expand **Images**.
+2. Check the detected capabilities. If LiteLLM reports generation alone and you have verified that the endpoint also edits images, set **Instruction editing** to **Yes**. Check the input count and PNG mask support. For standard `/images/generations` and `/images/edits` endpoints, select OpenAI Images. For OpenRouter, leave the protocol on automatic. Save your changes.
+3. In the administration panel, open **Assistant behavior**. Choose the generation and editing models independently and save. You can use one model for both operations. Setting either selector to **Off** removes that tool on the next request. Image analysis has its own setting.
+
+Try asking for an image of a red teapot, then ask the assistant to turn it blue. The editor receives the selected image and your instructions. The original stays in the conversation and the next reply includes a new version. Check the selected provider before sending personal photos.
+
 ## Test the connection
 
 Start a [new conversation](guide:chat/), select your model and ask it to summarize a test paragraph. A catalog refresh only verifies discovery. A reply tests generation.
