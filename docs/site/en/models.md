@@ -28,6 +28,8 @@ For sensitive work, also check the models used for [auto-approval](guide:review/
 
 Try asking for an image of a red teapot, then ask the assistant to turn it blue. The editor receives the selected image and your instructions. The original stays in the conversation and the next reply includes a new version. Check the selected provider before sending personal photos.
 
+For creation from photos, select an editor with enough input slots. The first picture counts toward that limit. An optional PNG mask must match the first picture's size. Transparent pixels indicate where to edit. Mask support depends on the provider and protocol. For OpenRouter choose a model with image inputs. The mask field is available only for compatible OpenAI Images editors. All inputs including the mask must fit in 32 MiB.
+
 ## Test the connection
 
 Start a [new conversation](guide:chat/), select your model and ask it to summarize a test paragraph. A catalog refresh only verifies discovery. A reply tests generation.

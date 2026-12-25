@@ -142,10 +142,20 @@ export function createIdentityClient(
         signal: options?.signal,
         credentials: "include",
         headers: {
-          ...(body !== undefined ? { "content-type": "application/json" } : {}),
+          ...(body !== undefined
+            ? {
+                "content-type":
+                  body instanceof Blob
+                    ? "application/octet-stream"
+                    : "application/json",
+              }
+            : {}),
           ...(csrf ? { "x-csrf-token": csrf } : {}),
         },
-        body: body === undefined ? undefined : JSON.stringify(body),
+        body:
+          body === undefined || body instanceof Blob
+            ? body
+            : JSON.stringify(body),
       });
       const value = await response.json();
       if (!response.ok)

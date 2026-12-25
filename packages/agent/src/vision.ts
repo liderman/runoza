@@ -141,8 +141,8 @@ export class RunImages {
     if (!bytes.length || bytes.length > MAX_IMAGE_BYTES)
       throw Error("IMAGE_SIZE");
     while (
-      this.size + bytes.length > 16 * 1024 * 1024 ||
-      this.entries.size >= 16
+      this.size + bytes.length > 32 * 1024 * 1024 ||
+      this.entries.size >= 17
     ) {
       const oldest = this.entries.keys().next().value!;
       this.size -= this.entries.get(oldest)!.bytes.length;

@@ -52,7 +52,8 @@ import {
 } from "@gravity-ui/icons";
 import { useDirtyGuard, useNavigationGuard } from "./NavigationGuard.tsx";
 import { uxText } from "./ux-locales.ts";
-import { FilesPanel } from "./Resources.tsx";
+import { isImageAttachment } from "@runoza/contracts";
+import { FilesPanel, uploadFile } from "./Resources.tsx";
 import { resourceText } from "./resource-locales.ts";
 import type { ProjectView } from "@runoza/contracts";
 import { useContext, useEffect, useRef, useState } from "react";
@@ -249,7 +250,8 @@ export function ChatWorkspace({
     rt = resourceText(locale);
   const [projects, setProjects] = useState<ProjectView[]>([]),
     [projectId] = useState(initialProject),
-    [attachmentDraft, setAttachmentDraft] = useState<string[]>([]),
+    [uploading, setUploading] = useState(false),
+    [attachmentError, setAttachmentError] = useState(""),
     [showFiles, setShowFiles] = useState(false),
     [extensionKind, setExtensionKind] = useState<"skill" | "mcp" | null>(null);
 
@@ -582,6 +584,45 @@ export function ChatWorkspace({
     } finally {
       setBusy(false);
     }
+  }
+  const transfer = useRef<AbortController | null>(null);
+  useEffect(
+    () => () => {
+      transfer.current?.abort();
+    },
+    [draftKey],
+  );
+  function attachItems(items: FileList) {
+    if (busy || readOnly || transfer.current || !items.length) return;
+    const incoming = Array.from(items);
+    const abort = new AbortController();
+    transfer.current = abort;
+    setAttachmentError("");
+    void action(async () => {
+      let ids = [...fileIds];
+      try {
+        for (const file of incoming) {
+          if (ids.length >= 10) {
+            setAttachmentError("attachmentLimit");
+            break;
+          }
+          if (!file.size || file.size > 67108864) {
+            setAttachmentError("tooLarge");
+            continue;
+          }
+          const ready = await uploadFile(api, file, scopeProject, abort.signal);
+          if (!ready.readable && !isImageAttachment(ready)) {
+            setAttachmentError("notAttached");
+            continue;
+          }
+          ids = [...ids, ready.id];
+          setFileIds(ids);
+        }
+        await attachmentQuery.refetch();
+      } finally {
+        transfer.current = null;
+      }
+    });
   }
   function chooseApproval(value: "ask" | "arbiter" | "full") {
     void action(async () => {
@@ -1484,6 +1525,22 @@ export function ChatWorkspace({
           </Box>
           <Box
             className="conversation-composer"
+            onDragOver={(event) => {
+              if (event.dataTransfer.types.includes("Files"))
+                event.preventDefault();
+            }}
+            onDrop={(event) => {
+              if (event.dataTransfer.files.length) {
+                event.preventDefault();
+                attachItems(event.dataTransfer.files);
+              }
+            }}
+            onPaste={(event) => {
+              if (event.clipboardData.files.length) {
+                event.preventDefault();
+                attachItems(event.clipboardData.files);
+              }
+            }}
             paddingInline={{ xs: "spacing-3", m: "spacing-6" }}
             paddingBlockEnd="spacing-3"
             width="100%"
@@ -1589,6 +1646,13 @@ export function ChatWorkspace({
                       }
                     />
                   )}
+                {attachmentError && (
+                  <Alert
+                    theme="danger"
+                    message={rt(attachmentError)}
+                    onClose={() => setAttachmentError("")}
+                  />
+                )}
                 {fileIds.length > 0 && (
                   <Flex
                     gap="spacing-2"
@@ -1761,7 +1825,7 @@ export function ChatWorkspace({
                     disabled={readOnly || busy}
                     onChoose={(item) => {
                       if (item === "attachments") {
-                        setAttachmentDraft(fileIds);
+                        setAttachmentError("");
                         setShowFiles(true);
                       } else setExtensionKind(item);
                     }}
@@ -2063,7 +2127,13 @@ export function ChatWorkspace({
               onClickButtonApply={() => chooseApproval("full")}
             />
           </Dialog>
-          <Dialog open={showFiles} maxWidth="l" onOpenChange={setShowFiles}>
+          <Dialog
+            open={showFiles}
+            maxWidth="l"
+            onOpenChange={(open) => {
+              if (!uploading) setShowFiles(open);
+            }}
+          >
             <Dialog.Header caption={rt("attachments")} />
             <Dialog.Body>
               {(!id || snapshot) && (
@@ -2074,22 +2144,19 @@ export function ChatWorkspace({
                   onExpired={onExpired}
                   projectId={scopeProject}
                   readOnly={readOnly}
-                  selected={attachmentDraft}
-                  onSelect={setAttachmentDraft}
+                  selected={fileIds}
+                  onSelect={setFileIds}
+                  onUploading={setUploading}
                 />
               )}
             </Dialog.Body>
             <Dialog.Footer
-              textButtonCancel={rt("cancel")}
               textButtonApply={
-                u("choose") +
-                (attachmentDraft.length ? ` (${attachmentDraft.length})` : "")
+                (locale === "ru" ? "Готово" : "Done") +
+                (fileIds.length ? ` (${fileIds.length})` : "")
               }
-              onClickButtonCancel={() => setShowFiles(false)}
-              onClickButtonApply={() => {
-                setFileIds(attachmentDraft);
-                setShowFiles(false);
-              }}
+              propsButtonApply={{ disabled: uploading }}
+              onClickButtonApply={() => setShowFiles(false)}
             />
           </Dialog>
           <Dialog

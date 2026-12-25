@@ -30,6 +30,25 @@ test("LiteLLM aliases, explicit evidence, model overrides and operation-specific
   const auto = imageMetadata({ id: "local" }, { mode: "image_generation" })!;
   assert.equal(auto.generate, true);
   assert.equal(auto.edit, false);
+  const ming = imageProfile(
+    "compatible",
+    imageMetadata(
+      { id: "local" },
+      {
+        mode: "image_generation",
+        supports_image_editing: true,
+        supports_mask: true,
+        max_input_images: 8,
+      },
+    ),
+  );
+  const schema = imageParameters(true, ming);
+  assert.equal(
+    (schema.properties.referenceIds as { maxItems: number }).maxItems,
+    7,
+  );
+  assert.ok(schema.properties.maskId);
+  assert.equal(imageParameters(false, ming).properties.referenceIds, undefined);
   const custom = imageProfile("compatible", auto, { edit: true });
   assert.equal(custom.chat, false);
   assert.equal(custom.maxInputs, 1);
@@ -129,9 +148,27 @@ test("Native, multipart, mask and chat payloads send only the requested inputs",
       () => imagePayload({ ...input, api, mask: img }),
       /IMAGE_MASK/,
     );
-    const { path, body } = imagePayload({ ...input, api, aspectRatio: "1:1" });
+    const second = {
+      ...img,
+      bytes: createCanvas(23, 47).toBuffer("image/png"),
+    };
+    const { path, body } = imagePayload({
+      ...input,
+      inputs: [img, second],
+      api,
+      aspectRatio: "1:1",
+    });
     assert.equal(path, api === "chat" ? "/chat/completions" : "/images");
     const parsed = JSON.parse(String(body));
+    const refs =
+      api === "chat"
+        ? parsed.messages[0].content.slice(1)
+        : parsed.input_references;
+    assert.equal(refs.length, 2);
+    assert.equal(
+      refs[1].image_url.url,
+      "data:image/png;base64," + second.bytes.toString("base64"),
+    );
     const ref =
       api === "chat"
         ? parsed.messages[0].content[1]

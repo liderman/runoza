@@ -525,6 +525,6 @@ export async function registerAuth(
   await registerExtensionCatalog(app, context, storage);
   registerBrowserRoutes(app, context);
   await registerSchedules(app, context);
-  await registerWorkspace(app, context);
+  await registerWorkspace(app, context, storage);
   await registerResources(app, context, storage);
 }

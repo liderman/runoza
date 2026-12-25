@@ -1,6 +1,13 @@
 import { useDraftPatch } from "../../packages/app/src/conversation-drafts";
 import { test, expect, vi, afterEach } from "vitest";
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ThemeProvider } from "@gravity-ui/uikit";
 import { createIdentityClient } from "../../packages/api-client/src/index";
@@ -81,10 +88,39 @@ test.each([false, true])(
       content_available: true,
       created_at: conversation.created_at,
     };
+    const uploaded = new Map<
+      string,
+      {
+        id: string;
+        name: string;
+        mediaType: string;
+        size: number;
+        status: string;
+        readable: boolean;
+      }
+    >();
     const api = createIdentityClient(
       "http://composer-reference.test",
       async (url, options) => {
         const path = new URL(String(url)).pathname.replace("/api/v1", "");
+        if (path === "/files") {
+          if (options?.method === "POST") {
+            const file = {
+              ...JSON.parse(String(options.body)),
+              id: "image-" + uploaded.size,
+              status: "pending",
+              readable: false,
+            };
+            uploaded.set(file.id, file);
+            return Response.json(file);
+          }
+          return Response.json({ files: [...uploaded.values()] });
+        }
+        if (path.startsWith("/files/") && options?.method === "PUT") {
+          const file = uploaded.get(path.split("/")[2]!)!;
+          file.status = "ready";
+          return Response.json(file);
+        }
         if (
           path === "/conversations/chat/workspace/actions" &&
           options?.method === "POST"
@@ -242,6 +278,32 @@ test.each([false, true])(
       name: "Message Runóza…",
     })) as HTMLTextAreaElement;
     await waitFor(() => expect(input.disabled).toBe(false));
+    const first = new File(["source"], "table.jpg", { type: "image/jpeg" }),
+      second = new File(["source"], "sofa.webp", { type: "image/webp" });
+    await user.click(screen.getByRole("button", { name: /^Add to message/ }));
+    await user.click(
+      await screen.findByRole("menuitem", { name: /Attachments/ }),
+    );
+    const picker = await screen.findByRole("dialog");
+    await user.upload(
+      picker.querySelector<HTMLInputElement>('input[type="file"]')!,
+      first,
+    );
+    await screen.findByRole("button", { name: "Done (1)" });
+    await waitFor(() =>
+      expect(
+        (screen.getByRole("button", { name: "Done (1)" }) as HTMLButtonElement)
+          .disabled,
+      ).toBe(false),
+    );
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    if (compact) fireEvent.paste(input, { clipboardData: { files: [second] } });
+    else fireEvent.drop(input, { dataTransfer: { files: [second] } });
+    await screen.findByRole("button", {
+      name: "Add to message · Attachments (2)",
+    });
+    await waitFor(() => expect(input.disabled).toBe(false));
     await user.type(input, "Explain the change");
     input.setSelectionRange(3, 7);
     await user.click(screen.getByRole("button", { name: "Files & terminal" }));
@@ -308,6 +370,7 @@ test.each([false, true])(
     expect(
       screen.getByRole("button", { name: /Remove reference:/ }),
     ).toBeTruthy();
+    expect(sent[0]?.fileIds).toEqual(["image-0", "image-1"]);
     expect(sent[0]?.revisionReferences).toEqual([
       {
         runId: "run",

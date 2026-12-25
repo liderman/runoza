@@ -124,7 +124,7 @@ export function errorHint(name: string, code: string) {
   if (name === "edit_file" && code === "FILE_READ_REQUIRED")
     return "Use a complete, unclipped search excerpt containing oldText or read the target lines with read_file. Omit expectedHash.";
   if (name === "files_export" && code === "FILE_PATH")
-    return "Use a runoza-files/ source and a relative destination with an existing parent directory in the workspace.";
+    return "Use a runoza-files/ source or attachment:<imageId> and a relative destination with an existing parent directory in the workspace.";
   if (name.startsWith("files_") && code === "FILE_PATH")
     return "Use a virtual path beginning with runoza-files/.";
   if (name === "write_file" && code === "FILE_RANGE")

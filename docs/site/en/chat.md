@@ -4,6 +4,14 @@ title: Conversations
 
 Choose **New conversation**, pick an enabled model and send your first prompt. Start inside a project to use its instructions and share the conversation with members. A personal conversation stays private.
 
+## Share photos
+
+Use **+ → Attachments**, drop files on the composer or paste from the clipboard. Uploaded images appear in the draft immediately. Review their order and remove extra files before sending. A message accepts up to ten files. Use PNG, JPEG or still WebP up to 10 MiB and 20 megapixels per image.
+
+Try “Create a living room with the table from the first photo and the sofa from the second.” For a replacement, attach the original and a sample. Try “Replace the jacket in the first photo with the jacket from the second. Keep the face and background.” To edit a previous result in this branch, refer to that answer and attach the new sample.
+
+For precise lettering, ask “Use Python to add Happy New Year! to the last poster and return a PNG.” With code execution enabled, the assistant can copy the image into the [workspace](guide:workspace/) for processing. The usual write and command approvals apply.
+
 ## Explore alternatives
 
 - Retry an answer to generate a second version. Switch between responses to compare them.

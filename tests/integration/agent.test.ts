@@ -497,6 +497,48 @@ test(
             );
             const result = await send("EDIT", ["edit_image", "generate_image"]);
             assert.notEqual(source, result);
+            const ordered = {
+              mode: "chat",
+              requestId: randomUUID(),
+              providerId: provider,
+              model: "code",
+              content: "IMAGE_TOOL_SKIP",
+              fileIds: [result, source],
+            };
+            const url = "/conversations/" + c.id + "/runs";
+            const next = await call(url, "POST", ordered, illustrator);
+            await call(
+              url,
+              "POST",
+              { ...ordered, fileIds: [source, result] },
+              illustrator,
+              409,
+            );
+            await executeRun(
+              db,
+              key,
+              next.id,
+              new PiAgentRuntime(db, pool, storage, key),
+            );
+            const log = await call(
+              "/conversations/" + c.id,
+              "GET",
+              undefined,
+              illustrator,
+            );
+            const message = log.messages.find(
+              (m: { id: string }) => m.id === next.user_message_id,
+            );
+            assert.deepEqual(
+              message.attachments.map((file: { id: string }) => file.id),
+              [result, source],
+            );
+            const messages = JSON.stringify(modelPayloads.at(-1)?.messages);
+            assert.ok(
+              messages.lastIndexOf("attachment:" + result) <
+                messages.lastIndexOf("attachment:" + source),
+            );
+            assert.ok(messages.includes("attachment:" + result));
             await call(settings, "PUT", { ...baseSettings, ...off });
             await send("EDIT", ["edit_image"], [source]);
             await call("/admin/models", "PATCH", {
@@ -681,6 +723,44 @@ test(
               }
               throw Error("Workspace action timeout");
             };
+            const requestId = randomUUID();
+            const upload = async (
+              user: typeof alice,
+              path: string,
+              data = "example",
+            ) =>
+              app.inject({
+                method: "PUT",
+                url:
+                  "/api/v1/conversations/" +
+                  r.conversation_id +
+                  "/workspace/upload?" +
+                  new URLSearchParams({
+                    requestId,
+                    path,
+                    size: String(Buffer.byteLength(data)),
+                  }),
+                headers: {
+                  ...user.headers,
+                  "content-type": "application/octet-stream",
+                },
+                payload: Buffer.from(data),
+              });
+            assert.equal((await upload(bob, "imported.txt")).statusCode, 404);
+            assert.equal(
+              (await upload(alice, "../imported.txt")).statusCode,
+              400,
+            );
+            assert.equal((await upload(alice, "imported.txt")).statusCode, 200);
+            assert.equal((await upload(alice, "imported.txt")).statusCode, 200);
+            assert.equal(
+              (await upload(alice, "imported.txt", "changed")).statusCode,
+              409,
+            );
+            assert.equal(
+              (await action("files.read", { path: "imported.txt" })).content,
+              "example",
+            );
             await action("files.write", {
               path: "interactive.txt",
               text: "user content",

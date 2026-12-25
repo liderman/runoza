@@ -23,7 +23,7 @@ const en = {
   revoke: "Remove access",
   upload: "Upload files",
   uploadHint:
-    "Up to 64 MiB per file, 1 GiB per uploader. Text and source code up to 60,000 characters can be attached to a model request. PNG and JPEG attachments support up to 10 MiB and 20 megapixels per image.",
+    "Up to 64 MiB per file, 1 GiB per uploader. Text and source code up to 60,000 characters can be attached to a model request. PNG, JPEG and WebP attachments support up to 10 MiB and 20 megapixels per image.",
   uploading: "Uploading…",
   download: "Download",
   preview: "Preview",
@@ -54,6 +54,8 @@ const en = {
   UPLOAD_CONFLICT: "This upload has already started.",
   STORAGE_UNAVAILABLE: "File storage is unavailable.",
   tooLarge: "Choose a non-empty file no larger than 64 MiB.",
+  notAttached:
+    "File saved but cannot be attached. Choose text or a PNG, JPEG or WebP up to 10 MiB.",
   attachmentLimit: "Select no more than 10 files.",
   exportHint:
     "Downloads conversations, project details and file metadata as NDJSON. File contents can be downloaded separately.",
@@ -83,7 +85,7 @@ const ru: Record<keyof typeof en, string> = {
   revoke: "Убрать доступ",
   upload: "Загрузить файлы",
   uploadHint:
-    "До 64 МиБ на файл, 1 ГиБ на пользователя. Текст и исходный код до 60 000 символов можно приложить к запросу модели. Для PNG и JPEG доступен анализ изображений до 10 МиБ и 20 мегапикселей каждое.",
+    "До 64 МиБ на файл, 1 ГиБ на пользователя. Текст и исходный код до 60 000 символов можно приложить к запросу модели. Для PNG, JPEG и WebP доступен анализ изображений до 10 МиБ и 20 мегапикселей каждое.",
   uploading: "Загрузка…",
   download: "Скачать",
   preview: "Просмотр",
@@ -114,6 +116,8 @@ const ru: Record<keyof typeof en, string> = {
   UPLOAD_CONFLICT: "Эта загрузка уже запущена.",
   STORAGE_UNAVAILABLE: "Файловое хранилище недоступно.",
   tooLarge: "Выберите непустой файл размером до 64 МиБ.",
+  notAttached:
+    "Файл сохранён, но его нельзя прикрепить. Выберите текст или PNG, JPEG, WebP до 10 МиБ.",
   attachmentLimit: "Выберите не более 10 файлов.",
   exportHint:
     "Скачивает беседы, сведения о проектах и метаданные файлов в NDJSON. Содержимое файлов скачивается отдельно.",

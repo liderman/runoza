@@ -2,6 +2,14 @@
 
 Step 4, local implementation 2026-11-11. EN/RU interface; `005_resources` migration complements existing data, does not recreate tables of previous steps.
 
+## Chat and workspace uploads
+
+The chat composer accepts files via the picker, paste and drag and drop. A successful supported upload updates the draft immediately. Remove unwanted chips before sending. A library upload outside chat remains unselected. Migration `061_attachment_order` keeps selection order for new user messages, with the old file creation order as a fallback for existing messages. A downgrade removes only the ordering column.
+
+Use **Files & terminal → Files → Upload files** to put text or binary data directly into the current workspace directory. Dragging files into the drop area works too. Each file may be up to 10 MiB. The transfer creates a new file and reports a conflict on an existing path. **New file** still creates an empty text file. This action does not attach a file to a chat or publish it to the project library.
+
+The authenticated `PUT /api/v1/conversations/:id/workspace/upload` endpoint accepts an octet stream with `path`, `size` and a unique `requestId` query. The worker checks access and the active workspace generation, verifies the staged bytes and installs them atomically. The job includes a temporary object key and hash. Staged data is removed after completion, with orphan cleanup after interruptions.
+
 ## Working with projects
 
 In the **Projects and Files** section, you can create a project, add instructions and provide access to existing users of the organization by email: the owner manages participants and deletes the project; the editor changes instructions, files and conversations; the viewer can browse and download files. The system administrator does not gain implicit access to other people's data.

@@ -62,7 +62,8 @@ const fields: Record<string, string> = {
   "files_search.limit": "Maximum matching excerpts.",
   "files_write.expectedHash": "Current sha256 from files_read or files_list.",
   "files_delete.expectedHash": "Current sha256 from files_read or files_list.",
-  "files_export.path": "Source path under runoza-files/.",
+  "files_export.path":
+    "Source path under runoza-files/ or attachment:<imageId> from this conversation.",
   "skills_copy.path": "Resource path from skills_read.",
   "skills_resource.path": "Resource path from skills_read.",
   "history_read.actionId": "Saved action UUID from this conversation.",

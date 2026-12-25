@@ -3,13 +3,14 @@ import { runRollbackPreview } from "./rollback-preview.ts";
 import { runRollbackApply } from "./rollback-apply.ts";
 import { interruptRollbacks } from "@runoza/resources";
 import { runEvent } from "@runoza/chat";
-import { randomUUID } from "node:crypto";
+import { randomUUID, createHash } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 import { sql, type Database } from "@runoza/db";
 import { AuthError } from "@runoza/auth";
 import {
   ExecutionError,
   downloadPart,
+  installResource,
   snapshotBytes,
   conversationWorkspaceAccess,
   desktopScope,
@@ -49,6 +50,9 @@ interface Request {
     offset?: number;
     desktopId?: string | null;
     path?: string;
+    key?: string;
+    size?: number;
+    sha256?: string;
     text?: string;
     terminalId?: string;
     expectedHash?: string | null;
@@ -285,6 +289,38 @@ export function startWorkspaceWorker(
         result = file.window ? { ...file, content: null } : file;
         break;
       }
+      case "files.upload": {
+        if (
+          !a.key?.startsWith("workspace-uploads/") ||
+          a.size === undefined ||
+          a.size > 10485760 ||
+          !a.sha256
+        )
+          throw new ExecutionError("FILE_UNAVAILABLE");
+        const object = await storage.get(a.key, undefined, signal);
+        const chunks: Buffer[] = [];
+        let size = 0;
+        try {
+          for await (const part of object.body) {
+            const chunk = Buffer.from(part);
+            size += chunk.length;
+            if (size > a.size) throw new ExecutionError("FILE_SIZE");
+            chunks.push(chunk);
+          }
+        } finally {
+          object.body.destroy();
+        }
+        const data = Buffer.concat(chunks);
+        if (
+          size !== a.size ||
+          createHash("sha256").update(data).digest("hex") !== a.sha256
+        )
+          throw new ExecutionError("FILE_UNAVAILABLE");
+        await check();
+        await installResource(executor, a.path!, data, null, signal);
+        result = { path: a.path, size, sha256: a.sha256 };
+        break;
+      }
       case "files.write":
         await executor.writeFile(a.path!, a.text!, a.expectedHash!, signal);
         break;
@@ -385,6 +421,12 @@ export function startWorkspaceWorker(
       await sql`UPDATE workspace_requests SET status='failed',arguments='{}',error_code=${e instanceof ExecutionError || e instanceof AuthError ? e.code : "EXECUTION_UNKNOWN"},finished_at=now() WHERE id=${request.id}::uuid AND status='running'`.execute(
         db,
       );
+    } finally {
+      if (
+        request.operation === "files.upload" &&
+        request.arguments.key?.startsWith("workspace-uploads/")
+      )
+        await storage.remove(request.arguments.key).catch(() => {});
     }
   }
   const done = (async () => {

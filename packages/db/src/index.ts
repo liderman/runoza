@@ -58,7 +58,8 @@ import { featureDefaultsMigration } from "./feature-defaults-migration.ts";
 import { agentTeamMigration } from "./agent-team-migration.ts";
 import { runLimitsMigration } from "./run-limits-migration.ts";
 import { deliveryMigration } from "./delivery-migration.ts";
-export const SCHEMA_VERSION = "060_image_tools";
+import { attachmentOrderMigration } from "./attachment-order-migration.ts";
+export const SCHEMA_VERSION = "061_attachment_order";
 export function createDatabase(connectionString: string) {
   const pool = new Pool({
     connectionString,
@@ -155,6 +156,7 @@ export const migrations: Record<string, Migration> = {
   "058_run_limits": runLimitsMigration,
   "059_delivery": deliveryMigration,
   "060_image_tools": imageToolsMigration,
+  "061_attachment_order": attachmentOrderMigration,
 };
 export function migrator(db: Database) {
   return new Migrator({

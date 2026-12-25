@@ -84,8 +84,10 @@ export function eligibleForArbiter(tool: string, input: string) {
       const a = JSON.parse(input);
       return (
         typeof a.path === "string" &&
-        a.path.startsWith("runoza-files/") &&
-        safeRelativePath(a.path) &&
+        ((a.path.startsWith("runoza-files/") && safeRelativePath(a.path)) ||
+          /^attachment:[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(
+            a.path,
+          )) &&
         safeRelativePath(a.destination) &&
         (a.expectedHash === null || /^[a-f0-9]{64}$/.test(a.expectedHash))
       );

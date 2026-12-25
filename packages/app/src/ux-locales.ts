@@ -53,9 +53,9 @@ const en = {
   personalFilesHint:
     "Only you can access these files. Select them in Attachments when you want to include them in a personal chat.",
   filePrivacy:
-    "When you attach a file and send a message, its supported text is sent to the selected model provider. Files are not automatically indexed or included in all conversations.",
+    "When you attach a file and send a message, its text goes to the chat model. Image tools send selected pixels to the configured analysis or editing model. Files are not automatically indexed or included in all conversations.",
   formats:
-    "Attach text, source code, PNG or JPEG files. Image analysis requires a model selected by your administrator.",
+    "Text, code, PNG, JPEG or WebP. In a chat, supported uploads are attached to the draft immediately.",
   uploadShort: "Drop files here or choose them on your device.",
   fileLimits: "File size and supported formats",
   fileCancelled: "Upload cancelled. You can upload the file again.",
@@ -166,9 +166,9 @@ const ru: Record<keyof typeof en, string> = {
   personalFilesHint:
     "Эти файлы доступны только вам. Выбирайте их во «Вложениях», когда хотите добавить к сообщению в личном чате.",
   filePrivacy:
-    "Когда вы прикрепляете файл и отправляете сообщение, поддерживаемый текст передаётся выбранному провайдеру модели. Файлы не индексируются автоматически и не добавляются во все беседы.",
+    "Когда вы прикрепляете файл и отправляете сообщение, текст получает модель чата. Инструменты передают выбранные изображения модели анализа или редактирования. Файлы не индексируются автоматически и не добавляются во все беседы.",
   formats:
-    "К сообщению можно приложить текст, исходный код, PNG и JPEG. Модель для анализа изображений выбирает администратор.",
+    "Текст, код, PNG, JPEG или WebP. В чате подходящие файлы сразу добавятся к черновику.",
   uploadShort: "Перетащите файлы сюда или выберите на устройстве.",
   fileLimits: "Размер и поддерживаемые форматы",
   fileCancelled: "Загрузка отменена. Можно загрузить файл заново.",

@@ -38,6 +38,22 @@ type Props = {
   locale: "en" | "ru";
   onExpired: () => void;
 };
+export async function uploadFile(
+  api: IdentityClient,
+  file: File,
+  projectId: string,
+  signal: AbortSignal,
+) {
+  const saved = await api.request<FileView>("/files", "POST", {
+    name: file.name,
+    size: file.size,
+    mediaType: file.type || "application/octet-stream",
+    ...(projectId ? { projectId } : {}),
+  });
+  const ready = await api.upload(saved.id, file, signal);
+  signal.throwIfAborted();
+  return ready;
+}
 export function FilesPanel({
   api,
   locale,
@@ -46,10 +62,12 @@ export function FilesPanel({
   readOnly = false,
   selected,
   onSelect,
+  onUploading,
 }: Props & {
   projectId: string;
   readOnly?: boolean;
   selected?: string[];
+  onUploading?: (busy: boolean) => void;
   onSelect?: (ids: string[]) => void;
 }) {
   const features = useCapabilities(api);
@@ -153,6 +171,7 @@ export function FilesPanel({
             void action(async () => {
               const abort = new AbortController();
               controller.current = abort;
+              onUploading?.(true);
               let ids = [...(selected ?? [])];
               try {
                 for (const file of items) {
@@ -162,14 +181,16 @@ export function FilesPanel({
                     continue;
                   }
                   setUploading(file.name);
-                  const saved = await api.request<FileView>("/files", "POST", {
-                    name: file.name,
-                    size: file.size,
-                    mediaType: file.type || "application/octet-stream",
-                    ...(projectId ? { projectId } : {}),
-                  });
-                  const ready = await api.upload(saved.id, file, abort.signal);
-                  abort.signal.throwIfAborted();
+                  if (onSelect && ids.length >= 10) {
+                    setError("attachmentLimit");
+                    break;
+                  }
+                  const ready = await uploadFile(
+                    api,
+                    file,
+                    projectId,
+                    abort.signal,
+                  );
                   if (
                     (ready.readable || isImageAttachment(ready)) &&
                     onSelect &&
@@ -177,7 +198,7 @@ export function FilesPanel({
                   ) {
                     ids = [...ids, ready.id];
                     onSelect(ids);
-                  }
+                  } else if (onSelect) setError("notAttached");
                   await refresh();
                 }
               } catch (e) {
@@ -186,6 +207,7 @@ export function FilesPanel({
               } finally {
                 setUploading("");
                 controller.current = null;
+                onUploading?.(false);
               }
             })
           }

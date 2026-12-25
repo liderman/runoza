@@ -156,7 +156,7 @@ export async function messagesFor(db: Database, id: string) {
     COALESCE((SELECT jsonb_agg(latest.artifact ORDER BY latest.created_at) FROM (
       SELECT DISTINCT ON (a.input) a.artifact,a.created_at FROM code_actions a JOIN chat_runs r ON r.id=a.run_id WHERE r.assistant_message_id=m.id AND a.artifact IS NOT NULL AND a.status='completed' ORDER BY a.input,a.created_at DESC,a.id DESC
     ) latest),'[]'::jsonb) AS artifacts,
-    COALESCE((SELECT jsonb_agg(ref - 'excerpt' ORDER BY ordinal) FROM jsonb_array_elements(m.revision_references) WITH ORDINALITY AS refs(ref,ordinal)),'[]'::jsonb) AS revision_references,COALESCE((SELECT jsonb_agg(jsonb_build_object('ordinal',s.ordinal,'name',f.name) ORDER BY s.ordinal) FROM message_sources s LEFT JOIN file_passages p ON p.id=s.passage_id LEFT JOIN files f ON f.id=p.file_id AND f.status='ready' AND f.searchable WHERE s.message_id=m.id),'[]'::jsonb) AS sources,COALESCE((SELECT jsonb_agg(jsonb_build_object('id',f.id,'name',f.name,'size',f.size,'mediaType',f.media_type,'status',f.status,'projectId',f.project_id,'readable',f.text_content IS NOT NULL,'sha256',f.sha256,'path',(SELECT ac.input FROM code_actions ac WHERE ac.file_id=f.id AND ac.tool='publish_file' LIMIT 1)) ORDER BY f.created_at,f.id) FROM message_attachments a JOIN files f ON f.id=a.file_id WHERE a.message_id=m.id),'[]'::jsonb) AS attachments FROM messages m WHERE conversation_id=${id}::uuid ORDER BY m.created_at,m.id`.execute(
+    COALESCE((SELECT jsonb_agg(ref - 'excerpt' ORDER BY ordinal) FROM jsonb_array_elements(m.revision_references) WITH ORDINALITY AS refs(ref,ordinal)),'[]'::jsonb) AS revision_references,COALESCE((SELECT jsonb_agg(jsonb_build_object('ordinal',s.ordinal,'name',f.name) ORDER BY s.ordinal) FROM message_sources s LEFT JOIN file_passages p ON p.id=s.passage_id LEFT JOIN files f ON f.id=p.file_id AND f.status='ready' AND f.searchable WHERE s.message_id=m.id),'[]'::jsonb) AS sources,COALESCE((SELECT jsonb_agg(jsonb_build_object('id',f.id,'name',f.name,'size',f.size,'mediaType',f.media_type,'status',f.status,'projectId',f.project_id,'readable',f.text_content IS NOT NULL,'sha256',f.sha256,'path',(SELECT ac.input FROM code_actions ac WHERE ac.file_id=f.id AND ac.tool='publish_file' LIMIT 1)) ORDER BY a.ordinal NULLS LAST,f.created_at,f.id) FROM message_attachments a JOIN files f ON f.id=a.file_id WHERE a.message_id=m.id),'[]'::jsonb) AS attachments FROM messages m WHERE conversation_id=${id}::uuid ORDER BY m.created_at,m.id`.execute(
       db,
     )
   ).rows.map((message) =>
@@ -388,7 +388,7 @@ export async function createRun(
       input.content ?? null,
       input.parentId ?? null,
       input.retryMessageId ?? null,
-      [...(input.fileIds ?? [])].sort(),
+      input.fileIds ?? [],
       ...(input.searchProject
         ? [
             "search-project",
@@ -696,8 +696,8 @@ export async function createRun(
         );
       }
       await attachmentText(trx, u, input.fileIds ?? [], c.project_id ?? null);
-      for (const id of input.fileIds ?? [])
-        await sql`INSERT INTO message_attachments(message_id,file_id) VALUES (${userId}::uuid,${id}::uuid)`.execute(
+      for (const [ordinal, id] of (input.fileIds ?? []).entries())
+        await sql`INSERT INTO message_attachments(message_id,file_id,ordinal) VALUES (${userId}::uuid,${id}::uuid,${ordinal})`.execute(
           trx,
         );
       history.push({

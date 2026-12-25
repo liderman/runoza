@@ -7,6 +7,7 @@ import {
   Button,
   Dialog,
   Flex,
+  FileDropZone,
   Icon,
   Loader,
   SegmentedRadioGroup,
@@ -22,6 +23,7 @@ import {
   Xmark,
   ArrowDownToLine,
 } from "@gravity-ui/icons";
+import { MAX_IMAGE_BYTES } from "@runoza/contracts";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import "@xterm/xterm/css/xterm.css";
@@ -212,11 +214,24 @@ export function CodeWorkspace({
   const endpoint = "/conversations/" + conversationId + "/workspace";
   const action: Action = async (operation, args = {}) => {
     const requestId = crypto.randomUUID();
-    await api.request(endpoint + "/actions", "POST", {
-      requestId,
-      operation,
-      ...args,
-    });
+    if (operation === "files.upload" && args.file instanceof Blob) {
+      const params = new URLSearchParams({
+        requestId,
+        path: String(args.path),
+        size: String(args.file.size),
+      });
+      await api.request(
+        endpoint + "/upload?" + params.toString(),
+        "PUT",
+        args.file,
+      );
+    } else {
+      await api.request(endpoint + "/actions", "POST", {
+        requestId,
+        operation,
+        ...args,
+      });
+    }
     for (let i = 0; i < 650; i++) {
       const job = await api.request<WorkspaceJob>(
         endpoint + "/actions/" + requestId,
@@ -295,6 +310,42 @@ export function CodeWorkspace({
     setEntries(result);
     setSelected("");
     setFile(null);
+  }
+  async function upload(items: globalThis.File[]) {
+    const errors: string[] = [];
+    for (const file of items) {
+      if (
+        file.size > MAX_IMAGE_BYTES ||
+        /[\/\\]/.test(file.name) ||
+        [".", "..", ""].includes(file.name)
+      ) {
+        errors.push(
+          file.name +
+            " — " +
+            s(
+              "проверьте имя и размер (до 10 МиБ)",
+              "check name and size (up to 10 MiB)",
+            ),
+        );
+        continue;
+      }
+      try {
+        await action("files.upload", {
+          path: [directory, file.name].filter(Boolean).join("/"),
+          file,
+        });
+      } catch (e) {
+        errors.push(
+          file.name +
+            " — " +
+            (e instanceof Error && e.message === "FILE_CONFLICT"
+              ? s("файл уже существует", "file already exists")
+              : s("загрузка не подтверждена", "upload unconfirmed")),
+        );
+      }
+    }
+    await list();
+    if (errors.length) setError(errors.join(" · "));
   }
   async function read(path: string) {
     const result = (await action("files.read", { path })) as WorkspaceFile;
@@ -559,6 +610,22 @@ export function CodeWorkspace({
                         {s("Новая папка", "New folder")}
                       </Button>
                     </Flex>
+                    <FileDropZone
+                      multiple
+                      disabled={busy}
+                      title={s(
+                        "Перетащите файлы в текущую папку",
+                        "Drop files into the current folder",
+                      )}
+                      description={s(
+                        "До 10 МиБ на файл. Существующие файлы сохранятся.",
+                        "Up to 10 MiB each. Existing files are kept.",
+                      )}
+                      buttonText={s("Загрузить файлы", "Upload files")}
+                      onUpdateAccepted={(items) =>
+                        navigateFiles(() => void perform(() => upload(items)))
+                      }
+                    />
                     <div className="workspace-files">
                       {entries.length === 0 ? (
                         <Text color="secondary">

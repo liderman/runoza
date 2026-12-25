@@ -13,9 +13,23 @@ for (const theme of ["light", "dark"] as const)
     for (const target of ["server", "desktop"] as const) {
       test(`${theme}/${locale}/${target}: cancelling new file does not create a file or block closing`, async () => {
         const operations: string[] = [];
+        const uploads: unknown[] = [];
         const jobs = new Map<string, unknown>();
         const transport: typeof fetch = async (url, options) => {
           const path = new URL(String(url)).pathname;
+          if (options?.method === "PUT") {
+            const params = new URL(String(url)).searchParams;
+            expect(path).toBe(
+              "/api/v1/conversations/test-conversation/workspace/upload",
+            );
+            uploads.push([
+              params.get("path"),
+              params.get("size"),
+              options.body,
+            ]);
+            jobs.set(params.get("requestId")!, {});
+            return Response.json({});
+          }
           if (options?.method === "POST") {
             const request = JSON.parse(String(options.body));
             operations.push(request.operation);
@@ -61,6 +75,18 @@ for (const theme of ["light", "dark"] as const)
         const add = await screen.findByRole("button", {
           name: locale === "ru" ? "Новый файл" : "New file",
         });
+        await waitFor(() =>
+          expect((add as HTMLButtonElement).disabled).toBe(false),
+        );
+        const png = new File(
+          [new Uint8Array([0, 255, 1, 7])],
+          "новый файл.png",
+          { type: "image/png" },
+        );
+        const picker =
+          document.querySelector<HTMLInputElement>('input[type="file"]')!;
+        await user.upload(picker, png);
+        await waitFor(() => expect(uploads).toEqual([[png.name, "4", png]]));
         await waitFor(() =>
           expect((add as HTMLButtonElement).disabled).toBe(false),
         );

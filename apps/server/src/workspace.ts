@@ -1,3 +1,5 @@
+import type { Readable } from "node:stream";
+import type { StorageService } from "@runoza/storage";
 import { setTimeout as delay } from "node:timers/promises";
 import { randomUUID } from "node:crypto";
 import type { FastifyInstance } from "fastify";
@@ -15,6 +17,7 @@ import { assertRollbackIdle } from "@runoza/resources";
 export async function registerWorkspace(
   app: FastifyInstance,
   ctx: AuthContext,
+  storage?: StorageService,
 ) {
   const { db } = ctx;
   const params = object({ id: uuid });
@@ -46,6 +49,145 @@ export async function registerWorkspace(
         )
         .header("x-content-type-options", "nosniff");
       return reply.send(file.content);
+    },
+  );
+  async function enqueue(
+    u: Awaited<ReturnType<AuthContext["identity"]>>,
+    conversationId: string,
+    scopeId: string,
+    requestId: string,
+    operation: string,
+    args: object,
+    hash: string,
+    generation?: string,
+  ) {
+    return db.transaction().execute(async (trx) => {
+      await sql`SELECT id FROM users WHERE id=${u.id}::uuid FOR UPDATE`.execute(
+        trx,
+      );
+      const old = (
+        await sql<{
+          request_hash: string;
+          actor_id: string;
+        }>`SELECT request_hash,actor_id FROM workspace_requests WHERE id=${requestId}::uuid`.execute(
+          trx,
+        )
+      ).rows[0];
+      if (old) {
+        if (old.actor_id !== u.id || old.request_hash !== hash)
+          fail(409, "IDEMPOTENCY_CONFLICT");
+        return { id: requestId, repeated: true };
+      }
+      await sql`SELECT id FROM conversations WHERE id=${conversationId}::uuid FOR UPDATE`.execute(
+        trx,
+      );
+      await assertRollbackIdle(trx, conversationId);
+      const e =
+        operation === "workspace.open"
+          ? { generation: randomUUID() }
+          : await conversationWorkspaceAccess(trx, u.id, conversationId);
+      if (generation && generation !== e.generation) fail(409, "LEASE_LOST");
+      const n = (
+        await sql<{
+          n: number;
+        }>`SELECT count(*)::int AS n FROM workspace_requests WHERE conversation_id=${conversationId}::uuid AND status IN ('queued','running')`.execute(
+          trx,
+        )
+      ).rows[0]!.n;
+      if (n >= 20) fail(429, "RATE_LIMITED");
+      await sql`INSERT INTO workspace_requests(id,conversation_id,actor_id,generation,operation,arguments,request_hash) VALUES (${requestId}::uuid,${conversationId}::uuid,${u.id}::uuid,${e.generation}::uuid,${operation},${JSON.stringify(args)}::jsonb,${hash})`.execute(
+        trx,
+      );
+      if (
+        ![
+          "terminal.input",
+          "terminal.resize",
+          "files.list",
+          "files.read",
+        ].includes(operation)
+      )
+        await audit(trx, u, "workspace." + operation, scopeId);
+      return { id: requestId };
+    });
+  }
+  app.put<{
+    Params: { id: string };
+    Querystring: { requestId: string; path: string; size: number };
+    Body: Readable;
+  }>(
+    "/api/v1/conversations/:id/workspace/upload",
+    {
+      bodyLimit: 10485760,
+      schema: {
+        params,
+        querystring: object(
+          {
+            requestId: uuid,
+            path: { type: "string", minLength: 1, maxLength: 512 },
+            size: { type: "integer", minimum: 0, maximum: 10485760 },
+          },
+          ["requestId", "path", "size"],
+        ),
+      },
+    },
+    async (req) => {
+      if (!storage) fail(503, "STORAGE_UNAVAILABLE");
+      const u = await ctx.identity(req);
+      const { id } = req.params;
+      const { requestId, path, size } = req.query;
+      if (
+        req.headers["content-type"] !== "application/octet-stream" ||
+        path.includes("\0") ||
+        path.split("/").some((part) => !part || part === "." || part === "..")
+      )
+        fail(400, "INVALID_REQUEST");
+      await rateLimit(db, "upload:" + u.id, 60);
+      await owned(db, u, id, true);
+      const { generation } = await conversationWorkspaceAccess(db, u.id, id);
+      const check = async () => {
+        const actor = await ctx.identity(req);
+        if (
+          actor.id !== u.id ||
+          (await conversationWorkspaceAccess(db, u.id, id)).generation !==
+            generation
+        )
+          fail(409, "LEASE_LOST");
+      };
+      // Only a server-generated key enters the job. The worker removes the staging object.
+      const key = "workspace-uploads/" + randomUUID();
+      const controller = new AbortController();
+      const abort = () => controller.abort();
+      req.raw.once("aborted", abort);
+      let queued = false;
+      try {
+        const { sha256 } = await storage.put(
+          key,
+          req.body,
+          size,
+          async () => {},
+          check,
+          AbortSignal.any([controller.signal, AbortSignal.timeout(120000)]),
+        );
+        await check();
+        const hash = digest(
+          JSON.stringify([id, "files.upload", generation, path, size, sha256]),
+        );
+        const job = await enqueue(
+          u,
+          id,
+          id,
+          requestId,
+          "files.upload",
+          { path, key, size, sha256 },
+          hash,
+          generation,
+        );
+        queued = !("repeated" in job);
+        return { id: job.id };
+      } finally {
+        req.raw.off("aborted", abort);
+        if (!queued) await storage.remove(key).catch(() => {});
+      }
     },
   );
   for (const kind of ["runs", "conversations"]) {
@@ -269,53 +411,16 @@ export async function registerWorkspace(
             args.rows,
           ]),
         );
-        return db.transaction().execute(async (trx) => {
-          await sql`SELECT id FROM users WHERE id=${u.id}::uuid FOR UPDATE`.execute(
-            trx,
-          );
-          const old = (
-            await sql<{
-              request_hash: string;
-              actor_id: string;
-            }>`SELECT request_hash,actor_id FROM workspace_requests WHERE id=${requestId}::uuid`.execute(
-              trx,
-            )
-          ).rows[0];
-          if (old) {
-            if (old.actor_id !== u.id || old.request_hash !== hash)
-              fail(409, "IDEMPOTENCY_CONFLICT");
-            return { id: requestId };
-          }
-          await sql`SELECT id FROM conversations WHERE id=${conversationId}::uuid FOR UPDATE`.execute(
-            trx,
-          );
-          await assertRollbackIdle(trx, conversationId);
-          const e =
-            req.body.operation === "workspace.open"
-              ? { generation: randomUUID() }
-              : await conversationWorkspaceAccess(trx, u.id, conversationId);
-          const n = (
-            await sql<{
-              n: number;
-            }>`SELECT count(*)::int AS n FROM workspace_requests WHERE conversation_id=${conversationId}::uuid AND status IN ('queued','running')`.execute(
-              trx,
-            )
-          ).rows[0]!.n;
-          if (n >= 20) fail(429, "RATE_LIMITED");
-          await sql`INSERT INTO workspace_requests(id,conversation_id,actor_id,generation,operation,arguments,request_hash) VALUES (${requestId}::uuid,${conversationId}::uuid,${u.id}::uuid,${e.generation}::uuid,${operation},${JSON.stringify(args)}::jsonb,${hash})`.execute(
-            trx,
-          );
-          if (
-            ![
-              "terminal.input",
-              "terminal.resize",
-              "files.list",
-              "files.read",
-            ].includes(operation)
-          )
-            await audit(trx, u, "workspace." + operation, req.params.id);
-          return { id: requestId };
-        });
+        const result = await enqueue(
+          u,
+          conversationId,
+          req.params.id,
+          requestId,
+          operation,
+          args,
+          hash,
+        );
+        return { id: result.id };
       },
     );
     app.get<{ Params: { id: string; actionId: string } }>(

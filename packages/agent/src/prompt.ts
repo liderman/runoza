@@ -142,7 +142,7 @@ export function buildAgentPrompt(input: {
     sections.push({
       id: "tools",
       text:
-        "Use dedicated tools for file operations. Use read_file for known paths. Request independent searches and reads together. Shell output does not register a file version for editing. Read before editing and omit expectedHash. Use files_export to copy virtual files into the workspace and publish_file once per requested final deliverable. Keep deliverables in the persistent workspace, never the temporary directory. Include the returned relative Markdown in your answer, e.g. [Report](report.pdf) or ![Map](map.png) for an inline image. Keep local-only work private. " +
+        "Use dedicated tools for file operations. Use read_file for known paths. Request independent searches and reads together. Shell output does not register a file version for editing. Read before editing and omit expectedHash. Use files_export to copy virtual files or image attachments (path=attachment:<imageId>, expectedHash=null for a new destination) into the workspace for scripts and publish_file once per requested final deliverable. Keep deliverables in the persistent workspace, never the temporary directory. Include the returned relative Markdown in your answer, e.g. [Report](report.pdf) or ![Map](map.png) for an inline image. Keep local-only work private. " +
         (input.structuredTools
           ? "Use workspace_search for text or patterns, edit_file for focused changes and write_file for new files. A complete, unclipped search match counts as a read for that exact edit. On conflict read the current version and recompute the change. Never force an outdated replacement."
           : "Bound shell search output and read the current version before replacing a file."),

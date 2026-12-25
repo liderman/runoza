@@ -40,7 +40,7 @@ the chat model for recognition.
 
 Attach a PNG, JPEG or still WebP using **+** and ask a question about the chart or screenshot.
 The maximum is 10 MiB and 20 megapixels, with a 16,384 pixel limit on either axis.
-For workspace images the agent first uses the usual approved `read_file` (1 MiB).
+For workspace images the agent first uses the usual approved `read_file` (up to 10 MiB). Larger images within this limit are read in chunks and checked against the original SHA-256.
 Browser screenshots and saved window captures are attachments. Temporary window
 observations and MCP images stay available only in the active worker run.
 Existing desktop consent and MCP permissions still apply.
@@ -62,6 +62,14 @@ Rolling it back removes the selection and leaves stored files intact.
 The tool schema exposes applicable sizes, aspect ratios, resolution tiers, quality, backgrounds and additional source images. An [OpenAI Images](https://developers.openai.com/api/docs/guides/image-generation) editor with mask support can take a same-size PNG mask. Transparent pixels indicate the edit region. A reference image and a mask serve different purposes. Only explicitly supported mask transport is enabled.
 
 Requests return one raster attachment. Inline PNG, JPEG and static WebP data are accepted. Each file is limited to 10 MiB and 20 megapixels. At most 16 source images are accepted, with a combined input limit of 32 MiB including the mask. Provider limits may be lower. Remote download URLs are never fetched. The chat model receives the filename, image ID, dimensions and a Markdown link. The original stays available on later turns. Image creation and editing are disabled in read-only plans.
+
+### Compose from references and continue in Python
+
+Upload images in **+ → Attachments**, drop them on the composer or paste them. Check the chips before sending. A message accepts up to ten files in selection order. The chat model receives their names and scoped IDs. For text-only creation use `generate_image`. For a new composition or edit, `edit_image` takes the base or first reference as `imageId` and the rest as ordered `referenceIds`. For example, ask for a room with the table from photo one and sofa from photo two. For a replacement, put the original scene first and the replacement second. A separate `maskId` identifies a transparent PNG selection on the first input.
+
+An OpenAI-compatible endpoint gets repeated `image[]` parts for multiple sources and an optional `mask`. OpenRouter Images gets ordered `input_references`. Image-capable Chat Completions models get image blocks. Runóza exposes a mask only for a configured OpenAI Images editor with mask support. Check the actual provider limits. For example, a Ming adapter advertising `supports_image_editing: true`, `max_input_images: 8` and `supports_mask: true` accepts a base image plus seven references and a separate mask. Pixel preservation outside a mask depends on the provider.
+
+When code execution is available, ask for a caption or processing with Python. The agent calls `files_export` with the attachment's `exportPath` (`attachment:<imageId>`), a relative destination such as `poster.png` and `expectedHash: null` for a new file. The tool checks the conversation branch, permissions and hash. It copies the original bytes into the current workspace under the normal workspace approval policy. Python can now open that path, save a new result and return it through `publish_file`. The chat attachment remains available even if the workspace copy changes.
 
 ## Agent limits
 

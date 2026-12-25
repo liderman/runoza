@@ -23,6 +23,15 @@ test("export follows the configured reviewer/full-access eligibility and rejects
   };
   for (const check of [eligibleForArbiter, eligibleForFullAccess]) {
     assert.equal(check("files_export", JSON.stringify(value)), true);
+    for (const [path, allowed] of [
+      ["attachment:01234567-89ab-cdef-0123-456789abcdef", true],
+      ["attachment:../foo", false],
+      ["attachment:example", false],
+    ] as const)
+      assert.equal(
+        check("files_export", JSON.stringify({ ...value, path })),
+        allowed,
+      );
     assert.equal(
       check(
         "files_export",

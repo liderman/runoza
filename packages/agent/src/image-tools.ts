@@ -65,14 +65,15 @@ export function imageParameters(edit: boolean, p: ImageProfile) {
       minLength: 1,
       maxLength: 16000,
       description: edit
-        ? "Describe the change and what must stay unchanged."
+        ? "Describe the new scene or edit. Identify each source by its 1-based position and specify what to preserve."
         : "Describe the desired image, composition, style and any exact lettering.",
     },
   };
   if (edit) {
     properties.imageId = {
       ...handle,
-      description: "Exact imageId of the original attachment or tool result.",
+      description:
+        "First imageId. Use the base image for an edit or the first reference for a new composition.",
     };
     if (p.maxInputs > 1)
       properties.referenceIds = {
@@ -82,7 +83,7 @@ export function imageParameters(edit: boolean, p: ImageProfile) {
         minItems: Math.max(p.minInputs - 1, 1),
         maxItems: p.maxInputs - 1,
         description:
-          "Additional image IDs, in order. Do not repeat the original.",
+          "Additional imageIds in prompt order, e.g. the object to insert or the garment to copy. Exclude the first image and mask.",
       };
     if (p.mask)
       properties.maskId = {
@@ -183,7 +184,7 @@ export function creativeImageTool(
     name: edit ? "edit_image" : "generate_image",
     label: edit ? "Edit image" : "Generate image",
     description: edit
-      ? "Edit an existing image by instruction. Use its imageId, not a path or URL. Returns a new chat attachment without changing the source."
+      ? "Create artwork from image references or modify a previous result or attachment. Use exact imageIds. Returns a new attachment and preserves originals."
       : "Generate one new image from text and attach it to the answer. Use only for requested image creation. Returns the filename and reusable imageId.",
     parameters,
     replay: "never",
@@ -331,6 +332,7 @@ export function creativeImageTool(
           content: [
             dataBlock({
               imageId: id,
+              exportPath: "attachment:" + id,
               name,
               width,
               height,
