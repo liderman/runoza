@@ -117,7 +117,7 @@ export function UserAccessEditor({
             <TextInput
               type={deleting ? "text" : "password"}
               autoComplete={deleting ? "off" : "new-password"}
-              controlProps={{ id: "account-value" }}
+              id="account-value"
               value={value}
               onUpdate={setValue}
               disabled={busy}
@@ -130,7 +130,7 @@ export function UserAccessEditor({
                 <TextInput
                   type="password"
                   autoComplete="new-password"
-                  controlProps={{ id: "account-repeat" }}
+                  id="account-repeat"
                   value={repeat}
                   onUpdate={setRepeat}
                   disabled={busy}

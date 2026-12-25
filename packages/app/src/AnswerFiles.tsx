@@ -6,9 +6,15 @@ import {
   type ComponentProps,
   type MouseEvent,
 } from "react";
-import { createPortal } from "react-dom";
 import { MarkdownRenderer, type TMessageContent } from "@gravity-ui/aikit";
-import { Alert, Button, Disclosure, Flex, Text } from "@gravity-ui/uikit";
+import {
+  Alert,
+  Button,
+  Disclosure,
+  Flex,
+  Portal,
+  Text,
+} from "@gravity-ui/uikit";
 import type {
   ChatMessage,
   FileView,
@@ -276,16 +282,16 @@ export function AnswerText({ part }: { part: TMessageContent }) {
         const file = path && match(message, path);
         if (!file || !imageType(keyOf(file)) || file.size > 32 * 1024 * 1024)
           return null;
-        return createPortal(
-          <Preview
-            key={file.sha256}
-            location={location}
-            file={file}
-            alt={anchor.firstElementChild?.textContent || keyOf(file)}
-            ru={ru}
-          />,
-          anchor,
-          String(i),
+        return (
+          <Portal container={anchor} key={i}>
+            <Preview
+              key={file.sha256}
+              location={location}
+              file={file}
+              alt={anchor.firstElementChild?.textContent || keyOf(file)}
+              ru={ru}
+            />
+          </Portal>
         );
       })}
       {error && <Alert theme="warning" message={error} />}

@@ -147,7 +147,7 @@ body {
   object-fit: contain;
   border-radius: var(--g-border-radius-m);
 }
-a:has(> .answer-image) > span:first-child:not(.answer-image) {
+a[href^="#runoza-image-"]:has(.answer-image) > span:first-child {
   display: none;
 }
 .chat-workspace img {
