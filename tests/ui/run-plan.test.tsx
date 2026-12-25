@@ -329,7 +329,7 @@ test("composer start sends only accepted version and preserves draft, file and r
   expect(
     screen.getByRole("button", { name: /Remove reference: src.ts/ }),
   ).toBeTruthy();
-  await screen.findByText("draft.txt");
+  await screen.findByText("1. draft.txt");
   const choice = screen.getByRole("button", {
     name: "Agent mode: Ask me",
   });
