@@ -308,6 +308,15 @@ export function AnswerFiles({
   const [error, setError] = useState("");
   const groups = resultGroups(message);
   if (!groups.size) return null;
+  // A reply may embed just one of several results. Keep every other preview.
+  const embedded = new Set<Result>();
+  for (const image of message.content.matchAll(
+    /!\[[^\]\n]*\]\(\s*<?([^\s)>]+)/g,
+  )) {
+    const path = localPath(image[1]);
+    const file = path && match(message, path);
+    if (file) embedded.add(file);
+  }
   const get = async (file: Result) => {
     setError("");
     setBusy(keyOf(file));
@@ -334,7 +343,7 @@ export function AnswerFiles({
         return (
           <Flex direction="column" key={path} gap="spacing-1">
             {imageType(path) &&
-              !message.content.includes("![") &&
+              !embedded.has(file) &&
               file.size <= 32 * 1024 * 1024 && (
                 <Preview
                   key={file.sha256}

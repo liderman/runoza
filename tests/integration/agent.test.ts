@@ -44,6 +44,35 @@ test(
       if (req.url.endsWith("/chat/completions"))
         modelPayloads.push(req.body as Record<string, unknown>);
     });
+    const sentImages: string[] = [];
+    const artifact = createCanvas(44, 40).toBuffer("image/png");
+    fixture.addContentTypeParser(
+      /^multipart\/form-data/,
+      { parseAs: "buffer" },
+      async (_req: import("fastify").FastifyRequest, bytes: Buffer) => bytes,
+    );
+    fixture.post("/v1/images/generations", async (req) => {
+      assert.equal(req.headers.authorization, "Bearer creator-key");
+      assert.deepEqual(req.body, {
+        model: "test-generator",
+        n: 1,
+        response_format: "b64_json",
+        prompt: "A red mug",
+      });
+      sentImages.push("create");
+      return { data: [{ b64_json: artifact.toString("base64") }] };
+    });
+    fixture.post("/v1/images/edits", async (req) => {
+      assert.equal(req.headers.authorization, "Bearer editor-key");
+      assert.ok(
+        Buffer.isBuffer(req.body) &&
+          req.body.includes(artifact) &&
+          req.body.includes("test-editor") &&
+          req.body.includes("Make the mug blue"),
+      );
+      sentImages.push("edit");
+      return { data: [{ b64_json: artifact.toString("base64") }] };
+    });
     codeFixture(fixture);
     const endpoint = await fixture.listen({ host: "127.0.0.1", port: 0 });
     const storage = createStorage({
@@ -321,6 +350,169 @@ test(
           });
           assert.match(await inspect(), /administrator/);
           assert.equal(modelPayloads.length, before + 3);
+        },
+      );
+      await t.test(
+        "Image tools are opt-in, route independently and edit attachments in subsequent turns without vision",
+        async () => {
+          const settings = "/admin/assistant-settings";
+          const baseSettings = { title_mode: "off", max_agent_steps: 0 };
+          const enable = async (
+            id: string,
+            key: string,
+            images: Record<string, unknown>,
+          ) => {
+            const p = await call("/admin/providers", "POST", {
+              name: id,
+              kind: "compatible",
+              baseUrl: endpoint + "/v1",
+              apiKey: key,
+              models: [id],
+              enabled: true,
+            });
+            await call("/admin/models/settings", "PUT", {
+              id,
+              providerId: p.id,
+              override: { images },
+            });
+            return p.id;
+          };
+          const generator = await enable("test-generator", "creator-key", {
+            generate: true,
+          });
+          const editor = await enable("test-editor", "editor-key", {
+            edit: true,
+          });
+          const g = {
+            generation_model: "test-generator",
+            generation_provider_id: generator,
+          };
+          const e = { edit_model: "test-editor", edit_provider_id: editor };
+          const off = { generation_model: null, generation_provider_id: null };
+          const illustrator = await actor();
+          const c = await call(
+            "/conversations",
+            "POST",
+            { title: "Images" },
+            illustrator,
+          );
+          async function send(
+            action: string,
+            expected: string[],
+            fileIds: string[] = [],
+          ) {
+            const before = modelPayloads.length;
+            const run = await call(
+              "/conversations/" + c.id + "/runs",
+              "POST",
+              {
+                mode: "chat",
+                requestId: randomUUID(),
+                providerId: provider,
+                model: "code",
+                content: "IMAGE_TOOL_" + action,
+                fileIds,
+              },
+              illustrator,
+            );
+            await executeRun(
+              db,
+              key,
+              run.id,
+              new PiAgentRuntime(db, pool, storage, key),
+            );
+            const turns = modelPayloads.slice(before);
+            const tools = turns[0]?.tools as { function: { name: string } }[];
+            checkToolDescriptions(tools);
+            assert.deepEqual(
+              tools
+                .map((t) => t.function.name)
+                .filter((n) => n.endsWith("_image"))
+                .sort(),
+              expected,
+            );
+            assert.doesNotMatch(
+              JSON.stringify(turns),
+              /creator-key|editor-key|data:image|iVBOR/,
+            );
+            const reply = (
+              await call(
+                "/conversations/" + c.id,
+                "GET",
+                undefined,
+                illustrator,
+              )
+            ).messages.find(
+              (m: { id: string }) => m.id === run.assistant_message_id,
+            );
+            if (action === "SKIP") return;
+            assert.equal(reply.attachments.length, 1, reply.content);
+            const file = reply.attachments[0];
+            assert.equal(file.mediaType, "image/png");
+            assert.ok(reply.content.includes(file.id));
+            const r = await app.inject({
+              url: "/api/v1/files/" + file.id + "/content?inline=1",
+              headers: illustrator.headers,
+            });
+            assert.deepEqual(r.rawPayload, artifact);
+            const denied = await app.inject({
+              url: "/api/v1/files/" + file.id + "/content",
+              headers: bob.headers,
+            });
+            assert.ok([403, 404].includes(denied.statusCode));
+            return file.id;
+          }
+          try {
+            assert.ok(
+              !(await call("/models")).models.some(
+                (m: { id: string }) =>
+                  m.id === "test-generator" || m.id === "test-editor",
+              ),
+            );
+            await send("SKIP", []);
+            await call(
+              settings,
+              "PUT",
+              { ...baseSettings, generation_model: g.generation_model },
+              alice,
+              400,
+            );
+            await call(
+              settings,
+              "PUT",
+              {
+                ...baseSettings,
+                edit_model: g.generation_model,
+                edit_provider_id: generator,
+              },
+              alice,
+              400,
+            );
+            await call(settings, "PUT", { ...baseSettings, ...g });
+            const source = await send("MAKE", ["generate_image"]);
+            assert.equal(
+              (await call(settings, "PUT", { ...baseSettings, ...e })).settings
+                .generation_model,
+              g.generation_model,
+            );
+            const result = await send("EDIT", ["edit_image", "generate_image"]);
+            assert.notEqual(source, result);
+            await call(settings, "PUT", { ...baseSettings, ...off });
+            await send("EDIT", ["edit_image"], [source]);
+            await call("/admin/models", "PATCH", {
+              enabled: false,
+              models: [{ providerId: editor, id: e.edit_model }],
+            });
+            await send("SKIP", []);
+            assert.deepEqual(sentImages, ["create", "edit", "edit"]);
+          } finally {
+            await call(settings, "PUT", {
+              ...baseSettings,
+              ...off,
+              edit_provider_id: null,
+              edit_model: null,
+            });
+          }
         },
       );
       await t.test(

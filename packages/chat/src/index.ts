@@ -15,6 +15,7 @@ import {
 } from "@runoza/agent";
 import { readRunPlan, assertRollbackIdle } from "@runoza/resources";
 import {
+  imageProfile,
   isImageAttachment,
   type RunPlan,
   type PlanTarget,
@@ -596,6 +597,14 @@ export async function createRun(
         trx,
       )
     ).rows[0];
+    if (
+      !imageProfile(
+        connection.kind,
+        catalog?.metadata.images,
+        catalog?.overrides.images,
+      ).chat
+    )
+      fail(400, "MODEL_UNAVAILABLE");
     const settings = await assistantSettings(trx, u.organization_id);
     let reasoning: Record<string, unknown>;
     const effectiveModel = servedModelDetails(

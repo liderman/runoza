@@ -1,5 +1,6 @@
 import {
   modelDetails,
+  imageProfile,
   defaultLimits,
   defaultMainSteps,
   type AgentLimits,
@@ -32,6 +33,10 @@ export interface AssistantSettings {
   title_model: string | null;
   vision_provider_id: string | null;
   vision_model: string | null;
+  generation_provider_id: string | null;
+  generation_model: string | null;
+  edit_provider_id: string | null;
+  edit_model: string | null;
   max_agent_steps: number;
   agent_limits: AgentLimits;
   max_parallel_runs: number;
@@ -57,7 +62,7 @@ export async function assistantSettings(db: Database, org: string) {
         : defaultLimits.depth,
   };
   const settings = (
-    await sql<AssistantSettings>`SELECT title_mode,title_provider_id,title_model,vision_provider_id,vision_model,max_agent_steps,max_parallel_runs, agent_limits FROM assistant_settings WHERE organization_id=${org}::uuid`.execute(
+    await sql<AssistantSettings>`SELECT title_mode,title_provider_id,title_model,vision_provider_id,vision_model,generation_provider_id,generation_model,edit_provider_id,edit_model,max_agent_steps,max_parallel_runs, agent_limits FROM assistant_settings WHERE organization_id=${org}::uuid`.execute(
       db,
     )
   ).rows[0] ?? {
@@ -66,12 +71,16 @@ export async function assistantSettings(db: Database, org: string) {
     title_model: null,
     vision_provider_id: null,
     vision_model: null,
+    generation_model: null,
+    generation_provider_id: null,
+    edit_model: null,
+    edit_provider_id: null,
     max_agent_steps: defaultMainSteps,
     agent_limits: defaults,
     max_parallel_runs: 10,
   };
   settings.agent_limits = { ...defaults, ...settings.agent_limits };
-  const models = (
+  const all = (
     await sql<{
       providerId: string;
       id: string;
@@ -85,8 +94,11 @@ export async function assistantSettings(db: Database, org: string) {
     )
   ).rows.map(({ kind, metadata, overrides, ...m }) => ({
     ...m,
+    images: imageProfile(kind, metadata.images, overrides.images),
     reasoning: modelDetails(m.id, kind, metadata, overrides).reasoning,
   }));
+  const imageModels = all.filter((m) => m.images.generate || m.images.edit);
+  const models = all.filter((m) => m.images.chat).map(({ images, ...m }) => m);
   const autoSelected =
     preferred.map((re) => models.find((m) => re.test(m.id))).find(Boolean) ??
     models[0] ??
@@ -105,7 +117,7 @@ export async function assistantSettings(db: Database, org: string) {
             .find(Boolean) ??
           models[0] ??
           null);
-  return { settings, models, selected, autoSelected };
+  return { settings, models, imageModels, selected, autoSelected };
 }
 export function generatedTitle(raw: string) {
   // Local models sometimes put reasoning in the ordinary text channel.

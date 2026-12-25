@@ -79,6 +79,28 @@ test("real markdown uses the newest saved PNG for preview and download, without 
   expect(resultGroups(message).get("map.png")).toHaveLength(2);
   expect(screen.getByText("Previous versions · 1")).toBeTruthy();
 });
+test("An inline image never hides other generated images", async () => {
+  const more = {
+    ...message,
+    attachments: [
+      ...message.attachments!,
+      { ...file("next"), name: "edited.png" },
+    ],
+  };
+  render(
+    <ThemeProvider theme="light">
+      <AnswerFiles
+        message={more}
+        location={location}
+        ru={false}
+        latest={new Map()}
+      />
+    </ThemeProvider>,
+  );
+  const img = await screen.findByRole("img", { name: "edited.png" });
+  expect(img.getAttribute("src")).toContain("/files/next/content?inline=1");
+  expect(screen.getAllByRole("img")).toHaveLength(1);
+});
 test("local links reject traversal, external URLs and malformed escapes", () => {
   expect(localPath("sandbox:/mnt/data/a%20b.pdf")).toBe("a b.pdf");
   for (const bad of [

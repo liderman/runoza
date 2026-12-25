@@ -1,3 +1,4 @@
+import { extendImageCatalog, boundedJson } from "./image-catalog.ts";
 import { addMessageTimes } from "./message-times.ts";
 export { addMessageTimes };
 import {
@@ -7,6 +8,7 @@ import {
   type GenerationControl,
 } from "./recovery.ts";
 export * from "./recovery.ts";
+export * from "./images.ts";
 export * from "./compaction.ts";
 export {
   contextLimits,
@@ -104,39 +106,36 @@ export async function discoverCatalog(c: Connection) {
           ? "PROVIDER_AUTH"
           : "PROVIDER_UNAVAILABLE",
       );
-    const text = await r.text();
-    if (text.length > 4_000_000) throw new ProviderError("PROVIDER_INVALID");
-    const body = JSON.parse(text);
-    if (!Array.isArray(body.data)) throw new ProviderError("PROVIDER_INVALID");
-    return (body.data as DiscoveredModel[])
-      .filter((m) => typeof m?.id === "string" && m.id.length <= 200)
-      .slice(0, 2000)
-      .map((m) => {
-        const reference = referenceModel(c.base_url, m.id);
-        return {
-          id: m.id,
-          name:
-            typeof m.name === "string" && m.name.trim() && m.name !== m.id
-              ? m.name.slice(0, 300)
-              : (reference?.name ?? m.id),
-          description:
-            typeof m.description === "string"
-              ? m.description.trim().slice(0, 1000) || undefined
-              : undefined,
-          reference,
-          contextLength: m.context_length,
-          supportedParameters: Array.isArray(m.supported_parameters)
-            ? m.supported_parameters
-                .filter((x) => typeof x === "string")
-                .slice(0, 100)
+    const body = (await boundedJson(r, 8_000_000)) as { data?: unknown };
+    if (!Array.isArray(body?.data)) throw new ProviderError("PROVIDER_INVALID");
+    return (await extendImageCatalog(c, body.data)).map(({ row, images }) => {
+      const m = row as DiscoveredModel;
+      const reference = referenceModel(c.base_url, m.id);
+      return {
+        id: m.id,
+        images,
+        name:
+          typeof m.name === "string" && m.name.trim() && m.name !== m.id
+            ? m.name.slice(0, 300)
+            : (reference?.name ?? m.id),
+        description:
+          typeof m.description === "string"
+            ? m.description.trim().slice(0, 1000) || undefined
             : undefined,
-          maxOutputTokens:
-            m.top_provider?.max_completion_tokens ??
-            m.max_output_tokens ??
-            m.max_completion_tokens,
-          reasoning: m.reasoning,
-        };
-      });
+        reference,
+        contextLength: m.context_length,
+        supportedParameters: Array.isArray(m.supported_parameters)
+          ? m.supported_parameters
+              .filter((x) => typeof x === "string")
+              .slice(0, 100)
+          : undefined,
+        maxOutputTokens:
+          m.top_provider?.max_completion_tokens ??
+          m.max_output_tokens ??
+          m.max_completion_tokens,
+        reasoning: m.reasoning,
+      };
+    });
   } catch (e) {
     throw e instanceof ProviderError
       ? e

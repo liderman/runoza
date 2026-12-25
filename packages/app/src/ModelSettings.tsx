@@ -1,3 +1,4 @@
+import { ImageModelSettings, imageSummary } from "./ImageModelSettings.tsx";
 import { LoadingPanel } from "@runoza/ui";
 import { CatalogRows } from "./CatalogRows.tsx";
 import { ModelFacts, ModelLogo, modelSummary } from "./ModelFacts.tsx";
@@ -23,6 +24,7 @@ import { NumericField, Field, FieldLabel } from "@runoza/ui";
 import type { IdentityClient } from "@runoza/api-client";
 import { IdentityApiError } from "@runoza/api-client";
 import {
+  imageProfile,
   reasoningLevels,
   type CatalogModel,
   type ModelOverride,
@@ -147,6 +149,14 @@ export function ModelSettings({
       m.name,
       m.group,
       m.providerName,
+      ...imageSummary(
+        imageProfile(
+          m.kind ?? "compatible",
+          m.metadata.images,
+          m.override.images,
+        ),
+        ru,
+      ),
       ...modelSummary(m.metadata.reference, locale),
     ]
       .join(" ")
@@ -406,6 +416,14 @@ export function ModelSettings({
                             {[
                               m.id,
                               m.providerName,
+                              ...imageSummary(
+                                imageProfile(
+                                  m.kind ?? "compatible",
+                                  m.metadata.images,
+                                  m.override.images,
+                                ),
+                                ru,
+                              ),
                               ...modelSummary(m.metadata.reference, locale),
                             ].join(" · ")}
                           </Text>
@@ -455,6 +473,21 @@ export function ModelSettings({
                 }
                 maxOutputTokens={editing.maxOutputTokens}
                 locale={locale}
+              />
+            )}
+            {editing && (
+              <ImageModelSettings
+                model={editing}
+                value={draft.images}
+                ru={ru}
+                onChange={(v) =>
+                  setDraft((d) => {
+                    const next = { ...d };
+                    if (v) next.images = v;
+                    else delete next.images;
+                    return next;
+                  })
+                }
               />
             )}
             <Field

@@ -12,6 +12,8 @@ import {
   object,
   uuid,
   modelDetails,
+  imageApis,
+  imageProfile,
   reasoningLevels,
   reasoningPayload,
   type ModelMetadata,
@@ -64,6 +66,7 @@ export async function refreshCatalog(
             m.reference?.match === "provider" ? m.reference : undefined;
           const metadata: ModelMetadata = {
             supportedParameters: m.supportedParameters,
+            images: m.images,
             reference: ref
               ? {
                   source: ref.source,
@@ -284,6 +287,18 @@ export async function registerModels(app: FastifyInstance, ctx: AuthContext) {
                   maximum: Number.MAX_SAFE_INTEGER,
                 },
                 group: { type: "string", maxLength: 100 },
+                images: object(
+                  {
+                    api: { enum: [...imageApis] },
+                    generate: { type: "boolean" },
+                    edit: { type: "boolean" },
+                    mask: { type: "boolean" },
+                    chat: { type: "boolean" },
+                    size: { type: "boolean" },
+                    maxInputs: { type: "integer", minimum: 1, maximum: 16 },
+                  },
+                  [],
+                ),
                 reasoning: {
                   anyOf: [
                     { type: "null" },
@@ -345,7 +360,9 @@ export async function registerModels(app: FastifyInstance, ctx: AuthContext) {
       }
       await db.transaction().execute(async (trx) => {
         const p = (
-          await sql`SELECT id FROM provider_connections WHERE id=${req.body.providerId}::uuid AND organization_id=${u.organization_id}::uuid FOR UPDATE`.execute(
+          await sql<{
+            kind: string;
+          }>`SELECT id,kind FROM provider_connections WHERE id=${req.body.providerId}::uuid AND organization_id=${u.organization_id}::uuid FOR UPDATE`.execute(
             trx,
           )
         ).rows[0];
@@ -357,6 +374,14 @@ export async function registerModels(app: FastifyInstance, ctx: AuthContext) {
             trx,
           )
         ).rows[0];
+        const custom = req.body.override.images;
+        const images = imageProfile(p.kind, current?.metadata.images, custom);
+        if (
+          (custom?.mask && !images.mask) ||
+          (custom?.size && !images.size) ||
+          (custom?.maxInputs && custom.maxInputs < images.minInputs)
+        )
+          fail(400, "IMAGE_SETTINGS_INVALID");
         const limit =
           req.body.override.maxOutputTokens ??
           current?.metadata.maxOutputTokens;

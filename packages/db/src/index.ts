@@ -37,6 +37,7 @@ import { trustMigration } from "./trust-migration.ts";
 import { browserMigration } from "./browser-migration.ts";
 import { conversationWorkspaceMigration } from "./conversation-workspace-migration.ts";
 import { reviewerMigration } from "./reviewer-migration.ts";
+import { imageToolsMigration } from "./image-tools-migration.ts";
 import { visionMigration } from "./vision-migration.ts";
 import { captchaModelMigration } from "./captcha-model-migration.ts";
 import { browserSettingsMigration } from "./browser-settings-migration.ts";
@@ -57,7 +58,7 @@ import { featureDefaultsMigration } from "./feature-defaults-migration.ts";
 import { agentTeamMigration } from "./agent-team-migration.ts";
 import { runLimitsMigration } from "./run-limits-migration.ts";
 import { deliveryMigration } from "./delivery-migration.ts";
-export const SCHEMA_VERSION = "059_delivery";
+export const SCHEMA_VERSION = "060_image_tools";
 export function createDatabase(connectionString: string) {
   const pool = new Pool({
     connectionString,
@@ -153,6 +154,7 @@ export const migrations: Record<string, Migration> = {
   "057_agent_team": agentTeamMigration,
   "058_run_limits": runLimitsMigration,
   "059_delivery": deliveryMigration,
+  "060_image_tools": imageToolsMigration,
 };
 export function migrator(db: Database) {
   return new Migrator({

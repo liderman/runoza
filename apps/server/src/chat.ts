@@ -32,7 +32,11 @@ import {
   type ProviderConnectionInput,
 } from "@runoza/contracts";
 import { registerModels, refreshCatalog } from "./models.ts";
-import { type ModelMetadata, type ModelOverride } from "@runoza/contracts";
+import {
+  imageProfile,
+  type ModelMetadata,
+  type ModelOverride,
+} from "@runoza/contracts";
 import {
   projectAccess,
   revisionDiff,
@@ -97,6 +101,10 @@ export async function registerChat(
       title_model?: string | null;
       vision_provider_id?: string | null;
       vision_model?: string | null;
+      generation_provider_id?: string | null;
+      generation_model?: string | null;
+      edit_provider_id?: string | null;
+      edit_model?: string | null;
       max_agent_steps: number;
       agent_limits?: Partial<AgentLimits>;
       max_parallel_runs?: number;
@@ -112,6 +120,10 @@ export async function registerChat(
             title_model: { anyOf: [str(200), { type: "null" }] },
             vision_provider_id: { anyOf: [uuid, { type: "null" }] },
             vision_model: { anyOf: [str(512), { type: "null" }] },
+            generation_provider_id: { anyOf: [uuid, { type: "null" }] },
+            generation_model: { anyOf: [str(200), { type: "null" }] },
+            edit_provider_id: { anyOf: [uuid, { type: "null" }] },
+            edit_model: { anyOf: [str(200), { type: "null" }] },
             max_parallel_runs: { type: "integer", minimum: 1, maximum: 100 },
             max_agent_steps: {
               type: "integer",
@@ -141,8 +153,29 @@ export async function registerChat(
       const u = await ctx.identity(req, true);
       requireSystem(u);
       const b = req.body;
+      const config = await assistantSettings(db, u.organization_id);
+      const changeImage = (
+        provider: string | null | undefined,
+        id: string | null | undefined,
+        op: "generate" | "edit",
+      ) => {
+        if (provider === undefined && id === undefined) return false;
+        if (provider === null && id === null) return true;
+        if (
+          !config.imageModels.some(
+            (m) => m.providerId === provider && m.id === id && m.images[op],
+          )
+        )
+          fail(400, "MODEL_UNAVAILABLE");
+        return true;
+      };
+      const generation = changeImage(
+        b.generation_provider_id,
+        b.generation_model,
+        "generate",
+      );
+      const edit = changeImage(b.edit_provider_id, b.edit_model, "edit");
       if (b.title_mode === "manual") {
-        const config = await assistantSettings(db, u.organization_id);
         if (
           !config.models.some(
             (m) =>
@@ -156,13 +189,17 @@ export async function registerChat(
       if (
         updateVision &&
         !(b.vision_model === null && b.vision_provider_id === null) &&
-        !(await assistantSettings(db, u.organization_id)).models.some(
+        !config.models.some(
           (m) =>
             m.id === b.vision_model && m.providerId === b.vision_provider_id,
         )
       )
         fail(400, "MODEL_UNAVAILABLE");
-      await sql`INSERT INTO assistant_settings(organization_id,title_mode,title_provider_id,title_model,max_agent_steps,max_parallel_runs,vision_provider_id,vision_model,agent_limits) VALUES (${u.organization_id}::uuid,${b.title_mode},${b.title_provider_id ?? null}::uuid,${b.title_model ?? null},${b.max_agent_steps},${b.max_parallel_runs ?? 10},${b.vision_provider_id ?? null}::uuid,${b.vision_model ?? null},${JSON.stringify(b.agent_limits ?? {})}::jsonb) ON CONFLICT(organization_id) DO UPDATE SET agent_limits=assistant_settings.agent_limits || EXCLUDED.agent_limits,
+      await sql`INSERT INTO assistant_settings(organization_id,title_mode,title_provider_id,title_model,max_agent_steps,max_parallel_runs,vision_provider_id,vision_model,generation_provider_id,generation_model,edit_provider_id,edit_model,agent_limits) VALUES (${u.organization_id}::uuid,${b.title_mode},${b.title_provider_id ?? null}::uuid,${b.title_model ?? null},${b.max_agent_steps},${b.max_parallel_runs ?? 10},${b.vision_provider_id ?? null}::uuid,${b.vision_model ?? null},${b.generation_provider_id ?? null}::uuid,${b.generation_model ?? null},${b.edit_provider_id ?? null}::uuid,${b.edit_model ?? null},${JSON.stringify(b.agent_limits ?? {})}::jsonb) ON CONFLICT(organization_id) DO UPDATE SET agent_limits=assistant_settings.agent_limits || EXCLUDED.agent_limits,
+generation_provider_id=CASE WHEN ${generation} THEN EXCLUDED.generation_provider_id ELSE assistant_settings.generation_provider_id END,
+generation_model=CASE WHEN ${generation} THEN EXCLUDED.generation_model ELSE assistant_settings.generation_model END,
+edit_provider_id=CASE WHEN ${edit} THEN EXCLUDED.edit_provider_id ELSE assistant_settings.edit_provider_id END,
+edit_model=CASE WHEN ${edit} THEN EXCLUDED.edit_model ELSE assistant_settings.edit_model END,
         vision_provider_id=CASE WHEN ${updateVision} THEN EXCLUDED.vision_provider_id ELSE assistant_settings.vision_provider_id END,
         vision_model=CASE WHEN ${updateVision} THEN EXCLUDED.vision_model ELSE assistant_settings.vision_model END,
         title_mode=EXCLUDED.title_mode,title_provider_id=EXCLUDED.title_provider_id,title_model=EXCLUDED.title_model,max_agent_steps=EXCLUDED.max_agent_steps,max_parallel_runs=EXCLUDED.max_parallel_runs`.execute(
@@ -401,20 +438,26 @@ export async function registerChat(
       )
     ).rows;
     return {
-      models: rows.map((m) => ({
-        id: m.id,
-        providerId: m.providerId,
-        providerName: m.providerName,
-        providerBrand: referenceProviderId(m.base_url),
-        reference: withCatalogReference(m.base_url, m.id, m.metadata).reference,
-        ...servedModelDetails(
-          m.base_url,
-          m.id,
-          m.kind,
-          m.metadata,
-          m.overrides,
-        ),
-      })),
+      models: rows
+        .filter(
+          (m) =>
+            imageProfile(m.kind, m.metadata.images, m.overrides.images).chat,
+        )
+        .map((m) => ({
+          id: m.id,
+          providerId: m.providerId,
+          providerName: m.providerName,
+          providerBrand: referenceProviderId(m.base_url),
+          reference: withCatalogReference(m.base_url, m.id, m.metadata)
+            .reference,
+          ...servedModelDetails(
+            m.base_url,
+            m.id,
+            m.kind,
+            m.metadata,
+            m.overrides,
+          ),
+        })),
     };
   });
 

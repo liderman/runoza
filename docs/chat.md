@@ -38,7 +38,7 @@ The chat model needs tool support and receives text results, including the origi
 dimensions. If the selection is missing or unavailable, Runóza never switches to
 the chat model for recognition.
 
-Attach a PNG or JPEG using **+** and ask a question about the chart or screenshot.
+Attach a PNG, JPEG or still WebP using **+** and ask a question about the chart or screenshot.
 The maximum is 10 MiB and 20 megapixels, with a 16,384 pixel limit on either axis.
 For workspace images the agent first uses the usual approved `read_file` (1 MiB).
 Browser screenshots and saved window captures are attachments. Temporary window
@@ -50,6 +50,18 @@ from the top left (`x`, `y`, `width`, `height`). Runóza crops before applying
 `zoom` (1–4) and limiting the longest side to 2,048 pixels. No remote URL input
 is accepted. Migration `055_vision` adds the selection to assistant settings.
 Rolling it back removes the selection and leaves stored files intact.
+
+## Image generation and editing
+
+1. Under **Administration → Models**, refresh the provider catalog. Open a model and expand **Images**. For OpenRouter, Runóza merges the [Images catalog](https://openrouter.ai/docs/guides/overview/multimodal/image-generation) with the chat catalog. For LiteLLM it reads model names and the optional model information endpoint. A generation endpoint alone does not establish support for editing.
+2. Check both operations. For an alias, set missing capabilities manually and choose OpenAI Images for LiteLLM, OpenRouter Images for its native API, or Chat Completions for multimodal providers using the `modalities` field. Explicit settings survive catalog refresh. Image-only models stay out of chat and automatic title selection. Enable the model.
+3. In **Assistant behavior**, choose the generator and editor independently. Both start off. Disabling a selection, model or connection removes that operation from new runs. During a run, the worker verifies the selected destination again before sending data and saving the result. A changed destination requires a fresh turn.
+
+`generate_image` accepts a description. `edit_image` uses an exact `imageId` from the conversation, a previous result or a permitted workspace, screen or MCP observation. The selected editor receives only the specified inputs and instruction. It can operate with image analysis disabled. Providers may bill per call. Review which providers may receive files before enabling either tool.
+
+The tool schema exposes applicable sizes, aspect ratios, resolution tiers, quality, backgrounds and additional source images. An [OpenAI Images](https://developers.openai.com/api/docs/guides/image-generation) editor with mask support can take a same-size PNG mask. Transparent pixels indicate the edit region. A reference image and a mask serve different purposes. Only explicitly supported mask transport is enabled.
+
+Requests return one raster attachment. Inline PNG, JPEG and static WebP data are accepted. Each file is limited to 10 MiB and 20 megapixels. At most 16 source images are accepted, with a combined input limit of 32 MiB including the mask. Provider limits may be lower. Remote download URLs are never fetched. The chat model receives the filename, image ID, dimensions and a Markdown link. The original stays available on later turns. Image creation and editing are disabled in read-only plans.
 
 ## Agent limits
 

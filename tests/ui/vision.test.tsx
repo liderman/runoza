@@ -75,7 +75,9 @@ for (const locale of ["ru", "en"] as const)
           { ...settings, vision_model: "model", vision_provider_id: "Local" },
         );
         await user.click(field);
-        await user.click(await screen.findByText(ru ? "Отключено" : "Off"));
+        await user.click(
+          await screen.findByRole("option", { name: ru ? "Отключено" : "Off" }),
+        );
         await user.click(save);
         expect(request).toHaveBeenLastCalledWith(
           "/admin/assistant-settings",

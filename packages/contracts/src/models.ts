@@ -22,6 +22,7 @@ export interface ModelModalities {
   output?: string[];
 }
 export interface ModelMetadata {
+  images?: import("./image-models.ts").ImageMetadata;
   supportedParameters?: string[];
   reference?: {
     source: string;
@@ -49,12 +50,14 @@ export interface ModelMetadata {
   reasoning?: ReasoningProfile | null;
 }
 export interface ModelOverride {
+  images?: import("./image-models.ts").ImageOverride;
   contextLength?: number;
   maxOutputTokens?: number;
   group?: string;
   reasoning?: ReasoningProfile | null;
 }
 export interface CatalogModel {
+  kind?: string;
   id: string;
   providerId: string;
   providerName: string;

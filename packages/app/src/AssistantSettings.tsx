@@ -1,3 +1,5 @@
+import { imageFacts } from "./ImageModelSettings.tsx";
+import type { ImageProfile } from "@runoza/contracts";
 import { useEffect, useState } from "react";
 import { Alert, Button, Flex, Select, Text } from "@gravity-ui/uikit";
 import { NumericField, LoadingPanel } from "@runoza/ui";
@@ -47,6 +49,10 @@ type Config = {
   title_model: string | null;
   vision_provider_id: string | null;
   vision_model: string | null;
+  generation_provider_id?: string | null;
+  generation_model?: string | null;
+  edit_provider_id?: string | null;
+  edit_model?: string | null;
   max_agent_steps: number;
   max_parallel_runs: number;
 };
@@ -67,6 +73,9 @@ export function AssistantSettings({
     s = (a: string, b: string) => (ru ? a : b);
   const [saved, setSaved] = useState<Config | null>(null),
     [draft, setDraft] = useState<Config | null>(null),
+    [imageModels, setImageModels] = useState<
+      (Model & { images: ImageProfile })[]
+    >([]),
     [models, setModels] = useState<Model[]>([]),
     [auto, setAuto] = useState<Model | null>(null),
     [steps, setSteps] = useState(String(defaultMainSteps)),
@@ -78,6 +87,7 @@ export function AssistantSettings({
   const apply = (data: {
     settings: Config;
     models: Model[];
+    imageModels?: (Model & { images: ImageProfile })[];
     selected: Model | null;
     autoSelected: Model | null;
   }) => {
@@ -88,6 +98,10 @@ export function AssistantSettings({
       title_model: data.settings.title_model,
       vision_provider_id: data.settings.vision_provider_id ?? null,
       vision_model: data.settings.vision_model ?? null,
+      generation_provider_id: data.settings.generation_provider_id,
+      generation_model: data.settings.generation_model,
+      edit_provider_id: data.settings.edit_provider_id,
+      edit_model: data.settings.edit_model,
       max_agent_steps: data.settings.max_agent_steps,
       max_parallel_runs: data.settings.max_parallel_runs,
     };
@@ -95,6 +109,7 @@ export function AssistantSettings({
     setSaved(clean);
     setDraft(clean);
     setModels(data.models);
+    setImageModels(data.imageModels ?? []);
     setAuto(data.autoSelected);
     setSteps(String(data.settings.max_agent_steps));
     setParallel(String(data.settings.max_parallel_runs));
@@ -105,6 +120,7 @@ export function AssistantSettings({
       .request<{
         settings: Config;
         models: Model[];
+        imageModels?: (Model & { images: ImageProfile })[];
         selected: Model | null;
         autoSelected: Model | null;
       }>("/admin/assistant-settings")
@@ -161,6 +177,80 @@ export function AssistantSettings({
         m.id === draft.vision_model &&
         m.providerId === draft.vision_provider_id,
     );
+  const imageFields = (["generation", "edit"] as const).map((key) => {
+    const editing = key === "edit";
+    const field = `${key}_model` as const;
+    const provider = `${key}_provider_id` as const;
+    const options = imageModels.filter((m) =>
+      editing ? m.images.edit : m.images.generate,
+    );
+    const selected = options.find(
+      (m) => m.id === draft[field] && m.providerId === draft[provider],
+    );
+    const missing = !!draft[field] && !selected;
+    const label = editing
+      ? s("Модель для редактирования изображений", "Image editing model")
+      : s("Модель для создания изображений", "Image generation model");
+    const value = draft[field]
+      ? JSON.stringify([draft[provider], draft[field]])
+      : "off";
+    return {
+      missing,
+      control: (
+        <Flex key={key} direction="column" gap="spacing-2">
+          <Text>{label}</Text>
+          <Select
+            width="max"
+            aria-label={label}
+            filterable
+            disabled={busy}
+            value={[value]}
+            options={[
+              { value: "off", content: s("Отключено", "Off") },
+              ...(missing
+                ? [
+                    {
+                      value,
+                      content:
+                        s("Недоступна", "Unavailable") + " · " + draft[field],
+                      disabled: true,
+                    },
+                  ]
+                : []),
+              ...options.map((m) => ({
+                value: JSON.stringify([m.providerId, m.id]),
+                content: m.name + " · " + m.providerName,
+              })),
+            ]}
+            onUpdate={([v]) => {
+              const m = options.find(
+                (m) => JSON.stringify([m.providerId, m.id]) === v,
+              );
+              setDraft({
+                ...draft,
+                [field]: m?.id ?? null,
+                [provider]: m?.providerId ?? null,
+              });
+            }}
+          />
+          {selected && (
+            <Text color="secondary">
+              {imageFacts({ ...selected.images, edit: editing }, ru)}
+            </Text>
+          )}
+          {missing && (
+            <Alert
+              theme="warning"
+              message={s(
+                "Модель недоступна. Выберите другую или отключите инструмент.",
+                "Unavailable model. Select another one or turn this tool off.",
+              )}
+            />
+          )}
+        </Flex>
+      ),
+    };
+  });
   const titleKey =
     draft.title_mode === "manual"
       ? JSON.stringify([draft.title_provider_id, draft.title_model])
@@ -284,8 +374,8 @@ export function AssistantSettings({
         />
         <Text color="secondary">
           {s(
-            "Выберите модель с поддержкой изображений. Только она получает изображения из вложений, рабочей папки, MCP и снимки экрана. В чат возвращается текст анализа.",
-            "Choose a model with image input. Only this model receives images from attachments, workspace files, MCP and screenshots. The chat receives the analysis as text.",
+            "Модель анализирует вложения, изображения из рабочей папки, MCP и снимки экрана. В чат возвращается текст анализа.",
+            "The model analyzes attachments, workspace files, MCP images and screenshots. The chat receives the analysis as text.",
           )}
         </Text>
         {visionMissing && (
@@ -297,6 +387,27 @@ export function AssistantSettings({
             )}
           />
         )}
+      </Flex>
+      <Flex direction="column" gap="spacing-3">
+        <Text variant="subheader-2">
+          {s(
+            "Создание и редактирование изображений",
+            "Image generation and editing",
+          )}
+        </Text>
+        <Text color="secondary">
+          {s(
+            "Каждая модель включает свой инструмент. Редактор получает выбранные исходники. Результат сохраняется в чате отдельным файлом.",
+            "Each model enables its own tool. The editor receives the selected inputs. Results are saved as new chat attachments.",
+          )}
+        </Text>
+        {imageFields.map((f) => f.control)}
+        <Text color="secondary">
+          {s(
+            "Нет нужной модели? В разделе «Модели» обновите каталог, включите модель и проверьте её настройки в блоке «Изображения».",
+            "Missing a model? Under Models, refresh the catalog, enable the model and check its Images settings.",
+          )}
+        </Text>
       </Flex>
       <NumericField
         label={s("Максимум шагов основного агента", "Maximum main agent steps")}
@@ -380,7 +491,8 @@ export function AssistantSettings({
             invalid ||
             limitKeys.some(badLimit) ||
             invalidParallel ||
-            visionMissing
+            visionMissing ||
+            imageFields.some((f) => f.missing)
           }
           onClick={() => {
             setBusy(true);
@@ -389,6 +501,7 @@ export function AssistantSettings({
               .request<{
                 settings: Config;
                 models: Model[];
+                imageModels?: (Model & { images: ImageProfile })[];
                 selected: Model | null;
                 autoSelected: Model | null;
               }>("/admin/assistant-settings", "PUT", {

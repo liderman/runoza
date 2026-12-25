@@ -195,8 +195,8 @@ export function isImageAttachment(file: {
   return (
     file.size > 0 &&
     file.size <= MAX_IMAGE_BYTES &&
-    (/^image\/(?:png|jpeg)$/i.test(file.mediaType) ||
-      /\.(?:png|jpe?g)$/i.test(file.name))
+    (/^image\/(?:png|jpeg|webp)$/i.test(file.mediaType) ||
+      /\.(?:png|jpe?g|webp)$/i.test(file.name))
   );
 }
 export interface FileView {

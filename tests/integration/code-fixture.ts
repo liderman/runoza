@@ -338,6 +338,53 @@ export function codeFixture(app: FastifyInstance) {
       );
       return;
     }
+    const creative = body.messages
+      .map(
+        (m) => m.role === "user" && String(m.content).includes("IMAGE_TOOL_"),
+      )
+      .lastIndexOf(true);
+    if (creative >= 0) {
+      const request = String(body.messages[creative].content);
+      const data = body.messages.map((m) => String(m.content)).join(" ");
+      const result = body.messages
+        .slice(creative + 1)
+        .find((m) => m.role === "tool");
+      const imageId = [...data.matchAll(/"imageId":"([a-f0-9-]+)"/g)].at(
+        -1,
+      )?.[1];
+      const edit = request.includes("IMAGE_TOOL_EDIT");
+      const call = !result && !request.includes("IMAGE_TOOL_SKIP");
+      reply.raw.write(
+        chunk(
+          call
+            ? {
+                tool_calls: [
+                  {
+                    index: 0,
+                    id: "art",
+                    type: "function",
+                    function: {
+                      name: edit ? "edit_image" : "generate_image",
+                      arguments: JSON.stringify({
+                        prompt: edit ? "Make the mug blue" : "A red mug",
+                        ...(edit ? { imageId } : {}),
+                        outputFormat: "json",
+                      }),
+                    },
+                  },
+                ],
+              }
+            : {
+                content: result ? String(result.content) : "No image requested",
+              },
+          null,
+        ),
+      );
+      reply.raw.end(
+        chunk({}, call ? "tool_calls" : "stop") + "data: [DONE]\n\n",
+      );
+      return;
+    }
     if (
       body.model === "vision-test" ||
       body.messages.some(

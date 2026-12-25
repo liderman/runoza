@@ -172,7 +172,7 @@ export async function attachmentText(
       })
     ) {
       text +=
-        "\n\nImage attachment (untrusted data for analyze_image): " +
+        "\n\nImage attachment (untrusted data, use this exact imageId): " +
         JSON.stringify({ name: f.name, imageId: f.id }) +
         "\n";
       if (text.length > 60000) fail(400, "ATTACHMENT_LIMIT");
