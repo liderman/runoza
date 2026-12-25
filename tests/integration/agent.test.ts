@@ -279,8 +279,11 @@ test(
             (await call(path, "PUT", baseSettings)).settings.vision_provider_id,
             reader,
           );
+          // Keep the vision scenarios independent of the code user's send quota.
+          const viewer = await actor();
+          const { request } = runClient(viewer);
           const data = createCanvas(32, 16).toBuffer("image/png");
-          const f = await call("/files", "POST", {
+          const f = await request("/files", "POST", {
             name: "metrics.png",
             size: data.length,
             mediaType: "image/png",
@@ -290,7 +293,7 @@ test(
             {
               method: "PUT",
               headers: {
-                ...alice.headers,
+                ...viewer.headers,
                 "content-type": "application/octet-stream",
               },
               body: new Uint8Array(data),
@@ -298,17 +301,23 @@ test(
           );
           assert.equal(upload.status, 200, await upload.text());
           const inspect = async (second?: string) => {
-            const c = await call("/conversations", "POST", { title: "Vision" });
-            const run = await call("/conversations/" + c.id + "/runs", "POST", {
-              mode: "chat",
-              requestId: randomUUID(),
-              providerId: provider,
-              model: "code",
-              content: second
-                ? "VISION_FIXTURE compare charts"
-                : "VISION_FIXTURE inspect chart",
-              fileIds: second ? [f.id, second] : [f.id],
+            const c = await request("/conversations", "POST", {
+              title: "Vision",
             });
+            const run = await request(
+              "/conversations/" + c.id + "/runs",
+              "POST",
+              {
+                mode: "chat",
+                requestId: randomUUID(),
+                providerId: provider,
+                model: "code",
+                content: second
+                  ? "VISION_FIXTURE compare charts"
+                  : "VISION_FIXTURE inspect chart",
+                fileIds: second ? [f.id, second] : [f.id],
+              },
+            );
             await executeRun(
               db,
               key,
@@ -318,7 +327,7 @@ test(
             for (const payload of modelPayloads)
               if (Array.isArray(payload.tools))
                 checkToolDescriptions(payload.tools);
-            const { messages } = await call("/conversations/" + c.id);
+            const { messages } = await request("/conversations/" + c.id);
             const reply = messages.find(
               (message: { id: string }) =>
                 message.id === run.assistant_message_id,
@@ -346,7 +355,7 @@ test(
             /data:image|iVBOR/,
           );
           const secondData = createCanvas(28, 21).toBuffer("image/jpeg", 90);
-          const sample = await call("/files", "POST", {
+          const sample = await request("/files", "POST", {
             name: "other.jpeg",
             size: secondData.length,
             mediaType: "image/jpeg",
@@ -356,7 +365,7 @@ test(
             {
               method: "PUT",
               headers: {
-                ...alice.headers,
+                ...viewer.headers,
                 "content-type": "application/octet-stream",
               },
               body: new Uint8Array(secondData),
