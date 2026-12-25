@@ -406,6 +406,94 @@ export async function registerAuth(
       return { ok: true };
     },
   );
+  // Serialize with role changes. Check both identities again after taking the lock.
+  async function manageAccount(
+    req: FastifyRequest,
+    id: string,
+    password?: string,
+  ) {
+    const u = await context.identity(req, true);
+    if (u.id === id.toLowerCase()) fail(409, "SELF_DEMOTION_FORBIDDEN");
+    await rateLimit(db, "manage-account:" + u.id, 30);
+    const encoded =
+      password === undefined ? null : await passwordHash(password);
+    await db.transaction().execute(async (trx) => {
+      await sql`SELECT id FROM installation WHERE id=1 FOR UPDATE`.execute(trx);
+      const actor = (
+        await sql<{
+          system_admin: boolean;
+        }>`SELECT a.system_admin FROM users a JOIN memberships m ON m.user_id=a.id JOIN sessions s ON s.user_id=a.id WHERE a.id=${u.id}::uuid AND s.id=${u.session_id}::uuid AND s.expires_at>now() AND NOT a.disabled AND m.organization_id=${u.organization_id}::uuid AND (m.role='org_admin' OR a.system_admin) FOR UPDATE OF a`.execute(
+          trx,
+        )
+      ).rows[0];
+      if (!actor) fail(403, "FORBIDDEN");
+      const target = (
+        await sql<{
+          system_admin: boolean;
+        }>`SELECT a.system_admin FROM users a JOIN memberships m ON m.user_id=a.id WHERE a.id=${id}::uuid AND m.organization_id=${u.organization_id}::uuid FOR UPDATE OF a`.execute(
+          trx,
+        )
+      ).rows[0];
+      if (!target) fail(404, "NOT_FOUND");
+      if (target.system_admin && !actor.system_admin) fail(403, "FORBIDDEN");
+      if (encoded !== null) {
+        const credentials =
+          await sql`UPDATE auth_accounts SET password=${encoded},updated_at=now() WHERE user_id=${id}::uuid AND provider_id='credential' RETURNING id`.execute(
+            trx,
+          );
+        if (!credentials.rows.length) fail(409, "SSO_ONLY");
+        await sql`UPDATE users SET password_hash=${encoded},updated_at=now() WHERE id=${id}::uuid`.execute(
+          trx,
+        );
+      } else {
+        // References from audit and shared resources keep an anonymous, non-login principal.
+        await sql`DELETE FROM auth_accounts WHERE user_id=${id}::uuid`.execute(
+          trx,
+        );
+        await sql`DELETE FROM oidc_identities WHERE user_id=${id}::uuid`.execute(
+          trx,
+        );
+        await sql`DELETE FROM project_members WHERE user_id=${id}::uuid`.execute(
+          trx,
+        );
+        await sql`UPDATE schedules SET enabled=false WHERE owner_id=${id}::uuid`.execute(
+          trx,
+        );
+        await sql`DELETE FROM memberships WHERE user_id=${id}::uuid`.execute(
+          trx,
+        );
+        await sql`UPDATE users SET email=gen_random_uuid()::text||'@deleted.invalid', name='Deleted user', image=NULL,password_hash=NULL,disabled=true,system_admin=false,email_verified=false,updated_at=now() WHERE id=${id}::uuid`.execute(
+          trx,
+        );
+      }
+      await sql`DELETE FROM sessions WHERE user_id=${id}::uuid`.execute(trx);
+      await sql`DELETE FROM desktop_links WHERE owner_id=${id}::uuid`.execute(
+        trx,
+      );
+      await sql`UPDATE desktop_devices SET revoked_at=now() WHERE owner_id=${id}::uuid AND revoked_at IS NULL`.execute(
+        trx,
+      );
+      await audit(
+        trx,
+        u,
+        encoded === null ? "user.deleted" : "user.password_reset",
+        id,
+      );
+    });
+    return { ok: true };
+  }
+  app.post<{ Params: { id: string }; Body: { newPassword: string } }>(
+    "/api/v1/admin/users/:id/password",
+    {
+      schema: { params: object({ id: uuid }), body: authBodies.resetPassword },
+    },
+    (req) => manageAccount(req, req.params.id, req.body.newPassword),
+  );
+  app.delete<{ Params: { id: string } }>(
+    "/api/v1/admin/users/:id",
+    { schema: { params: object({ id: uuid }) } },
+    (req) => manageAccount(req, req.params.id),
+  );
   app.put<{ Body: Record<string, boolean> }>(
     "/api/v1/admin/features",
     { schema: { body: authBodies.flags } },

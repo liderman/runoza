@@ -6,11 +6,13 @@ export interface WorkspaceEntry {
   size: number;
 }
 export interface FileWindow {
+  byteOffset?: number;
   offset?: number;
   startLine?: number;
   max: number;
 }
 export interface WorkspaceFile {
+  chunk?: { size: number; version: string };
   window?: {
     size: number;
     chars: number;
@@ -307,7 +309,13 @@ try:
    try:
     info=os.fstat(f);assert stat.S_ISREG(info.st_mode),'FILE_UNAVAILABLE'
     if 'conversation' in p:assert info.st_nlink==1,'FILE_PATH'
-    if info.st_size<=1048576:
+    if 'byteOffset' in (p.get('window') or {}):
+     start=p['window']['byteOffset']; assert isinstance(start,int) and 0<=start<=info.st_size,'FILE_RANGE'
+     def stamp(i):return '%s:%s:%s:%s:%s'%(i.st_dev,i.st_ino,i.st_size,i.st_mtime_ns,i.st_ctime_ns)
+     data=os.pread(f,min(1048576,info.st_size-start),start)
+     assert len(data)==min(1048576,info.st_size-start) and stamp(info)==stamp(os.fstat(f)),'FILE_CONFLICT'
+     print(json.dumps(dict(base64=base64.b64encode(data).decode(),content=None,sha256='',chunk=dict(size=info.st_size,version=stamp(info)))))
+    elif info.st_size<=1048576:
      old=os.read(f,1048577);assert len(old)==info.st_size,'FILE_CONFLICT'
      print(json.dumps(dict(base64=base64.b64encode(old).decode(),sha256=hashlib.sha256(old).hexdigest())))
     else:
@@ -435,7 +443,7 @@ function decodeOperation<T>(op: string, r: CommandResult): T {
     );
   try {
     const value = JSON.parse(r.output);
-    if (op === "read" && !value.window)
+    if (op === "read" && !value.window && !value.chunk)
       value.content = decodeContent(Buffer.from(value.base64, "base64"));
     return value;
   } catch {

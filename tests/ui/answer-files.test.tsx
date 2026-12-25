@@ -1,0 +1,116 @@
+import { test, expect, vi, afterEach } from "vitest";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { ThemeProvider } from "@gravity-ui/uikit";
+import type { ChatMessage, FileView } from "@runoza/contracts";
+import { createIdentityClient } from "../../packages/api-client/src/index";
+import {
+  AnswerFiles,
+  AnswerText,
+  localPath,
+  resultGroups,
+  type AnswerPart,
+} from "../../packages/app/src/AnswerFiles";
+import { workspaceBlob } from "../../packages/app/src/workspace-download";
+afterEach(() => vi.restoreAllMocks());
+const api = createIdentityClient("https://example.test");
+const location = { api, desktopId: null, conversationId: "chat" };
+const file = (id: string): FileView => ({
+  id,
+  name: "map.png",
+  size: 1200,
+  mediaType: "application/octet-stream",
+  status: "ready",
+  readable: false,
+  projectId: null,
+  sha256: id,
+});
+const message: ChatMessage = {
+  id: "answer",
+  role: "assistant",
+  parent_id: null,
+  content: "Before ![Map](map.png) [Save](./map.png) After",
+  created_at: "",
+  attachments: [file("old"), file("new"), file("new")],
+};
+test("real markdown uses the newest saved PNG for preview and download, without touching code", async () => {
+  const part: AnswerPart = {
+    type: "runoza-answer",
+    data: {
+      text:
+        message.content +
+        " [Notes](runoza-files/notes.txt) [Source](#source-1)\n\n`![Raw](map.png)`",
+      message,
+      location,
+      ru: false,
+      onCitation: vi.fn(),
+    },
+  };
+  const view = render(
+    <ThemeProvider theme="dark">
+      <AnswerText part={part} />
+      <AnswerFiles
+        message={message}
+        location={location}
+        ru={false}
+        latest={new Map([["map.png", "answer"]])}
+      />
+    </ThemeProvider>,
+  );
+  const img = await screen.findByRole("img", { name: "Map" });
+  expect(img.getAttribute("src")).toContain("/files/new/content?inline=1");
+  expect(view.container.querySelectorAll("img")).toHaveLength(1);
+  expect(screen.getByText("![Raw](map.png)")).toBeTruthy();
+  const urls: string[] = [];
+  vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (
+    this: HTMLAnchorElement,
+  ) {
+    urls.push(this.href);
+  });
+  fireEvent.click(screen.getByText("Save"));
+  await waitFor(() =>
+    expect(urls).toEqual(["https://example.test/api/v1/files/new/content"]),
+  );
+  fireEvent.click(screen.getByText("Notes"));
+  expect(urls[1]).toBe(
+    "https://example.test/api/v1/conversations/chat/agent-file?path=runoza-files%2Fnotes.txt",
+  );
+  fireEvent.click(screen.getByText("Source"));
+  expect(part.data.onCitation).toHaveBeenCalledOnce();
+  expect(resultGroups(message).get("map.png")).toHaveLength(2);
+  expect(screen.getByText("Previous versions · 1")).toBeTruthy();
+});
+test("local links reject traversal, external URLs and malformed escapes", () => {
+  expect(localPath("sandbox:/mnt/data/a%20b.pdf")).toBe("a b.pdf");
+  for (const bad of [
+    "../x",
+    "%2e%2e/x",
+    "//remote",
+    "https://host/name",
+    "%",
+    "/etc/passwd",
+    "data:image/svg+xml",
+  ])
+    expect(localPath(bad)).toBeUndefined();
+});
+test("file pages cannot mix revisions or workspace targets", async () => {
+  const request = vi
+    .spyOn(api, "request")
+    .mockResolvedValueOnce({
+      base64: btoa("a".repeat(1048576)),
+      size: 1048577,
+      version: "a",
+    })
+    .mockResolvedValueOnce({ base64: btoa("b"), size: 1048577, version: "b" });
+  await expect(workspaceBlob(location, "file.bin")).rejects.toThrow(
+    "FILE_CONFLICT",
+  );
+  await expect(
+    workspaceBlob(location, "file.bin", {
+      desktopId: "other",
+      sha256: "",
+      size: 2,
+      path: "file.bin",
+    }),
+  ).rejects.toThrow("WORKSPACE_UNAVAILABLE");
+  expect(request).toHaveBeenCalledTimes(2);
+});

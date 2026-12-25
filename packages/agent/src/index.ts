@@ -1,3 +1,4 @@
+import { delivery } from "@runoza/execution";
 import {
   FileRevisions,
   displayOutput,
@@ -933,7 +934,7 @@ export class PiAgentRuntime implements AgentRuntime {
                           "Write UTF-8, up to 60000 bytes per chunk. Omit expectedHash. Unread paths are create-only. Read before replacing, appending or splicing. Use append=true or offset with deleteCount. Omitting both range and append replaces the file."
                         : name === "read_file"
                           ? "Read UTF-8 with whole-file sha256. Prefer startLine and inclusive endLine (1-based), or omit both for a full page. Copy nextOffset to continueAt. Requested lines are always shown. No ~ expansion."
-                          : "Attach a requested deliverable to this conversation. Use a relative regular workspace file, up to 1 MiB. Keep local-only work in the workspace.",
+                          : "Link a requested final deliverable from the persistent workspace. Use its relative path, never a temp path or shell variable. Returns a Markdown link. Project and temporary pool snapshots support up to 64 MiB.",
       parameters: isDeviceTool(name)
         ? deviceTools[name].parameters
         : name === "workspace_list"
@@ -1350,13 +1351,16 @@ export class PiAgentRuntime implements AgentRuntime {
 
             if (
               name === "publish_file" &&
-              unrequestedAttachment(currentRequest, value)
+              (/^(?:\/|\$|~)/.test(value) ||
+                unrequestedAttachment(currentRequest, value))
             ) {
               return {
                 content: [
                   {
                     type: "text",
-                    text: "No attachment was made. This file is outside the requested delivery scope. Keep changes in the workspace and report verified results in text.",
+                    text: /^(?:\/|\$|~)/.test(value)
+                      ? "No attachment was made. Deliverables must be in the persistent workspace. Move the requested result there and use its relative path, without shell variables."
+                      : "No attachment was made. This file is outside the requested delivery scope. Keep changes in the workspace and report verified results in text.",
                   },
                 ],
                 details: { notDispatched: true },
@@ -1730,6 +1734,10 @@ export class PiAgentRuntime implements AgentRuntime {
               }
 
               let r: { output: string; exitCode: number; environment?: string };
+              let artifact:
+                | import("@runoza/contracts").WorkspaceArtifact
+                | undefined;
+              let fileId: string | null = null;
               let block: ReturnType<typeof dataBlock> | undefined;
               const record = (value: unknown) => {
                 block = dataBlock(value);
@@ -2095,58 +2103,78 @@ export class PiAgentRuntime implements AgentRuntime {
                             pageSize(),
                           )),
                 });
-              } else if (name === "publish_file" && lease!.cwd === ".") {
-                const file = await lease!.executor.readFile(value, signal);
-                r = { output: file.base64, exitCode: 0 };
+              } else if (name === "publish_file") {
+                const scope = await authorized("code");
+                const live =
+                  !scope.project_id &&
+                  Boolean(scope.desktop_workspace_id || lease!.cwd);
+                const { data, size, sha256 } = await delivery(
+                  lease!.executor,
+                  value,
+                  signal,
+                  live,
+                  reviewed?.artifactHash,
+                );
+                await authorized("code");
+                if (data) {
+                  const old = (
+                    await sql<{
+                      id: string;
+                    }>`SELECT f.id FROM files f JOIN message_attachments ma ON ma.file_id=f.id JOIN code_actions ac ON ac.file_id=f.id WHERE ma.message_id=${scope.assistant_message_id}::uuid AND f.sha256=${sha256} AND f.status='ready' AND ac.input=${value} AND ac.tool='publish_file' LIMIT 1`.execute(
+                      db,
+                    )
+                  ).rows[0];
+                  mutationStarted = true;
+                  fileId = old?.id ?? (await save(value, data));
+                } else
+                  artifact = {
+                    path: value,
+                    size,
+                    sha256,
+                    desktopId: scope.desktop_workspace_id,
+                  };
+                const label = value
+                  .split("/")
+                  .at(-1)!
+                  .replace(/[\\[\]]/g, "\\$&");
+                const link =
+                  "[" +
+                  label +
+                  "](" +
+                  value
+                    .split("/")
+                    .map(encodeURIComponent)
+                    .join("/")
+                    .replaceAll("(", "%28")
+                    .replaceAll(")", "%29") +
+                  ")";
+                r = {
+                  output:
+                    "Ready. Include this Markdown in your answer: " +
+                    (/\.(png|jpe?g|gif|webp)$/i.test(value) ? "!" : "") +
+                    link,
+                  exitCode: 0,
+                };
               } else {
-                mutationStarted = name === "execute";
+                mutationStarted = true;
                 r = await lease!.executor.execute(
-                  name === "execute"
-                    ? (initialScope.desktop_workspace_id
-                        ? ""
-                        : "cd " +
-                          quote(lease!.cwd ?? "/tmp/workspace") +
-                          " && ") +
-                        (await shellPrefix()) +
-                        value
-                    : artifactCommand(value, lease!.cwd ?? "/tmp/workspace"),
+                  (initialScope.desktop_workspace_id
+                    ? ""
+                    : "cd " + quote(lease!.cwd ?? "/tmp/workspace") + " && ") +
+                    (await shellPrefix()) +
+                    value,
                   signal,
                   async (output) => {
                     await authorized();
-                    if (name === "execute")
-                      await sql`UPDATE code_actions SET output=${output} WHERE id=${a.id}::uuid AND status='running'`.execute(
-                        db,
-                      );
+                    await sql`UPDATE code_actions SET output=${output} WHERE id=${a.id}::uuid AND status='running'`.execute(
+                      db,
+                    );
                   },
-                  name === "execute"
-                    ? { timeout: (args as { timeout?: number }).timeout }
-                    : undefined,
+                  { timeout: (args as { timeout?: number }).timeout },
                 );
               }
-              let fileId: string | null = null;
-              if (name === "publish_file" && r.exitCode === 0) {
-                const encoded = r.output.trim();
-                if (!/^[A-Za-z0-9+/]+={0,2}$/.test(encoded))
-                  throw new ExecutionError("ARTIFACT_INVALID");
-                const data = Buffer.from(encoded, "base64");
-                if (!data.length || data.length > 1048576)
-                  throw new ExecutionError("ARTIFACT_INVALID");
-                if (
-                  reviewed?.artifactHash &&
-                  createHash("sha256").update(data).digest("hex") !==
-                    reviewed.artifactHash
-                )
-                  throw new ExecutionError("FILE_CONFLICT");
-                mutationStarted = true;
-                fileId = await save(value, data);
-              }
-              const output =
-                name !== "publish_file"
-                  ? r.output
-                  : fileId
-                    ? "File saved."
-                    : "Could not read the file. Check the relative path and file type.";
-              await sql`UPDATE code_actions SET status=${r.exitCode === 0 ? "completed" : "failed"},output=${output},exit_code=${r.exitCode},file_id=${fileId}::uuid WHERE id=${a.id}::uuid`.execute(
+              const output = r.output;
+              await sql`UPDATE code_actions SET status=${r.exitCode === 0 ? "completed" : "failed"},output=${output},exit_code=${r.exitCode},file_id=${fileId}::uuid,artifact=${artifact ? JSON.stringify(artifact) : null}::jsonb WHERE id=${a.id}::uuid AND status='running'`.execute(
                 db,
               );
               return {

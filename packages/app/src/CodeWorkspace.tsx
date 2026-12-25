@@ -1,3 +1,4 @@
+import { workspaceBlob, saveDownload } from "./workspace-download.ts";
 import { RunChangesButton } from "./RunChanges.tsx";
 import type { ChatRun } from "@runoza/contracts";
 import { useEffect, useRef, useState } from "react";
@@ -8,14 +9,19 @@ import {
   Flex,
   Icon,
   Loader,
-  Menu,
   SegmentedRadioGroup,
   Text,
   TextArea,
   TextInput,
   useThemeType,
 } from "@gravity-ui/uikit";
-import { Folder, File, ArrowLeft, Xmark } from "@gravity-ui/icons";
+import {
+  Folder,
+  File,
+  ArrowLeft,
+  Xmark,
+  ArrowDownToLine,
+} from "@gravity-ui/icons";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import "@xterm/xterm/css/xterm.css";
@@ -162,6 +168,7 @@ function TerminalView({
 export function CodeWorkspace({
   api,
   conversationId,
+  desktopId = null,
   guardKeyRef,
   reviewRun,
   locale,
@@ -169,6 +176,7 @@ export function CodeWorkspace({
 }: {
   api: IdentityClient;
   conversationId: string;
+  desktopId?: string | null;
   guardKeyRef?: { current: object | undefined };
   reviewRun?: ChatRun;
   locale: "ru" | "en";
@@ -189,7 +197,6 @@ export function CodeWorkspace({
     [draft, setDraft] = useState(""),
     [creating, setCreating] = useState<"file" | "directory" | null>(null),
     [name, setName] = useState(""),
-    [download, setDownload] = useState(""),
     [confirmClose, setConfirmClose] = useState(false);
   const dirty =
     file?.content !== null && file !== null && draft !== file.content;
@@ -233,6 +240,25 @@ export function CodeWorkspace({
             "The action could not be confirmed. Refresh before trying again; commands are never retried automatically.",
           ),
     );
+  async function download(path: string) {
+    setBusy(true);
+    setError("");
+    try {
+      saveDownload(
+        path,
+        await workspaceBlob({ api, conversationId, desktopId }, path),
+      );
+    } catch {
+      setError(
+        s(
+          "Не удалось скачать файл. Проверьте подключение и обновите список файлов.",
+          "Download failed. Check your connection and refresh the file list.",
+        ),
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
   async function perform(fn: () => Promise<void>) {
     setBusy(true);
     setError("");
@@ -269,14 +295,12 @@ export function CodeWorkspace({
     setEntries(result);
     setSelected("");
     setFile(null);
-    setDownload("");
   }
   async function read(path: string) {
     const result = (await action("files.read", { path })) as WorkspaceFile;
     setSelected(path);
     setFile(result);
     setDraft(result.content ?? "");
-    setDownload("");
   }
   const terminals =
       snapshot?.terminals.filter((t) => t.status !== "closed") ?? [],
@@ -543,46 +567,74 @@ export function CodeWorkspace({
                             : s("Папка пуста", "Folder is empty")}
                         </Text>
                       ) : (
-                        <Menu
-                          inline
+                        <Flex
+                          direction="column"
+                          gap="spacing-1"
+                          role="group"
                           aria-label={s(
                             "Файлы рабочей папки",
                             "Workspace files",
                           )}
                         >
-                          {entries.map((e) => (
-                            <Menu.Item
-                              icon={
-                                <Icon
-                                  data={e.kind === "directory" ? Folder : File}
-                                />
-                              }
-                              key={e.name}
-                              selected={
-                                selected ===
-                                [directory, e.name].filter(Boolean).join("/")
-                              }
-                              disabled={
-                                busy || !["file", "directory"].includes(e.kind)
-                              }
-                              onClick={() =>
-                                navigateFiles(
-                                  () =>
-                                    void perform(() => {
-                                      const path = [directory, e.name]
-                                        .filter(Boolean)
-                                        .join("/");
-                                      return e.kind === "directory"
-                                        ? list(path)
-                                        : read(path);
-                                    }),
-                                )
-                              }
-                            >
-                              {e.name}
-                            </Menu.Item>
-                          ))}
-                        </Menu>
+                          {entries.map((e) => {
+                            const path = [directory, e.name]
+                              .filter(Boolean)
+                              .join("/");
+                            return (
+                              <Flex
+                                gap="spacing-1"
+                                key={path}
+                                alignItems="center"
+                              >
+                                <div className="workspace-entry-name">
+                                  <Button
+                                    width="max"
+                                    view={
+                                      selected === path ? "outlined" : "flat"
+                                    }
+                                    disabled={
+                                      busy ||
+                                      !["file", "directory"].includes(e.kind)
+                                    }
+                                    title={e.name}
+                                    onClick={() =>
+                                      navigateFiles(
+                                        () =>
+                                          void perform(() =>
+                                            e.kind === "directory"
+                                              ? list(path)
+                                              : read(path),
+                                          ),
+                                      )
+                                    }
+                                  >
+                                    <Icon
+                                      data={
+                                        e.kind === "directory" ? Folder : File
+                                      }
+                                    />
+                                    {e.name}
+                                  </Button>
+                                </div>
+                                {e.kind === "file" && (
+                                  <Button
+                                    view="flat"
+                                    disabled={
+                                      busy || (dirty && selected === path)
+                                    }
+                                    aria-label={
+                                      s("Скачать ", "Download ") + e.name
+                                    }
+                                    title={s("Скачать файл", "Download file")}
+                                    onClick={() => void download(path)}
+                                  >
+                                    <Icon data={ArrowDownToLine} />
+                                  </Button>
+                                )}
+                              </Flex>
+                            );
+                          })}
+                        </Flex>
                       )}
                     </div>
                     {file && (
@@ -591,8 +643,8 @@ export function CodeWorkspace({
                         {file.content === null ? (
                           <Text>
                             {s(
-                              "Двоичный файл. Сохраните его в беседу для скачивания.",
-                              "Binary file. Save it to the conversation to download.",
+                              "Двоичный или большой файл. Доступно скачивание оригинала.",
+                              "Binary or large file. Download the original to view it.",
                             )}
                           </Text>
                         ) : (
@@ -628,33 +680,11 @@ export function CodeWorkspace({
                             {s("Сохранить изменения", "Save changes")}
                           </Button>
                           <Button
-                            disabled={busy || dirty || !snapshot.canExport}
-                            title={
-                              !snapshot.canExport
-                                ? s(
-                                    "Сначала отправьте сообщение в беседу",
-                                    "Send a message in this conversation first",
-                                  )
-                                : undefined
-                            }
-                            onClick={() =>
-                              void perform(async () => {
-                                const saved = (await action("files.export", {
-                                  path: selected,
-                                })) as { id: string };
-                                setDownload(saved.id);
-                              })
-                            }
+                            disabled={busy || dirty}
+                            onClick={() => void download(selected)}
                           >
-                            {s("Сохранить в беседу", "Save to conversation")}
+                            {s("Скачать файл", "Download file")}
                           </Button>
-                          {download && (
-                            <Button
-                              href={api.url("/files/" + download + "/content")}
-                            >
-                              {s("Скачать файл", "Download file")}
-                            </Button>
-                          )}
                         </Flex>
                       </>
                     )}

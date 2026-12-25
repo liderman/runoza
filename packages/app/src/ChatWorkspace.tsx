@@ -1495,6 +1495,7 @@ export function ChatWorkspace({
               !active.compaction_only &&
               Boolean(active.plan_version || active.accepted_plan) && (
                 <RunPlanProgress
+                  compact={compactWorkspace}
                   key={active.id}
                   api={api}
                   run={active}
@@ -2179,6 +2180,7 @@ export function ChatWorkspace({
         )}
         {panelOpen && id && (
           <CodeWorkspace
+            desktopId={snapshot?.conversation.desktop_workspace_id ?? null}
             key={id}
             api={api}
             conversationId={id}

@@ -31,7 +31,7 @@ To trigger the workflow manually for an existing version tag, use `gh workflow r
 
 GitHub creates a new GHCR package with private visibility. For public distribution, an owner
 sets the package visibility to **Public** once in package settings. Workflow publishing uses
-GitHub's job token. Preview desktop packages ship without production code signing,
+GitHub's job token. Desktop packages ship without production code signing,
 macOS notarization, and automatic updates.
 
 ## Deploy or upgrade

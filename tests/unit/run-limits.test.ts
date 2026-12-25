@@ -15,8 +15,9 @@ import {
 } from "../../packages/agent/src/tool-scheduling.ts";
 
 test("main and child budget thresholds, final dispatch and ordered ISO metadata", () => {
-  const hour = 3600000;
-  assert.equal(defaultMainSteps, 600);
+  assert.equal(defaultLimits.codeMinutes, 360);
+  const duration = defaultLimits.codeMinutes * 60000;
+  assert.equal(defaultMainSteps, 2000);
   assert.equal(defaultLimits.subagentSteps, 300);
   assert.equal(turnPolicy(479, 600, null, defaultLimits).text, "");
   assert.match(
@@ -25,8 +26,8 @@ test("main and child budget thresholds, final dispatch and ordered ISO metadata"
   );
   assert.equal(turnPolicy(601, 0, null, defaultLimits).text, "");
   for (const child of [false, true]) {
-    const warning = hour * (child ? 0.2 : 0.1);
-    const end = child ? hour * 0.1 : 0;
+    const warning = duration * (child ? 0.2 : 0.1);
+    const end = child ? duration * 0.1 : 0;
     assert.equal(
       turnPolicy(1, 600, warning + 1, defaultLimits, child).text,
       "",

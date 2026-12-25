@@ -49,7 +49,7 @@ export default {
     macHelp:
       "Open Apple menu → About This Mac. Choose Apple Silicon for M-series chips.",
     preview:
-      "Unsigned preview without auto-updates. Verify SHA-256 before extracting.",
+      "Unsigned build without auto-updates. Verify SHA-256 before extracting.",
     pair: "How to connect your computer",
     docker: "Host it with Docker Compose",
     instructions:

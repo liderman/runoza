@@ -68,7 +68,9 @@ const hints: Record<string, string> = {
     "No matching fragment. Read the current lines and copy a short unique block into oldText.",
   FILE_EDIT_INPUT: "Use a UTF-8 file and a nonempty exact oldText fragment.",
   ARTIFACT_PATH: "Choose a relative path to the requested deliverable.",
-  ARTIFACT_INVALID: "Choose a nonempty regular file up to 1 MiB.",
+  ARTIFACT_INVALID: "Choose a nonempty regular workspace file.",
+  ARTIFACT_SIZE:
+    "The snapshot exceeds 64 MiB. Provide a smaller file or use the workspace download.",
   NOT_FOUND: "Use a saved actionId from this conversation.",
   UNKNOWN_AGENT: "Use the exact name of a direct child in this run.",
   EMPTY_AGENT_INPUT: "Provide nonblank values for all required fields.",

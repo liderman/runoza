@@ -320,6 +320,15 @@
   margin-block: var(--g-spacing-2);
   min-width: 0;
 }
+.run-plan-trigger {
+  margin-block-end: var(--g-spacing-2);
+}
+.run-plan-sheet {
+  max-height: min(55dvh, 30rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+}
 .run-plan-progress {
   width: fit-content;
   max-width: 100%;

@@ -739,6 +739,75 @@ test("identity: local accounts, policy, sessions and signed OIDC code flow", asy
       },
     );
     await t.test(
+      "admin password reset and removal revoke access and preserve audit records",
+      async () => {
+        const email = "reset@example.test";
+        const add = () =>
+          call(admin, "/admin/users", "POST", {
+            email,
+            password,
+            name: "Reset",
+            role: "member",
+          });
+        assert.equal((await add()).statusCode, 201);
+        const old = await signed(email);
+        const path = "/admin/users/" + old.me.user.id;
+        const newPassword = "Replacement password 25!";
+        assert.equal((await call(old, path, "DELETE")).statusCode, 403);
+        assert.equal(
+          (
+            await call(
+              orgAdmin,
+              "/admin/users/" + admin.me.user.id + "/password",
+              "POST",
+              { newPassword },
+            )
+          ).statusCode,
+          403,
+        );
+        assert.equal(
+          (await call(admin, "/admin/users/" + admin.me.user.id, "DELETE"))
+            .statusCode,
+          409,
+        );
+        assert.equal(
+          (
+            await call(orgAdmin, path + "/password", "POST", {
+              newPassword: "bad",
+            })
+          ).statusCode,
+          400,
+        );
+        assert.equal(
+          (await call(orgAdmin, path + "/password", "POST", { newPassword }))
+            .statusCode,
+          200,
+        );
+        assert.equal((await call(old, "/auth/me")).statusCode, 401);
+        const login = (password: string) =>
+          app.inject({
+            url: "/api/v1/auth/login",
+            method: "POST",
+            headers: { origin },
+            payload: { email, password },
+          });
+        assert.equal((await login(password)).statusCode, 401);
+        assert.equal((await login(newPassword)).statusCode, 200);
+        assert.equal((await call(admin, path, "DELETE")).statusCode, 200);
+        assert.equal((await login(newPassword)).statusCode, 401);
+        assert.equal((await call(admin, path, "DELETE")).statusCode, 404);
+        assert.equal(
+          (await call(admin, "/admin/users")).body.includes(email),
+          false,
+        );
+        assert.equal((await add()).statusCode, 201);
+        const log = (await call(admin, "/admin/audit")).body;
+        assert.match(log, /user.password_reset/);
+        assert.match(log, /user.deleted/);
+        assert.ok(!log.includes(newPassword));
+      },
+    );
+    await t.test(
       "audit and generated OpenAPI cover protected administration",
       async () => {
         const events = (await call(admin, "/admin/audit"))

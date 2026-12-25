@@ -91,7 +91,7 @@ test("upgrade, concurrent migrations, idempotence, schema mismatch and durable q
     ).rows;
     assert.equal(
       limits.find((x) => x.organization_id === legacy)?.max_agent_steps,
-      600,
+      2000,
     );
     assert.equal(
       limits.find((x) => x.organization_id === custom)?.max_agent_steps,

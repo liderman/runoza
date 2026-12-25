@@ -487,6 +487,21 @@ test("server and desktop page, append and replace files beyond the old ceiling w
         desktop
           ? readWorkspace(target, window, () => {})
           : fileOperation(e, "read", "file.txt", { window }, signal());
+      const first = await read({ max: 0, byteOffset: 0 });
+      const rest = await read({ max: 0, byteOffset: 1048576 });
+      assert.equal(first.chunk.version, rest.chunk.version);
+      assert.equal(first.chunk.size, Buffer.byteLength(original));
+      assert.deepEqual(
+        Buffer.concat([
+          Buffer.from(first.base64, "base64"),
+          Buffer.from(rest.base64, "base64"),
+        ]),
+        Buffer.from(original),
+      );
+      await assert.rejects(
+        read({ max: 0, byteOffset: first.chunk.size + 1 }),
+        /FILE_RANGE/,
+      );
       const page = await read({ max: 20, startLine: 180001 });
       assert.equal(page.content, "last\n");
       assert.equal(page.sha256, sha(original));

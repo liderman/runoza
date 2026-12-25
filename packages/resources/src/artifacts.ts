@@ -13,7 +13,7 @@ export async function saveArtifact(
   check: () => Promise<void>,
   signal: AbortSignal,
 ) {
-  if (!data.length || data.length > 1048576) fail(400, "FILE_SIZE");
+  if (!data.length || data.length > 67108864) fail(400, "FILE_SIZE");
   await check();
   const scope = (
     await sql<{

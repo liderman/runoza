@@ -125,6 +125,14 @@ test(
         resizeCallbacks.forEach((callback) => callback());
       });
       checks.bottomFollowsResize = viewport.scrollTop === 12500;
+      // Previous auto-scroll arrives after the reasoning panel grows.
+      Object.defineProperty(viewport, "scrollHeight", {
+        configurable: true,
+        value: 13400,
+      });
+      fireEvent.scroll(viewport);
+      act(() => resizeCallbacks.forEach((callback) => callback()));
+      expect(viewport.scrollTop).toBe(13400);
       expect(checks.bottomFollowsResize).toBe(true);
       const directory = join(process.cwd(), "work/zcode");
       mkdirSync(directory, { recursive: true });

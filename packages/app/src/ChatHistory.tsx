@@ -1,3 +1,9 @@
+import {
+  AnswerFiles,
+  AnswerText,
+  resultGroups,
+  type AnswerPart,
+} from "./AnswerFiles.tsx";
 import type { RunPlan } from "@runoza/contracts";
 import { memo, useMemo, useRef, useState } from "react";
 import { MessageList, type TChatMessage } from "@gravity-ui/aikit";
@@ -34,6 +40,10 @@ type HistoryMessage = TChatMessage<ActionPart> & {
   run?: ChatRun;
 };
 export const historyTransformOptions = { html: false };
+const registry = {
+  ...transcriptRegistry,
+  "runoza-answer": { component: AnswerText },
+};
 const noRuns: ChatRun[] = [];
 type Props = {
   api: IdentityClient;
@@ -84,6 +94,44 @@ export const ChatHistory = memo(function ChatHistory({
     (r) => r.status === "running" || r.status === "queued",
   );
   const active = Boolean(activeRun);
+  const mdxProps = useMemo(
+    () => ({
+      getMarkdownExtraProps: (message: TChatMessage<ActionPart>) => ({
+        "data-citation-message": message.id,
+        onClickCapture: (event: React.MouseEvent<HTMLElement>) => {
+          const link =
+            event.target instanceof Element ? event.target.closest("a") : null;
+          const match = /^#source-(\d+)$/.exec(
+            link?.getAttribute("href") ?? "",
+          );
+          if (!match) return;
+          event.preventDefault();
+          event.stopPropagation();
+          const hit = (message as HistoryMessage).original.sources?.find(
+            (item) => item.ordinal === Number(match[1]),
+          );
+          if (hit?.name && message.id && link instanceof HTMLElement)
+            onSource(
+              {
+                message: message.id,
+                ordinal: hit.ordinal,
+                name: hit.name,
+              },
+              link,
+            );
+        },
+      }),
+    }),
+    [onSource],
+  );
+  const location = useMemo(
+    () => ({
+      api,
+      conversationId: snapshot.conversation.id,
+      desktopId: snapshot.conversation.desktop_workspace_id ?? null,
+    }),
+    [api, snapshot.conversation.id, snapshot.conversation.desktop_workspace_id],
+  );
   const environment = useMemo(
     () => ({}),
     [
@@ -92,6 +140,8 @@ export const ChatHistory = memo(function ChatHistory({
       readOnly,
       busy,
       canRetry,
+      location,
+      mdxProps,
       active,
       onFork,
       onVersion,
@@ -306,7 +356,7 @@ export const ChatHistory = memo(function ChatHistory({
                 />,
               ]
             : []),
-          ...(m.attachments ?? []).map((f) => (
+          ...(m.role === "user" ? (m.attachments ?? []) : []).map((f) => (
             <Button
               key={f.id}
               size="s"
@@ -346,6 +396,26 @@ export const ChatHistory = memo(function ChatHistory({
               ]),
         ],
       };
+      if (m.role === "assistant" && /\]\s*[(\[]|!\[/.test(m.content)) {
+        const partFor = (text: string, id?: string): AnswerPart => ({
+          id,
+          type: "runoza-answer",
+          data: {
+            text,
+            location,
+            message: m,
+            ru: locale === "ru",
+            onCitation: mdxProps.getMarkdownExtraProps(message).onClickCapture,
+          },
+        });
+        const content = message.content;
+        if (typeof content === "string")
+          message.content = [partFor(content, m.id)];
+        else if (Array.isArray(content))
+          message.content = content.map((p) =>
+            p.type === "text" ? partFor(p.data.text, p.id) : p,
+          );
+      }
       next.set(m.id, {
         environment,
         copied: copied === m.id,
@@ -358,36 +428,17 @@ export const ChatHistory = memo(function ChatHistory({
     cache.current = next;
     return result;
   }, [snapshot, environment, copied, expandedPrompts]);
-  const mdxProps = useMemo(
-    () => ({
-      getMarkdownExtraProps: (message: TChatMessage<ActionPart>) => ({
-        "data-citation-message": message.id,
-        onClickCapture: (event: React.MouseEvent<HTMLElement>) => {
-          const link =
-            event.target instanceof Element ? event.target.closest("a") : null;
-          const match = /^#source-(\d+)$/.exec(
-            link?.getAttribute("href") ?? "",
-          );
-          if (!match) return;
-          event.preventDefault();
-          event.stopPropagation();
-          const hit = (message as HistoryMessage).original.sources?.find(
-            (item) => item.ordinal === Number(match[1]),
-          );
-          if (hit?.name && message.id && link instanceof HTMLElement)
-            onSource(
-              {
-                message: message.id,
-                ordinal: hit.ordinal,
-                name: hit.name,
-              },
-              link,
-            );
-        },
-      }),
-    }),
-    [onSource],
-  );
+  const latest = useMemo(() => {
+    const ids = new Map<string, string>();
+    for (const { original } of messages)
+      if (
+        original.role === "assistant" &&
+        (original.attachments?.length || original.artifacts?.length)
+      )
+        for (const path of resultGroups(original).keys())
+          ids.set(path, original.id);
+    return ids;
+  }, [messages]);
   const currentPlan = snapshot.runs.find(
     (run) =>
       run.assistant_message_id === snapshot.conversation.head_id &&
@@ -404,6 +455,16 @@ export const ChatHistory = memo(function ChatHistory({
       const sources = original.sources ?? [];
       return (
         <>
+          {Boolean(
+            original.artifacts?.length || original.attachments?.length,
+          ) && (
+            <AnswerFiles
+              location={location}
+              message={original}
+              ru={locale === "ru"}
+              latest={latest}
+            />
+          )}
           {sources.length > 0 && (
             <Flex wrap="wrap" gap="spacing-1" alignItems="center">
               <Text color="secondary">
@@ -449,7 +510,8 @@ export const ChatHistory = memo(function ChatHistory({
               planDisabled={planDisabled}
               onContinue={
                 original.id === snapshot.conversation.head_id &&
-                run.error_code === "AGENT_STEP_LIMIT"
+                (run.error_code === "AGENT_STEP_LIMIT" ||
+                  run.error_code === "AGENT_TIMEOUT")
                   ? onContinue
                   : undefined
               }
@@ -466,6 +528,8 @@ export const ChatHistory = memo(function ChatHistory({
       api,
       locale,
       targetLabel,
+      location,
+      latest,
       onSource,
       readOnly,
       snapshot.conversation.head_id,
@@ -492,7 +556,7 @@ export const ChatHistory = memo(function ChatHistory({
           mdxProps={mdxProps}
           scrollMode="external"
           thinkingMessageView="grouped"
-          messageRendererRegistry={transcriptRegistry}
+          messageRendererRegistry={registry}
           messages={messages}
           renderAssistantFooter={renderAssistantFooter}
           status={

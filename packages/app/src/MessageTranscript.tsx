@@ -71,7 +71,10 @@ type ActionGroupPart = TMessageContent<
   "runoza-tools",
   { runId?: string; parts: WorkPart[] }
 >;
-export type ActionPart = SingleActionPart | ActionGroupPart;
+export type ActionPart =
+  | SingleActionPart
+  | ActionGroupPart
+  | import("./AnswerFiles.tsx").AnswerPart;
 const Context = createContext<{
   api: IdentityClient;
   runs: ReadonlyMap<string, ChatRun>;

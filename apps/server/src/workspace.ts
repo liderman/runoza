@@ -1,3 +1,4 @@
+import { setTimeout as delay } from "node:timers/promises";
 import { randomUUID } from "node:crypto";
 import type { FastifyInstance } from "fastify";
 import { sql } from "@runoza/db";
@@ -17,6 +18,36 @@ export async function registerWorkspace(
 ) {
   const { db } = ctx;
   const params = object({ id: uuid });
+  app.get<{ Params: { id: string }; Querystring: { path: string } }>(
+    "/api/v1/conversations/:id/agent-file",
+    {
+      schema: {
+        params,
+        querystring: object({ path: { type: "string", maxLength: 200 } }),
+      },
+    },
+    async (req, reply) => {
+      const u = await ctx.identity(req);
+      await owned(db, u, req.params.id);
+      const file = (
+        await sql<{
+          content: Buffer;
+        }>`SELECT content FROM agent_files WHERE conversation_id=${req.params.id}::uuid AND owner_id=${u.id}::uuid AND path=${req.query.path}`.execute(
+          db,
+        )
+      ).rows[0];
+      if (!file) fail(404, "NOT_FOUND");
+      reply
+        .header("content-type", "application/octet-stream")
+        .header(
+          "content-disposition",
+          "attachment; filename*=UTF-8''" +
+            encodeURIComponent(req.query.path.split("/").at(-1)!),
+        )
+        .header("x-content-type-options", "nosniff");
+      return reply.send(file.content);
+    },
+  );
   for (const kind of ["runs", "conversations"]) {
     async function owner(req: Parameters<typeof ctx.identity>[0], id: string) {
       const u = await ctx.identity(req);
@@ -36,6 +67,72 @@ export async function registerWorkspace(
       await workspaceOwner(db, u.id, conversationId);
       return { u, conversationId };
     }
+    // A user-initiated read, independent of chat messages. The worker transfers
+    // just one page at a time. Never leave completed binary payloads in the queue.
+    app.post<{
+      Params: { id: string };
+      Body: { path: string; offset: number; desktopId: string | null };
+    }>(
+      `/api/v1/${kind}/:id/workspace/download`,
+      {
+        schema: {
+          params,
+          body: object({
+            path: { type: "string", minLength: 1, maxLength: 512 },
+            offset: {
+              type: "integer",
+              minimum: 0,
+              maximum: Number.MAX_SAFE_INTEGER,
+            },
+            desktopId: { anyOf: [uuid, { type: "null" }] },
+          }),
+        },
+      },
+      async (req, reply) => {
+        const { u, conversationId } = await owner(req, req.params.id);
+        await rateLimit(db, "download:" + u.id, 1200, 60);
+        const id = randomUUID();
+        await db.transaction().execute(async (trx) => {
+          await sql`SELECT id FROM conversations WHERE id=${conversationId}::uuid FOR UPDATE`.execute(
+            trx,
+          );
+          await assertRollbackIdle(trx, conversationId);
+          const queued =
+            await sql`SELECT id FROM workspace_requests WHERE conversation_id=${conversationId}::uuid AND status IN ('queued','running') LIMIT 20`.execute(
+              trx,
+            );
+          if (queued.rows.length >= 20) fail(429, "RATE_LIMITED");
+          await sql`INSERT INTO workspace_requests(id,conversation_id,actor_id,generation,operation,arguments,request_hash) VALUES (${id}::uuid,${conversationId}::uuid,${u.id}::uuid,${id}::uuid,'files.download',${JSON.stringify(req.body)}::jsonb,${digest(id)})`.execute(
+            trx,
+          );
+        });
+        try {
+          for (let i = 0; i < 1300 && !reply.raw.destroyed; i++) {
+            const item = (
+              await sql<{
+                status: string;
+                result: unknown;
+                error_code: string;
+              }>`SELECT status,result,error_code FROM workspace_requests WHERE id=${id}::uuid AND status IN ('completed','failed')`.execute(
+                db,
+              )
+            ).rows[0];
+            if (item) {
+              if (item.status === "failed")
+                fail(409, item.error_code || "FILE_UNAVAILABLE");
+              await owner(req, req.params.id);
+              return item.result;
+            }
+            await delay(i < 10 ? 40 : 100);
+          }
+          fail(504, "EXECUTION_TIMEOUT");
+        } finally {
+          await sql`DELETE FROM workspace_requests WHERE id=${id}::uuid`.execute(
+            db,
+          );
+        }
+      },
+    );
     app.get<{ Params: { id: string } }>(
       `/api/v1/${kind}/:id/workspace`,
       { schema: { params } },
@@ -227,7 +324,7 @@ export async function registerWorkspace(
       async (req) => {
         const { u, conversationId } = await owner(req, req.params.id);
         const job = (
-          await sql`SELECT id,status,result,error_code FROM workspace_requests WHERE id=${req.params.actionId}::uuid AND conversation_id=${conversationId}::uuid AND actor_id=${u.id}::uuid AND operation NOT IN ('rollback.preview','rollback.apply')`.execute(
+          await sql`SELECT id,status,result,error_code FROM workspace_requests WHERE id=${req.params.actionId}::uuid AND conversation_id=${conversationId}::uuid AND actor_id=${u.id}::uuid AND operation NOT IN ('rollback.preview','rollback.apply','files.download')`.execute(
             db,
           )
         ).rows[0];

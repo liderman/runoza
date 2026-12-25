@@ -79,7 +79,7 @@ export async function desktopLease(
           )
         ).rows[0];
         if (j?.status === "completed") {
-          if (operation === "mcp.request")
+          if (operation === "mcp.request" || operation === "files.read")
             await sql`UPDATE desktop_jobs SET result=NULL WHERE id=${id}::uuid`.execute(
               db,
             );
@@ -247,7 +247,7 @@ export async function desktopLease(
     },
     async readFile(path, signal, window) {
       const file = await rpc("files.read", { path, window }, signal);
-      if (file.window) return file;
+      if (file.window || file.chunk) return file;
       const content = decodeContent(Buffer.from(file.base64, "base64"));
       return { ...file, content };
     },

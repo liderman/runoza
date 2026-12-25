@@ -177,12 +177,17 @@ test(
         return { run, pending, request };
       }
       const { run, pending } = runClient(alice);
-      const fake = new FakeExecutor((command) => ({
+      const fake = new FakeExecutor(() => ({
         exitCode: 0,
-        output: command.includes("base64.b64encode")
-          ? Buffer.from("def add(a, b):\n    return a + b\n").toString("base64")
-          : "PASS: 2 + 3 = 5\n",
+        output: "PASS: 2 + 3 = 5\n",
       }));
+      // The fake shell does not implement redirection. Stage its add.py output
+      // for the same native read path used by the workspace editor.
+      await fake.writeFile(
+        "add.py",
+        "def add(a, b):\n    return a + b\n",
+        null,
+      );
       const config = {
         id: "test-a",
         url: "http://localhost:1",
@@ -492,6 +497,29 @@ test(
             assert.equal(
               (await action("files.read", { path: "interactive.txt" })).content,
               "user content",
+            );
+            const downloadBody = {
+              path: "interactive.txt",
+              offset: 0,
+              desktopId: null,
+            };
+            await call(rootPath + "/download", "POST", downloadBody, bob, 404);
+            const page = await call(
+              rootPath + "/download",
+              "POST",
+              downloadBody,
+            );
+            assert.equal(
+              Buffer.from(page.base64, "base64").toString(),
+              "user content",
+            );
+            assert.equal(
+              (
+                await sql`SELECT id FROM workspace_requests WHERE operation='files.download'`.execute(
+                  db,
+                )
+              ).rows.length,
+              0,
             );
             const terminal = await action("terminal.open");
             await action("terminal.input", {

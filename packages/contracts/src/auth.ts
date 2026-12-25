@@ -48,6 +48,7 @@ export const authBodies = {
     },
     ["email", "password", "name", "role"],
   ),
+  resetPassword: object({ newPassword: password }),
   updateUser: object(
     {
       role: { type: "string", enum: ["org_admin", "member"] },

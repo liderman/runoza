@@ -13,7 +13,14 @@ print("loaded-"+tag)
 while select.select([sys.stdin],[],[],60)[0]:
  line=sys.stdin.readline()
  if not line:break
- sys.argv=["files",line.strip()]
+ parts=[]
+ while line.startswith("+"):
+  parts.append(line[1:].strip())
+  print(tag+":ack")
+  line=sys.stdin.readline()
+  if not line:sys.exit(1)
+ parts.append(line.strip())
+ sys.argv=["files","".join(parts)]
  output=io.StringIO()
  status=0
  with contextlib.redirect_stdout(output),contextlib.redirect_stderr(output):
@@ -22,7 +29,12 @@ while select.select([sys.stdin],[],[],60)[0]:
   except Exception as error:
    status=1
    print(type(error).__name__,str(error))
- print(tag+":"+str(status)+":"+base64.b64encode(output.getvalue().encode()).decode())
+ encoded=base64.b64encode(output.getvalue().encode()).decode()
+ while len(encoded)>262144:
+  print(tag+":more:"+encoded[:262144])
+  if sys.stdin.readline().strip()!="next":sys.exit(1)
+  encoded=encoded[262144:]
+ print(tag+":"+str(status)+":"+encoded)
 `;
 type Host = {
   start(signal: AbortSignal): Promise<string>;
@@ -158,16 +170,40 @@ export class FileSession {
         }
         await this.host.check();
         try {
-          const reply = await this.exchange(
-            payload,
-            AbortSignal.any([signal, AbortSignal.timeout(60000)]),
-          );
+          // Open Terminal bounds both its input queue and output ring at 1 MiB.
+          // Await consumption in both directions. WS frame boundaries alone
+          // provide no backpressure, especially for nested base64 envelopes.
+          const deadline = AbortSignal.any([
+            signal,
+            AbortSignal.timeout(60000),
+          ]);
+          const page = 256 * 1024;
+          while (payload.length > page) {
+            if (
+              (await this.exchange("+" + payload.slice(0, page), deadline)) !==
+              this.tag + ":ack"
+            )
+              throw new ExecutionError("EXECUTION_UNKNOWN");
+            payload = payload.slice(page);
+          }
+          let reply = await this.exchange(payload, deadline);
+          const prefix = this.tag + ":more:";
+          let body = "";
+          while (reply.startsWith(prefix)) {
+            if (
+              reply.length !== prefix.length + page ||
+              body.length + page > 3200000
+            )
+              throw new ExecutionError("EXECUTION_UNKNOWN");
+            body += reply.slice(prefix.length);
+            reply = await this.exchange("next", deadline);
+          }
           const [tag, status, b64] = reply.split(":");
           if (tag !== this.tag || !status || b64 === undefined)
             throw new ExecutionError("EXECUTION_UNKNOWN");
           return {
             exitCode: Number(status),
-            output: Buffer.from(b64, "base64").toString("utf8"),
+            output: Buffer.from(body + b64, "base64").toString("utf8"),
           };
         } catch {
           await this.close();

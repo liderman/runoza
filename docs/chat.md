@@ -59,9 +59,9 @@ The image analysis provider and its output setting are read when used.
 
 | Setting                |           Default | Scope                                          |
 | ---------------------- | ----------------: | ---------------------------------------------- |
-| Main steps             |               600 | One run, including worker recovery             |
+| Main steps             |             2,000 | One run, including worker recovery             |
 | Child steps            |               300 | Each named child or skill launch               |
-| Active Code time       |        60 minutes | Shared, excluding overlapping approval waits   |
+| Active Code time       |       360 minutes | Shared, excluding overlapping approval waits   |
 | Child depth            |                 4 | Main is depth zero                             |
 | Total children         |                32 | All levels combined                            |
 | Virtual storage        |         5,120 MiB | Per user                                       |
@@ -90,6 +90,14 @@ custom limits carry over as steps. To opt into unlimited steps, save zero after
 the migration. Roll back with writers stopped. The down migration removes the
 new settings and counters, maps 600 to zero and clamps other values above 500
 to the old maximum. Restore a backup to recover the exact pre-upgrade settings.
+
+Migration `059_delivery` raises the former defaults from 600 steps and
+60 active minutes to 2,000 steps and 360 minutes for new runs. Other values
+are preserved. The new response file metadata points to the original workspace
+path and SHA-256. A changed or missing file cannot be presented as the old
+result. Download the current version from the workspace. Project and temporary
+pool snapshots retain previous versions. Only the latest distinct version of
+each path appears by default.
 
 ## Other limits
 

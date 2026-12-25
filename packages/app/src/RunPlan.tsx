@@ -90,23 +90,65 @@ export function RunPlanProgress({
   api,
   run,
   locale,
+  compact = false,
 }: {
   api: IdentityClient;
   run: ChatRun;
   locale: "ru" | "en";
+  compact?: boolean;
 }) {
+  const [expanded, setExpanded] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
   const query = useRunPlan(api, run, true);
   const plan = query.data?.plan;
   if (!plan) return null;
   const done = plan.steps.filter((step) => step.status === "completed").length;
+  const caption =
+    locale === "ru"
+      ? `План · ${done} из ${plan.steps.length} шагов`
+      : `Plan · ${done} of ${plan.steps.length} steps`;
+  if (compact)
+    return (
+      <>
+        <Button
+          className="run-plan-trigger"
+          width="max"
+          size="l"
+          ref={trigger}
+          view="outlined"
+          aria-haspopup="dialog"
+          aria-expanded={expanded}
+          onClick={() => setExpanded(true)}
+        >
+          {caption}
+        </Button>
+        <Dialog
+          open={expanded}
+          returnFocus={trigger}
+          onOpenChange={setExpanded}
+          aria-label={caption}
+          maxWidth="s"
+        >
+          <Dialog.Header caption={caption} />
+          <Dialog.Body>
+            <div className="run-plan-sheet">
+              <Text className="agent-wrap">{plan.summary}</Text>
+              <PlanSteps plan={plan} locale={locale} />
+            </div>
+          </Dialog.Body>
+          <Dialog.Footer
+            textButtonApply={locale === "ru" ? "Скрыть план" : "Hide plan"}
+            onClickButtonApply={() => setExpanded(false)}
+          />
+        </Dialog>
+      </>
+    );
   return (
     <Card view="outlined" padding="spacing-2" className="run-plan-progress">
       <Disclosure
-        summary={
-          locale === "ru"
-            ? `План · ${done} из ${plan.steps.length} шагов`
-            : `Plan · ${done} of ${plan.steps.length} steps`
-        }
+        summary={caption}
+        expanded={expanded}
+        onUpdate={setExpanded}
         arrowPosition="end"
         keepMounted={false}
       >

@@ -11,6 +11,8 @@ import {
 import {
   conversationWorkspaceAccess,
   installResource,
+  delivery,
+  downloadPart,
   ExecutorStdioMcp,
   type Executor,
 } from "@runoza/execution";
@@ -155,6 +157,34 @@ for (const real of [false, true])
           assert.equal(
             (await a.executor.readFile("installed.txt", signal)).content,
             "installed",
+          );
+          const binary = Buffer.alloc(1048599, 0xaf);
+          await installResource(a.executor, "multi.bin", binary, null, signal);
+          const link = await delivery(a.executor, "multi.bin", signal, true);
+          assert.equal(link.size, binary.length);
+          assert.equal(link.data, undefined);
+          const firstPart = await downloadPart(
+            a.executor,
+            "multi.bin",
+            0,
+            signal,
+          );
+          const lastPart = await downloadPart(
+            a.executor,
+            "multi.bin",
+            1048576,
+            signal,
+          );
+          assert.equal(firstPart.version, lastPart.version);
+          assert.deepEqual(
+            Buffer.concat(
+              [firstPart, lastPart].map((p) => Buffer.from(p.base64, "base64")),
+            ),
+            binary,
+          );
+          await assert.rejects(
+            delivery(a.executor, "multi.bin", signal, true, "0".repeat(64)),
+            /FILE_CONFLICT/,
           );
           const payload = Buffer.alloc(260083, 0xab);
           await installResource(a.executor, "large.bin", payload, null, signal);

@@ -350,6 +350,7 @@ function RunozaAppContent({
     setNext("");
   }, [dataScope]);
   const [editingUser, setEditingUser] = useState<User | null>(null);
+  useEffect(() => setEditingUser(null), [dataScope, adminQueriesEnabled]);
   const [addUser, setAddUser] = useState(false);
   const resetDrafts = () => {
     setCurrent("");
@@ -1234,7 +1235,7 @@ function RunozaAppContent({
             <RouteDirtyGuard />
             <UnsavedDialog locale={locale} />
             {session && <DesktopConnect api={api} locale={locale} />}
-            {editingUser && (
+            {adminQueriesEnabled && editingUser && (
               <UserAccessEditor
                 user={editingUser}
                 api={api}

@@ -1,7 +1,7 @@
 // Defaults shared by the API, worker and desktop. Byte quotas use whole MiB.
 export const limitRanges = {
   subagentSteps: [300, 0, 1000000],
-  codeMinutes: [60, 1, 1440],
+  codeMinutes: [360, 1, 1440],
   depth: [4, 0, 16],
   children: [32, 0, 10000],
   fileMiB: [5120, 1, 2147483647],
@@ -16,5 +16,5 @@ export const limitKeys = Object.keys(limitRanges) as (keyof AgentLimits)[];
 export const defaultLimits = Object.fromEntries(
   limitKeys.map((key) => [key, limitRanges[key][0]]),
 ) as AgentLimits;
-export const defaultMainSteps = 600;
+export const defaultMainSteps = 2000;
 export const maxStepSetting = 1000000;

@@ -16,7 +16,7 @@ Verify your download against `SHA256SUMS.txt`. Use `Get-FileHash <archive>` on W
 `shasum -a 256 <archive>` on macOS, or `sha256sum <archive>` on Linux. Start the server
 before signing in from the client. For a server on another host, use the server's HTTPS URL.
 
-These builds are preview packages. They have no production certificate signature,
+Desktop bundles have no production certificate signature,
 macOS notarization, or auto-update feed. Your operating system may block them. Use the web
 client if your security policy requires signed software. To update, close the current
 client before replacing the application files.
@@ -118,7 +118,7 @@ provide the latest hash, `offset` and `deleteCount` together in UTF-16 units.
 Use `deleteCount=0` for insertion. Omitting both fields and `append` replaces the file.
 Writes stage an atomic replacement and reject stale revisions. Available disk,
 transport timeouts and the model context still apply. Large revisions can be
-recorded with hashes only. Publishing attachments retains its 1 MiB limit.
+recorded with hashes only. Private deliverables link to the original workspace file. Downloads use 1 MiB pages. Keep the device online and the workspace connected.
 
 Desktop clients advertising browser controls support `browser_hover` for menus
 and `browser_select_option` for native single-select elements. Use an exact

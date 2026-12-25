@@ -401,4 +401,25 @@ test("the execution plan starts compact and updates its expanded progress across
   });
   expect(advanced).toBe(pill);
   expect(advanced.getAttribute("aria-expanded")).toBe("true");
+  view.rerender(
+    <ThemeProvider theme="dark">
+      <AppDataProvider>
+        <RunPlanProgress
+          compact
+          run={{ ...executing, plan_version: 2 }}
+          api={api}
+          locale="en"
+        />
+      </AppDataProvider>
+    </ThemeProvider>,
+  );
+  const dialog = await screen.findByRole("dialog", { name: /Plan · 2/ });
+  await userEvent
+    .setup()
+    .click(within(dialog).getByRole("button", { name: "Hide plan" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  await userEvent
+    .setup()
+    .click(screen.getByRole("button", { name: /Plan · 2/ }));
+  expect(await screen.findByRole("dialog")).toBeTruthy();
 });

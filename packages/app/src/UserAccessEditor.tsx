@@ -1,5 +1,7 @@
 import { useState } from "react";
 import {
+  Button,
+  TextInput,
   Dialog,
   Flex,
   Text,
@@ -36,10 +38,129 @@ export function UserAccessEditor({
   const [draft, setDraft] = useState(user),
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
+  const [action, setAction] = useState<"delete" | "reset" | null>(null);
+  const [value, setValue] = useState("");
+  const [repeat, setRepeat] = useState("");
+  const ru = locale === "ru";
+  const reset = ru ? "Сбросить пароль" : "Reset password";
+  const remove = ru ? "Удалить пользователя" : "Delete user";
   const guard = useNavigationGuard(),
     t = translator(locale);
   const dirty = JSON.stringify(draft) !== JSON.stringify(user);
   useDirtyGuard(dirty, () => setDraft(user));
+  if (action) {
+    const deleting = action === "delete";
+    const title = deleting ? remove : reset;
+    const valid = deleting
+      ? value === user.email
+      : value === repeat &&
+        Array.from(value).length >= 12 &&
+        Array.from(value).length <= 128;
+    const back = () => {
+      if (!busy) {
+        setValue("");
+        setRepeat("");
+        setError("");
+        setAction(null);
+      }
+    };
+    const submit = async () => {
+      if (!valid || busy) return;
+      setBusy(true);
+      setError("");
+      try {
+        const path = "/admin/users/" + user.id;
+        if (deleting) await api.request(path, "DELETE");
+        else
+          await api.request(path + "/password", "POST", { newPassword: value });
+        setValue("");
+        setRepeat("");
+        await onSaved();
+        onClose();
+      } catch (e) {
+        setError(e instanceof IdentityApiError ? e.code : "error");
+      } finally {
+        setBusy(false);
+      }
+    };
+    return (
+      <Dialog
+        open
+        maxWidth="s"
+        aria-label={title}
+        onOpenChange={(v) => {
+          if (!v) back();
+        }}
+      >
+        <Dialog.Header caption={title} />
+        <Dialog.Body>
+          <Flex direction="column" gap="spacing-3">
+            <Text variant="subheader-2" className="agent-wrap">
+              {user.email}
+            </Text>
+            <Text>
+              {deleting
+                ? ru
+                  ? "Вход и членство будут удалены без возможности отмены. Данные и журнал сохранятся без имени пользователя. Для подтверждения введите адрес почты."
+                  : "Sign-in and membership will be removed permanently. Data and audit history will remain under an anonymous account. Enter the email address to confirm."
+                : ru
+                  ? "Все сеансы завершатся. Потребуется заново подключить устройства."
+                  : "All sessions will end. Devices will need to be paired again."}
+            </Text>
+            <label htmlFor="account-value">
+              {deleting
+                ? t("email")
+                : ru
+                  ? "Новый пароль (12–128 символов)"
+                  : "New password (12–128 characters)"}
+            </label>
+            <TextInput
+              type={deleting ? "text" : "password"}
+              autoComplete={deleting ? "off" : "new-password"}
+              controlProps={{ id: "account-value" }}
+              value={value}
+              onUpdate={setValue}
+              disabled={busy}
+            />
+            {!deleting && (
+              <>
+                <label htmlFor="account-repeat">
+                  {ru ? "Повторите пароль" : "Confirm password"}
+                </label>
+                <TextInput
+                  type="password"
+                  autoComplete="new-password"
+                  controlProps={{ id: "account-repeat" }}
+                  value={repeat}
+                  onUpdate={setRepeat}
+                  disabled={busy}
+                  errorMessage={
+                    repeat && value !== repeat
+                      ? ru
+                        ? "Пароли не совпадают"
+                        : "Passwords do not match"
+                      : undefined
+                  }
+                />
+              </>
+            )}
+            {error && <Alert theme="danger" message={t(error)} />}
+          </Flex>
+        </Dialog.Body>
+        <Dialog.Footer
+          textButtonCancel={ru ? "Отмена" : "Cancel"}
+          textButtonApply={title}
+          onClickButtonCancel={back}
+          onClickButtonApply={() => void submit()}
+          loading={busy}
+          propsButtonApply={{
+            disabled: !valid,
+            view: deleting ? "outlined-danger" : "action",
+          }}
+        />
+      </Dialog>
+    );
+  }
   return (
     <Dialog
       open
@@ -81,6 +202,27 @@ export function UserAccessEditor({
           >
             {t("disabled")}
           </Switch>
+          <Flex wrap="wrap" gap="spacing-2">
+            <Button
+              disabled={busy || dirty}
+              onClick={() => {
+                setError("");
+                setAction("reset");
+              }}
+            >
+              {reset}
+            </Button>
+            <Button
+              disabled={busy || dirty}
+              view="outlined-danger"
+              onClick={() => {
+                setError("");
+                setAction("delete");
+              }}
+            >
+              {remove}
+            </Button>
+          </Flex>
         </Flex>
       </Dialog.Body>
       <Dialog.Footer

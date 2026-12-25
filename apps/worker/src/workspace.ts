@@ -9,6 +9,8 @@ import { sql, type Database } from "@runoza/db";
 import { AuthError } from "@runoza/auth";
 import {
   ExecutionError,
+  downloadPart,
+  snapshotBytes,
   conversationWorkspaceAccess,
   desktopScope,
   workspaceOwner,
@@ -44,6 +46,8 @@ interface Request {
     runId?: string;
     desktopWorkspaceId?: string | null;
     projectId?: string | null;
+    offset?: number;
+    desktopId?: string | null;
     path?: string;
     text?: string;
     terminalId?: string;
@@ -97,6 +101,34 @@ export function startWorkspaceWorker(
       actor_id: actor,
       arguments: a,
     } = request;
+    if (request.operation === "files.download") {
+      const verifyTarget = async () => {
+        await workspaceOwner(db, actor, conversationId);
+        if (
+          ((await desktopScope(db, conversationId))?.workspace_id ?? null) !==
+          a.desktopId
+        )
+          throw new ExecutionError("WORKSPACE_UNAVAILABLE");
+      };
+      await verifyTarget();
+      const lease = await pool.acquireWorkspace(conversationId, null, signal);
+      try {
+        await verifyTarget();
+        if ((lease.cwd === ".") !== Boolean(a.desktopId))
+          throw new ExecutionError("WORKSPACE_UNAVAILABLE");
+        const data = await downloadPart(
+          lease.executor,
+          a.path!,
+          a.offset!,
+          signal,
+        );
+        await lease.check();
+        await verifyTarget();
+        return data;
+      } finally {
+        await lease.release(true);
+      }
+    }
     if (request.operation === "workspace.open") {
       await workspaceOwner(db, actor, conversationId);
       const lease = await pool.acquireWorkspace(conversationId, null, signal);
@@ -248,9 +280,11 @@ export function startWorkspaceWorker(
       case "files.list":
         result = await executor.listFiles(a.path!, signal);
         break;
-      case "files.read":
-        result = await executor.readFile(a.path!, signal);
+      case "files.read": {
+        const file = await executor.readFile(a.path!, signal, { max: 0 });
+        result = file.window ? { ...file, content: null } : file;
         break;
+      }
       case "files.write":
         await executor.writeFile(a.path!, a.text!, a.expectedHash!, signal);
         break;
@@ -258,7 +292,7 @@ export function startWorkspaceWorker(
         await executor.mkdir(a.path!, signal);
         break;
       case "files.export": {
-        const file = await executor.readFile(a.path!, signal);
+        const bytes = await snapshotBytes(executor, a.path!, signal);
         const latest = (
           await sql<{
             id: string;
@@ -272,7 +306,7 @@ export function startWorkspaceWorker(
           storage,
           latest.id,
           a.path!.split("/").at(-1)!,
-          Buffer.from(file.base64, "base64"),
+          bytes,
           check,
           signal,
         );
@@ -290,6 +324,9 @@ export function startWorkspaceWorker(
   async function cycle() {
     if (Date.now() - lastSweep > 1000) {
       await pool.sweep();
+      await sql`DELETE FROM workspace_requests WHERE operation='files.download' AND created_at<now()-interval '3 minutes'`.execute(
+        db,
+      );
       lastSweep = Date.now();
     }
     for (const [id, b] of bridges) {
@@ -324,12 +361,15 @@ export function startWorkspaceWorker(
       }
     }
     const request = (
-      await sql<Request>`UPDATE workspace_requests SET status='running',started_at=now() WHERE id=(SELECT id FROM workspace_requests WHERE status='queued' AND (operation<>'workspace.open' OR ${opening.size < 4}) ORDER BY created_at,id LIMIT 1) AND status='queued' RETURNING *`.execute(
+      await sql<Request>`UPDATE workspace_requests SET status='running',started_at=now() WHERE id=(SELECT id FROM workspace_requests WHERE status='queued' AND (operation NOT IN ('workspace.open','files.download') OR ${opening.size < 4}) ORDER BY created_at,id LIMIT 1) AND status='queued' RETURNING *`.execute(
         db,
       )
     ).rows[0];
     if (!request) return;
-    if (request.operation === "workspace.open") {
+    if (
+      request.operation === "workspace.open" ||
+      request.operation === "files.download"
+    ) {
       const task = finish(request).catch(() => {});
       opening.add(task);
       void task.finally(() => opening.delete(task));

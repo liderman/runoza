@@ -56,7 +56,8 @@ import { revisionReferencesMigration } from "./revision-references-migration.ts"
 import { featureDefaultsMigration } from "./feature-defaults-migration.ts";
 import { agentTeamMigration } from "./agent-team-migration.ts";
 import { runLimitsMigration } from "./run-limits-migration.ts";
-export const SCHEMA_VERSION = "058_run_limits";
+import { deliveryMigration } from "./delivery-migration.ts";
+export const SCHEMA_VERSION = "059_delivery";
 export function createDatabase(connectionString: string) {
   const pool = new Pool({
     connectionString,
@@ -151,6 +152,7 @@ export const migrations: Record<string, Migration> = {
   "056_reviewer": reviewerMigration,
   "057_agent_team": agentTeamMigration,
   "058_run_limits": runLimitsMigration,
+  "059_delivery": deliveryMigration,
 };
 export function migrator(db: Database) {
   return new Migrator({

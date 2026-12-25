@@ -402,11 +402,19 @@ export async function registerResources(
         throw e;
       }
       const result = await store().get(f.object_key, range);
+      const ext = /\.(png|jpe?g|gif|webp)$/i.exec(f.name)?.[1]?.toLowerCase();
+      const inline = ext && (req.query as { inline?: string }).inline === "1";
       reply
-        .header("content-type", "application/octet-stream")
+        .header(
+          "content-type",
+          inline
+            ? "image/" + (ext === "jpg" ? "jpeg" : ext)
+            : "application/octet-stream",
+        )
         .header(
           "content-disposition",
-          "attachment; filename=\"download\"; filename*=UTF-8''" +
+          (inline ? "inline" : "attachment") +
+            "; filename=\"download\"; filename*=UTF-8''" +
             encodeURIComponent(f.name).replace(
               /['()*]/g,
               (c) => "%" + c.charCodeAt(0).toString(16),

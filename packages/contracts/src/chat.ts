@@ -15,7 +15,14 @@ export interface Conversation {
   created_at: string;
   updated_at: string;
 }
+export interface WorkspaceArtifact {
+  path: string;
+  size: number;
+  sha256: string;
+  desktopId: string | null;
+}
 export interface ChatMessage {
+  artifacts?: WorkspaceArtifact[];
   revision_references?: import("./revision-references.ts").RevisionReference[];
   parts?: MessagePart[] | null;
   reasoning?: string;
@@ -193,6 +200,7 @@ export function isImageAttachment(file: {
   );
 }
 export interface FileView {
+  path?: string;
   id: string;
   name: string;
   size: number;

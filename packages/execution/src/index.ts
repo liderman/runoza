@@ -21,6 +21,7 @@ import {
   type WorkspaceFile,
   type FileWindow,
 } from "./files.ts";
+export { delivery, downloadPart, snapshotBytes } from "./delivery.ts";
 export type { WorkspaceEntry, WorkspaceFile } from "./files.ts";
 import { randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";

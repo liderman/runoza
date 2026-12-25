@@ -204,6 +204,25 @@ async function readWorkspace(target, w, checkActive) {
     const info = await file.stat();
     if (!info.isFile()) throw Error("FILE_UNAVAILABLE");
     const hash = crypto.createHash("sha256");
+    if (w?.byteOffset !== undefined) {
+      checkActive();
+      const start = w.byteOffset;
+      if (!Number.isSafeInteger(start) || start < 0 || start > info.size)
+        throw Error("FILE_RANGE");
+      const data = Buffer.alloc(Math.min(1048576, info.size - start));
+      const stamp = (s) =>
+        [s.dev, s.ino, s.size, s.mtimeMs, s.ctimeMs].join(":");
+      const { bytesRead } = await file.read(data, 0, data.length, start);
+      if (bytesRead !== data.length || stamp(info) !== stamp(await file.stat()))
+        throw Error("FILE_CONFLICT");
+      checkActive();
+      return {
+        base64: data.toString("base64"),
+        sha256: "",
+        content: null,
+        chunk: { size: info.size, version: stamp(info) },
+      };
+    }
     if (info.size <= 1048576) {
       const parts = [];
       for await (const b of chunks(file, info, checkActive))

@@ -70,7 +70,7 @@ const labels = {
     download: "Скачать файл",
     help: "Действие выполнится в месте, выбранном через «Работать в». Для локального выполнения один раз разрешите работу в выбранной папке.",
     fileHelp:
-      "Файл из рабочей области будет сохранён в Runóza и доступен для скачивания участникам этой беседы.",
+      "Участники беседы смогут скачать файл. В личной рабочей папке сохраняется ссылка, в проекте — копия.",
     queued: "В очереди",
     read_batch: "Параллельные чтения",
     research_readonly: "Субагент",
@@ -161,7 +161,7 @@ const labels = {
     download: "Download file",
     help: "This action runs in the location selected under Work in. Local execution requires a one-time permission for the selected folder.",
     fileHelp:
-      "The file will be saved from the workspace to Runóza and available for conversation participants to download.",
+      "Participants can download the file. Personal workspaces use links. Projects keep a copy.",
     queued: "Queued",
     read_batch: "Parallel reads",
     research_readonly: "Subagent",

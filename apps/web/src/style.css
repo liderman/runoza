@@ -129,6 +129,27 @@ body {
   max-width: 100%;
   overflow: auto;
 }
+.answer-files {
+  margin-block: var(--g-spacing-3);
+  min-width: 0;
+}
+.answer-download {
+  max-width: 100%;
+}
+.answer-image {
+  display: block;
+  max-width: 100%;
+  margin-block: var(--g-spacing-2);
+}
+.answer-image img {
+  display: block;
+  max-height: 65dvh;
+  object-fit: contain;
+  border-radius: var(--g-border-radius-m);
+}
+a:has(> .answer-image) > span:first-child:not(.answer-image) {
+  display: none;
+}
 .chat-workspace img {
   max-width: 100%;
 }
@@ -426,12 +447,17 @@ body:has([role="listbox"], [role="menu"], [role="dialog"]) .desktop-titlebar {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.workspace-entry-name {
+  min-width: 0;
+  flex: 1;
+}
 .conversation-scroll-frame {
   position: relative;
   height: 100%;
   min-height: 0;
 }
 .conversation-scroll {
+  overflow-anchor: none;
   height: 100%;
   overflow-y: auto;
   overscroll-behavior: contain;
