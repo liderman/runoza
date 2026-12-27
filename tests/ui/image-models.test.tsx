@@ -136,11 +136,88 @@ test("Explicit editing reveals mask and input count, reset restores the catalog"
     </ThemeProvider>,
   );
   await user.click(screen.getByText("Images · Image generation"));
-  expect(screen.queryByLabelText("PNG mask")).toBeNull();
+  expect(screen.queryByLabelText("API accepts a PNG mask")).toBeNull();
   await user.click(screen.getByLabelText("Instruction editing"));
   await user.click(await screen.findByText("Yes"));
-  expect(screen.getByLabelText("PNG mask")).toBeTruthy();
+  expect(screen.getByLabelText("API accepts a PNG mask")).toBeTruthy();
   expect(screen.getByLabelText("Maximum input images")).toBeTruthy();
   await user.click(screen.getByText("Reset image settings"));
-  expect(screen.queryByLabelText("PNG mask")).toBeNull();
+  expect(screen.queryByLabelText("API accepts a PNG mask")).toBeNull();
 });
+
+for (const ru of [true, false])
+  test(
+    "Mask use is opt-in even when the editor accepts a PNG " + ru,
+    async () => {
+      const user = userEvent.setup();
+      const changed = vi.fn();
+      function Demo() {
+        const [value, set] = useState<ImageOverride>();
+        return (
+          <ImageModelSettings
+            model={{
+              ...base,
+              enabled: true,
+              metadata: { images: { edit: true, mask: true, api: "openai" } },
+              override: {},
+              group: "Images",
+              reasoning: null,
+              reasoningSource: "unknown",
+            }}
+            ru={ru}
+            value={value}
+            onChange={(v) => {
+              changed(v);
+              set(v);
+            }}
+          />
+        );
+      }
+      render(
+        <ThemeProvider theme={ru ? "dark" : "light"}>
+          <Demo />
+        </ThemeProvider>,
+      );
+      await user.click(
+        screen.getByText(
+          ru ? "Изображения · Редактирование" : "Images · Image editing",
+        ),
+      );
+      const label = ru ? "Использовать маски" : "Use masks";
+      const toggle = () => screen.getByLabelText(label) as HTMLInputElement;
+      expect(toggle().checked).toBe(false);
+      await user.click(toggle());
+      expect(changed).toHaveBeenLastCalledWith({ useMasks: true });
+      expect(toggle().checked).toBe(true);
+      expect(
+        screen.getByText(ru ? /Редактор получит маску/ : /The editor receives/),
+      ).toBeTruthy();
+      await user.click(
+        screen.getByLabelText(ru ? "Протокол изображений" : "Image protocol"),
+      );
+      await user.click(
+        await screen.findByRole("option", { name: "OpenRouter Images" }),
+      );
+      expect(
+        screen.getByText(
+          ru ? /локально после правки/ : /locally after editing/,
+        ),
+      ).toBeTruthy();
+      expect(
+        screen.queryByLabelText(
+          ru ? "API принимает PNG-маску" : "API accepts a PNG mask",
+        ),
+      ).toBeNull();
+      await user.click(toggle());
+      expect(changed).toHaveBeenLastCalledWith({
+        api: "openrouter",
+        useMasks: false,
+      });
+      await user.click(
+        screen.getByText(
+          ru ? "Сбросить параметры изображений" : "Reset image settings",
+        ),
+      );
+      expect(toggle().checked).toBe(false);
+    },
+  );

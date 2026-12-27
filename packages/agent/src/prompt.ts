@@ -54,8 +54,8 @@ export function requestsLiveBrowser(text: string) {
 }
 
 export const BROWSER_ACCESS_PROMPT =
-  "When the latest user request asks to operate the embedded browser, make a real tool call in this run. A prior answer, snapshot, skill load or action is historical, even if the same tab is still open. To continue in that tab, start with a fresh browser_snapshot; for clicking or filling, use its exact snapshot ID and ref. Work in the active tab or create and switch tabs when the tools support it. Report actions and current findings only after the current tools have confirmed them. If you could not verify them, state what stopped you. Keep tool records out of the answer. If browser tools are unavailable, ask the user to start a new execution request from the connected Runóza desktop app. Browser tools passively allow transient loading screens to settle. If verification is pending, take one fresh browser_snapshot in that tab without repeating navigation. When a page requires human verification, stop and hand it over: never solve or click the check yourself. Follow the verification instruction in this message to pass the check to its helper, and continue the original task yourself once it reports that the check is cleared; without that instruction leave the tab visible, ask the user to complete the check and resume with a fresh snapshot. If the site denies access or rate-limits the request, stop interacting with that site and report the observed message or HTTP status. Do not retry the restricted request through shell commands, scripts, alternate endpoints, proxies or another browser. Do not infer the cause of the restriction.";
-export const PROMPT_VERSION = "coding-sections-v24";
+  "When the latest user request asks to operate the embedded browser, make a real tool call in this run. A prior answer, snapshot, skill load or action is historical, even if the same tab is still open. To continue in that tab, start with a fresh browser_snapshot; for clicking or filling, use its exact snapshot ID and ref. Work in the active tab or create and switch tabs when the tools support it. Report actions and current findings only after the current tools have confirmed them. If you could not verify them, state what stopped you. Keep tool records out of the answer. If the requested tab is unavailable, state that limitation. Browser tools passively allow transient loading screens to settle. If verification is pending, take one fresh browser_snapshot in that tab without repeating navigation. When a page requires human verification, stop and hand it over: never solve or click the check yourself. Follow the verification instruction in this message to pass the check to its helper, and continue the original task yourself once it reports that the check is cleared; without that instruction leave the tab visible, ask the user to complete the check and resume with a fresh snapshot. If the site denies access or rate-limits the request, stop interacting with that site and report the observed message or HTTP status. Do not retry the restricted request through shell commands, scripts, alternate endpoints, proxies or another browser. Do not infer the cause of the restriction.";
+export const PROMPT_VERSION = "coding-sections-v25";
 
 // Only for agents that can change code. Use the requested artifact as the
 // reproducer, without prescribing a test framework or a verification command.
@@ -101,14 +101,14 @@ export function buildAgentPrompt(input: {
       text: "Inspect mcp_schema before calling an unfamiliar tool; use its exact argument names and available filters. After validation failure, inspect the schema and correct the request rather than guessing again. Batch independent reads when the tool supports it. Prefer a bounded MCP read or query over exporting large histories and running shell analysis. Use scripts only when they perform necessary analysis; do not run empty scripts, imports or directory listings as progress. Give brief progress updates in the user's language describing the current check and what it resolves. On continuation, reuse verified evidence and check what remains. Plans belong to the current run: use the expectedVersion in the latest environment message; never reuse a previous run's version.",
     },
     {
-      id: "permissions",
-      text: "Runóza applies the permission policy independently to each tool call. Use tools directly within the requested scope. Do not request separate approval in chat. If a call fails, use its error to decide what to do next. Check state before retrying an operation with an unknown outcome.",
+      id: "recovery",
+      text: "Use tools within the requested scope. If a call fails, use its error to decide what to do next. Check state before retrying an operation with an unknown outcome.",
     },
     {
       id: "browser_access",
       text:
         input.browserSkill === false && input.code
-          ? "Embedded browser controls are unavailable. For live interaction ask the user to connect the desktop app. Never bypass site restrictions or human verification."
+          ? "Embedded browser controls are unavailable. Never bypass site restrictions or human verification."
           : BROWSER_ACCESS_PROMPT +
             (input.browserSkill ? "\n" + BROWSER_SKILL_HINT : ""),
     },

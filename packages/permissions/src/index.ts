@@ -1093,6 +1093,7 @@ export async function attemptAutomaticApproval(
     );
     if (decision === "allow")
       return {
+        script: policy.shell?.untrustedScript,
         artifactHash: evidence.artifactHash,
         tabUrl: evidence.browserTab?.url,
       };

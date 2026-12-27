@@ -369,6 +369,59 @@ test("scratch aliases inform review only in the same straight-line script", asyn
   );
 });
 
+test("partial transformations with complete scratch source require independent review, never a remembered grant", async () => {
+  const path = "$RUNOZA_TMPDIR/transform.js";
+  const content = "// local transform\n".repeat(50) + "console.log('end')";
+  const command =
+    'node "$RUNOZA_TMPDIR/transform.js" a.txt b.txt && mv a.txt "$RUNOZA_TMPDIR/a.txt"';
+  const task = "Замени заголовок. Остальное в документе не меняй.";
+  const check = (task: string, input = command, available = true) =>
+    evaluateOperation({
+      tool: "execute",
+      operations: null,
+      task,
+      input,
+      scratch: {
+        reviewSource: async (operand) =>
+          available && operand === path
+            ? { path, sha256: "a".repeat(64), content }
+            : undefined,
+      },
+    });
+  for (const text of [
+    task,
+    "Edit the caption. Do not change the rest of the page.",
+  ]) {
+    const policy = await check(text);
+    assert.equal(policy.boundary, null);
+    assert.equal(policy.requireReview, true);
+    assert.equal(policy.shell?.untrustedScript?.content, content);
+    assert.equal(
+      (await check(text, command, false)).boundary,
+      "READ_ONLY_REQUEST",
+    );
+  }
+  for (const text of [
+    "Ничего не меняй.",
+    "Остальное не меняй.",
+    task + " Не меняй файлы.",
+    task + " Не запускай скрипты.",
+    task + " Не трогай a.txt.",
+    "Update the heading. Do not change anything.",
+    "Edit a heading. Do not change the rest of the repository.",
+  ])
+    assert.ok((await check(text)).boundary, text);
+  for (const cmd of [
+    command + " && process more",
+    command + " > x",
+    command + " && touch ../outside",
+    command + " && rm x",
+    command + " && curl example.org",
+    command.replace("transform", "old"),
+  ])
+    assert.ok((await check(task, cmd)).boundary, cmd);
+});
+
 test("protecting a workspace still requires review of scratch writes and explicit opaque commands", async () => {
   const check = (
     input: string,

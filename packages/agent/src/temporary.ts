@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { planEdit } from "./file-edit.ts";
 import { workspaceSearch, type SearchInput } from "./workspace-tools.ts";
 import {
@@ -18,7 +19,7 @@ export function tempEnvironment(id: string) {
   return (
     "Environment: conversation scratch path $RUNOZA_TMPDIR (PowerShell $env:RUNOZA_TMPDIR). The host assigns the directory named runoza-" +
     id +
-    ". Shared with this chat's subagents and later turns on this host. Use this directory for disposable files with read_file, write_file, edit_file, workspace_list, workspace_search or execute. For scratch files pass the literal path $RUNOZA_TMPDIR/example.txt to write_file to create a new file. This creates missing parent directories without approval. Use that variable in commands too. Do not guess /tmp or ../tmp paths. Keep permanent changes in the workspace. Leave temporary files here for system cleanup. Other shell effects follow the normal approval policy."
+    ". Shared with this chat's subagents and later turns on this host. Use this directory for disposable files with read_file, write_file, edit_file, workspace_list, workspace_search or execute. For scratch files pass the literal path $RUNOZA_TMPDIR/example.txt to write_file to create a new file. This creates missing parent directories. Use that variable in commands too. Do not guess /tmp or ../tmp paths. Keep permanent changes in the workspace. Leave temporary files here for system cleanup."
   );
 }
 
@@ -35,6 +36,24 @@ export function temporaryTools(
   signal: AbortSignal,
 ) {
   let directory: string | undefined;
+  // Only a complete file written by this run is evidence for a reviewer.
+  // Never read arbitrary operands, older conversations or partial writes.
+  const produced = new Map<string, string>();
+  async function reviewSource(operand: string) {
+    const path = relative(operand);
+    if (!path) return;
+    const sha256 = produced.get(path);
+    if (!sha256) return;
+    const file = (await access({ action: "read", path, window: { max: 8192 } }))
+      .result as WorkspaceFile;
+    if (
+      file.sha256 !== sha256 ||
+      !file.content ||
+      createHash("sha256").update(file.content).digest("hex") !== sha256
+    )
+      return;
+    return { path: operand, sha256, content: file.content };
+  }
   const access = async (request: TempRequest) => {
     const executor = await acquire();
     if (!executor.temporary) throw new ExecutionError("TEMP_UNAVAILABLE");
@@ -92,6 +111,22 @@ export function temporaryTools(
         startLine: input.startLine,
       };
     const { directory, result } = await access(request);
+    if (action === "write" || action === "delete") {
+      produced.delete(path);
+      if (
+        action === "write" &&
+        !request.append &&
+        !request.splice &&
+        request.content &&
+        Buffer.byteLength(request.content) <= 8192 &&
+        result &&
+        "sha256" in result &&
+        result.sha256 &&
+        createHash("sha256").update(request.content).digest("hex") ===
+          result.sha256
+      )
+        produced.set(path, result.sha256);
+    }
     if (action === "read") {
       const file = result as WorkspaceFile;
       const range: SourceRange = {
@@ -262,6 +297,7 @@ export function temporaryTools(
   return {
     direct,
     perform,
+    reviewSource,
     get directory() {
       return directory;
     },

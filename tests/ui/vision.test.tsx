@@ -31,6 +31,7 @@ for (const locale of ["ru", "en"] as const)
             webPageChars: 12000,
             webPerMinute: 60,
             visionTokens: 0,
+            imageAttempts: 6,
           },
           max_parallel_runs: 10,
           vision_model: null,

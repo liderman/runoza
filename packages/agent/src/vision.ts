@@ -142,6 +142,23 @@ export class RunImages {
     string,
     { bytes: Buffer; capability: Capability }
   >();
+  // Drafts and selections have the lifetime of the enclosing run. Screenshots
+  // and MCP observations cannot evict images still referenced by a draft.
+  private drafts = new Map<string, { bytes: Buffer; capability?: never }>();
+  private draftBytes = 0;
+  stage(bytes: Buffer) {
+    if (!bytes.length || bytes.length > MAX_IMAGE_BYTES)
+      throw Error("IMAGE_SIZE");
+    if (
+      this.draftBytes + bytes.length > 80 * 1024 * 1024 ||
+      this.drafts.size >= 96
+    )
+      throw Error("IMAGE_STORAGE");
+    const id = randomUUID();
+    this.drafts.set(id, { bytes });
+    this.draftBytes += bytes.length;
+    return id;
+  }
   private size = 0;
   remember(bytes: Buffer, capability: Capability) {
     if (!bytes.length || bytes.length > MAX_IMAGE_BYTES)
@@ -160,7 +177,7 @@ export class RunImages {
     return id;
   }
   get(id: string) {
-    return this.entries.get(id);
+    return this.entries.get(id) ?? this.drafts.get(id);
   }
 }
 
@@ -352,10 +369,79 @@ export async function readRunImage(options: ImageAccess, imageId: string) {
     },
   };
 }
-export function imageTool(
-  options: ImageAccess & { generation: GenerationHooks },
-): AgentTool {
+export type VisionAccess = ImageAccess & { generation: GenerationHooks };
+export async function inspectImages(options: VisionAccess, raw: Request) {
   const { db, key, signal, generation } = options;
+  const { imageId, referenceIds = [], question, crop, zoom } = raw;
+  const ids = [imageId, ...referenceIds];
+  if (new Set(ids).size !== ids.length || ids.length > 17)
+    throw Error("IMAGE_REFERENCES");
+  const checks: Array<() => Promise<void>> = [];
+  let inputBytes = 0,
+    outputBytes = 0;
+  // Bound memory across the batch. Decode sequentially and preserve order.
+  const edge = Math.min(
+    2048,
+    Math.floor(Math.sqrt((8 * 1024 * 1024) / ids.length)),
+  );
+  const read = async (id: string, subject = false) => {
+    const { bytes, scope, recheck } = await readRunImage(options, id);
+    checks.push(recheck);
+    inputBytes += bytes.length;
+    if (inputBytes > 32 * 1024 * 1024) throw Error("IMAGE_SIZE");
+    const prepared = await prepareImage(
+      bytes,
+      subject ? crop : undefined,
+      subject ? zoom : 1,
+      edge,
+    );
+    outputBytes += prepared.data.length;
+    if (outputBytes > 32 * 1024 * 1024) throw Error("IMAGE_SIZE");
+    return { scope, prepared };
+  };
+  const { scope, prepared: image } = await read(imageId, true);
+  const references: Prepared[] = [];
+  for (const id of referenceIds) references.push((await read(id)).prepared);
+  const config = await visionConfig(db, scope.organization_id);
+  if (!config) throw Error("VISION_UNAVAILABLE");
+  const recheck = async () => {
+    for (const check of checks) await check();
+    const live = await visionConfig(db, scope.organization_id);
+    if (
+      live?.id !== config.id ||
+      live.model !== config.model ||
+      live.base_url !== config.base_url ||
+      live.secret_ciphertext !== config.secret_ciphertext
+    )
+      throw Error("VISION_UNAVAILABLE");
+  };
+  const result = await analyzeImage(
+    config,
+    key,
+    image,
+    question,
+    signal,
+    {
+      ...generation,
+      beforeRequest: async () => {
+        await generation.beforeRequest();
+        await recheck();
+      },
+    },
+    references,
+  );
+  await recheck();
+
+  return result;
+}
+export function imageTool(
+  options: VisionAccess,
+  inventory?: Pick<
+    import("./conversation-images.ts").ConversationImages,
+    "alternatives"
+  >,
+): AgentTool {
+  const { signal } = options;
   return {
     name: "analyze_image",
     label: "Analyze image",
@@ -402,78 +488,24 @@ export function imageTool(
     replay: "never",
     execute: async (_id, raw) => {
       try {
-        const {
-          imageId,
-          referenceIds = [],
-          question,
-          crop,
-          zoom,
-        } = raw as Request;
-        const ids = [imageId, ...referenceIds];
-        if (new Set(ids).size !== ids.length || ids.length > 17)
-          throw Error("IMAGE_REFERENCES");
-        const checks: Array<() => Promise<void>> = [];
-        let inputBytes = 0,
-          outputBytes = 0;
-        // Bound memory across the batch. Decode sequentially and preserve order.
-        const edge = Math.min(
-          2048,
-          Math.floor(Math.sqrt((8 * 1024 * 1024) / ids.length)),
-        );
-        const read = async (id: string, subject = false) => {
-          const { bytes, scope, recheck } = await readRunImage(options, id);
-          checks.push(recheck);
-          inputBytes += bytes.length;
-          if (inputBytes > 32 * 1024 * 1024) throw Error("IMAGE_SIZE");
-          const prepared = await prepareImage(
-            bytes,
-            subject ? crop : undefined,
-            subject ? zoom : 1,
-            edge,
-          );
-          outputBytes += prepared.data.length;
-          if (outputBytes > 32 * 1024 * 1024) throw Error("IMAGE_SIZE");
-          return { scope, prepared };
-        };
-        const { scope, prepared: image } = await read(imageId, true);
-        const references: Prepared[] = [];
-        for (const id of referenceIds)
-          references.push((await read(id)).prepared);
-        const config = await visionConfig(db, scope.organization_id);
-        if (!config) throw Error("VISION_UNAVAILABLE");
-        const recheck = async () => {
-          for (const check of checks) await check();
-          const live = await visionConfig(db, scope.organization_id);
-          if (
-            live?.id !== config.id ||
-            live.model !== config.model ||
-            live.base_url !== config.base_url ||
-            live.secret_ciphertext !== config.secret_ciphertext
-          )
-            throw Error("VISION_UNAVAILABLE");
-        };
-        const result = await analyzeImage(
-          config,
-          key,
-          image,
-          question,
-          signal,
-          {
-            ...generation,
-            beforeRequest: async () => {
-              await generation.beforeRequest();
-              await recheck();
-            },
-          },
-          references,
-        );
-        await recheck();
+        const { imageId, referenceIds = [] } = raw as Request;
+        const result = await inspectImages(options, raw as Request);
+        const context = referenceIds.length
+          ? undefined
+          : inventory?.alternatives(imageId);
         return {
           content: [
             dataBlock(
               referenceIds.length
                 ? { imageId, referenceIds, ...result }
-                : result,
+                : context
+                  ? {
+                      imageId,
+                      ...context,
+                      note: "Only this image was inspected. If requested subjects are missing, compare the other sources before choosing the base.",
+                      ...result,
+                    }
+                  : result,
             ),
           ],
           details: {},

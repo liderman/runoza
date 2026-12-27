@@ -293,6 +293,7 @@ export async function registerModels(app: FastifyInstance, ctx: AuthContext) {
                     generate: { type: "boolean" },
                     edit: { type: "boolean" },
                     mask: { type: "boolean" },
+                    useMasks: { type: "boolean" },
                     chat: { type: "boolean" },
                     size: { type: "boolean" },
                     maxInputs: { type: "integer", minimum: 1, maximum: 16 },
@@ -378,6 +379,7 @@ export async function registerModels(app: FastifyInstance, ctx: AuthContext) {
         const images = imageProfile(p.kind, current?.metadata.images, custom);
         if (
           (custom?.mask && !images.mask) ||
+          (custom?.useMasks && !images.edit) ||
           (custom?.size && !images.size) ||
           (custom?.maxInputs && custom.maxInputs < images.minInputs)
         )

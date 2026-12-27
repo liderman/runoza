@@ -9,6 +9,7 @@ export const limitRanges = {
   webResults: [10, 1, 100],
   webPageChars: [12000, 1, 200000],
   webPerMinute: [60, 0, 1000000],
+  imageAttempts: [6, 1, 100],
   visionTokens: [0, 0, 2147483647],
 } as const;
 export type AgentLimits = Record<keyof typeof limitRanges, number>;

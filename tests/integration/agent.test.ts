@@ -468,6 +468,7 @@ test(
             action: string,
             expected: string[],
             fileIds: string[] = [],
+            masks = false,
           ) {
             const before = modelPayloads.length;
             const run = await call(
@@ -492,6 +493,16 @@ test(
             const turns = modelPayloads.slice(before);
             const tools = turns[0]?.tools as { function: { name: string } }[];
             checkToolDescriptions(tools);
+            assert.equal(
+              tools.some((t) => t.function.name === "create_mask"),
+              masks,
+            );
+            const edit = tools.find((t) => t.function.name === "edit_image");
+            assert.equal(JSON.stringify(edit ?? {}).includes("maskId"), masks);
+            assert.equal(
+              JSON.stringify(turns[0]?.messages).includes("create_mask"),
+              masks,
+            );
             assert.deepEqual(
               tools
                 .map((t) => t.function.name)
@@ -616,6 +627,25 @@ test(
             assert.ok(messages.includes("attachment:" + result));
             await call(settings, "PUT", { ...baseSettings, ...off });
             await send("EDIT", ["edit_image"], [source]);
+            const configure = async (images: object, status = 200) =>
+              call(
+                "/admin/models/settings",
+                "PUT",
+                {
+                  id: e.edit_model,
+                  providerId: editor,
+                  override: { images },
+                },
+                alice,
+                status,
+              );
+            await configure({ edit: false, useMasks: true }, 400);
+            await configure({ edit: true, mask: true, useMasks: false });
+            await send("SKIP", ["edit_image"]);
+            await configure({ edit: true, api: "openrouter", useMasks: true });
+            await send("SKIP", ["edit_image"], [], true);
+            await configure({ edit: true, api: "openrouter", useMasks: false });
+            await send("SKIP", ["edit_image"]);
             await call("/admin/models", "PATCH", {
               enabled: false,
               models: [{ providerId: editor, id: e.edit_model }],

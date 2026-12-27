@@ -45,7 +45,13 @@ test("LiteLLM aliases, explicit evidence, model overrides and operation-specific
       },
     ),
   );
-  const schema = imageParameters(true, ming);
+  assert.equal(ming.mask, true);
+  assert.equal(ming.useMasks, false);
+  assert.equal(imageParameters(true, ming).properties.maskId, undefined);
+  const schema = imageParameters(
+    true,
+    imageProfile("compatible", ming, { useMasks: true }),
+  );
   assert.equal(
     (schema.properties.referenceIds as { maxItems: number }).maxItems,
     7,
@@ -129,6 +135,31 @@ test("OpenRouter native images merge with the chat catalog and keep edit-only an
     "4:3",
   ]);
 });
+test("editor mask policy stays independent of transport, model ID and catalog capabilities", () => {
+  for (const api of ["openrouter", "openai", "chat"] as const) {
+    const meta = { api, edit: true, mask: true, maxInputs: 3 };
+    for (const useMasks of [true, false]) {
+      const profile = imageProfile("compatible", meta, { useMasks });
+      const schema = imageParameters(true, profile);
+      assert.equal(!!schema.properties.maskId, useMasks);
+      assert.equal(
+        JSON.stringify(schema).includes("cannot see the local mask"),
+        useMasks && !profile.mask,
+      );
+      assert.equal(profile.mask, api === "openai");
+      assert.equal(
+        imageParameters(false, profile).properties.maskId,
+        undefined,
+      );
+      assert.equal(!!schema.properties.referenceIds, true);
+      assert.equal(
+        imageProfile("compatible", meta, { useMasks, edit: false }).useMasks,
+        false,
+      );
+    }
+  }
+});
+
 test("Native, multipart, mask and chat payloads send only the requested inputs", () => {
   const form = imagePayload({
     ...input,
@@ -263,13 +294,14 @@ test("Edit requires separate scene, reference and mask IDs before reading or dis
     ),
   );
   const tool = creativeImageTool(
-    { operation: "edit", profile } as Parameters<typeof creativeImageTool>[0],
+    {
+      operation: "edit",
+      profile: { ...profile, useMasks: true },
+    } as Parameters<typeof creativeImageTool>[0],
     { signal: new AbortController().signal } as Parameters<
       typeof creativeImageTool
     >[1],
-    async () => {
-      throw Error("unexpected save");
-    },
+    { masks: new Map() } as Parameters<typeof creativeImageTool>[2],
   );
   for (const refs of [
     { referenceIds: ["base"] },

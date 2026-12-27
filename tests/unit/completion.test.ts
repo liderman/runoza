@@ -23,7 +23,14 @@ test("the runtime uses the same workspace instructions across domains and langua
     const built = buildAgentPrompt({ ...config, request });
     assert.equal(built.text, base.text);
     assert.match(built.text, /Local convention/);
-    assert.match(built.text, /permission policy/);
+    assert.doesNotMatch(
+      buildAgentPrompt({ ...config, request, browserSkill: false }).text,
+      /desktop app|for live interaction/i,
+    );
+    assert.doesNotMatch(
+      built.text,
+      /(?:ask|get|request)[^.]{0,40}\b(?:permission|approval)\b/i,
+    );
     assert.doesNotMatch(
       built.text + projectGuidance,
       /\btests?\b|\btest suite\b|checkLabel|package check|regression|remove the .*filter/i,

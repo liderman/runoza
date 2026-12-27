@@ -707,6 +707,10 @@ test("prepared Mac route keeps web tasks available and does not imply control", 
   const scope = deviceScope(text, true, prepared);
   assert.equal(scope.windowTask, true);
   assert.equal(controlNotice(scope, text), undefined);
+  assert.doesNotMatch(
+    await deviceInstructions(scope),
+    /computer_request_access|ask (?:the user|for)|visual consent|enable Control/i,
+  );
   assert.ok(
     validComputerInput("computer_request_access", {
       app: "Preview",

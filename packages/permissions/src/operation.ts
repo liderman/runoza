@@ -9,6 +9,10 @@ import {
 
 export type ShellScope = {
   directory?: string;
+  // Supplied only in the conversation's private server workspace.
+  reviewSource?: (
+    operand: string,
+  ) => Promise<{ path: string; sha256: string; content: string } | undefined>;
   // Only the execution host can resolve literals against the selected root.
   workspacePaths?: (paths: string[]) => Promise<readonly string[]>;
 };
@@ -33,6 +37,7 @@ export async function evaluateOperation(op: Operation) {
     ? "POLICY_REQUIRES_HUMAN"
     : hardBoundary(tool, input, effects);
   let requireReview = !!effects?.uncertain;
+  let script: Awaited<ReturnType<NonNullable<ShellScope["reviewSource"]>>>;
   if (!boundary) {
     if (effects && scratch?.workspacePaths) {
       const paths = [
@@ -57,8 +62,15 @@ export async function evaluateOperation(op: Operation) {
         requireReview ||= local.length > 0;
       }
     }
+    const invocation = effects?.commands[0];
+    const operand = invocation?.args[0];
+    if (invocation?.effect === "execute" && operand && scratch?.reviewSource) {
+      script = await scratch.reviewSource(operand).catch(() => undefined);
+      if (script) requireReview = true;
+    }
     const scope = {
       ...scratch,
+      reviewedSource: script?.path,
       effects,
       local: new Set(local),
     };
@@ -93,6 +105,7 @@ export async function evaluateOperation(op: Operation) {
 
   const shell = effects && {
     ...reviewEffects(effects),
+    ...(script ? { untrustedScript: script } : {}),
     ...(local.length ? { verifiedWorkspaceOperands: local } : {}),
   };
   return { boundary, requireReview, projectInspection, shell };

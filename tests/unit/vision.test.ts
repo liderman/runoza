@@ -105,12 +105,26 @@ test("Image directory keeps branch order, roles and current outputs without untr
     ],
     new Set(["scene", "sample", "selection"]),
   );
+  assert.deepEqual(
+    entries.alternatives("sample")?.alternatives.map((f) => f.imageId),
+    ["scene", "selection"],
+  );
+  assert.deepEqual(
+    entries.alternatives("scene")?.alternatives.map((f) => f.imageId),
+    ["sample", "selection"],
+  );
+  assert.equal(entries.alternatives("notallowed"), undefined);
+  assert.doesNotMatch(
+    JSON.stringify(entries.alternatives("sample")),
+    /name|notallowed/,
+  );
   const before = entries.render();
   assert.match(before, /2 \| assistant result \| scene/);
   assert.match(before, /3 \| new user attachment \| sample/);
   assert.ok(before.indexOf("sample") < before.indexOf("selection"));
   assert.doesNotMatch(before, /notallowed|\nnext/);
   entries.add("updated", "version.png", 600, 400, 202);
+  assert.equal(entries.alternatives("updated"), undefined);
   assert.match(
     entries.render(),
     /4 \| current result \| updated \| 600x400 \| 202/,

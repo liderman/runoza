@@ -1,4 +1,11 @@
-import { Button, Disclosure, Flex, Select, Text } from "@gravity-ui/uikit";
+import {
+  Button,
+  Disclosure,
+  Flex,
+  Select,
+  Switch,
+  Text,
+} from "@gravity-ui/uikit";
 import {
   imageProfile,
   imageApis,
@@ -16,7 +23,7 @@ export function imageSummary(profile: ImageProfile, ru: boolean) {
   return [
     profile.generate ? (ru ? "Создание изображений" : "Image generation") : "",
     profile.edit ? (ru ? "Редактирование" : "Image editing") : "",
-    profile.mask ? (ru ? "Маска" : "Mask") : "",
+    profile.useMasks ? (ru ? "Маски" : "Masks") : "",
   ].filter(Boolean);
 }
 export function imageFacts(p: ImageProfile, ru: boolean) {
@@ -30,13 +37,17 @@ export function imageFacts(p: ImageProfile, ru: boolean) {
           : p.minInputs + "–" + p.maxInputs)
       : "",
     p.edit
-      ? p.mask
-        ? ru
-          ? "С маской"
-          : "Mask supported"
+      ? p.useMasks
+        ? p.mask
+          ? ru
+            ? "Маска передаётся редактору"
+            : "Mask sent to editor"
+          : ru
+            ? "Локальная маска"
+            : "Local mask"
         : ru
-          ? "Без маски"
-          : "No mask"
+          ? "Маски выключены"
+          : "Masks off"
       : "",
     p.size
       ? (p.sizes?.join(", ") ?? (ru ? "Размер в пикселях" : "Pixel size"))
@@ -79,6 +90,7 @@ export function ImageModelSettings({
     else next[k] = v === "true";
     const effective = imageProfile(kind, model.metadata.images, next);
     if (!effective.edit || effective.api !== "openai") delete next.mask;
+    if (!effective.edit) delete next.useMasks;
     if (effective.api === "chat") delete next.size;
     onChange(Object.keys(next).length ? next : undefined);
   }
@@ -158,7 +170,39 @@ export function ImageModelSettings({
               )}
             {p.edit &&
               p.api === "openai" &&
-              flag("mask", s("PNG-маска", "PNG mask"))}
+              flag(
+                "mask",
+                s("API принимает PNG-маску", "API accepts a PNG mask"),
+              )}
+            {p.edit && (
+              <Flex direction="column" gap="spacing-1">
+                <Switch
+                  checked={p.useMasks}
+                  onUpdate={(checked) => update("useMasks", String(checked))}
+                >
+                  {s("Использовать маски", "Use masks")}
+                </Switch>
+                <Text color="secondary">
+                  {s(
+                    "Для моделей с нативным редактированием начните без масок. Включите их, если модель не умеет менять только нужную часть изображения по описанию или вы хотите точно ограничить область правки.",
+                    "Start with masks off for models that edit by instruction. Turn them on if the model changes the background or you want to limit edits to a specific area.",
+                  )}
+                </Text>
+                {p.useMasks && (
+                  <Text color="secondary">
+                    {p.mask
+                      ? s(
+                          "Редактор получит маску. Runóza дополнительно сохранит исходные пиксели вне выделения.",
+                          "The editor receives the mask. Runóza also preserves the original pixels outside the selection.",
+                        )
+                      : s(
+                          "API не принимает маску. Runóza наложит её локально после правки. Если объект сдвинется, он может обрезаться.",
+                          "This API does not accept a mask. Runóza applies it locally after editing. Objects that move outside the selection may be clipped.",
+                        )}
+                  </Text>
+                )}
+              </Flex>
+            )}
             {p.api !== "chat" &&
               flag("size", s("Размер в пикселях", "Pixel dimensions"))}
             <Text color="secondary">{imageFacts(p, ru)}</Text>

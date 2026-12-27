@@ -5,7 +5,7 @@ import {
   type TrustCapability,
 } from "@runoza/contracts";
 import { commandCapabilities, simpleInspection } from "./shell.ts";
-import { eligibleForArbiter } from "./policy.ts";
+import { eligibleForArbiter, unrequestedAttachment } from "./policy.ts";
 
 // Normalize common separators in tool output. An indicator escalates risk,
 // but text from an external source can never create an authorization.
@@ -245,6 +245,7 @@ export function excludesShell(task: string) {
 type ScratchScope = {
   directory?: string;
   effects?: ShellEffects;
+  reviewedSource?: string;
   local?: ReadonlySet<string>;
 };
 function externalOperand(value: string, scratch?: ScratchScope) {
@@ -560,6 +561,48 @@ function scopedExecution(task: string, input: string, scope?: ScratchScope) {
   return writes > 0;
 }
 
+// An explicit transformation plus a relative preservation clause describes
+// a partial edit. It does not by itself authorize a command. Only route
+// a fully inspectable scratch program and local operands to the reviewer.
+// An additional restriction, an unbound target or another program wins.
+function scopedTransformation(
+  task: string,
+  input: string,
+  scope?: ScratchScope,
+) {
+  const effects = scope?.effects;
+  if (
+    !scope?.reviewedSource ||
+    !effects ||
+    effects.destructive ||
+    effects.redirects.length ||
+    effects.commands[0]?.args[0] !== scope.reviewedSource ||
+    !/^[\p{L}\d_./"$ {}&-]+$/u.test(input) ||
+    effects.commands.some(
+      (cmd, i) =>
+        (i === 0
+          ? cmd.effect !== "execute"
+          : cmd.effect !== "read" && cmd.effect !== "write") ||
+        cmd.args.some((arg) => externalOperand(arg, scope)),
+    )
+  )
+    return false;
+  const preservation =
+    /(?:^|[,.!?;]\s*)(?:(?:вс[её] )?остальное(?: (?:в|на) \p{L}+)? не (?:меняй|изменяй|трогай|редактируй)|(?:do not|don't) (?:modify|edit|change) (?:anything else|the rest)(?: (?:of|in|on) (?:the )?\p{L}+)?)(?=$|[,.;!?]| и | and )/iu;
+  const remaining = task.replace(preservation, " ");
+  if (
+    remaining === task ||
+    changeRestriction.test(remaining) ||
+    /(?:ничего не|только (?:опиши|чтение|прочитай)|не (?:запускай|выполняй|используй|пиши)|read.only|(?:do not|don.t|never) (?:run|execute|invoke|use)|файл|проект|репозитор|папк|каталог|терминал|скрипт|\b(?:files?|folders?|directories|workspace|project|repo|repository|scripts?|terminal)\b)/iu.test(
+      task,
+    )
+  )
+    return false;
+  return /(?:^|[,.;!?]\s*)(?:отредактируй|измени|исправь|замени|обнови|edit|modify|change|replace|update|fix)\s/iu.test(
+    remaining,
+  );
+}
+
 // A read-only request must never grant access. More complex inspections and
 // scoped exceptions still need an independent review of the entire request.
 export function restrictedChange(
@@ -586,9 +629,22 @@ export function restrictedChange(
     changeRestriction.test(s) ||
     /только (?:опиши|чтение|прочитай)|read.only/iu.test(s);
   if (!restricted(text)) return;
+  // Delivering an artifact does not modify its source. A preservation
+  // constraint alone cannot authorize delivery or prohibit it. The caller
+  // still requires artifact provenance and an independent review.
+  if (
+    tool === "publish_file" &&
+    !unrequestedAttachment(text, input) &&
+    !/(?:ничего не|только (?:опиши|чтение|прочитай)|read.only|(?:never|do not|don't) (?:change|edit|modify|write) anything)/iu.test(
+      text,
+    )
+  )
+    return "review";
   if (
     tool === "execute" &&
-    (simpleInspection(input) || requestedCheck(text, input, scope))
+    (simpleInspection(input) ||
+      requestedCheck(text, input, scope) ||
+      scopedTransformation(text, input, scope))
   )
     return "review";
   // A request to preserve other contributors' changes can coexist with

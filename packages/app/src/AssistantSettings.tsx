@@ -35,6 +35,10 @@ const labels: Record<keyof AgentLimits, [string, string]> = {
     "Поиск и чтение веб-страниц в минуту на пользователя",
     "Web searches and reads per minute per user",
   ],
+  imageAttempts: [
+    "Попыток создания и редактирования изображений за запуск",
+    "Image generation and edit attempts per run",
+  ],
   visionTokens: [
     "Выходных токенов на анализ изображения",
     "Output tokens per image analysis",
@@ -443,22 +447,27 @@ export function AssistantSettings({
                 : undefined
             }
             help={
-              k === "codeMinutes"
+              k === "imageAttempts"
                 ? s(
-                    "Ожидание согласия не учитывается. Время общее для всей команды.",
-                    "The team shares active time. Approval waits are excluded.",
+                    "Общий лимит для агента и субагентов. Провайдер может тарифицировать каждый черновик. Маски и анализ не расходуют этот лимит.",
+                    "Shared by the agent and its children. Each draft may be billed. Masks and analysis do not count toward this limit.",
                   )
-                : k === "depth" || k === "children"
+                : k === "codeMinutes"
                   ? s(
-                      "Ноль отключает запуск субагентов.",
-                      "Zero disables child launches.",
+                      "Ожидание согласия не учитывается. Время общее для всей команды.",
+                      "The team shares active time. Approval waits are excluded.",
                     )
-                  : min === 0
+                  : k === "depth" || k === "children"
                     ? s(
-                        "Ноль отключает ограничение.",
-                        "Zero disables this limit.",
+                        "Ноль отключает запуск субагентов.",
+                        "Zero disables child launches.",
                       )
-                    : undefined
+                    : min === 0
+                      ? s(
+                          "Ноль отключает ограничение.",
+                          "Zero disables this limit.",
+                        )
+                      : undefined
             }
           />
         );

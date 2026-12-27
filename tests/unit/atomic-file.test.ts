@@ -663,6 +663,20 @@ test("conversation scratch is shared across turns and children, isolated from ot
         (await use(first, { action: "read", path: "a/b/check.txt" })).content,
         "nested",
       );
+      assert.deepEqual(await scoped.reviewSource(nested), {
+        path: nested,
+        content: "nested",
+        sha256: sha("nested"),
+      });
+      assert.equal(await chat(first).reviewSource(nested), undefined);
+      assert.equal(await scoped.reviewSource(full), undefined);
+      await use(first, {
+        action: "write",
+        path: "a/b/check.txt",
+        content: "changed",
+        expectedHash: sha("nested"),
+      });
+      assert.equal(await scoped.reviewSource(nested), undefined);
       await scoped.direct("execute", {
         command: 'mkdir -p "$RUNOZA_TMPDIR/a/b/c/d"',
       });

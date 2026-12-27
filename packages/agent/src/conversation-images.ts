@@ -47,6 +47,36 @@ export class ConversationImages {
     return Array.from(this.entries.values()).slice(-visible);
   }
 
+  // Describe nearby alternatives without opening them or sending their
+  // names, handles or pixels to a provider. Roles are based on provenance,
+  // never on extensions, filenames, language or a specific editor.
+  alternatives(imageId: string) {
+    const selected = this.entries.get(imageId);
+    if (!selected || selected.message > this.current) return;
+    const recent = this.recent().filter((f) => f.message <= this.current);
+    const prior = recent.filter((f) => f.message < this.current).at(-1);
+    const current = recent.filter((f) => f.message === this.current);
+    if (!current.length) return;
+    const others = recent.filter(
+      (f) =>
+        f.id !== imageId &&
+        (f.message === this.current || f.message === prior?.message),
+    );
+    if (!others.length) return;
+    const describe = (f: Entry) =>
+      (f.message === this.current
+        ? "new upload"
+        : f.source === "assistant"
+          ? "earlier assistant result"
+          : "earlier user upload") +
+      " " +
+      (f.pixels ?? "");
+    return {
+      selected: describe(selected),
+      alternatives: others.map((f) => ({ imageId: f.id, origin: describe(f) })),
+    };
+  }
+
   async describe(access: ImageAccess) {
     const files = this.recent().filter((f) => !f.pixels);
     if (!files.length) return;

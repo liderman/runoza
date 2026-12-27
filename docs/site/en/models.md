@@ -28,7 +28,13 @@ For sensitive work, also check the models used for [auto-approval](guide:review/
 
 Try asking for an image of a red teapot, then ask the assistant to turn it blue. The editor receives the selected image and your instructions. The original stays in the conversation and the next reply includes a new version. Check the selected provider before sending personal photos.
 
-For creation from photos, select an editor with enough input slots. The first picture counts toward that limit. An optional PNG mask must match the first picture's size. Transparent pixels indicate where to edit. Mask support depends on the provider and protocol. For OpenRouter choose a model with image inputs. The mask field is available only for compatible OpenAI Images editors. All inputs including the mask must fit in 32 MiB.
+In Assistant behavior, set how many generation and edit attempts a run can use. The agent and its children share six attempts by default. Each generation, edit or analysis call can incur a charge. The analysis model receives the user request, draft and original images for comparison. Only selected images are saved to the chat.
+
+For creation from photos, select an editor with enough input slots. The first picture counts toward that limit. An optional PNG mask must match the first picture's size. Transparent pixels indicate where to edit. All inputs including the mask must fit in 32 MiB.
+
+In the model card, open **Images → Use masks**. This switch is off by default. For native editing, start with the source images and a description. Turn on masks if the editor changes too much or you want a precise boundary. The setting applies to this editor for both the main agent and its children. The editor must accept image inputs.
+
+**API accepts a PNG mask** describes the capabilities of an OpenAI Images endpoint. When masks are enabled, Runóza sends the selection to editors that accept it. With OpenRouter Images, Chat Completions or endpoints without mask input, Runóza applies the selection locally after editing. Original pixels outside the selection are restored. An object moving outside the selection may be clipped. For changes to the whole composition, start with masks off.
 
 ## Test the connection
 

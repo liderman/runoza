@@ -1228,6 +1228,9 @@ async function executeRunInternal(
       await messagesFor(db, run.conversation_id),
       run.user_message_id,
     );
+    // Keep the user's actual wording separate from appended file bodies,
+    // revision excerpts and retrieval results sent to the main conversation.
+    const userRequest = history.at(-1)?.content ?? "";
     const scope = (
       await sql<{
         organization_id: string;
@@ -1471,6 +1474,7 @@ async function executeRunInternal(
         ? await recoverRunInputs(db, run)
         : [];
       const result = await runtime.run({
+        userRequest,
         imageIds: history.flatMap((m) =>
           (m.attachments ?? [])
             .filter((f) => f.status === "ready" && isImageAttachment(f))
