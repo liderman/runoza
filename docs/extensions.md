@@ -1,17 +1,14 @@
 # Skills and MCP
 
-Local delivery of phase 7, `012_run_capacity` migration and `013_extensions`. Provided for inclusion by the administrator in the "Available functions".
-
-**The known problem of 14.11.2026:** UI is now mistakenly blocking all flags except chat;
-code/skills/MCP/schedules are turned off in the newly deployed core organization. The following
-describes the existing mechanics, not the availability confirmation in this installation.
-[architecture](architecture.md) and [fix plan/new UX](functional-recovery-plan.md).
+See the [catalog and configuration guide](extensions-guide.md) for bundled skills,
+server directories, shared sets, administrator defaults, personal settings and agent tools.
 
 ## Skills
 
-On the side menu, open Extensions → Skills. Skill contains the name, description and multi-line instructions. Visibility: personal, project or organization. Project skills are available to project participants; they can be changed by the author with the right to enroll in the project. The administrator does not gain access to other people's personal skills.
-
-Publishing creates an immutable version. The New Version button doesn't change previous launches. In conversation, open Extensions next to the model and select the desired versions. The launch captures their identifiers, names and contents; the version is visible in the execution history. Up to 10 versions, totaling up to 64,000 instruction characters, within the overall context budget. In the first delivery, text skills: file packets, SKILL.md imports and executable plugins are not yet supported.
+Users can create personal, project and organization skills in Extensions. Each published
+version is immutable. A conversation stores the selected versions, and each read rechecks
+live access. Use slash commands to include full instructions for a specific turn. The
+agent sees compact descriptions for pinned skills and loads their text when needed.
 
 ## MCP connections
 

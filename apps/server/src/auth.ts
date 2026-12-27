@@ -1,6 +1,8 @@
 import { registerMcpOAuth } from "./mcp-oauth.ts";
 import { registerMcpInstall } from "./mcp-install.ts";
 import { registerCapabilityEvents } from "./capability-events.ts";
+import { registerSkillLibrary } from "./skill-library.ts";
+import { syncSkillLibrary } from "@runoza/resources";
 import { registerExtensionCatalog } from "./extension-catalog.ts";
 import { createIdentityService } from "@runoza/auth/identity-service";
 import { registerBrowserRoutes } from "./browser-settings.ts";
@@ -168,6 +170,7 @@ export async function registerAuth(
         await sql`INSERT INTO feature_flags(organization_id) VALUES (${org}::uuid)`.execute(
           trx,
         );
+        await syncSkillLibrary(trx, org);
         await audit(trx, null, "installation.bootstrap", id, org);
         await context.setSession(reply, id, trx);
       });
@@ -521,6 +524,7 @@ export async function registerAuth(
   await registerOidc(app, context);
   await registerDesktop(app, context);
   await registerChat(app, context, storage);
+  registerSkillLibrary(app, context);
   await registerExtensions(app, context);
   await registerExtensionCatalog(app, context, storage);
   registerBrowserRoutes(app, context);

@@ -58,7 +58,7 @@ export function teamInstructions(
           : " Only metadata is available.")
       : "",
     skills
-      ? "Find a versionId with skills_search. Use skills_read to follow a skill yourself." +
+      ? "Use a relevant pinned versionId directly, or find skills and sets with skills_search. If available, skills_install(id) enables a catalog entry and returns usable version IDs. Load instructions with skills_read to follow a skill yourself." +
         (canSpawn
           ? " To delegate, call run_skill(versionId, input). The child loads the skill automatically."
           : "")

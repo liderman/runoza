@@ -1,0 +1,14 @@
+{
+  "name": "Software engineering",
+  "description": "Research code, fix and test bugs, review changes, reconstruct behavior, plan architecture and run isolated test environments.",
+  "category": "Software engineering",
+  "skills": [
+    "code-research",
+    "bug-fix",
+    "code-review",
+    "software-testing",
+    "behavior-reconstruction",
+    "test-environments",
+    "software-architecture"
+  ]
+}

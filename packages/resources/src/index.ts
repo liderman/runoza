@@ -201,6 +201,8 @@ export {
   sourceContext,
 } from "./knowledge.ts";
 export { saveArtifact } from "./artifacts.ts";
+export * from "./skill-sources.ts";
+export * from "./skill-library.ts";
 export { skillVersion, listSkills } from "./skills.ts";
 
 export {

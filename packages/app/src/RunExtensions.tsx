@@ -40,9 +40,13 @@ export function RunExtensions({
             ? ru
               ? "Инструкции загружены заранее"
               : "Instructions preloaded"
-            : ru
-              ? "По запросу"
-              : "On demand"}
+            : "pinned" in skill && skill.pinned
+              ? ru
+                ? "Закреплено описание"
+                : "Description pinned"
+              : ru
+                ? "По запросу"
+                : "On demand"}
         </Text>
       ))}
       {mcp.map((connection) => (

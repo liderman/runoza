@@ -78,6 +78,12 @@ const hints: Record<string, string> = {
     "Use an existing child by name or finish the work directly.",
   AGENT_DEPTH_LIMIT: "Finish the assignment directly at this depth.",
   READ_BATCH_INPUT: "Use distinct item IDs and only the listed read tools.",
+  SKILL_PUBLICATION_INVALID:
+    "Provide name, category, description and exactly one of content (instructions) or members (shared skill IDs).",
+  SKILL_MEMBERS_INVALID:
+    "Use distinct IDs of shared individual skills, not sets, private skills or version IDs.",
+  SKILL_MANUAL_ONLY_PIN:
+    "Manual-only skills cannot be pinned. Install without pinning.",
   SKILL_UNAVAILABLE: "Check skills_search for an enabled versionId.",
   SKILL_CHANGED: "Refresh skill metadata before using its resources.",
   SKILL_RESOURCE_MISSING: "Use an exact resource path from skills_read.",

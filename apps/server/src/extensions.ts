@@ -90,7 +90,7 @@ export async function registerExtensions(
           await sql<{
             owner_id: string;
             project_id: string | null;
-          }>`SELECT * FROM skills WHERE id=${req.params.id}::uuid AND organization_id=${u.organization_id}::uuid FOR UPDATE`.execute(
+          }>`SELECT * FROM skills WHERE NOT is_set AND id=${req.params.id}::uuid AND organization_id=${u.organization_id}::uuid FOR UPDATE`.execute(
             trx,
           )
         ).rows[0];

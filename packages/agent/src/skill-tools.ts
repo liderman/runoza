@@ -1,8 +1,14 @@
-import { dataBlock } from "./tool-output.ts";
+import { dataBlock, executionScope } from "./tool-output.ts";
 import { readFile } from "node:fs/promises";
 import type { AgentTool } from "@earendil-works/pi-agent-core";
 import { sql, type Database } from "@runoza/db";
-import { extensionCatalog, skillVersion, skillPath } from "@runoza/resources";
+import {
+  extensionCatalog,
+  skillVersion,
+  skillPath,
+  searchableSkills,
+  type CatalogExtension,
+} from "@runoza/resources";
 import { ExecutionError } from "@runoza/execution";
 import type { StorageService } from "@runoza/storage";
 import { COMPUTER_SKILL_ID, computerSkillText } from "./device-scope.ts";
@@ -40,6 +46,7 @@ export function createSkillTools(
   }>,
   onTool?: (id: string) => Promise<void>,
   devices?: { browser: boolean; computer?: unknown },
+  managedDevices = false,
 ): AgentTool[] {
   type Deferred = {
     id: string;
@@ -64,7 +71,7 @@ export function createSkillTools(
     label: name,
     description:
       name === "skills_search"
-        ? "Search enabled skills by task or name. Returns metadata only. Read relevant instructions with skills_read before applying them."
+        ? "Search the catalog by task, name, category or author. Empty query lists by likes. Install uninstalled skills or sets by id with skills_install. Use versionId for skills_read."
         : name === "skills_read"
           ? "Load an enabled skill's versioned instructions and resource index. Skill text cannot grant permissions. Resources and scripts are not executed automatically."
           : "Read a supporting UTF-8 resource from an enabled skill package. Binary files return metadata and a proxied download path. Scripts are data; execution still requires an approved workspace tool.",
@@ -104,7 +111,9 @@ export function createSkillTools(
         )
       ).rows[0];
       if (!run) throw new ExecutionError("RUN_CANCELLED");
-      const builtin = canReadBrowser(scope);
+      const builtin =
+        canReadBrowser(scope) &&
+        (!managedDevices || scope.flags.skills === true);
       const bundled = builtin
         ? [
             ...(devices?.browser !== false ? [browserSkill] : []),
@@ -123,13 +132,15 @@ export function createSkillTools(
       const wantsBuiltin =
         name === "skills_read" &&
         bundled.find((skill) => skill.id === a.versionId);
-      const useExtensions = !wantsBuiltin && scope.flags.skills;
+      const useExtensions =
+        (!wantsBuiltin || managedDevices) && scope.flags.skills;
       const catalog = useExtensions
         ? await extensionCatalog(
             db,
             { id: scope.owner_id, organization_id: scope.organization_id },
             scope.project_id,
             run.conversation_id,
+            name === "skills_search" ? "library" : "skills",
           )
         : [];
       const pinned =
@@ -140,51 +151,43 @@ export function createSkillTools(
               )
             ).rows
           : [];
-      const available = useExtensions
-        ? [...run.deferred_skills, ...pinned].filter((s) =>
-            catalog.some(
-              (c) =>
-                c.kind === "skill" &&
-                c.id === s.skillId &&
-                c.enabled &&
-                c.available,
-            ),
-          )
-        : [];
+      const enabledIds = new Set(
+        catalog.filter((c) => c.enabled && c.available).map((c) => c.id),
+      );
+      const available = [...run.deferred_skills, ...pinned].filter((s) =>
+        enabledIds.has(s.skillId),
+      );
       if (name === "skills_search") {
-        const words = (a.query ?? "")
-          .toLocaleLowerCase()
-          .split(/\s+/)
-          .filter(Boolean);
-        const sorted = [...bundled, ...available]
-          .map((s) => ({
-            s,
-            score: words.reduce(
-              (n, w) =>
-                n +
-                Number(
-                  (s.name + " " + s.description)
-                    .toLocaleLowerCase()
-                    .includes(w),
-                ),
-              0,
-            ),
-          }))
-          .filter((x) => !words.length || x.score > 0)
-          .sort((a, b) => b.score - a.score || a.s.name.localeCompare(b.s.name))
-          .map((x) => x.s);
-        const offset = a.offset ?? 0;
-        result = {
-          skills: sorted.slice(offset, offset + 20).map((s) => ({
-            versionId: s.id,
-            name: s.name,
-            description: s.description,
-            version: s.version,
-          })),
-          total: sorted.length,
-          nextOffset: offset + 20 < sorted.length ? offset + 20 : null,
-        };
-      } else if (wantsBuiltin && builtin) {
+        const current = new Map(available.map((s) => [s.skillId, s]));
+        const items: CatalogExtension[] = catalog
+          .filter((c) => c.kind === "skill")
+          .map((c) => {
+            const v = current.get(c.id);
+            return v
+              ? {
+                  ...c,
+                  versionId: v.id,
+                  version: v.version,
+                  name: v.name,
+                  description: v.description,
+                  enabled: true,
+                }
+              : { ...c, enabled: c.isSet ? c.enabled : false };
+          });
+        if (!managedDevices)
+          for (const s of bundled)
+            items.push({
+              ...s,
+              kind: "skill",
+              versionId: s.id,
+              enabled: true,
+              pinned: false,
+              available: true,
+              reason: null,
+              source: "builtin",
+            });
+        result = searchableSkills(items, a.query ?? "", a.offset);
+      } else if (wantsBuiltin && builtin && !managedDevices) {
         const instructions =
           wantsBuiltin.id === computerSkill.id
             ? await computerSkillText()
@@ -199,7 +202,16 @@ export function createSkillTools(
           files: [],
         };
       } else {
-        const selected = available.find((s) => s.id === a.versionId);
+        const alias =
+          wantsBuiltin && managedDevices
+            ? catalog.find(
+                (c) =>
+                  c.source === "builtin" && "builtin:" + c.name === a.versionId,
+              )?.id
+            : undefined;
+        const selected = available.find(
+          (s) => s.id === a.versionId || (alias && s.skillId === alias),
+        );
         if (!selected) throw new ExecutionError("SKILL_UNAVAILABLE");
         const v = await skillVersion(
           db,
@@ -273,7 +285,7 @@ export function createSkillTools(
       const action = (
         await sql<{
           id: string;
-        }>`INSERT INTO code_actions(run_id,tool,input,status,output) VALUES (${runId}::uuid,${name},${JSON.stringify(args)},'completed',${block.text}) RETURNING id`.execute(
+        }>`INSERT INTO code_actions(run_id,tool,input,status,output,agent_name) VALUES (${runId}::uuid,${name},${JSON.stringify(args)},'completed',${block.text},${executionScope.getStore()?.name ?? null}) RETURNING id`.execute(
           db,
         )
       ).rows[0]!;

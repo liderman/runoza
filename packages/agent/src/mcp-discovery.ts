@@ -68,6 +68,7 @@ export function createMcpDiscovery(
         { id: scope.owner_id, organization_id: scope.organization_id },
         scope.project_id,
         run.conversation_id,
+        "mcp",
       );
       const allowed = new Set(
         available

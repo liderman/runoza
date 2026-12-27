@@ -36,6 +36,8 @@ export function eligibleForFullAccess(tool: string, input: string) {
     }
   }
   switch (tool) {
+    case "skills_publish":
+      return true;
     case "skills_copy":
       try {
         return safeRelativePath(JSON.parse(input).destination);

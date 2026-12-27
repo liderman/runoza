@@ -1,5 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { skillDiff } from "./skill-diff.ts";
+import { SkillLibrary } from "./SkillLibrary.tsx";
 import { ExtensionsCatalog } from "./ExtensionsCatalog.tsx";
 import { useEffect, useState } from "react";
 import {
@@ -82,7 +83,7 @@ export function ExtensionsHub({
   const ru = locale === "ru",
     s = (ruText: string, en: string) => (ru ? ruText : en),
     guard = useNavigationGuard();
-  const [tab, setTab] = useState("catalog"),
+  const [tab, setTab] = useState("library"),
     [query, setQuery] = useState(""),
     [skills, setSkills] = useState<HubSkill[]>([]),
     [connections, setConnections] = useState<HubMcp[]>([]),
@@ -202,8 +203,8 @@ export function ExtensionsHub({
     }
   }
   useEffect(() => {
-    void act(load);
-  }, []);
+    if (tab !== "library") void act(async () => {});
+  }, [tab]);
   function editSkill(d: typeof blankSkill) {
     setBaseline(JSON.stringify(d));
     setSkill(d);
@@ -236,29 +237,32 @@ export function ExtensionsHub({
             )}
           </Text>
         </Flex>
-        <Button
-          view="action"
-          disabled={busy}
-          onClick={() =>
-            tab !== "mcp"
-              ? editSkill({ ...blankSkill })
-              : editMcp({ ...blankMcp })
-          }
-        >
-          {tab !== "mcp"
-            ? s("Создать скилл", "Create skill")
-            : s("Добавить MCP", "Add MCP")}
-        </Button>
+        {tab !== "library" && (
+          <Button
+            view="action"
+            disabled={busy}
+            onClick={() =>
+              tab !== "mcp"
+                ? editSkill({ ...blankSkill })
+                : editMcp({ ...blankMcp })
+            }
+          >
+            {tab !== "mcp"
+              ? s("Создать скилл", "Create skill")
+              : s("Добавить MCP", "Add MCP")}
+          </Button>
+        )}
       </Flex>
       <TabProvider value={tab} onUpdate={setTab}>
         <TabList>
-          <Tab value="catalog">{s("Обзор", "Overview")}</Tab>
+          <Tab value="library">{s("Каталог", "Catalog")}</Tab>
+          <Tab value="catalog">{s("Настройки", "Manage")}</Tab>
           <Tab value="skills">{s("Скиллы", "Skills")}</Tab>
           <Tab value="mcp">MCP</Tab>
         </TabList>
       </TabProvider>
       {!skill && !mcp && !credential && err}
-      {tab !== "catalog" && (
+      {tab !== "catalog" && tab !== "library" && (
         <TextInput
           value={query}
           onUpdate={setQuery}
@@ -269,7 +273,9 @@ export function ExtensionsHub({
           }}
         />
       )}
-      {tab === "catalog" ? (
+      {tab === "library" ? (
+        <SkillLibrary api={api} locale={locale} />
+      ) : tab === "catalog" ? (
         <ExtensionsCatalog
           api={api}
           locale={locale}

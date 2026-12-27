@@ -1,0 +1,73 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { resolve } from "node:path";
+import {
+  scanSkillDirectory,
+  searchableSkills,
+  type CatalogExtension,
+} from "@runoza/resources";
+import { searchQueryAllowed } from "@runoza/permissions";
+import {
+  localizedSkillDescription,
+  pinnedSkillContext,
+} from "@runoza/contracts";
+test("Every bundled skill has valid English metadata, belongs to a set, and can precede a web search", async () => {
+  const entries = await scanSkillDirectory(
+    resolve("packages/agent/src/skills"),
+    true,
+  );
+  const members = new Set(entries.flatMap((e) => e.members ?? []));
+  assert.equal(entries.filter((x) => x.members).length, 6);
+  assert.equal(members.size, 21);
+  for (const entry of entries) {
+    const candidate = { ...entry, source: "builtin" };
+    assert.match(localizedSkillDescription(candidate, "ru"), /[а-яё]/i);
+    assert.equal(
+      localizedSkillDescription({ ...candidate, source: "organization" }, "ru"),
+      entry.description,
+    );
+    if (!entry.doc) continue;
+    assert.ok(members.has(entry.key), entry.key);
+    assert.match(entry.name, /^[a-z0-9-]+$/);
+    assert.ok(entry.description.length <= 160, entry.key);
+    assert.equal(entry.doc.manifest.manualOnly, false);
+    assert.ok(
+      searchQueryAllowed(
+        "Python tomllib library added version",
+        "Search online for the first Python version with tomllib",
+        [{ tool: "skills_read", output: entry.doc.content }],
+      ),
+      entry.key,
+    );
+  }
+  assert.equal(
+    entries.some((e) => e.name === "captcha"),
+    false,
+  );
+});
+test("Only pinned metadata enters context and catalog search pages use relevance, likes and stable IDs", () => {
+  const items: CatalogExtension[] = Array.from({ length: 34 }, (_, i) => ({
+    id: String(i),
+    name: "code-" + i,
+    description: "review",
+    source: "builtin",
+    kind: "skill",
+    enabled: false,
+    pinned: i === 0,
+    available: i !== 33,
+    likes: i,
+    reason: null,
+    versionId: "v" + i,
+  }));
+  const prompt = pinnedSkillContext(items);
+  assert.match(prompt, /code-0/);
+  assert.doesNotMatch(prompt, /code-1/);
+  const first = searchableSkills(items, "review");
+  assert.equal(first.skills[0]?.id, "32");
+  assert.ok(!("versionId" in first.skills[0]!));
+  assert.equal(first.nextOffset, 20);
+  const second = searchableSkills(items, "review", 20);
+  assert.equal(second.skills.length, 13);
+  assert.equal(second.nextOffset, null);
+  assert.equal(searchableSkills(items, "code-24").skills[0]?.id, "24");
+});

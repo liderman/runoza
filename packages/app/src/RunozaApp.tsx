@@ -1,3 +1,4 @@
+import { SkillLibrary } from "./SkillLibrary.tsx";
 import { McpNetworkSettings } from "./McpNetworkSettings.tsx";
 import {
   CapabilitiesContext,
@@ -936,6 +937,13 @@ function RunozaAppContent({
                 { id: "features", title: t("flags") },
                 ...(session.user.systemAdmin
                   ? [
+                      {
+                        id: "skills",
+                        title:
+                          locale === "ru"
+                            ? "Скиллы и наборы"
+                            : "Skills and sets",
+                      },
                       { id: "sso", title: t("oidc") },
                       {
                         id: "permissions",
@@ -981,6 +989,9 @@ function RunozaAppContent({
               )}
               {settingsSection === "search" && session.user.systemAdmin && (
                 <SearchSettingsPanel api={api} locale={locale} />
+              )}
+              {settingsSection === "skills" && session.user.systemAdmin && (
+                <SkillLibrary api={api} locale={locale} defaults />
               )}
               {settingsSection === "mcp-network" &&
                 session.user.systemAdmin && (

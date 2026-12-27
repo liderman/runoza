@@ -1,0 +1,6 @@
+{
+  "name": "Browser and computer",
+  "description": "Work with live browser tabs and shared Mac windows using the tools available in this chat.",
+  "category": "Browser and computer",
+  "skills": ["runoza-browser", "runoza-computer"]
+}

@@ -84,6 +84,7 @@ export function buildAgentPrompt(input: {
   request?: string;
   structuredTools?: boolean;
   browserSkill?: boolean;
+  browserSkillHint?: boolean;
   nativeOnly?: boolean;
   windowTask?: boolean;
 }) {
@@ -110,7 +111,9 @@ export function buildAgentPrompt(input: {
         input.browserSkill === false && input.code
           ? "Embedded browser controls are unavailable. Never bypass site restrictions or human verification."
           : BROWSER_ACCESS_PROMPT +
-            (input.browserSkill ? "\n" + BROWSER_SKILL_HINT : ""),
+            (input.browserSkill && input.browserSkillHint !== false
+              ? "\n" + BROWSER_SKILL_HINT
+              : ""),
     },
     {
       id: "context",

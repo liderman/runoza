@@ -79,7 +79,13 @@ export interface ChatRun {
   model_journal_reason?: string | null;
   /** Immutable availability at run creation; not evidence of tool execution. */
   extensions?: {
-    skills: { id: string; name: string; version: number; preloaded: boolean }[];
+    skills: {
+      id: string;
+      name: string;
+      version: number;
+      preloaded: boolean;
+      pinned?: boolean;
+    }[];
     mcp: { id: string; name: string; preloadedToolCount: number }[];
   };
   main_steps?: number;

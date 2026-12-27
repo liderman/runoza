@@ -1,0 +1,6 @@
+{
+  "name": "Images",
+  "description": "Generate and edit images, inspect visual details, measure objects and apply precise scripted changes.",
+  "category": "Images",
+  "skills": ["image-creation", "visual-analysis", "image-processing"]
+}

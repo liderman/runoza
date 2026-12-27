@@ -296,7 +296,7 @@ export async function registerExtensionCatalog(
               owner_id: string;
               visibility: string;
               project_id: string | null;
-            }>`SELECT owner_id,visibility,project_id FROM skills WHERE id=${id}::uuid AND organization_id=${u.organization_id}::uuid FOR UPDATE`.execute(
+            }>`SELECT owner_id,visibility,project_id FROM skills WHERE NOT is_set AND id=${id}::uuid AND organization_id=${u.organization_id}::uuid FOR UPDATE`.execute(
               trx,
             )
           ).rows[0];

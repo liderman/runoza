@@ -397,6 +397,31 @@ body:has([role="listbox"], [role="menu"], [role="dialog"]) .desktop-titlebar {
   }
 }
 
+.skill-library,
+.skill-tile,
+.skill-filters > * {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.skill-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 305px), 1fr));
+  gap: var(--g-spacing-3);
+}
+.skill-tile {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-2);
+}
+.skill-tile-detail {
+  margin-top: auto;
+  padding-top: var(--g-spacing-2);
+  justify-content: space-between;
+}
+.skill-filters > * {
+  flex: 1 1 155px;
+}
 .skill-preview {
   white-space: pre-wrap;
   overflow-wrap: anywhere;

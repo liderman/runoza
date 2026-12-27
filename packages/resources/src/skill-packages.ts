@@ -46,6 +46,12 @@ export function parseSkillDocument(text: string) {
     content: match[2]!,
     manifest: {
       format: "agent-skills",
+      category:
+        typeof meta.category === "string"
+          ? meta.category.trim().slice(0, 64)
+          : "",
+      author:
+        typeof meta.author === "string" ? meta.author.trim().slice(0, 100) : "",
       name: meta.name,
       description: meta.description,
       license: typeof meta.license === "string" ? meta.license : null,

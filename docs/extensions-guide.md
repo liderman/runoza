@@ -5,15 +5,103 @@ workspace, depending on the extension and its configuration.
 
 ## Catalog, activation, and pinning
 
-In **Extensions → Overview**, find the package, enable it for your account, and pin it to
-load it up front. Organization policies take precedence over personal settings. Project
-extensions are available to project members. Local MCP requires the configured workspace on
-the associated device.
+Use **Extensions → Catalog** to browse the organization's skills and sets. Search by
+task, name or author. Filter by category, source, type, installation or likes. The default
+ranking counts one like per user and item. Removing a like updates that item's rank.
+A set groups individual skills. Open its members and read the instructions before installing.
 
-An enabled extension is searchable starting with the next request. Pinning preloads skill
-instructions or cached MCP schemas. Execution still follows the applicable permission policy.
-Invoke manual-only skills explicitly with `/`. Runóza reports when instructions or schemas
-exceed the context budget. Instruction token counts are estimates.
+**Administration → Skills and sets** controls automatic installation and pinning.
+These defaults apply to existing and new users. Individual choices override a set at the
+same level. Disabling one set leaves a shared member available through other installed
+sets. **Reset** restores inheritance. Turning off automatic installation leaves the entry
+discoverable. Organization restrictions in **Extensions → Manage** and the global skills
+feature switch still limit access. Project and conversation overrides retain their scopes.
+
+Pinning includes the skill's name, short description and exact version identifier in
+the agent context. Instructions load on demand. A manual slash command still supplies full
+instructions for that turn. Pinning MCP preloads cached tool schemas. No skill grants tool
+access. Project extensions require membership. Local MCP needs a workspace on its device.
+
+The six built-in sets are installed and pinned by default. Their 21 English skills cover
+office files (XLSX, PPTX, DOCX and PDF), software engineering, research, images,
+browser and computer operation, and data analysis. The office skills use workspace
+libraries without requiring desktop office software. Library availability and
+document fidelity still depend on the input format and environment. In particular,
+openpyxl preserves formulas but does not calculate them.
+
+### Sharing and agent tools
+
+Select **Publish skill** to share Markdown instructions under your account, or
+**Create set** to group previously published skills. The name, description, category,
+author, instructions and membership are visible within your organization. Personal and
+project skills remain separate. Use **Extensions → Skills** for personal or project
+instructions and version history. Avoid publishing private content.
+
+- `skills_search({query, offset})` finds installed and discoverable skills and sets.
+  Use an empty query to browse by likes. A page contains up to 20 results.
+- `skills_install({id, pin})` takes the catalog ID, enables the item for the current
+  user and returns version IDs usable in the same run. Pinning takes effect on subsequent
+  requests. Disabled members and manual-only skills are excluded from model invocation.
+- `skills_read({versionId})` loads a version. `run_skill({versionId, input})` delegates
+  directly. Both can use a pinned version ID without searching.
+- `skills_publish({name, description, category, content})` shares a skill when requested.
+  To share a set, replace `content` with `members`, an array of shared skill IDs.
+  Publication uses the action review flow. Full access permits autonomous publication.
+  Neither mutation tool is offered while planning.
+
+### Server directories
+
+Provide a list of absolute paths with `RUNOZA_SKILL_DIRECTORIES` on the API process.
+Separate paths with a colon on Unix or a semicolon on Windows. For Docker Compose,
+mount the directories read-only. For example, add this to a Compose override.
+
+```yaml
+services:
+  api:
+    environment:
+      RUNOZA_SKILL_DIRECTORIES: /catalog/team:/catalog/guides
+    volumes:
+      - ./team:/catalog/team:ro
+      - ./guides:/catalog/guides:ro
+```
+
+The API recursively scans each root on startup, at bootstrap and on
+**Administration → Skills and sets → Refresh catalog**. Use trusted, dedicated
+directories. The files are shared with all organizations on this installation.
+Symbolic links inside roots, hidden directories and node_modules are skipped.
+Keep skill names unique within each root. A minimal `team/weekly/SKILL.md` follows.
+
+```markdown
+---
+name: weekly-review
+description: Check a weekly report against source data.
+author: Operations team
+category: Reporting
+---
+Compare the reporting interval, units and totals with the source. List any differences.
+```
+
+A `team/SKILLSET.json` references skills by name within the same root.
+
+```json
+{
+  "name": "Operations",
+  "description": "Review recurring reports.",
+  "category": "Reporting",
+  "skills": ["weekly-review"]
+}
+```
+
+Server discovery imports Markdown instructions and set definitions. Use package import
+for supporting resources and scripts. Changes create new skill versions while retaining
+likes, preferences and stable IDs. Removing a file hides the entry after a successful
+scan. If a directory cannot be read or a manifest fails validation, the last successful
+server snapshot is retained. The API does not execute files during discovery.
+
+Migration `062_skill_library` adds source metadata, set membership, likes and defaults.
+Back up PostgreSQL before a downgrade. Rolling this migration back removes managed entries,
+sets, likes and their configuration. User-created individual skills and their versions
+remain. Restore the backup to recover all catalog settings.
 
 Each run stores a snapshot of the versions and manifest it used. In **Skills → Versions**,
 compare instructions and select an older version for your account. Runóza rechecks access on
@@ -49,7 +137,7 @@ See [run limits](chat.md#agent-limits) for step and time settings.
 The optional read-only researcher shares the creation limit and keeps its additional, narrower limits.
 
 Use `tools_search` for the current tool menu, `mcp_search` and `mcp_schema` for
-enabled external tools, and `skills_search` for enabled skills. In a skill manifest
+enabled external tools, and `skills_search` for the skills catalog. In a skill manifest
 `allowed-tools` accepts a YAML list or names separated by spaces or commas.
 Matching tools are highlighted in the skill context. For MCP, prefer
 `mcp__connection__tool` or `connectionId:tool`. Pinning supplies available schemas

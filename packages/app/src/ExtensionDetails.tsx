@@ -63,8 +63,12 @@ export function ExtensionDetails({
         <Label size="s">
           {item.kind === "skill"
             ? ru
-              ? "Установлено"
-              : "Installed"
+              ? item.enabled
+                ? "Установлено"
+                : "В каталоге"
+              : item.enabled
+                ? "Installed"
+                : "In catalog"
             : ru
               ? "Подключение настроено"
               : "Connection configured"}

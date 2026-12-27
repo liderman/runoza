@@ -294,8 +294,8 @@ export function ExtensionsCatalog({
                                 )
                             : x.pinned
                               ? s(
-                                  "Инструкции загружаются заранее",
-                                  "Instructions are preloaded",
+                                  "Имя и описание добавляются в контекст",
+                                  "Name and description are included in context",
                                 )
                               : s(
                                   "Доступен через / и поиск агента",

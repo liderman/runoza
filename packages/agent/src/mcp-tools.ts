@@ -93,6 +93,7 @@ export async function mcpConfig(
     { id: row.owner_id, organization_id: row.organization_id },
     row.project_id,
     row.conversation_id,
+    "mcp",
   );
   if (
     !current.some(

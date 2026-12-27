@@ -1,3 +1,4 @@
+import { syncOrganizations } from "@runoza/resources";
 import { initializeTelemetry } from "@runoza/telemetry";
 import { registerWebRoutes } from "./web-routes.ts";
 import { loadConfig, loadAuthConfig, logEvent } from "@runoza/config";
@@ -55,6 +56,7 @@ async function main() {
   });
   try {
     await assertSchema(db);
+    await syncOrganizations(db);
     await app.listen({ host: config.host, port: config.port });
   } catch {
     await close();

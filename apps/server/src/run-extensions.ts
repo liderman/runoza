@@ -33,6 +33,7 @@ export function runExtensionsSnapshot(
               name: s.name,
               version: s.version,
               preloaded: s.loaded === true,
+              ...(s.pinned === true ? { pinned: true } : {}),
             },
           ]
         : [],

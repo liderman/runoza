@@ -1,0 +1,6 @@
+{
+  "name": "Office documents",
+  "description": "Create, inspect and edit spreadsheets, presentations, Word documents and PDFs without installing a desktop office suite.",
+  "category": "Office documents",
+  "skills": ["xlsx", "pptx", "docx", "pdf"]
+}

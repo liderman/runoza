@@ -67,6 +67,7 @@ export function deviceScope(text: string, connected: boolean, shared?: Access) {
 
 export async function deviceInstructions(
   scope: ReturnType<typeof deviceScope>,
+  pinned = true,
 ) {
   const access = scope.computer;
   if (!access) return "";
@@ -87,11 +88,13 @@ export async function deviceInstructions(
     " " +
     visual +
     "\n" +
-    (scope.nativeOnly
-      ? await computerSkillText()
-      : "For native controls load skills_read with versionId " +
-        COMPUTER_SKILL_ID +
-        ". Use computer_* for apps, browser_* for embedded web pages. Never transfer references between them.")
+    (!pinned
+      ? "Use the available computer tools only within the shared windows."
+      : scope.nativeOnly
+        ? await computerSkillText()
+        : "For native controls load skills_read with versionId " +
+          COMPUTER_SKILL_ID +
+          ". Use computer_* for apps, browser_* for embedded web pages. Never transfer references between them.")
   );
 }
 
