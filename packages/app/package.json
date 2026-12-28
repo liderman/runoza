@@ -12,7 +12,8 @@
   },
   "dependencies": {
     "@bem-react/classname": "1.8.0",
-    "@gravity-ui/aikit": "3.4.0",
+    "@diplodoc/transform": "5.0.5",
+    "@gravity-ui/aikit": "3.21.1",
     "@gravity-ui/i18n": "1.8.0",
     "@gravity-ui/icons": "2.23.1",
     "@gravity-ui/navigation": "8.0.0",

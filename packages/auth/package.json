@@ -19,11 +19,11 @@
     }
   },
   "dependencies": {
-    "@better-auth/core": "1.7.22",
-    "@better-auth/sso": "1.7.22",
+    "@better-auth/core": "1.7.32",
+    "@better-auth/sso": "1.7.32",
     "@node-rs/argon2": "2.2.2",
     "@runoza/db": "0.0.0",
-    "better-auth": "1.7.22",
+    "better-auth": "1.7.32",
     "zod": "4.6.7"
   }
 }

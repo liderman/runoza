@@ -253,3 +253,33 @@ test("web opens HTML in a sandbox in a separate tab", async () => {
     vi.unstubAllGlobals();
   }
 });
+
+test("answer Markdown preserves formatting without author-supplied HTML or styles", () => {
+  const part: AnswerPart = {
+    type: "runoza-answer",
+    data: {
+      text: '**Formatted**\n\n[Notes](notes.txt){style="color:red"}\n\n<span style="color:red">raw</span>\n\n![External](https://example.test/map.png)',
+      message,
+      location,
+      ru: false,
+      onCitation: vi.fn(),
+    },
+  };
+  const view = render(
+    <ThemeProvider theme="dark">
+      <AnswerText part={part} />
+    </ThemeProvider>,
+  );
+  expect(view.container.querySelector("strong")?.textContent).toBe("Formatted");
+  expect(screen.getByRole("link", { name: "Notes" }).getAttribute("href")).toBe(
+    "notes.txt",
+  );
+  expect(view.container.textContent).toContain(
+    '<span style="color:red">raw</span>',
+  );
+  expect(
+    view.container.querySelector(
+      "a[style], span[style], style, img, iframe, svg",
+    ),
+  ).toBeNull();
+});

@@ -1,3 +1,4 @@
+import { markdownOptions } from "./markdown.ts";
 import { isHtml, useHtmlPreview } from "./HtmlPreview.tsx";
 import {
   useEffect,
@@ -299,12 +300,12 @@ const marker = "#runoza-image-";
 // Let the Markdown parser distinguish images from examples in code and escaped
 // text. The renderer never issues an image request to a model-provided URL.
 const transform: ComponentProps<typeof MarkdownRenderer>["transformOptions"] = {
-  html: false,
+  ...markdownOptions,
   plugins: [
     (md) => {
       md.renderer.rules.image = (tokens, index) => {
         const token = tokens[index]!,
-          raw = token.attrGet("src") ?? "";
+          raw = String(token.attrGet("src") ?? "");
         const path = localPath(raw);
         const label = md.utils.escapeHtml(
           token.children?.map((child) => child.content).join("") ||

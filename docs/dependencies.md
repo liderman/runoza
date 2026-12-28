@@ -53,13 +53,13 @@ See [pre-release checks](release-checklist.md). MPL-2.0 is found in @bem-react/c
 
 ### Desktop
 
-Check installed versions with `npm ls electron node-pty @electron/packager @electron/rebuild --depth=0`.
+Check installed versions with `npm ls electron node-pty @electron/packager node-gyp --depth=0`.
 Review Electron's bundled Chromium notices and run `npm run licenses` for the current lockfile.
 See the [desktop guide](desktop.md) for platform limitations.
 
 ### Recovery and Expansion (29–36)
 
-- `@modelcontextprotocol/client` **2.4.0**, Apache-2.0 is the official stable SDK v2; HTTP transport with DNS pinning and OAuth PKCE, permanent stdio sessions in executor.
+- `@modelcontextprotocol/client` **2.6.0**, Apache-2.0 is the official stable SDK v2; HTTP transport with DNS pinning and OAuth PKCE, permanent stdio sessions in executor.
 - `yaml` **2.9.1**, ISC - limited parsing frontmatter SKILL.md.
 - `fflate` **0.8.3**, MIT - ZIP with a limitation of actually unpacked data.
 - `smol-toml` **1.9.1**, BSD-3-Clause - proprietary config.toml and explicit config import.

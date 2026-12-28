@@ -1,3 +1,4 @@
+import { markdownOptions } from "./markdown.ts";
 import type { ComponentProps } from "react";
 import { MarkdownRenderer } from "@gravity-ui/aikit";
 import { Flex, Text, Label, Link } from "@gravity-ui/uikit";
@@ -16,12 +17,12 @@ type MarkdownOptions = NonNullable<
   ComponentProps<typeof MarkdownRenderer>["transformOptions"]
 >;
 const transform: MarkdownOptions = {
-  html: false,
+  ...markdownOptions,
   plugins: [
     (md) => {
       md.renderer.rules.image = (tokens, index) =>
         md.utils.escapeHtml(
-          tokens[index]?.content || tokens[index]?.attrGet("src") || "",
+          String(tokens[index]?.content || tokens[index]?.attrGet("src") || ""),
         );
       const original = md.validateLink;
       md.validateLink = (href) => /^https?:\/\//i.test(href) && original(href);
@@ -84,7 +85,7 @@ function linkedDocument({ files, url }: ResourceLinks): MarkdownOptions {
             let preview: string | undefined;
             for (const child of token.children ?? []) {
               if (child.type === "link_open") {
-                const path = member(child.attrGet("href") ?? "");
+                const path = member(String(child.attrGet("href") ?? ""));
                 if (!path) continue;
                 if (url) child.attrSet("href", url(path));
                 else {

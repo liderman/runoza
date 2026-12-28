@@ -1,3 +1,4 @@
+import { markdownOptions } from "./markdown.ts";
 import { AgentActivity, AgentRoster, isAgent } from "./AgentActivity.tsx";
 import { skippedCheck } from "@runoza/contracts";
 import { Disclosure, Icon, Text } from "@gravity-ui/uikit";
@@ -470,7 +471,7 @@ function WorkDetails({
           <MarkdownRenderer
             key={part.id}
             content={part.type === "text" ? part.data.text : part.data.content}
-            transformOptions={{ html: false }}
+            transformOptions={markdownOptions}
             openLinksInNewTab
           />
         ),
@@ -582,7 +583,7 @@ function ThoughtPart({ part }: { part: TMessageContent }) {
         },
       ]}
       defaultExpanded={false}
-      transformOptions={{ html: false }}
+      transformOptions={markdownOptions}
       renderSummary={() => <span>{data.title}</span>}
     />
   );

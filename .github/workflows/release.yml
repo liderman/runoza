@@ -67,13 +67,12 @@ jobs:
           architecture: ${{ matrix.arch }}
           cache: npm
       - run: node -e "if (process.arch !== process.env.ARCH) throw Error(process.arch)"
-      - run: npm install --global npm@11.6.2 --ignore-scripts --no-audit --no-fund
       - run: npm ci --ignore-scripts
       - name: Rebuild node-pty for the locked Electron ABI
         shell: bash
         run: |
           electron_version=$(node -p "require('electron/package.json').version")
-          npm exec -- electron-rebuild -f -w node-pty -v "$electron_version"
+          npm exec -- node-gyp rebuild --directory=node_modules/node-pty --target="$electron_version" --dist-url=https://www.electronjs.org/headers --devdir="$PWD/work/electron-gyp"
           node node_modules/node-pty/scripts/post-install.js
       - run: npm run package:desktop
       - name: Archive macOS or Linux application

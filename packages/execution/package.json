@@ -15,10 +15,10 @@
     }
   },
   "dependencies": {
-    "@modelcontextprotocol/client": "2.4.0",
+    "@modelcontextprotocol/client": "2.6.0",
     "@runoza/auth": "0.0.0",
     "@runoza/db": "0.0.0",
     "@runoza/telemetry": "0.0.0",
-    "ws": "8.22.2"
+    "ws": "8.23.4"
   }
 }

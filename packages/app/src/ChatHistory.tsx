@@ -1,3 +1,4 @@
+import { markdownOptions } from "./markdown.ts";
 import {
   AnswerFiles,
   ChatAttachment,
@@ -43,7 +44,7 @@ type HistoryMessage = TChatMessage<ActionPart> & {
   original: ChatMessage;
   run?: ChatRun;
 };
-export const historyTransformOptions = { html: false };
+export const historyTransformOptions = markdownOptions;
 const registry = {
   ...transcriptRegistry,
   "runoza-answer": { component: AnswerText },

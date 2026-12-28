@@ -1,19 +1,36 @@
-# Security of current upstream delivery
+# Dependency security
 
-Runoza uses ready-made PostgreSQL, Open Terminal, Node and RustFS. Own backport patches and
-library reassemblies are excluded from the work path, npm overrides and node_modules editing are
-removed. [Supply and results](../upstream-delivery.md).
+Runóza uses published upstream packages, a committed npm lockfile and image digests.
+Update the parent package first. Refresh its transitive dependencies within supported
+ranges. Keep upstream code intact and avoid npm overrides or locally patched releases.
 
-Historical npm audit snapshot: **0 Critical, 6 High, 6 Moderate** (November 15, 2026, full lockfile).
-Production audit (`--omit=dev`): 0 Critical, 6 High, 3 Moderate. High remain in the upstream
-Markdown/CSS chain; they are not declared fixed or inapplicable. Details in
-[upstream-npm.json](upstream-npm.json). Update compatible releases; in the absence of a fix,
-document risk rather than release our own fork.
+## 1.7.1 review
 
-Audit exceptions apply to the specific image digest and execution profile. Before release,
-repeat the exact image scan and separately check the applicability of the findings. Store local
-logs and installation inventory in `work/`.
+- The server image uses the official Node.js 24.24.0 binary and the nonroot Debian 13
+  Distroless C++ runtime. The builder retains npm. The API, worker and migration image
+  ships without the package manager or a shell. Use Node for in-container diagnostics.
+- The production npm audit of the API, worker and migration workspaces returned zero
+  findings on 2026-12-28. The full lockfile still includes the Cheerio and CSS trees
+  required by Diplodoc Transform 5.0.5. npm reports 13 high and one moderate affected
+  packages, including parent packages. No supported dependency update cleared those
+  chains at review time. Recheck new releases of AIKit and Transform.
+- Runóza's chat and skill Markdown options disallow raw HTML and general Markdown
+  attributes. The HTML sanitizer drops styles and skips Diplodoc's CSS preprocessing
+  step that loads content into Cheerio. Keep HTML sanitization enabled. Verify links,
+  code, images, tables and skill documents when updating the renderer.
+- The Debian 13 runtime scan flags [CVE-2026-146838](https://security-tracker.debian.org/tracker/CVE-2026-146838)
+  in glibc. Debian had no stable fix at review time. Runóza does not configure the
+  affected locale. Refresh the runtime digest when an upstream fix ships.
 
-Access control, isolation of work folders, prohibition of internal network assignments,
-migration verification and backup/restore remain the responsibilities of Runoza. Updating the
-image or execution profile requires a recheck of compatibility.
+## Release checks
+
+CI audits the full lockfile for critical findings and checks production server
+workspaces for high and critical findings. It also scans the built image with
+Trivy and reports all high and critical findings. Critical findings and high
+findings with an available fix block the image check.
+
+Scan both published image architectures before deployment and review remaining
+findings against the actual execution profile. Check the PostgreSQL, Open Terminal
+and RustFS images separately when updating those services. Keep raw reports in
+ignored `work/`. See [deployment and services](../upstream-delivery.md) and the
+[release checklist](../release-checklist.md).

@@ -73,7 +73,7 @@ The separate absolute profile path keeps test connections and folder grants away
 ```bash
 node node_modules/electron/install.js
 electron_version=$(node -p "require('electron/package.json').version")
-npm exec -- electron-rebuild -f -w node-pty -v "$electron_version"
+npm exec -- node-gyp rebuild --directory=node_modules/node-pty --target="$electron_version" --dist-url=https://www.electronjs.org/headers --devdir="$PWD/work/electron-gyp"
 node node_modules/node-pty/scripts/post-install.js
 npm run build
 mkdir -p work/dev/profile
