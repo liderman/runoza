@@ -16,6 +16,8 @@ A system administrator connects an API and selects the models available to the o
 
 **To replace a key**, choose **Edit**, enter the new key and save. Leaving it blank at the same URL keeps the encrypted key. Changing the URL requires entering the key again. Saving with the no-authentication option clears the old key. The box starts unchecked each time you open the form. Leave the key blank to retain the current setup at the same address. To suspend all models on the connection, clear **Enabled** and save. Model settings are retained. Even a disabled connection can still receive catalog requests. The count on its card shows how many models are enabled, including image-only models.
 
+Runóza identifies model and catalog requests using `User-Agent` with the value `Runoza (+https://runoza.app)`. Direct OpenRouter requests also include `HTTP-Referer` set to `https://runoza.app` and `X-OpenRouter-Title` set to `Runoza`. OpenRouter can aggregate usage across installations on a [public app page](https://openrouter.ai/docs/app-attribution). These headers contain no installation URL, user name or conversation ID. A proxy controls which headers reach its upstream provider.
+
 ## Curate the catalog
 
 Open **Settings → Models**. Opening this section refreshes missing catalogs and those older than 24 hours. Select **Refresh** next to a provider to update immediately. If discovery fails, the previous catalog remains available. A refresh preserves previous IDs, enabled states and manual settings. New models start disabled.

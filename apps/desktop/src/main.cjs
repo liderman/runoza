@@ -417,8 +417,10 @@ app.whenReady().then(async () => {
       if (/^https?:/.test(url)) void shell.openExternal(url);
     }
   });
-  session.defaultSession.setPermissionRequestHandler(
-    (_wc, _permission, callback) => callback(false),
+  require("./clipboard-permission.cjs").configureClipboard(
+    session.defaultSession,
+    win.webContents,
+    () => config.server,
   );
   ipcMain.handle("desktop:status", (e) => {
     if (

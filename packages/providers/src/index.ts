@@ -1,3 +1,4 @@
+import { providerHeaders } from "./identity.ts";
 import { extendImageCatalog, boundedJson } from "./image-catalog.ts";
 import { addMessageTimes } from "./message-times.ts";
 export { addMessageTimes };
@@ -96,7 +97,7 @@ export function validateEndpoint(base: string, kind: string) {
 export async function discoverCatalog(c: Connection) {
   try {
     const r = await fetch(c.base_url + "/models", {
-      headers: c.key ? { authorization: "Bearer " + c.key } : {},
+      headers: providerHeaders(c),
       redirect: "error",
       signal: AbortSignal.timeout(15000),
     });

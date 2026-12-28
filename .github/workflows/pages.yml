@@ -8,6 +8,8 @@ on:
       - "docs/releases.md"
       - "README.md"
       - "packages/ui/src/assets/runoza-mark.png"
+      - "apps/web/public/favicon.ico"
+      - "apps/web/public/apple-touch-icon.png"
       - ".nvmrc"
       - ".github/workflows/pages.yml"
   workflow_dispatch:

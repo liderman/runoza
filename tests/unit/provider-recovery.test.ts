@@ -15,6 +15,8 @@ test("standalone calls retry transient errors and discard incomplete structured 
       let calls = 0;
       const controller = new AbortController();
       const server = createServer((req, res) => {
+        assert.match(req.headers["user-agent"] ?? "", /^Runoza /);
+        assert.equal(req.headers["http-referer"], undefined);
         req.resume();
         calls++;
         if (scenario === "connection" && calls === 1)

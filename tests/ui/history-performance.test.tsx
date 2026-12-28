@@ -301,7 +301,7 @@ test("stable history actions use the latest committed callback and respect read-
   expect((button as HTMLButtonElement).disabled).toBe(true);
 });
 
-test("long requests can expand without changing the original copy/edit content", () => {
+test("long requests can expand without changing the original copy/edit content", async () => {
   vi.stubGlobal(
     "ResizeObserver",
     class {
@@ -314,6 +314,13 @@ test("long requests can expand without changing the original copy/edit content",
   snapshot.runs = [];
   snapshot.messages[0]!.content =
     "Long request. ".repeat(100) + "END OF REQUEST";
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  vi.stubGlobal(
+    "navigator",
+    Object.assign(Object.create(window.navigator), {
+      clipboard: { writeText },
+    }),
+  );
   const edit = vi.fn();
   render(
     <ThemeProvider theme="dark">
@@ -337,6 +344,31 @@ test("long requests can expand without changing the original copy/edit content",
     </ThemeProvider>,
   );
   expect(screen.queryByText(/END OF REQUEST/)).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Copy Markdown" }));
+  expect(await screen.findByRole("button", { name: "Copied" })).toBeTruthy();
+  expect(writeText).toHaveBeenCalledWith(snapshot.messages[0]!.content);
+  const old = Object.getOwnPropertyDescriptor(document, "execCommand");
+  let fallback = "";
+  Object.defineProperty(document, "execCommand", {
+    configurable: true,
+    value: (cmd: string) => {
+      if (cmd !== "copy") return false;
+      fallback = (
+        document.querySelector("body > textarea") as HTMLTextAreaElement
+      ).value;
+      return true;
+    },
+  });
+  try {
+    writeText.mockRejectedValueOnce(new Error("not available"));
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Copied" }));
+    });
+    expect(fallback).toBe(snapshot.messages[0]!.content);
+  } finally {
+    if (old) Object.defineProperty(document, "execCommand", old);
+    else Reflect.deleteProperty(document, "execCommand");
+  }
   fireEvent.click(screen.getByRole("button", { name: "Expand request" }));
   expect(screen.getByText(/END OF REQUEST/)).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Collapse request" }));

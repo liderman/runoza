@@ -23,9 +23,15 @@ export default defineConfig({
   trailingSlash: "always",
   integrations: [
     {
-      name: "site-licenses",
+      name: "site-assets",
       hooks: {
         "astro:build:done": ({ dir }) => {
+          for (const name of ["favicon.ico", "apple-touch-icon.png"]) {
+            copyFileSync(
+              new URL("../apps/web/public/" + name, import.meta.url),
+              new URL(name, dir),
+            );
+          }
           for (const dependency of [
             "@fontsource-variable/inter",
             "@fontsource-variable/manrope",

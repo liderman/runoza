@@ -197,6 +197,9 @@ export const chatDictionaries = {
     loading: "Loading…",
     error: "The request failed. Please try again.",
     copy: "Copy",
+    copyMarkdown: "Copy Markdown",
+    COPY_FAILED:
+      "Could not copy the message. Select the text and use the system Copy command.",
     copied: "Copied",
     disclaimer: "AI can make mistakes. Verify important information.",
     configure: "Configure providers",
@@ -499,6 +502,9 @@ export const chatDictionaries = {
     loading: "Загрузка…",
     error: "Не удалось выполнить запрос. Попробуйте снова.",
     copy: "Скопировать",
+    copyMarkdown: "Копировать Markdown",
+    COPY_FAILED:
+      "Не удалось скопировать сообщение. Выделите текст и используйте системную команду «Копировать».",
     copied: "Скопировано",
     disclaimer: "ИИ может ошибаться. Проверяйте важную информацию.",
     configure: "Настроить провайдеров",

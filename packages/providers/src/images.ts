@@ -1,3 +1,4 @@
+import { providerHeaders } from "./identity.ts";
 import type { Connection } from "./index.ts";
 import { boundedJson } from "./image-catalog.ts";
 
@@ -117,7 +118,7 @@ export async function requestImage(
         ...(typeof body === "string"
           ? { "content-type": "application/json" }
           : {}),
-        ...(c.key ? { authorization: "Bearer " + c.key } : {}),
+        ...providerHeaders(c),
       },
     });
     if (!res.ok) {

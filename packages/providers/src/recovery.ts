@@ -1,3 +1,4 @@
+import { providerIdentity } from "./identity.ts";
 import { randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 import {
@@ -265,6 +266,7 @@ export function managedStream(
                   : "BROWSER_TOOL_REQUIRED";
         const raw = streamSimple(model, ctx, {
           ...options,
+          identity: providerIdentity(model.baseUrl),
           signal,
           maxRetries: 0,
           onPayload: async (payload, m) => {

@@ -51,7 +51,8 @@ const visible = features
     <title>{title}</title>
     <meta name="description" content={description} />
     <meta name="theme-color" content="#f9fbfa" />
-    <link rel="icon" href="/mark.png" />
+    <link rel="icon" href="/mark.png" type="image/png" sizes="192x192" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="canonical" href={new URL(base + page, Astro.site)} />
     {languages.map((code) => (
       <link

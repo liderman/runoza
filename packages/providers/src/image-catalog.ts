@@ -1,3 +1,4 @@
+import { providerHeaders } from "./identity.ts";
 import type { Connection } from "./index.ts";
 
 type Fields = Record<string, unknown>;
@@ -135,7 +136,7 @@ export async function extendImageCatalog(c: Connection, models: unknown[]) {
     const response = await fetch(
       c.base_url + (router ? "/images/models" : "/model/info"),
       {
-        headers: c.key ? { authorization: "Bearer " + c.key } : {},
+        headers: providerHeaders(c),
         redirect: "error",
         signal: AbortSignal.timeout(6000),
       },

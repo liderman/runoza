@@ -1032,7 +1032,7 @@ export function ChatWorkspace({
     void send("", parentId);
   });
   const historySource = useEventCallback(openSource);
-  const historyError = useEventCallback(() => setError("error"));
+  const historyError = useEventCallback(() => setError("COPY_FAILED"));
   const dismissRunError = useEventCallback((runId: string) => {
     void action(async () => {
       await api.request("/runs/" + runId + "/dismiss-error", "POST");

@@ -8,6 +8,54 @@ import { observeWorkspace } from "../../packages/agent/src/change-journal.ts";
 import { FakeExecutor } from "@runoza/execution";
 const require = createRequire(import.meta.url);
 const { createHost } = require("../../apps/desktop/src/host.cjs");
+test("clipboard writes are limited to the configured main document, never reads or browser panels", () => {
+  const {
+    configureClipboard,
+  } = require("../../apps/desktop/src/clipboard-permission.cjs");
+  const server = "https://app.example";
+  const contents = {
+    mainFrame: { url: server + "/chat" },
+    isDestroyed: () => false,
+  };
+  let check: Function, request: Function;
+  configureClipboard(
+    {
+      setPermissionCheckHandler: (fn: Function) => {
+        check = fn;
+      },
+      setPermissionRequestHandler: (fn: Function) => {
+        request = fn;
+      },
+    },
+    contents,
+    () => server,
+  );
+  const write = "clipboard-sanitized-write";
+  for (const [sender, perm, main, url, want] of [
+    [contents, write, true, server + "/chat", true],
+    [contents, "clipboard-read", true, server, false],
+    [contents, "media", true, server, false],
+    [{}, write, true, server, false],
+    [contents, write, false, server, false],
+    [contents, write, true, server + ".invalid", false],
+    [contents, write, true, "file:///index.html", false],
+    [contents, write, true, undefined, false],
+  ] as const) {
+    const details = { isMainFrame: main, requestingUrl: url };
+    assert.equal(check!(sender, perm, server, details), want);
+    let result;
+    request!(sender, perm, (allowed: boolean) => (result = allowed), details);
+    assert.equal(result, want);
+  }
+  contents.mainFrame.url = "https://other.invalid";
+  assert.equal(
+    check!(contents, write, server, {
+      isMainFrame: true,
+      requestingUrl: server,
+    }),
+    false,
+  );
+});
 const proxyPath = "../../deploy/compose/egress-proxy.mjs";
 test("desktop batches shell observation without transferring file contents", async () => {
   const root = await mkdtemp(join(tmpdir(), "runoza-observe-"));

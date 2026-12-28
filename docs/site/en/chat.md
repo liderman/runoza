@@ -23,7 +23,7 @@ While the agent works, send a clarification such as “Flag contracts with no en
 
 ## Compare answers
 
-Hover over a message or Tab to its actions. For long prompts choose **Expand request** to read the full text. Copy Markdown, expand run details or choose how to proceed.
+Hover over a message or Tab to its actions. For long prompts choose **Expand request** to read the full text. **Copy Markdown** copies the entire original message, including a collapsed prompt. A check mark confirms the copy. The copy button inside a code block copies only that block.
 
 | Action | Result |
 | --- | --- |

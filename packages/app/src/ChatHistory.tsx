@@ -10,6 +10,7 @@ import { memo, useMemo, useRef, useState } from "react";
 import { MessageList, type TChatMessage } from "@gravity-ui/aikit";
 import {
   Button,
+  CopyToClipboard,
   Disclosure,
   Flex,
   Icon,
@@ -18,6 +19,7 @@ import {
 } from "@gravity-ui/uikit";
 import {
   Copy,
+  Check,
   BranchesRight,
   Pencil,
   ArrowRotateLeft,
@@ -87,7 +89,6 @@ export const ChatHistory = memo(function ChatHistory({
   onContinue,
   onDismissError,
 }: Props) {
-  const [copied, setCopied] = useState<string | null>(null);
   const [expandedPrompts, setExpandedPrompts] = useState<Set<string>>(
     () => new Set(),
   );
@@ -156,7 +157,6 @@ export const ChatHistory = memo(function ChatHistory({
       string,
       {
         environment: object;
-        copied: boolean;
         promptExpanded: boolean;
         versions: ChatRun[];
         message: HistoryMessage;
@@ -204,7 +204,6 @@ export const ChatHistory = memo(function ChatHistory({
       if (
         prior &&
         prior.environment === environment &&
-        prior.copied === (copied === m.id) &&
         prior.promptExpanded === expandedPrompts.has(m.id) &&
         prior.message.original === m &&
         prior.message.run === run &&
@@ -293,37 +292,30 @@ export const ChatHistory = memo(function ChatHistory({
           >
             {timestamp}
           </Text>,
-          <Button
+          <CopyToClipboard
             key="copy"
-            size="s"
-            view="flat"
-            aria-label={
-              copied === m.id
-                ? locale === "ru"
-                  ? "Скопировано"
-                  : "Copied"
-                : locale === "ru"
-                  ? "Копировать Markdown"
-                  : "Copy Markdown"
-            }
-            title={
-              copied === m.id
-                ? locale === "ru"
-                  ? "Скопировано"
-                  : "Copied"
-                : locale === "ru"
-                  ? "Копировать Markdown"
-                  : "Copy Markdown"
-            }
-            onClick={() => {
-              void navigator.clipboard
-                .writeText(m.content)
-                .then(() => setCopied(m.id))
-                .catch(() => onError());
+            text={m.content}
+            timeout={1600}
+            onCopy={(_, success) => {
+              if (!success) onError();
             }}
           >
-            <Icon data={Copy} />
-          </Button>,
+            {(status) => {
+              const copied = status === "success";
+              const label = copied ? t("copied") : t("copyMarkdown");
+              return (
+                <Button
+                  size="s"
+                  view="flat"
+                  aria-label={label}
+                  title={label}
+                  disabled={!m.content}
+                >
+                  <Icon data={copied ? Check : Copy} />
+                </Button>
+              );
+            }}
+          </CopyToClipboard>,
           <Button
             key="fork"
             size="s"
@@ -428,7 +420,6 @@ export const ChatHistory = memo(function ChatHistory({
       }
       next.set(m.id, {
         environment,
-        copied: copied === m.id,
         promptExpanded: expandedPrompts.has(m.id),
         versions,
         message,
@@ -437,7 +428,7 @@ export const ChatHistory = memo(function ChatHistory({
     });
     cache.current = next;
     return result;
-  }, [snapshot, environment, copied, expandedPrompts]);
+  }, [snapshot, environment, expandedPrompts]);
   const latest = useMemo(() => {
     const ids = new Map<string, string>();
     for (const { original } of messages)

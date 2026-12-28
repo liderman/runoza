@@ -17,6 +17,9 @@ try {
   }
   for (const copy of Object.values(locales))
     assert.deepEqual(schema(copy), schema(locales.en));
+  for (const icon of ["favicon.ico", "apple-touch-icon.png", "mark.png"]) {
+    assert.ok(existsSync(join("dist", icon)), "Missing " + icon);
+  }
   const page = await browser.newPage({ reducedMotion: "reduce" });
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
