@@ -1,3 +1,4 @@
+import { skillCategory } from "@runoza/contracts";
 import { sql, type Database } from "@runoza/db";
 import { fail, type Identity } from "@runoza/auth";
 import { projectAccess } from "./index.ts";
@@ -233,7 +234,7 @@ export async function extensionCatalog(
             owned: s.owner_id === u.id,
             ...install(s),
             isSet: s.is_set,
-            category: s.category,
+            category: skillCategory(s.category),
             author: s.author,
             ...(library
               ? { likes: s.likes, liked: s.liked, members: s.members }

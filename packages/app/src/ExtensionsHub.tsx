@@ -1,6 +1,7 @@
 import { extensionHelp } from "./extension-help.ts";
 import { useQueryClient } from "@tanstack/react-query";
 import { skillDiff } from "./skill-diff.ts";
+import { SkillPublicationDialog } from "./SkillPublicationDialog.tsx";
 import { SkillLibrary } from "./SkillLibrary.tsx";
 import { ExtensionsCatalog } from "./ExtensionsCatalog.tsx";
 import { useEffect, useState } from "react";
@@ -85,6 +86,7 @@ export function ExtensionsHub({
   const ru = locale === "ru",
     s = (ruText: string, en: string) => (ru ? ruText : en),
     guard = useNavigationGuard();
+  const [replace, setReplace] = useState<HubSkill | null>(null);
   const [tab, setTab] = useState("library"),
     [query, setQuery] = useState(""),
     [skills, setSkills] = useState<HubSkill[]>([]),
@@ -150,6 +152,7 @@ export function ExtensionsHub({
     return () => controller.abort();
   }, [view?.id, version, compare]);
 
+  const library = tab === "library" || tab === "sets";
   const draft = skill ?? mcp;
   useDirtyGuard(
     Boolean((draft && JSON.stringify(draft) !== baseline) || token),
@@ -205,7 +208,7 @@ export function ExtensionsHub({
     }
   }
   useEffect(() => {
-    if (tab !== "library") void act(async () => {});
+    if (!library) void act(async () => {});
   }, [tab]);
   function editSkill(d: typeof blankSkill) {
     setBaseline(JSON.stringify(d));
@@ -240,7 +243,7 @@ export function ExtensionsHub({
             )}
           </Text>
         </Flex>
-        {tab !== "library" && (
+        {!library && (
           <Button
             view="action"
             disabled={busy}
@@ -256,16 +259,36 @@ export function ExtensionsHub({
           </Button>
         )}
       </Flex>
-      <TabProvider value={tab} onUpdate={setTab}>
-        <TabList>
-          <Tab value="library">{s("Каталог", "Catalog")}</Tab>
-          <Tab value="catalog">{s("Настройки", "Manage")}</Tab>
-          <Tab value="skills">{s("Скиллы", "Skills")}</Tab>
-          <Tab value="mcp">MCP</Tab>
-        </TabList>
-      </TabProvider>
+      {replace && (
+        <SkillPublicationDialog
+          replace={replace}
+          set={false}
+          locale={locale}
+          api={api}
+          items={[]}
+          onClose={() => setReplace(null)}
+          onPublish={() => {
+            setReplace(null);
+            void act(async () => {});
+          }}
+        />
+      )}
+      <div className="skill-tabs">
+        <TabProvider
+          value={tab}
+          onUpdate={(value) => guard.navigate(() => setTab(value))}
+        >
+          <TabList>
+            <Tab value="library">{s("Навыки", "Skills")}</Tab>
+            <Tab value="sets">{s("Наборы навыков", "Skill sets")}</Tab>
+            <Tab value="catalog">{s("Настройки", "Manage")}</Tab>
+            <Tab value="skills">{s("Версии", "Versions")}</Tab>
+            <Tab value="mcp">MCP</Tab>
+          </TabList>
+        </TabProvider>
+      </div>
       {!skill && !mcp && !credential && err}
-      {tab !== "catalog" && tab !== "library" && (
+      {tab !== "catalog" && !library && (
         <Flex alignItems="center" gap="spacing-2">
           <TextInput
             value={query}
@@ -282,8 +305,13 @@ export function ExtensionsHub({
           />
         </Flex>
       )}
-      {tab === "library" ? (
-        <SkillLibrary api={api} locale={locale} />
+      {library ? (
+        <SkillLibrary
+          key={tab}
+          api={api}
+          locale={locale}
+          sets={tab === "sets"}
+        />
       ) : tab === "catalog" ? (
         <ExtensionsCatalog
           api={api}
@@ -345,10 +373,15 @@ export function ExtensionsHub({
                             void act(async () => {
                               const latest = x.versions[0]?.id;
                               const body = latest
-                                ? await api.request<{ content: string }>(
-                                    "/skills/versions/" + latest,
-                                  )
+                                ? await api.request<{
+                                    content: string;
+                                    files?: unknown[];
+                                  }>("/skills/versions/" + latest)
                                 : { content: "" };
+                              if ("files" in body && body.files?.length) {
+                                setReplace(x);
+                                return;
+                              }
                               editSkill({
                                 ...blankSkill,
                                 id: x.id,

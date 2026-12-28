@@ -5,7 +5,7 @@ server directories, shared sets, administrator defaults, personal settings and a
 
 ## Skills
 
-Users can create personal, project and organization skills in Extensions. Each published
+In Extensions, **Skills** lists organization skills and **Skill sets** groups them. Open a card to inspect details and switch between a set and its members. Publish a ZIP, folder or individual files with a single `SKILL.md`, or create a set from the searchable member list. **Versions** manages personal and project instructions and the history of shared skills. Each published
 version is immutable. A conversation stores the selected versions, and each read rechecks
 live access. Use slash commands to include full instructions for a specific turn. The
 agent sees compact descriptions for pinned skills and loads their text when needed.

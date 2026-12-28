@@ -6,8 +6,8 @@ A skill is a set of instructions you can reuse across conversations. For example
 
 ## Find and try a skill
 
-1. Open **Extensions → Catalog**. Search by task, author or name. Search matches all your words and includes set member names. Narrow results by type, category, source or installation status.
-2. Open **Instructions** or **View members** to inspect the contents. Use the heart to add an entry to your **Liked** filter and influence the popularity ranking. Click again to remove your like. You can also sort by name.
+1. Open **Extensions → Skills** or **Extensions → Skill sets**. Search by task, author or title. Set search also matches member names. Filter by category, source or installation status.
+2. Select a card to read the description and Markdown instructions, inspect the author, version, metadata and tools, or download files. Open a member from a set or see which sets include a skill. Use the heart on a card or in the details dialog to add it to **Liked**. Skills and sets have independent rankings. Select the heart again to remove your like. You can also sort by name.
 3. Choose **Install** so the agent can find the skill. For frequent tasks, select **Pin**. The agent sees the name, description and version ID at the start of a request and loads the full instructions when needed. Unpinning keeps the skill installed.
 4. In a conversation, open the add menu → **Skills** and select **Try**. Edit the suggested prompt before sending. To supply instructions explicitly for one turn, type `/` at the start of a message, choose a skill with the arrow keys and Enter, then add arguments. Escape dismisses the list. If names match, choose the command with the right prefix. For names unsuitable as commands, Runóza generates a command from the version ID.
 
@@ -32,22 +32,21 @@ If a skill needs browser access, image generation or commands, enable the releva
 
 ## Write personal or project instructions
 
-Go to **Extensions → Skills → Create skill**. Enter a name of up to 100 characters, such as `weekly-review`. For a matching command, use lowercase English letters and digits, separating words with hyphens. A description of up to 500 characters is optional and helps the agent select the skill. The default audience is just you. To share, choose project members and a project where you can write, or the whole organization.
+Go to **Extensions → Versions → Create skill**. Enter a name of up to 100 characters, such as `weekly-review`. For a matching command, use lowercase English letters and digits, separating words with hyphens. A description of up to 500 characters is optional and helps the agent select the skill. The default audience is just you. To share, choose project members and a project where you can write, or the whole organization.
 
 In **Instructions**, describe the steps, checks and output. For example, “Check the reporting period and totals against the source spreadsheet. List discrepancies with row numbers. If the spreadsheet is missing, ask for it.” Select **Publish**. The chosen audience can read the content.
 
 Owners can select **New version**, edit the instructions and publish to the same audience. Under **Versions**, choose a version and select **Compare with previous version**. Previewing changes nothing. **Pin this version for me** enables that version for your account. A run already in progress keeps its own version snapshot.
 
-**New version** saves only the instruction text, up to 32,000 characters. Package files and settings from the `SKILL.md` header do not carry over. To update a local package, choose **Import / update** from the same source with the original installation scope. Each browser import of a folder or ZIP creates a separate skill.
+For a text skill, **New version** opens the instructions editor with a limit of 32,000 characters. For a packaged skill, upload the complete revised package, including supporting files. The audience and earlier versions are preserved. For a local source, you can also use **Import / update** with the same scope. A separate publication creates a new entry.
 
 ## Publish a skill or set for everyone in the organization
 
-In **Extensions → Catalog**, choose **Publish skill** or **Create set**. Enter a name up to 100 characters, a description up to 500 and a category up to 64. Use the same spelling for entries that should appear under one category.
+1. Go to **Extensions → Skills → Publish skill**. Choose a ZIP, a folder or several files. Include exactly one `SKILL.md`, at the top level or inside a common folder. Choose a folder or ZIP to preserve paths like `scripts/check.py`. Selecting individual files preserves only their names.
+2. Check the preview of the name, description, instructions, metadata and `allowed-tools` extracted from `SKILL.md`. Choose a category from the fixed list. An unknown category defaults to **General**. Check the files, including scripts, and remove private information and credentials. Only **Publish** uploads them and shares them with the organization.
+3. To group skills, open **Skill sets → Create set**. Enter a name of up to 100 characters, a multiline Markdown description of up to 4,000 characters and a category. Preview the description. Check 1–256 shared skills in the list. Searching preserves previous selections. Sets cannot include other sets.
 
-- For a skill, supply Markdown instructions up to 32,000 characters.
-- For a set, choose 1–256 available shared skills. Sets cannot contain other sets.
-
-Review the text and select **Publish**. Colleagues can see the author, instructions and set members. Omit credentials and personal information. If asking the agent to publish, specify exactly what to share. [Action approval rules](guide:permissions/) apply. Full access can allow publication without an additional prompt.
+You can ask the agent to publish a text skill or a set. Use the publication form to include files. [Action approval rules](guide:permissions/) apply. Full access allows publication without an additional prompt.
 
 ## Import a package
 
@@ -57,15 +56,21 @@ Create a `weekly-review` folder with a UTF-8 file named `SKILL.md` at its root.
 ---
 name: weekly-review
 description: Check a weekly report against the source data.
-category: Reporting
+category: Business
+metadata:
+  author: Operations team
+  version: "1.0"
+allowed-tools: read_file
 ---
 Review the report for $ARGUMENTS. Compare dates and totals with the source.
 List discrepancies and the row numbers where you found them.
 ```
 
-1. Open **Extensions → Manage → Catalog**. Choose **Import folder** or **Import ZIP**. Place `SKILL.md` at the top level of the ZIP. You can organize supporting files in `references/`, `assets/` and `scripts/`.
+1. Open **Extensions → Manage → Catalog**. Choose **Import folder** or **Import ZIP**. An enclosing folder inside the ZIP is supported. You can organize supporting files in `references/`, `assets/` and `scripts/`.
 2. Review file names and size. Keep it personal or select a project. **Import and enable** uploads the package to your server and enables it without pinning. Importing never runs scripts.
 3. In a chat with access to the relevant files, try `/weekly-review April 1–7`. The argument text replaces `$ARGUMENTS`.
+
+The main agent and a delegated skill receive the package file paths. They can read nested text using `skills_resource`. In Code mode the agent can use `skills_copy` to copy a script and its inputs into the workspace, then invoke its interpreter in a separate command. This requires the interpreter and appropriate permissions. Importing never runs code.
 
 **If import fails**, check the header between the `---` lines. Include `name` (up to 64 lowercase letters and digits, with optional hyphens between words) and a nonempty `description` (up to 1,024 characters). Limits are 128,000 bytes for `SKILL.md`, 128 files, 10 MiB per file and 20 MiB per package. Remove hidden files, unsafe paths and case-insensitive duplicate names.
 
@@ -104,9 +109,9 @@ Save the file from “Import a package” in `team/weekly/SKILL.md`. To add a se
 {
   "name": "Report checks",
   "description": "Reconcile reports with source files",
-  "category": "Reporting",
+  "category": "Business",
   "skills": ["weekly-review"]
 }
 ```
 
-Apply the API configuration. The files are shared with all organizations on the installation. Server discovery reads instructions and set definitions. Use package import for supporting files. After edits, choose **Administration → Skills and sets → Refresh catalog** and check the **Server** filter. Changes create new versions. Removed entries disappear after a successful scan. An unreadable directory or invalid manifest keeps the last successful snapshot.
+Apply the API configuration. The files are shared with all organizations on the installation. Place supporting files in `scripts/`, `references/` and `assets/` beside `SKILL.md`. A refresh snapshots those directories with each skill version. Keep links and sensitive data out of them. After edits, choose **Administration → Skills and sets → Refresh catalog** and check the **Server** filter. Changes create new versions. Removed entries disappear after a successful scan. An unreadable directory or invalid manifest keeps the last successful snapshot.

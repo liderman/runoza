@@ -9,9 +9,52 @@ export function skillPath(path: string) {
   return (
     path.length > 0 &&
     path.length <= 512 &&
-    !/[\\\0:]/.test(path) &&
+    !/[\\:\p{Cc}]/u.test(path) &&
+    parts.every((p) => p.length <= 255) &&
     !path.startsWith("/") &&
     parts.every((p) => p && p !== "." && p !== ".." && !p.startsWith("."))
+  );
+}
+// Ignore platform bookkeeping only. Hidden configuration and traversal are errors.
+export function skipSkillFile(path: string) {
+  return (
+    path.split("/").includes("__MACOSX") ||
+    path.split("/").at(-1) === ".DS_Store"
+  );
+}
+export function normalizeSkillPackage<T extends { path: string }>(input: T[]) {
+  const files = input
+    .filter((f) => !skipSkillFile(f.path))
+    .map((f) => ({ ...f, path: f.path.normalize("NFC") }));
+  if (files.length > packageLimits.files) throw Error("SKILL_PACKAGE_LIMIT");
+  const roots = files.filter((f) => f.path.split("/").at(-1) === "SKILL.md");
+  if (!roots.length) throw Error("SKILL_MANIFEST_MISSING");
+  if (roots.length !== 1) throw Error("SKILL_MANIFEST_MULTIPLE");
+  const prefix = roots[0]!.path.slice(0, -"SKILL.md".length);
+  const seen = new Set<string>();
+  for (const file of files) {
+    if (!skillPath(file.path) || !file.path.startsWith(prefix))
+      throw Error("SKILL_PACKAGE_INVALID");
+    file.path = file.path.slice(prefix.length);
+    const id = file.path.toLowerCase();
+    if (seen.has(id)) throw Error("SKILL_PACKAGE_INVALID");
+    seen.add(id);
+  }
+  for (const name of seen) {
+    const parts = name.split("/");
+    while (parts.length > 1) {
+      parts.pop();
+      if (seen.has(parts.join("/"))) throw Error("SKILL_PACKAGE_INVALID");
+    }
+  }
+  return files.sort((a, b) =>
+    a.path === b.path
+      ? 0
+      : a.path === "SKILL.md"
+        ? -1
+        : b.path === "SKILL.md"
+          ? 1
+          : a.path.localeCompare(b.path),
   );
 }
 /** Streaming expansion stops on the actual output budget, independent of ZIP headers. */
@@ -24,7 +67,7 @@ export function unpackSkillZip(bytes: Uint8Array) {
   let count = 0;
   let completed = 0;
   const unzip = new Unzip((file) => {
-    if (file.name.endsWith("/")) return;
+    if (file.name.endsWith("/") || skipSkillFile(file.name)) return;
     const path = file.name.normalize("NFC");
     if (
       !skillPath(path) ||
@@ -62,9 +105,7 @@ export function unpackSkillZip(bytes: Uint8Array) {
   for (let i = 0; i < bytes.length; i += 256)
     unzip.push(bytes.subarray(i, i + 256), i + 256 >= bytes.length);
   if (completed !== count) throw Error("SKILL_PACKAGE_INVALID");
-  if (!files.some((f) => f.path === "SKILL.md"))
-    throw Error("SKILL_MANIFEST_MISSING");
-  return files;
+  return normalizeSkillPackage(files);
 }
 /** Text substitution only; never shell expansion or dynamic execution. */
 export function skillArguments(

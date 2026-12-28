@@ -1,3 +1,5 @@
+import { FakeExecutor, PostgresEnvironmentProvider } from "@runoza/execution";
+import { execFileSync } from "node:child_process";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -12,7 +14,7 @@ import { PiAgentRuntime } from "@runoza/agent";
 import { createApp } from "../../apps/server/src/app.ts";
 test(
   "extension catalog: versioned package resources, ACL, pins, lazy discovery and project removal",
-  { timeout: 60000 },
+  { timeout: 105000 },
   async () => {
     if (!process.env.TEST_DATABASE_URL)
       throw Error("Isolated TEST_DATABASE_URL required");
@@ -70,13 +72,78 @@ test(
       };
     });
     const objects: string[] = [];
+    let packageVersion = "";
+    let seenPackage = false,
+      seenReference = false,
+      seenCursor = false,
+      seenSource = false,
+      seenOutput = false;
     let selectedVersion = "",
       calls = 0;
     llm.post("/v1/chat/completions", async (req, reply) => {
       const b = req.body as any;
       const tools = b.messages.filter((m: any) => m.role === "tool");
-      const next =
-        tools.length === 0
+      function packageTurn() {
+        const wire = JSON.stringify(b.messages);
+        const child = String(
+          b.messages.find((m: any) => m.role === "user")?.content,
+        ).startsWith("READ_PACKAGE");
+        const call = (name: string, args: unknown) => ({
+          name,
+          arguments: JSON.stringify(args),
+        });
+        const versionId = packageVersion;
+        if (!child)
+          return tools.length
+            ? null
+            : call("run_skill", { versionId, input: "READ_PACKAGE" });
+        const path = "scripts/total.py";
+        if (!tools.length) {
+          seenPackage =
+            wire.includes(path) &&
+            wire.includes("references/spec.md") &&
+            wire.includes(versionId) &&
+            wire.includes("skills_resource");
+          return call("skills_resource", {
+            versionId,
+            path: "references/spec.md",
+            offset: 61995,
+            limit: 4,
+          });
+        }
+        if (tools.length === 1) {
+          seenCursor =
+            wire.includes("nextOffset: 62000") &&
+            wire.includes("🌐") &&
+            !wire.includes("ADD_NUMBERS");
+          return call("skills_resource", {
+            versionId,
+            path: "references/spec.md",
+            offset: 62000,
+            limit: 12,
+          });
+        }
+        if (tools.length === 2) {
+          seenReference = wire.includes("ADD_NUMBERS");
+          return call("skills_resource", { versionId, path });
+        }
+        if (tools.length === 3) {
+          seenSource = wire.includes("str(16 + 26)");
+          return call("skills_copy", {
+            versionId,
+            path,
+            destination: "total.py",
+            expectedHash: null,
+          });
+        }
+        if (tools.length === 4)
+          return call("execute", { command: "python3 total.py" });
+        seenOutput = wire.includes("TOTAL_IS_42");
+        return null;
+      }
+      const next = packageVersion
+        ? packageTurn()
+        : tools.length === 0
           ? {
               name: "skills_search",
               arguments: JSON.stringify({ query: "render" }),
@@ -364,8 +431,24 @@ test(
         pinned: true,
         versionId: selectedVersion,
       });
-      await call(alice, "/skills/" + imported.id + "/versions", "POST", {
-        content: "NEW_VERSION",
+      await call(
+        alice,
+        "/skills/" + imported.id + "/versions",
+        "POST",
+        { content: "NEW_VERSION" },
+        409,
+      );
+      const revised = await file(
+        "SKILL.md",
+        "---\nname: render-stl\ndescription: Render STL files\n---\nNEW_VERSION",
+      );
+      await call(alice, "/skills/import", "POST", {
+        visibility: "personal",
+        skillId: imported.id,
+        files: [
+          { path: "SKILL.md", fileId: revised },
+          { path: "references/format.md", fileId: reference },
+        ],
       });
       const pinned = (await call(alice, "/extensions/catalog")).json()
         .extensions[0];
@@ -469,6 +552,188 @@ test(
           ),
         );
       }
+      const source = "print('TOTAL_IS_' + str(16 + 26))\n";
+      const entries = [
+        {
+          path: "shared/SKILL.md",
+          fileId: await file(
+            "SKILL.md",
+            "---\nname: total\ndescription: Calculate a total\nmetadata:\n  author: Test group\n  version: '2'\nallowed-tools: skills_copy execute\n---\nRead references/spec.md then run scripts/total.py.",
+          ),
+        },
+        {
+          path: "shared/scripts/total.py",
+          fileId: await file("total.py", source),
+        },
+        {
+          path: "shared/references/spec.md",
+          fileId: await file("spec.md", " ".repeat(61998) + "🌐ADD_NUMBERS"),
+        },
+      ];
+      const publication = {
+        visibility: "organization",
+        files: entries,
+        category: "Automation",
+      };
+      await call(
+        alice,
+        "/skills/import",
+        "POST",
+        { ...publication, category: "New topic" },
+        400,
+      );
+      await call(bob, "/skills/import", "POST", publication, 404);
+      const sharedSkill = (
+        await call(alice, "/skills/import", "POST", publication)
+      ).json();
+      await call(
+        alice,
+        "/skills/" + sharedSkill.id + "/versions",
+        "POST",
+        { content: "This should not discard package files." },
+        409,
+      );
+      const entry = (await call(bob, "/skills/library"))
+        .json()
+        .items.find((x: any) => x.id === sharedSkill.id);
+      assert.equal(entry.category, "Automation");
+      assert.equal(entry.enabled, false);
+      assert.deepEqual(entry.manifest.allowedTools, ["skills_copy", "execute"]);
+      assert.equal(entry.manifest.metadata.author, "Test group");
+      assert.equal(
+        (
+          await call(
+            bob,
+            "/skills/versions/" +
+              entry.versionId +
+              "/resource?path=scripts%2Ftotal.py",
+          )
+        ).body,
+        source,
+      );
+      await call(bob, "/skills/library/" + entry.id, "PUT", {
+        action: "install",
+        enabled: true,
+      });
+      await sql`UPDATE feature_flags SET flags=flags||'{"code":true}'::jsonb WHERE organization_id=${org}::uuid`.execute(
+        db,
+      );
+      const codeChat = (
+        await call(bob, "/conversations", "POST", { title: "Shared package" })
+      ).json();
+      await call(
+        bob,
+        "/conversations/" + codeChat.id + "/preferences",
+        "PATCH",
+        { approvalMode: "full" },
+      );
+      packageVersion = entry.versionId;
+      const task = (
+        await call(bob, "/conversations/" + codeChat.id + "/runs", "POST", {
+          requestId: randomUUID(),
+          providerId: provider,
+          model: "fixture",
+          mode: "code",
+          approvalMode: "full",
+          content: "Use the shared package for its calculation.",
+        })
+      ).json();
+      class PythonWorkspace extends FakeExecutor {
+        override async execute(
+          command: string,
+          signal: AbortSignal,
+          onOutput: (s: string) => Promise<void>,
+        ) {
+          if (!command.endsWith("python3 total.py"))
+            return super.execute(command, signal, onOutput);
+          const script = (await this.readFile("total.py")).content;
+          assert.equal(script, source);
+          const output = execFileSync("python3", ["-I", "-c", script], {
+            encoding: "utf8",
+            timeout: 4000,
+          });
+          await onOutput(output);
+          return { exitCode: 0, output };
+        }
+      }
+      const workspace = new PythonWorkspace();
+      const generation = randomUUID();
+      await sql`INSERT INTO conversation_workspaces(conversation_id) VALUES (${codeChat.id}::uuid) ON CONFLICT DO NOTHING`.execute(
+        db,
+      );
+      await sql`INSERT INTO execution_environments(id,generation,state,conversation_id) VALUES ('package-a',${generation}::uuid,'ready',${codeChat.id}::uuid)`.execute(
+        db,
+      );
+      const pool = new PostgresEnvironmentProvider(
+        db,
+        [
+          {
+            id: "package-a",
+            generation,
+            token: "j".repeat(32),
+            url: "http://localhost:1",
+          },
+        ],
+        () => workspace,
+      );
+      await executeRun(
+        db,
+        key,
+        task.id,
+        new PiAgentRuntime(db, pool, storage, key),
+      );
+      const steps = (
+        await sql<{
+          tool: string;
+          status: string;
+          agent_name: string;
+          summary: string;
+        }>`SELECT tool,status,agent_name,left(output,100) as summary FROM code_actions WHERE run_id=${task.id}::uuid ORDER BY created_at`.execute(
+          db,
+        )
+      ).rows;
+      assert.deepEqual(
+        [seenPackage, seenCursor, seenReference, seenSource, seenOutput],
+        [true, true, true, true, true],
+        JSON.stringify(steps),
+      );
+      assert.ok(
+        steps.some(
+          (s) =>
+            s.tool === "skills_copy" &&
+            s.status === "completed" &&
+            s.agent_name,
+        ),
+      );
+      assert.equal((await workspace.readFile("total.py")).content, source);
+      const manualChat = (
+        await call(bob, "/conversations", "POST", { title: "Manual skill" })
+      ).json();
+      const manual = (
+        await call(bob, "/conversations/" + manualChat.id + "/runs", "POST", {
+          requestId: randomUUID(),
+          providerId: provider,
+          model: "fixture",
+          content: "/total",
+          skillVersionIds: [entry.versionId],
+        })
+      ).json();
+      const context = (
+        await sql<{
+          project_instructions: string;
+        }>`SELECT project_instructions FROM chat_runs WHERE id=${manual.id}::uuid`.execute(
+          db,
+        )
+      ).rows[0]!.project_instructions;
+      for (const token of [
+        entry.versionId,
+        "skills_resource",
+        "skills_copy",
+        '"scripts/total.py"',
+        '"references/spec.md"',
+      ])
+        assert.ok(context.includes(token), token);
+      assert.ok(!context.includes(source));
       const project = (
         await call(alice, "/projects", "POST", {
           name: "Package project",

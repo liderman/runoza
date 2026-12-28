@@ -1,4 +1,4 @@
-import { pinnedSkillContext } from "@runoza/contracts";
+import { pinnedSkillContext, skillFileContext } from "@runoza/contracts";
 import {
   dispatchConversationQueues,
   pauseConversationQueue,
@@ -14,7 +14,7 @@ import {
   FINAL_RESPONSE_GRACE_MS,
   remainingRunTime,
 } from "@runoza/agent";
-import { readRunPlan, assertRollbackIdle } from "@runoza/resources";
+import { skillFiles, readRunPlan, assertRollbackIdle } from "@runoza/resources";
 import {
   imageProfile,
   isImageAttachment,
@@ -928,14 +928,20 @@ export async function createRun(
     const instructions = c.project_id
       ? (await projectAccess(trx, u, c.project_id)).instructions
       : "";
+    const packages = await Promise.all(
+      expandedSkills.map(async (s) =>
+        skillFileContext(s.id, await skillFiles(trx, s.id)),
+      ),
+    );
     const skillContext = expandedSkills
       .map(
-        (s) =>
+        (s, i) =>
           "\n\nSkill (already loaded, use directly): " +
           s.name +
           " v" +
           s.version +
           "\n" +
+          packages[i] +
           s.content,
       )
       .join("");

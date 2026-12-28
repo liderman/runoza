@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+import { packageLimits, skillPath, skillCategory } from "@runoza/contracts";
 import { constants } from "node:fs";
 import { open, readdir, realpath } from "node:fs/promises";
 import { delimiter, isAbsolute, join, resolve } from "node:path";
@@ -14,6 +16,7 @@ type Entry = {
   category: string;
   author: string;
   doc?: Document;
+  assets?: { path: string; file: string; sha256: string }[];
   members?: string[];
 };
 const builtin = fileURLToPath(new URL("./skills", import.meta.url));
@@ -28,6 +31,16 @@ export function skillDirectories() {
   ];
 }
 
+function setDescription(value: unknown) {
+  if (
+    typeof value !== "string" ||
+    !value.trim() ||
+    value.length > 4000 ||
+    value.includes("\0")
+  )
+    throw Error("Invalid set description");
+  return value.trim();
+}
 function label(value: unknown, limit: number) {
   if (
     typeof value !== "string" ||
@@ -39,25 +52,77 @@ function label(value: unknown, limit: number) {
   return value.trim();
 }
 
-async function document(path: string) {
+async function readBytes(path: string, limit: number) {
   const file = await open(
     path,
     constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
   );
   try {
     const stat = await file.stat();
-    if (!stat.isFile() || stat.size > 128000) throw Error("Invalid document");
-    const buffer = Buffer.alloc(128001);
+    if (!stat.isFile() || stat.size > limit || stat.nlink !== 1)
+      throw Error("Invalid document");
+    const buffer = Buffer.alloc(stat.size + 1);
     const { bytesRead } = await file.read(buffer);
     if (bytesRead !== stat.size) throw Error("File changed during scan");
-    return new TextDecoder("utf8", { fatal: true }).decode(
-      buffer.subarray(0, bytesRead),
-    );
+    return buffer.subarray(0, bytesRead);
   } finally {
     await file.close();
   }
 }
 
+async function document(path: string) {
+  return new TextDecoder("utf8", { fatal: true }).decode(
+    await readBytes(path, 128000),
+  );
+}
+const resourceDirs = new Set(["scripts", "references", "assets"]);
+async function managedAssets(
+  dir: string,
+  entries: import("node:fs").Dirent[],
+  manifestSize: number,
+) {
+  const result: NonNullable<Entry["assets"]> = [];
+  const paths = new Set<string>();
+  let remaining = packageLimits.totalBytes - manifestSize;
+  async function visit(name: string, relative: string, depth: number) {
+    if (depth > 16 || (await realpath(name)) !== name)
+      throw Error("Invalid resource directory");
+    for (const entry of await readdir(name, { withFileTypes: true })) {
+      if (
+        entry.name.startsWith(".") ||
+        ["node_modules", "__pycache__"].includes(entry.name)
+      )
+        continue;
+      const path = (relative + "/" + entry.name).normalize("NFC");
+      const key = path.toLowerCase();
+      if (!skillPath(path) || paths.has(key) || entry.name === "SKILL.md")
+        throw Error("Invalid resource path");
+      paths.add(key);
+      const full = join(name, entry.name);
+      if (entry.isDirectory()) await visit(full, path, depth + 1);
+      else {
+        if (!entry.isFile() || result.length >= packageLimits.files - 1)
+          throw Error("Invalid resource");
+        const bytes = await readBytes(
+          full,
+          Math.min(remaining, packageLimits.fileBytes),
+        );
+        remaining -= bytes.length;
+        result.push({
+          path,
+          file: full,
+          sha256: createHash("sha256").update(bytes).digest("hex"),
+        });
+      }
+    }
+  }
+  for (const entry of entries)
+    if (resourceDirs.has(entry.name)) {
+      if (!entry.isDirectory()) throw Error("Invalid resource directory");
+      await visit(join(dir, entry.name), entry.name, 1);
+    }
+  return result.sort((a, b) => (a.path < b.path ? -1 : 1));
+}
 export async function scanSkillDirectory(root: string, bundled = false) {
   if (!isAbsolute(root)) throw Error("An absolute directory is required");
   const base = await realpath(resolve(root));
@@ -73,7 +138,10 @@ export async function scanSkillDirectory(root: string, bundled = false) {
     if (depth > 16 || (await realpath(dir)) !== dir)
       throw Error("Invalid catalog directory");
     const files = await readdir(dir, { withFileTypes: true });
+    // Package assets may include examples of set manifests. They are data, not separate catalog entries.
+    const packageRoot = files.some((f) => f.isFile() && f.name === "SKILL.md");
     for (const f of files) {
+      if (packageRoot && resourceDirs.has(f.name)) continue;
       if (
         f.name.startsWith(".") ||
         f.name === "node_modules" ||
@@ -84,7 +152,9 @@ export async function scanSkillDirectory(root: string, bundled = false) {
       if (f.isDirectory()) await visit(path, depth + 1);
       if (!f.isFile()) continue;
       if (f.name === "SKILL.md") {
-        const doc = parseSkillDocument(await document(path));
+        const text = await document(path);
+        const doc = parseSkillDocument(text);
+        const assets = await managedAssets(dir, files, Buffer.byteLength(text));
         if (
           !doc.content.trim() ||
           doc.content.includes("\0") ||
@@ -96,9 +166,10 @@ export async function scanSkillDirectory(root: string, bundled = false) {
         add({
           key: prefix + doc.name,
           doc,
+          assets,
           name: doc.name,
           description: doc.description,
-          category: doc.manifest.category || "General",
+          category: skillCategory(doc.manifest.category),
           author: bundled ? author : doc.manifest.author || author,
         });
       }
@@ -117,8 +188,8 @@ export async function scanSkillDirectory(root: string, bundled = false) {
         add({
           key: prefix + "set:" + name,
           name,
-          description: label(raw.description, 1024),
-          category: label(raw.category ?? "General", 64),
+          description: setDescription(raw.description),
+          category: skillCategory(raw.category),
           author: bundled ? author : label(raw.author ?? author, 100),
           members,
         });
@@ -185,13 +256,40 @@ export async function syncSkillLibrary(
       ).rows[0]!;
       ids.set(e.key, id);
       if (e.doc) {
-        const { manifest, content } = e.doc;
-        await sql`INSERT INTO skill_versions(skill_id,version,content,manifest)
+        const { content } = e.doc;
+        const assets = e.assets ?? [];
+        const manifest = assets.length
+          ? {
+              ...e.doc.manifest,
+              resourceDigest: digest(
+                JSON.stringify(assets.map((f) => [f.path, f.sha256])),
+              ),
+            }
+          : e.doc.manifest;
+        const version = (
+          await sql<{
+            id: string;
+          }>`INSERT INTO skill_versions(skill_id,version,content,manifest)
  SELECT ${id}::uuid,coalesce(v.version,0)+1,${content},${JSON.stringify(manifest)}::jsonb
  FROM (SELECT 1) seed LEFT JOIN LATERAL (SELECT version,content,manifest FROM skill_versions WHERE skill_id=${id}::uuid ORDER BY version DESC LIMIT 1) v ON true
- WHERE v.content IS DISTINCT FROM ${content} OR v.manifest IS DISTINCT FROM ${JSON.stringify(manifest)}::jsonb`.execute(
-          trx,
-        );
+ WHERE v.content IS DISTINCT FROM ${content} OR v.manifest IS DISTINCT FROM ${JSON.stringify(manifest)}::jsonb RETURNING id`.execute(
+            trx,
+          )
+        ).rows[0];
+        // Keep only hashes between scans. Read bytes for a changed version one file at a time.
+        if (version)
+          for (const asset of assets) {
+            if ((await realpath(asset.file)) !== asset.file)
+              throw Error("Resource path changed");
+            const bytes = await readBytes(asset.file, packageLimits.fileBytes);
+            if (
+              createHash("sha256").update(bytes).digest("hex") !== asset.sha256
+            )
+              throw Error("Resource changed during scan");
+            await sql`INSERT INTO skill_package_files(version_id,path,bundled) VALUES (${version.id}::uuid,${asset.path},${bytes}::bytea)`.execute(
+              trx,
+            );
+          }
       }
     }
     for (const e of entries)

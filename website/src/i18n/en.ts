@@ -243,8 +243,8 @@ export default {
       text: "An optional server API can check older edits with saved revisions and accept separate confirmation to restore them. Use backups or version control for current edits.",
     },
     skills: {
-      title: "Skill and set catalog",
-      text: "Browse by category or author, like a skill and pin it after installation. The agent sees its description and loads instructions as needed. Publish sets for colleagues. Administrators choose defaults and connect server directories.",
+      title: "Skills and skill sets",
+      text: "Browse skills and sets on separate tabs. Open a card to inspect authors, tools and files, follow a set member or leave a like. Search for skills to include in a set and describe it in Markdown. Administrators choose which items to install and pin by default.",
     },
     builtins: {
       title: "Built-in skills",
@@ -252,7 +252,7 @@ export default {
     },
     versions: {
       title: "Skill imports and versions",
-      text: "Add a SKILL.md file or a package with resources. Compare instructions before updating and choose where they apply. Use the desktop app or CLI for local sources.",
+      text: "Choose a ZIP, folder or multiple files. Preview instructions and metadata from SKILL.md before publishing. The agent can read supporting files and run scripts within workspace permissions. Earlier versions remain available.",
     },
     rules: {
       title: "Permissions and blocks",

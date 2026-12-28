@@ -5,14 +5,23 @@ import { fail, requireSystem, audit, digest } from "@runoza/auth";
 import {
   extensionCatalog,
   skillVersion,
+  skillFiles,
+  openSkillFile,
   projectAccess,
   fileAccess,
   parseSkillDocument,
+  assertSkillPublicationAccess,
   skillPath,
   packageLimits,
 } from "@runoza/resources";
 import { owned } from "@runoza/chat";
-import { object, uuid } from "@runoza/contracts";
+import {
+  object,
+  uuid,
+  normalizeSkillPackage,
+  skillCategoryField,
+  skillCategory,
+} from "@runoza/contracts";
 import type { AuthContext } from "./auth.ts";
 const text = { type: "string", minLength: 1, maxLength: 512 };
 export async function registerExtensionCatalog(
@@ -148,19 +157,7 @@ export async function registerExtensionCatalog(
     async (req) => {
       const u = await ctx.identity(req),
         v = await skillVersion(db, u, req.params.id);
-      const metadata = (
-        await sql<{
-          manifest: Record<string, unknown>;
-        }>`SELECT manifest FROM skill_versions WHERE id=${v.id}::uuid`.execute(
-          db,
-        )
-      ).rows[0];
-      const files = (
-        await sql`SELECT p.path,f.size,f.sha256 FROM skill_package_files p JOIN files f ON f.id=p.file_id WHERE p.version_id=${v.id}::uuid ORDER BY p.path`.execute(
-          db,
-        )
-      ).rows;
-      return { ...v, ...metadata, files };
+      return { ...v, files: await skillFiles(db, v.id) };
     },
   );
   app.get<{ Params: { id: string }; Querystring: { path: string } }>(
@@ -172,32 +169,27 @@ export async function registerExtensionCatalog(
       },
     },
     async (req, reply) => {
-      if (!storage) fail(503, "STORAGE_UNAVAILABLE");
       const u = await ctx.identity(req);
       await skillVersion(db, u, req.params.id);
       if (!skillPath(req.query.path)) fail(400, "INVALID_REQUEST");
-      const file = (
-        await sql<{
-          object_key: string;
-          name: string;
-        }>`SELECT f.object_key,f.name FROM skill_package_files p JOIN files f ON f.id=p.file_id WHERE p.version_id=${req.params.id}::uuid AND p.path=${req.query.path} AND f.status='ready'`.execute(
-          db,
-        )
-      ).rows[0];
-      if (!file) fail(404, "NOT_FOUND");
-      const result = await storage.get(file.object_key);
+      const stream = await openSkillFile(
+        db,
+        storage,
+        req.params.id,
+        req.query.path,
+      );
       return reply
         .header("content-type", "application/octet-stream")
         .header("x-content-type-options", "nosniff")
         .header(
           "content-disposition",
           "attachment; filename*=UTF-8''" +
-            encodeURIComponent(file.name).replace(
+            encodeURIComponent(req.query.path.split("/").at(-1)!).replace(
               /['()*]/g,
               (c) => "%" + c.charCodeAt(0).toString(16),
             ),
         )
-        .send(result.body);
+        .send(stream);
     },
   );
   app.post<{
@@ -206,6 +198,7 @@ export async function registerExtensionCatalog(
       visibility: "personal" | "project" | "organization";
       projectId?: string;
       skillId?: string;
+      category?: string;
       source?: string;
     };
   }>(
@@ -223,6 +216,7 @@ export async function registerExtensionCatalog(
             visibility: { enum: ["personal", "project", "organization"] },
             projectId: uuid,
             skillId: uuid,
+            category: skillCategoryField,
             source: text,
           },
           ["files", "visibility"],
@@ -242,11 +236,19 @@ export async function registerExtensionCatalog(
         file: Awaited<ReturnType<typeof fileAccess>>;
       }[] = [];
       let bytes = 0;
-      const paths = new Set<string>();
-      for (const item of b.files) {
-        if (!skillPath(item.path) || paths.has(item.path.toLowerCase()))
-          fail(400, "SKILL_PACKAGE_INVALID");
-        paths.add(item.path.toLowerCase());
+      let input;
+      try {
+        input = normalizeSkillPackage(b.files);
+      } catch (e) {
+        fail(
+          400,
+          e instanceof Error && e.message === "SKILL_MANIFEST_MISSING"
+            ? e.message
+            : "SKILL_PACKAGE_INVALID",
+        );
+      }
+      if (input.length !== b.files.length) fail(400, "SKILL_PACKAGE_INVALID");
+      for (const item of input) {
         const f = await fileAccess(db, u, item.fileId);
         if (f.owner_id !== u.id || f.status !== "ready") fail(403, "FORBIDDEN");
         bytes += Number(f.size);
@@ -274,9 +276,13 @@ export async function registerExtensionCatalog(
             if (size > 128000) fail(400, "SKILL_MANIFEST_INVALID");
             chunks.push(b);
           }
-          content = new TextDecoder("utf-8", { fatal: true }).decode(
-            Buffer.concat(chunks),
-          );
+          try {
+            content = new TextDecoder("utf-8", { fatal: true }).decode(
+              Buffer.concat(chunks),
+            );
+          } catch {
+            fail(400, "SKILL_MANIFEST_INVALID");
+          }
         } finally {
           object.body.destroy();
         }
@@ -287,8 +293,11 @@ export async function registerExtensionCatalog(
       } catch {
         fail(400, "SKILL_MANIFEST_INVALID");
       }
-      if (b.visibility === "organization") requireSystem(u);
+      const publish = b.visibility === "organization";
+      const category = b.category ?? skillCategory(parsed.manifest.category);
+      parsed.manifest.category = category;
       return db.transaction().execute(async (trx) => {
+        if (publish) await assertSkillPublicationAccess(trx, u);
         let id = b.skillId;
         if (id) {
           const existing = (
@@ -306,14 +315,14 @@ export async function registerExtensionCatalog(
             existing.project_id !== (b.projectId ?? null)
           )
             fail(400, "EXTENSION_SCOPE_INVALID");
-          await sql`UPDATE skills SET name=${parsed.name},description=${parsed.description} WHERE id=${id}::uuid`.execute(
+          await sql`UPDATE skills SET name=${parsed.name},description=${parsed.description},category=${category} WHERE id=${id}::uuid`.execute(
             trx,
           );
         } else
           id = (
             await sql<{
               id: string;
-            }>`INSERT INTO skills(organization_id,owner_id,project_id,visibility,name,description) VALUES (${u.organization_id}::uuid,${u.id}::uuid,${b.projectId ?? null}::uuid,${b.visibility},${parsed.name},${parsed.description}) RETURNING id`.execute(
+            }>`INSERT INTO skills(organization_id,owner_id,project_id,visibility,name,description,category) VALUES (${u.organization_id}::uuid,${u.id}::uuid,${b.projectId ?? null}::uuid,${b.visibility},${parsed.name},${parsed.description},${category}) RETURNING id`.execute(
               trx,
             )
           ).rows[0]!.id;
@@ -321,7 +330,7 @@ export async function registerExtensionCatalog(
           await sql<{
             id: string;
             version: number;
-          }>`INSERT INTO skill_versions(skill_id,version,content,manifest) SELECT ${id}::uuid,COALESCE(max(version),0)+1,${parsed.content},${JSON.stringify({ ...parsed.manifest, source: b.source ?? "upload", digest: digest(JSON.stringify([...files].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0)).map((f) => [f.path, f.file.sha256]))) })}::jsonb FROM skill_versions WHERE skill_id=${id}::uuid RETURNING id,version`.execute(
+          }>`INSERT INTO skill_versions(skill_id,version,content,manifest) SELECT ${id}::uuid,COALESCE(max(version),0)+1,${parsed.content},${JSON.stringify({ ...parsed.manifest, source: publish ? "upload" : (b.source ?? "upload"), digest: digest(JSON.stringify([...files].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0)).map((f) => [f.path, f.file.sha256]))) })}::jsonb FROM skill_versions WHERE skill_id=${id}::uuid RETURNING id,version`.execute(
             trx,
           )
         ).rows[0]!;
@@ -338,7 +347,12 @@ export async function registerExtensionCatalog(
             trx,
           );
         }
-        await audit(trx, u, "skill.package.imported", id);
+        await audit(
+          trx,
+          u,
+          publish ? "skill.published" : "skill.package.imported",
+          id,
+        );
         return {
           id,
           versionId: version.id,

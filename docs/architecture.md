@@ -41,7 +41,7 @@ apps/worker              Background jobs and agents
 apps/execution-broker    Workspace and device management
 packages/app             Shared screens and workflows
 packages/ui              Gravity UI components
-packages/contracts       API and event schemas
+packages/contracts       API and event schemas, shared ZIP and SKILL.md validation
 packages/api-client      API client
 packages/platform        Web and desktop adapters
 packages/domain          Product rules and authorization
@@ -268,7 +268,7 @@ The policy of allowing tools and isolation of environments does not change: the 
 
 The chat.run manager uses a deterministic job ID equal to run ID: singletonKey without a corresponding queue policy does not provide deduplication. Worker handles individual jobs (`batchSize=1`, `localConcurrency=10`), so a long query does not hold a packet of other responses. The user restriction is stored in assistant_settings, by default 10, and checked under the user lock. This is separate from the bandwidth of one.
 
-Implemented hub boundaries: [skills and MCP](extensions.md). In the first delivery, the skillets contain instructions, without file resources. MCP credentials use the key of providers with separate AAD connections and the user.
+[Skills and MCP](extensions.md) use the Extensions hub. Skill versions bind immutable instructions, metadata and an index of files. User packages reference the file service. Managed resources are versioned in PostgreSQL so workers need no access to the API host directories. MCP credentials use the key of providers with separate AAD connections and the user.
 
 
 ## Modernization 10–21 (November 2026)

@@ -13,18 +13,17 @@ import {
   useFileInput,
 } from "@gravity-ui/uikit";
 import {
-  unpackSkillZip,
-  skillPath,
-  packageLimits,
-  type FileView,
-  type ProjectView,
-} from "@runoza/contracts";
+  readPackage,
+  importPackage,
+  inspectSkill,
+  type FileData,
+} from "./skill-upload.ts";
+import { type ProjectView } from "@runoza/contracts";
 import type { IdentityClient } from "@runoza/api-client";
 import type { ExtensionEntry } from "./SkillCommands.tsx";
 type LocalCatalog = Awaited<
   ReturnType<NonNullable<Window["runozaDesktop"]>["localExtensions"]>
 >;
-type FileData = { path: string; bytes: Uint8Array<ArrayBuffer> };
 export function ExtensionImport({
   api,
   locale,
@@ -60,57 +59,16 @@ export function ExtensionImport({
   async function prepare(input: File[]) {
     setError("");
     try {
-      if (
-        input.length > packageLimits.files ||
-        input.reduce((n, f) => n + f.size, 0) > packageLimits.totalBytes ||
-        input.some(
-          (f) =>
-            f.size >
-            (input.length === 1 && f.name.toLowerCase().endsWith(".zip")
-              ? packageLimits.totalBytes
-              : packageLimits.fileBytes),
-        )
-      )
-        throw Error("limit");
-      let result: FileData[];
-      if (input.length === 1 && input[0]!.name.toLowerCase().endsWith(".zip"))
-        result = unpackSkillZip(
-          new Uint8Array(await input[0]!.arrayBuffer()),
-        ).map((f) => ({ path: f.path, bytes: Uint8Array.from(f.bytes) }));
-      else {
-        const names = input.map((f) => f.webkitRelativePath || f.name);
-        const prefix = names.every(
-          (n) => n.includes("/") && n.split("/")[0] === names[0]!.split("/")[0],
-        )
-          ? names[0]!.split("/")[0] + "/"
-          : "";
-        result = await Promise.all(
-          input.map(async (f, i) => ({
-            path: names[i]!.slice(prefix.length),
-            bytes: new Uint8Array(await f.arrayBuffer()),
-          })),
-        );
-      }
-      if (
-        result.length > packageLimits.files ||
-        result.reduce((n, f) => n + f.bytes.length, 0) >
-          packageLimits.totalBytes ||
-        result.some(
-          (f) => !skillPath(f.path) || f.bytes.length > packageLimits.fileBytes,
-        ) ||
-        new Set(result.map((f) => f.path.toLowerCase())).size !==
-          result.length ||
-        !result.some((f) => f.path === "SKILL.md")
-      )
-        throw Error("invalid");
+      const result = await readPackage(input);
+      inspectSkill(result);
       setSource("upload");
       setProjectId("");
       setFiles(result);
     } catch {
       setError(
         s(
-          "Не удалось прочитать пакет. Нужен SKILL.md в корне; до 128 файлов и 20 МиБ без небезопасных путей.",
-          "Could not read package. Root SKILL.md required; up to 128 files / 20 MiB with safe paths.",
+          "Проверьте заголовок и текст единственного SKILL.md. Все файлы должны находиться в папке навыка. Допускается до 128 файлов и 20 МиБ.",
+          "Check the header and instructions in the single SKILL.md. Keep all files inside the skill folder. Up to 128 files and 20 MiB total.",
         ),
       );
     }
@@ -121,7 +79,6 @@ export function ExtensionImport({
     if (!files) return;
     setBusy(true);
     setError("");
-    const uploaded: string[] = [];
     try {
       const catalog = await api.request<{ extensions: ExtensionEntry[] }>(
         "/extensions/catalog" + (projectId ? "?projectId=" + projectId : ""),
@@ -133,33 +90,12 @@ export function ExtensionImport({
           x.manifest?.source === source &&
           source !== "upload",
       );
-      const entries = [];
-      for (const file of files) {
-        const created = await api.request<FileView>("/files", "POST", {
-          name: file.path.split("/").at(-1),
-          size: file.bytes.length,
-          mediaType: "application/octet-stream",
-          ...(projectId ? { projectId } : {}),
-        });
-        uploaded.push(created.id);
-        await api.upload(
-          created.id,
-          new Blob([file.bytes]),
-          new AbortController().signal,
-        );
-        entries.push({ path: file.path, fileId: created.id });
-      }
-      const imported = await api.request<{ id: string }>(
-        "/skills/import",
-        "POST",
-        {
-          files: entries,
-          visibility: projectId ? "project" : "personal",
-          ...(projectId ? { projectId } : {}),
-          ...(previous ? { skillId: previous.id } : {}),
-          source,
-        },
-      );
+      const imported = await importPackage(api, files, {
+        visibility: projectId ? "project" : "personal",
+        ...(projectId ? { projectId } : {}),
+        ...(previous ? { skillId: previous.id } : {}),
+        source,
+      });
       await api.request("/extensions/bindings", "PUT", {
         kind: "skill",
         resourceId: imported.id,
@@ -177,8 +113,6 @@ export function ExtensionImport({
           "Import incomplete. Check SKILL.md, permissions and storage.",
         ),
       );
-      for (const id of uploaded)
-        await api.request("/files/" + id, "DELETE").catch(() => {});
     } finally {
       setBusy(false);
     }

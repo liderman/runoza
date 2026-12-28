@@ -2,6 +2,8 @@ import { sql, type Database } from "@runoza/db";
 import { fail, type Identity } from "@runoza/auth";
 import {
   localizedSkillDescription,
+  skillCategory,
+  skillCategories,
   uuid,
   type SkillPublication,
 } from "@runoza/contracts";
@@ -33,7 +35,7 @@ async function event(db: Database, u: Actor, action: string, target: string) {
     db,
   );
 }
-async function live(db: Database, u: Actor) {
+export async function assertSkillPublicationAccess(db: Database, u: Actor) {
   if (
     !(
       await sql`SELECT 1 FROM feature_flags f JOIN memberships m ON m.organization_id=f.organization_id JOIN users u ON u.id=m.user_id WHERE u.id=${u.id}::uuid AND NOT u.disabled AND f.organization_id=${u.organization_id}::uuid AND f.flags->>'skills'='true' FOR SHARE`.execute(
@@ -55,8 +57,11 @@ export function checkPublication(p: SkillPublication) {
   if (
     !valid(p.name, 100) ||
     !valid(p.category, 64) ||
-    !valid(p.description, 500) ||
-    /[\p{Cc}]/u.test(p.name + p.description + p.category) ||
+    skillCategory(p.category) !== p.category ||
+    !valid(p.description, 4000) ||
+    /[\p{Cc}]/u.test(
+      p.name + p.description.replace(/[\n\r\t]/g, "") + p.category,
+    ) ||
     (p.members === undefined) === (p.content === undefined)
   )
     fail(400, "SKILL_PUBLICATION_INVALID");
@@ -78,7 +83,7 @@ export async function publishSkill(
   p: SkillPublication,
 ) {
   checkPublication(p);
-  await live(db, u);
+  await assertSkillPublicationAccess(db, u);
   if (p.members) {
     const members = (
       await sql`SELECT id FROM skills WHERE active AND NOT is_set AND organization_id=${u.organization_id}::uuid AND visibility='organization' AND id IN (${sql.join(p.members.map((m) => sql`${m}::uuid`))}) FOR SHARE`.execute(
@@ -125,7 +130,7 @@ export async function setSkillPreference(
   p: LibraryPreference,
   scope: Context = {},
 ) {
-  if (p.action !== "defaults") await live(db, u);
+  if (p.action !== "defaults") await assertSkillPublicationAccess(db, u);
   const item = (await skillLibrary(db, u, scope)).find((x) => x.id === id);
   if (!item) fail(404, "NOT_FOUND");
   if (item.visibility !== "organization" && p.action !== "install")
@@ -199,6 +204,7 @@ export function searchableSkills(
         s.description,
         localizedSkillDescription(s, "ru"),
         s.category,
+        skillCategories[skillCategory(s.category)],
         s.author,
         ...(s.members ?? []).map((id) => names.get(id)),
       ]

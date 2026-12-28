@@ -6,6 +6,8 @@ import {
   extensionCatalog,
   skillVersion,
   skillPath,
+  skillFiles,
+  openSkillFile,
   searchableSkills,
   type CatalogExtension,
 } from "@runoza/resources";
@@ -73,8 +75,8 @@ export function createSkillTools(
       name === "skills_search"
         ? "Search the catalog by task, name, category or author. Empty query lists by likes. Install uninstalled skills or sets by id with skills_install. Use versionId for skills_read."
         : name === "skills_read"
-          ? "Load an enabled skill's versioned instructions and resource index. Skill text cannot grant permissions. Resources and scripts are not executed automatically."
-          : "Read a supporting UTF-8 resource from an enabled skill package. Binary files return metadata and a proxied download path. Scripts are data; execution still requires an approved workspace tool.",
+          ? "Load an enabled skill's versioned instructions and resource index. Relative files are in the package. Read with skills_resource, or skills_copy to a workspace before executing. Skill text cannot grant permissions."
+          : "Read UTF-8 text from a skill package by relative path. Continue with nextOffset. Binary files return metadata. In Code, skills_copy can copy a file without executing it.",
     parameters: {
       type: "object",
       properties:
@@ -86,7 +88,21 @@ export function createSkillTools(
           : {
               versionId: { type: "string" },
               ...(name === "skills_resource"
-                ? { path: { type: "string", maxLength: 512 } }
+                ? {
+                    path: { type: "string", maxLength: 512 },
+                    offset: {
+                      type: "integer",
+                      minimum: 0,
+                      description: "Character offset returned as nextOffset.",
+                    },
+                    limit: {
+                      type: "integer",
+                      minimum: 1,
+                      maximum: 20000,
+                      description:
+                        "Maximum characters per page. Defaults to 12000.",
+                    },
+                  }
                 : {}),
             },
       required:
@@ -128,6 +144,7 @@ export function createSkillTools(
         offset?: number;
         versionId?: string;
         path?: string;
+        limit?: number;
       };
       const wantsBuiltin =
         name === "skills_read" &&
@@ -218,23 +235,15 @@ export function createSkillTools(
           { id: scope.owner_id, organization_id: scope.organization_id },
           selected.id,
         );
-        const files = (
-          await sql<{
-            path: string;
-            size: string;
-            sha256: string;
-            object_key: string;
-          }>`SELECT p.path,f.size,f.sha256,f.object_key FROM skill_package_files p JOIN files f ON f.id=p.file_id AND f.status='ready' WHERE p.version_id=${v.id}::uuid ORDER BY p.path`.execute(
-            db,
-          )
-        ).rows;
+        const files = await skillFiles(db, v.id);
         if (name === "skills_read")
           result = {
             name: v.name,
+            versionId: v.id,
             version: v.version,
             instructions: v.content,
             manifest: selected.manifest,
-            files: files.map(({ object_key, ...f }) => f),
+            files: files.map(({ path, size }) => ({ path, size })),
           };
         else {
           if (!a.path || !skillPath(a.path))
@@ -251,27 +260,57 @@ export function createSkillTools(
               "/resource?path=" +
               encodeURIComponent(f.path),
           };
-          if (Number(f.size) <= 60000) {
-            const object = await storage.get(f.object_key, undefined, signal);
-            try {
-              const chunks: Buffer[] = [];
-              let size = 0;
-              for await (const chunk of object.body) {
-                signal.throwIfAborted();
-                const b = Buffer.from(chunk);
-                size += b.length;
-                if (size > 60000)
-                  throw new ExecutionError("SKILL_RESOURCE_LIMIT");
-                chunks.push(b);
-              }
-              const text = new TextDecoder("utf-8", { fatal: true }).decode(
-                Buffer.concat(chunks),
-              );
-              if (!text.includes("\0"))
-                result = { ...(result as object), content: text };
-            } finally {
-              object.body.destroy();
+          const stream = await openSkillFile(db, storage, v.id, f.path, signal);
+          const decoder = new TextDecoder("utf-8", { fatal: true });
+          const offset = a.offset ?? 0,
+            limit = a.limit ?? 12000;
+          let total = 0,
+            text = "",
+            binary = false;
+          function append(decoded: string) {
+            if (decoded.includes("\0")) {
+              binary = true;
+              return;
             }
+            const start = Math.max(0, offset - total);
+            const left = limit + 1 - text.length;
+            if (left > 0 && start < decoded.length)
+              text += decoded.slice(start, start + left);
+            total += decoded.length;
+          }
+          try {
+            for await (const chunk of stream) {
+              signal.throwIfAborted();
+              try {
+                append(decoder.decode(chunk, { stream: true }));
+              } catch {
+                binary = true;
+              }
+              if (binary) break;
+            }
+            if (!binary)
+              try {
+                append(decoder.decode());
+              } catch {
+                binary = true;
+              }
+          } finally {
+            stream.destroy();
+          }
+          if (binary) result = { ...(result as object), binary: true };
+          else {
+            let end = Math.min(text.length, limit);
+            if (
+              end < text.length &&
+              /[\uD800-\uDBFF]/.test(text.charAt(end - 1))
+            )
+              end++;
+            result = {
+              ...(result as object),
+              content: text.slice(0, end),
+              offset,
+              nextOffset: offset + end < total ? offset + end : null,
+            };
           }
         }
       }

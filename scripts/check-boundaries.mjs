@@ -104,7 +104,8 @@ async function walk(dir) {
         (client.has(owner) &&
           !spec.startsWith(".") &&
           !spec.startsWith("@runoza/") &&
-          !(owner === "contracts" && spec === "fflate") &&
+          // Shared, browser-compatible ZIP and SKILL.md parsers for preview and API validation.
+          !(owner === "contracts" && ["fflate", "yaml"].includes(spec)) &&
           !(owner === "app" && spec === "@gravity-ui/aikit/experimental") &&
           ![
             "@tanstack/react-router",

@@ -203,6 +203,7 @@ export {
 export { saveArtifact } from "./artifacts.ts";
 export * from "./skill-sources.ts";
 export * from "./skill-library.ts";
+export * from "./skill-assets.ts";
 export { skillVersion, listSkills } from "./skills.ts";
 
 export {

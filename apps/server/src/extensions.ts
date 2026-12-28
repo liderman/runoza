@@ -97,6 +97,14 @@ export async function registerExtensions(
         if (!s) fail(404, "NOT_FOUND");
         if (s.owner_id !== u.id) fail(403, "FORBIDDEN");
         if (s.project_id) await projectAccess(trx, u, s.project_id, "write");
+        if (
+          (
+            await sql`SELECT 1 FROM skill_package_files WHERE version_id=(SELECT id FROM skill_versions WHERE skill_id=${req.params.id}::uuid ORDER BY version DESC LIMIT 1) LIMIT 1`.execute(
+              trx,
+            )
+          ).rows.length
+        )
+          fail(409, "SKILL_PACKAGE_REQUIRED");
         const row = (
           await sql`INSERT INTO skill_versions(skill_id,version,content) SELECT ${req.params.id}::uuid,COALESCE(max(version),0)+1,${req.body.content} FROM skill_versions WHERE skill_id=${req.params.id}::uuid RETURNING id,version`.execute(
             trx,

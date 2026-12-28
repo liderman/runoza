@@ -5,10 +5,10 @@ workspace, depending on the extension and its configuration.
 
 ## Catalog, activation, and pinning
 
-Use **Extensions → Catalog** to browse the organization's skills and sets. Search by
-task, name or author. Filter by category, source, type, installation or likes. The default
+Use **Extensions → Skills** or **Extensions → Skill sets**. Search by
+task, name or author. Filter by category, source, installation or likes. The default
 ranking counts one like per user and item. Removing a like updates that item's rank.
-A set groups individual skills. Open its members and read the instructions before installing.
+Select a card to inspect the author, likes, description, Markdown instructions, tools, metadata and downloadable resources. Follow a set member to its skill or open any set containing that skill.
 
 **Administration → Skills and sets** controls automatic installation and pinning.
 These defaults apply to existing and new users. Individual choices override a set at the
@@ -31,11 +31,11 @@ openpyxl preserves formulas but does not calculate them.
 
 ### Sharing and agent tools
 
-Select **Publish skill** to share Markdown instructions under your account, or
-**Create set** to group previously published skills. The name, description, category,
-author, instructions and membership are visible within your organization. Personal and
-project skills remain separate. Use **Extensions → Skills** for personal or project
-instructions and version history. Avoid publishing private content.
+1. Go to **Extensions → Skills → Publish skill**. Choose a ZIP, a folder or several files. Include exactly one [`SKILL.md`](https://agentskills.io/specification), at the top level or inside a common folder. Choose a folder or ZIP to preserve paths like `scripts/check.py`. Selecting individual files preserves only their names.
+2. Check the preview of the name, description, instructions, metadata and `allowed-tools` extracted from `SKILL.md`. Choose a category from the fixed list. An unknown category defaults to **General**. Check the files, including scripts, and remove private information and credentials. Only **Publish** uploads them and shares them with the organization.
+3. To group skills, open **Skill sets → Create set**. Enter a name of up to 100 characters, a multiline Markdown description of up to 4,000 characters and a category. Preview the description. Check 1–256 shared skills in the list. Searching preserves previous selections. Sets cannot include other sets.
+
+Use **Extensions → Versions** for personal or project instructions and version history. For a new version of an imported skill, upload the complete revised package. The text-only endpoint rejects changes to a packaged version.
 
 - `skills_search({query, offset})` finds installed and discoverable skills and sets.
   Use an empty query to browse by likes. A page contains up to 20 results.
@@ -44,8 +44,10 @@ instructions and version history. Avoid publishing private content.
   requests. Disabled members and manual-only skills are excluded from model invocation.
 - `skills_read({versionId})` loads a version. `run_skill({versionId, input})` delegates
   directly. Both can use a pinned version ID without searching.
+- `skills_resource({versionId, path, offset, limit})` reads UTF-8 text. Continue at `nextOffset`. Binary resources return metadata. In Code mode, create destination directories, then use `skills_copy({versionId, path, destination, expectedHash: null})` for new files. Preserve relative paths. Running a script with `execute` is a separate action governed by workspace permissions.
 - `skills_publish({name, description, category, content})` shares a skill when requested.
   To share a set, replace `content` with `members`, an array of shared skill IDs.
+  Choose one of the categories listed in the tool schema. Use the UI for packages containing files.
   Publication uses the action review flow. Full access permits autonomous publication.
   Neither mutation tool is offered while planning.
 
@@ -76,7 +78,7 @@ Keep skill names unique within each root. A minimal `team/weekly/SKILL.md` follo
 name: weekly-review
 description: Check a weekly report against source data.
 author: Operations team
-category: Reporting
+category: Business
 ---
 Compare the reporting interval, units and totals with the source. List any differences.
 ```
@@ -87,13 +89,12 @@ A `team/SKILLSET.json` references skills by name within the same root.
 {
   "name": "Operations",
   "description": "Review recurring reports.",
-  "category": "Reporting",
+  "category": "Business",
   "skills": ["weekly-review"]
 }
 ```
 
-Server discovery imports Markdown instructions and set definitions. Use package import
-for supporting resources and scripts. Changes create new skill versions while retaining
+Server discovery snapshots files in `scripts/`, `references/` and `assets/` next to each `SKILL.md`. Keep links and private files out of those directories. For other file layouts, use package import. Changes create new skill versions while retaining
 likes, preferences and stable IDs. Removing a file hides the entry after a successful
 scan. If a directory cannot be read or a manifest fails validation, the last successful
 server snapshot is retained. The API does not execute files during discovery.
@@ -103,7 +104,9 @@ Back up PostgreSQL before a downgrade. Rolling this migration back removes manag
 sets, likes and their configuration. User-created individual skills and their versions
 remain. Restore the backup to recover all catalog settings.
 
-Each run stores a snapshot of the versions and manifest it used. In **Skills → Versions**,
+Migration `063_skill_assets` stores managed file snapshots in PostgreSQL so workers can read an exact version without a directory mount. Rolling back 063 removes those snapshots. User uploads remain in object storage. Back up the database to preserve historical snapshots.
+
+Each run stores a snapshot of the versions and manifest it used. In **Extensions → Versions**,
 compare instructions and select an older version for your account. Runóza rechecks access on
 each resource read and tool call, so revocation also applies to conversations already in progress.
 
@@ -163,20 +166,17 @@ license: MIT
 Use references/format.md. Task arguments: $ARGUMENTS
 ```
 
-You can import a ZIP or folder to the web with a view of the composition and select personal /
-project access. S3 is available only through the Runóza API. Scripts are not triggered when
-importing or searching. The agent reads supporting files on request; copying the resource to the
-workspace requires separate confirmation and does not execute it.
+Use **Extensions → Manage → Catalog** to import a ZIP or folder for yourself or a project. The browser accepts one enclosing directory. Access to uploaded files goes through the Runóza API. Searching, publishing and copying a file never execute a script.
 
 Enter `/` in the composer, select skill and add arguments. Enter, Arrows, Escape and IME are
 supported. Inserted `/render-stl part.stl` can also be used. For the same names, the catalog
-shows namespace. Without slash, the agent uses `skills_search/read/resource`, downloading the
+shows namespace. Without slash, the agent uses `skills_search`, `skills_read` and `skills_resource`, downloading the
 necessary instructions as needed. `disable-model-invocation` and `user-invocable` are counted.
 Claude-specific hooks, subagents, and dynamic shell interpolation are not performed; unsupported
 fields are visible in the directory. `$ARGUMENTS` is substituted as text without shell
 expansion.
 
-Package limitations: 128 files, 20 MiB total, 10 MiB per resource, 128 KB for `SKILL.md`.
+Package limitations: 128 files, 20 MiB total, 10 MiB per resource, 128,000 bytes for `SKILL.md`.
 Traversal paths, hidden components and symlinks are not imported. Empty files are supported.
 Basic instructions and supporting files are better separated.
 

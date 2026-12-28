@@ -63,3 +63,50 @@ test("ZIP expansion is bounded by actual output and requires complete file strea
   });
   assert.throws(() => unpackSkillZip(zip.subarray(0, 60)));
 });
+
+test("one package root, nested paths and explicit metadata survive Finder ZIPs", () => {
+  const archive = zipSync({
+    "outer/monthly/SKILL.md": strToU8(document),
+    "outer/monthly/scripts/sample.py": strToU8("print(42)"),
+    "__MACOSX/outer/monthly/._SKILL.md": strToU8("ignored"),
+    "outer/.DS_Store": strToU8("ignored"),
+  });
+  assert.deepEqual(
+    unpackSkillZip(archive).map((f) => f.path),
+    ["SKILL.md", "scripts/sample.py"],
+  );
+  for (const name of [
+    "elsewhere/file",
+    "s/SKILL.md",
+    "outer/monthly/another/SKILL.md",
+    "outer/monthly/.env",
+    "outer/monthly/scripts/../secret",
+  ]) {
+    assert.throws(() =>
+      unpackSkillZip(
+        zipSync({
+          "outer/monthly/SKILL.md": strToU8(document),
+          [name]: strToU8("bad"),
+        }),
+      ),
+    );
+  }
+  const doc = parseSkillDocument(
+    document.replace(
+      "allowed-tools: execute",
+      "metadata:\n  version: 3\n  author: Sam\n  category: Finance\nallowed-tools: [execute, read_file, execute]",
+    ),
+  );
+  assert.equal(doc.manifest.author, "Sam");
+  assert.equal(doc.manifest.category, "Finance");
+  assert.equal(doc.manifest.metadata?.version, "3");
+  assert.deepEqual(doc.manifest.allowedTools, ["execute", "read_file"]);
+  assert.throws(() =>
+    parseSkillDocument(
+      document.replace("allowed-tools: execute", "metadata: [1,2]"),
+    ),
+  );
+  assert.throws(() =>
+    parseSkillDocument(document.replace("Use references/format.md.", "  ")),
+  );
+});

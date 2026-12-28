@@ -53,12 +53,12 @@ const hints = {
     "Name this set in up to 100 characters. Only individual skills can be invoked with /.",
   ],
   description: [
-    "Опишите, для какой задачи подходит запись и какой результат ожидать. До 500 символов. Этот текст виден коллегам в каталоге.",
-    "Describe the task and expected result in up to 500 characters. Your colleagues see this description in the catalog.",
+    "Опишите назначение набора в Markdown. До 4000 символов. Перед публикацией проверьте предпросмотр.",
+    "Describe this set in up to 4,000 characters of Markdown. Preview it before publishing.",
   ],
   category: [
-    "Укажите тему для фильтра в каталоге, например «Отчёты». До 64 символов. Для общей группы используйте одинаковое написание.",
-    "Enter a topic for the catalog filter, such as Reports. Use the same spelling to group entries. Up to 64 characters.",
+    "Выберите тему из списка. Если ни одна тема не подходит, оставьте «Общее».",
+    "Choose a topic from the list. Use General if none fits.",
   ],
   members: [
     "Выберите от 1 до 256 доступных скиллов из общего каталога. Состав увидит вся организация. Вложенные наборы не поддерживаются.",
@@ -99,8 +99,8 @@ const hints = {
     "Shows lines added or removed since the preceding version. The first version shows the original text.",
   ],
   upload: [
-    "Выберите ZIP или папку с SKILL.md в корне. В заголовке файла нужны name и description. До 128 файлов, 10 МиБ на файл и 20 МиБ на пакет. Каждый импорт папки или ZIP создаёт отдельный скилл.",
-    "Select a ZIP or folder with SKILL.md at its root. Include name and description in the file header. Up to 128 files, 10 MiB each and 20 MiB total. Each folder or ZIP import creates a separate skill.",
+    "Выберите ZIP или папку с одним SKILL.md. В ZIP допускается общая папка навыка. В заголовке файла нужны name и description. До 128 файлов, 10 МиБ на файл и 20 МиБ на пакет. Каждый импорт папки или ZIP создаёт отдельный скилл.",
+    "Choose a folder or ZIP with one SKILL.md. A ZIP can include an enclosing folder. Include name and description in the file header. Up to 128 files, 10 MiB each and 20 MiB total. Each folder or ZIP import creates a separate skill.",
   ],
   importScope: [
     "Оставьте личный доступ или выберите проект с правом записи. Проверьте содержимое перед импортом — участники проекта увидят расширение.",

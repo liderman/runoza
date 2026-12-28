@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { mkdtemp, writeFile, rm, symlink } from "node:fs/promises";
+import { mkdtemp, mkdir, writeFile, rm, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import Fastify from "fastify";
@@ -114,6 +114,10 @@ test(
       const manifest =
         "---\nname: local-guide\ndescription: Check the widget\n---\n";
       await writeFile(file, manifest + "LOCAL_V1");
+      await mkdir(join(tmp, "scripts"));
+      const helper = join(tmp, "scripts", "parse.py");
+      await writeFile(helper, "print(123)");
+      await writeFile(join(tmp, "scripts", "SKILLSET.json"), "{}");
       await writeFile(
         join(tmp, "SKILLSET.json"),
         JSON.stringify({
@@ -140,9 +144,24 @@ test(
       assert.equal(local.enabled, false);
       await syncSkillLibrary(db, org, [tmp]);
       assert.equal((await item("local-guide")).versionId, local.versionId);
+      const resource = (version: string) =>
+        app.inject({
+          url:
+            "/api/v1/skills/versions/" +
+            version +
+            "/resource?path=scripts%2Fparse.py",
+          headers: bob.headers,
+        });
+      assert.equal((await resource(local.versionId!)).body, "print(123)");
+      await writeFile(helper, "print(456)");
+      await syncSkillLibrary(db, org, [tmp]);
+      const updated = await item("local-guide");
+      assert.equal(updated.version, 2);
+      assert.equal((await resource(updated.versionId!)).body, "print(456)");
+      assert.equal((await resource(local.versionId!)).body, "print(123)");
       await writeFile(file, manifest + "LOCAL_V2");
       await syncSkillLibrary(db, org, [tmp]);
-      assert.equal((await item("local-guide")).version, 2);
+      assert.equal((await item("local-guide")).version, 3);
       assert.equal(
         (await call(alice, "/skills/versions/" + local.versionId)).content,
         "LOCAL_V1",
@@ -158,7 +177,7 @@ test(
       assert.deepEqual((await syncSkillLibrary(db, org, [tmp])).errors, [tmp]);
       await writeFile(file, "invalid");
       assert.deepEqual((await syncSkillLibrary(db, org, [tmp])).errors, [tmp]);
-      assert.equal((await item("local-guide")).version, 2);
+      assert.equal((await item("local-guide")).version, 3);
       await syncSkillLibrary(db, org, []);
       assert.equal(await item("local-guide"), undefined);
       await call(
@@ -191,7 +210,7 @@ test(
       const fields = {
         name: "Widget",
         description: "Widget assembly",
-        category: "Local",
+        category: "Automation",
       };
       const personal = await call(alice, "/skills", "POST", {
         name: "Private",
@@ -214,6 +233,13 @@ test(
         { ...fields, members: [pdf.id], content: "ambiguous" },
         400,
       );
+      await call(
+        alice,
+        path,
+        "POST",
+        { ...fields, category: "Free form", content: "DOC" },
+        400,
+      );
       const single = await call(alice, path, "POST", {
         ...fields,
         content: "UNIQUE_INSTRUCTIONS",
@@ -221,6 +247,7 @@ test(
       const collection = await call(alice, path, "POST", {
         ...fields,
         name: "Widgets",
+        description: "## Widgets\n\n- **Inspect** widgets",
         members: [single.id],
       });
       assert.equal((await item("Widgets", bob)).enabled, false);

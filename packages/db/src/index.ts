@@ -1,3 +1,4 @@
+import { skillAssetsMigration } from "./skill-assets-migration.ts";
 import { skillLibraryMigration } from "./skill-library-migration.ts";
 import { arbiterBudgetMigration } from "./arbiter-budget-migration.ts";
 import { agentBudgetMigration } from "./agent-budget-migration.ts";
@@ -60,7 +61,7 @@ import { agentTeamMigration } from "./agent-team-migration.ts";
 import { runLimitsMigration } from "./run-limits-migration.ts";
 import { deliveryMigration } from "./delivery-migration.ts";
 import { attachmentOrderMigration } from "./attachment-order-migration.ts";
-export const SCHEMA_VERSION = "062_skill_library";
+export const SCHEMA_VERSION = "063_skill_assets";
 export function createDatabase(connectionString: string) {
   const pool = new Pool({
     connectionString,
@@ -159,6 +160,7 @@ export const migrations: Record<string, Migration> = {
   "060_image_tools": imageToolsMigration,
   "061_attachment_order": attachmentOrderMigration,
   "062_skill_library": skillLibraryMigration,
+  "063_skill_assets": skillAssetsMigration,
 };
 export function migrator(db: Database) {
   return new Migrator({

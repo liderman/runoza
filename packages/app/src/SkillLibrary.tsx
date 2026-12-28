@@ -1,3 +1,10 @@
+import { SkillPublicationDialog } from "./SkillPublicationDialog.tsx";
+import {
+  SkillSummary,
+  SkillMarkdown,
+  SkillDocumentView,
+  type SkillVersionView,
+} from "./SkillDocumentView.tsx";
 import { extensionHelp } from "./extension-help.ts";
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -20,52 +27,38 @@ import {
   Select,
   Switch,
   Text,
-  TextArea,
   TextInput,
 } from "@gravity-ui/uikit";
 import type { IdentityClient } from "@runoza/api-client";
 import {
+  skillCategories,
+  skillCategory,
+  categoryNames,
   localizedSkillDescription,
   type LibraryEntry,
 } from "@runoza/contracts";
-import { Field, LoadingPanel, FieldLabel, FieldHelp } from "@runoza/ui";
-import { useDirtyGuard, useNavigationGuard } from "./NavigationGuard.tsx";
-
-const categories: Record<string, string> = {
-  "Office documents": "Офисные документы",
-  "Software engineering": "Разработка ПО",
-  Research: "Исследования",
-  Images: "Изображения",
-  "Browser and computer": "Браузер и компьютер",
-  "Data analysis": "Анализ данных",
-  General: "Общее",
-};
-const blank = {
-  name: "",
-  description: "",
-  category: "",
-  content: "",
-  members: [] as string[],
-};
+import { LoadingPanel, FieldHelp } from "@runoza/ui";
 const pageSize = 12;
 export function SkillLibrary({
   api,
   locale,
   defaults = false,
+  sets = false,
 }: {
   api: IdentityClient;
   locale: "ru" | "en";
   defaults?: boolean;
+  sets?: boolean;
 }) {
   const h = extensionHelp(locale);
   const ru = locale === "ru";
   const t = (r: string, en: string) => (ru ? r : en);
   const label = (v: string) =>
-    ru && Object.hasOwn(categories, v) ? categories[v]! : v;
+    ru ? skillCategories[skillCategory(v)] : skillCategory(v);
   const describe = (entry: LibraryEntry) =>
     localizedSkillDescription(entry, locale);
   const cache = useQueryClient();
-  const guard = useNavigationGuard();
+
   const [query, search] = useState(""),
     [category, selectCategory] = useState(""),
     [kind, selectKind] = useState(""),
@@ -75,20 +68,8 @@ export function SkillLibrary({
   const [busy, setBusy] = useState(""),
     [error, setError] = useState(""),
     [notice, setNotice] = useState("");
-  const [editor, edit] = useState<"skill" | "set" | null>(null),
-    [draft, setDraft] = useState(blank);
-  const [details, show] = useState<string | null>(null);
-  const reset = () => {
-    edit(null);
-    setDraft(blank);
-  };
-  const close = () => {
-    if (!busy) guard.navigate(reset);
-  };
-  useDirtyGuard(
-    !!editor && JSON.stringify(draft) !== JSON.stringify(blank),
-    reset,
-  );
+  const [editor, edit] = useState(false);
+  const [trail, show] = useState<string[]>([]);
   const library = useQuery({
     queryKey: ["extensions", "library"],
     queryFn: ({ signal }) =>
@@ -112,12 +93,26 @@ export function SkillLibrary({
   });
   const items = library.data?.items ?? [];
   const byId = new Map(items.map((item) => [item.id, item]));
-  const selected = details ? byId.get(details) : undefined;
+  const selected = byId.get(trail.at(-1) ?? "");
+  const related = selected?.isSet
+    ? selected.members.flatMap((id) => byId.get(id) ?? [])
+    : selected
+      ? items.filter(
+          (entry) => entry.isSet && entry.members.includes(selected.id),
+        )
+      : [];
+  const setTools = selected?.isSet
+    ? [
+        ...new Set(
+          related.flatMap((entry) => entry.manifest?.allowedTools ?? []),
+        ),
+      ].sort()
+    : [];
   const preview = useQuery({
     queryKey: ["extensions", "preview", selected?.versionId],
     enabled: !!selected?.versionId,
     queryFn: ({ signal }) =>
-      api.request<{ content: string }>(
+      api.request<SkillVersionView>(
         "/skills/versions/" + selected?.versionId,
         "GET",
         undefined,
@@ -140,7 +135,9 @@ export function SkillLibrary({
         .join(" ")
         .toLowerCase();
       return (
-        (!kind || item.isSet === (kind === "set")) &&
+        (defaults
+          ? !kind || item.isSet === (kind === "set")
+          : !!item.isSet === sets) &&
         (!category || category === item.category) &&
         (!filter ||
           (filter === "liked"
@@ -222,19 +219,115 @@ export function SkillLibrary({
   const problem = error && (
     <Alert theme="danger" message={error} onClose={() => setError("")} />
   );
-  const field = (
-    key: "name" | "description" | "category",
-    name: string,
-    max: number,
-  ) => (
-    <Field
-      label={name}
-      help={h(editor === "set" && key === "name" ? "setName" : key)}
-      maxLength={max}
-      value={draft[key]}
-      onChange={(value) => setDraft({ ...draft, [key]: value })}
-    />
-  );
+  const sourceName = (item: LibraryEntry) =>
+    item.source === "builtin"
+      ? t("Встроенный", "Built-in")
+      : item.source === "server"
+        ? t("Сервер", "Server")
+        : t("Пользователь", "Community");
+  function actions(item: LibraryEntry) {
+    const { enabled, pinned } = state(item);
+    const disabled = !!busy || (!defaults && !item.available);
+    const canReset = defaults
+      ? !item.isSet && !item.defaults.inherited
+      : item.overridden;
+
+    return (
+      <Flex
+        className="skill-actions"
+        wrap="wrap"
+        gap="spacing-2"
+        alignItems="center"
+      >
+        {defaults ? (
+          <Text color="secondary">♥ {item.likes}</Text>
+        ) : (
+          <Button
+            view={item.liked ? "outlined-info" : "flat"}
+            size="s"
+            disabled={!!busy}
+            selected={item.liked}
+            aria-label={
+              (item.liked
+                ? t("Убрать лайк", "Unlike")
+                : t("Нравится", "Like")) +
+              " " +
+              item.name
+            }
+            onClick={() => update(item, !item.liked, false, true)}
+          >
+            <Icon data={item.liked ? HeartFill : Heart} />
+            {item.likes}
+          </Button>
+        )}
+        <Flex alignItems="center" gap="spacing-2">
+          {defaults ? (
+            <Switch
+              checked={enabled}
+              disabled={disabled}
+              onUpdate={(value) => update(item, value)}
+            >
+              {t("Установить", "Install")}
+            </Switch>
+          ) : (
+            <Button
+              view={enabled ? "outlined" : "action"}
+              size="s"
+              disabled={disabled}
+              loading={busy === item.id}
+              onClick={() => update(item, !enabled)}
+            >
+              {enabled ? t("Отключить", "Disable") : t("Установить", "Install")}
+            </Button>
+          )}
+          <FieldHelp
+            label={t("Установка ", "Install ") + item.name}
+            help={h(defaults ? "installDefault" : "install")}
+          />
+        </Flex>
+        {enabled && !item.manifest?.manualOnly && (
+          <Flex alignItems="center" gap="spacing-2">
+            <Button
+              size="s"
+              view={pinned ? "outlined" : "flat"}
+              disabled={disabled}
+              onClick={() => update(item, true, !pinned)}
+            >
+              <Icon data={pinned ? PinSlash : Pin} />
+              {pinned ? t("Открепить", "Unpin") : t("Закрепить", "Pin")}
+            </Button>
+            <FieldHelp
+              label={t("Закрепление ", "Pin ") + item.name}
+              help={h("pinLibrary")}
+            />
+          </Flex>
+        )}
+        {canReset && (
+          <Flex alignItems="center" gap="spacing-2">
+            <Button
+              view="flat"
+              size="s"
+              disabled={disabled}
+              onClick={() => update(item, null)}
+            >
+              {defaults
+                ? t("Как в наборе", "Use set default")
+                : t("По умолчанию", "Reset")}
+            </Button>
+            <FieldHelp
+              label={t("Сброс настроек ", "Reset ") + item.name}
+              help={h(defaults ? "resetDefault" : "reset")}
+            />
+          </Flex>
+        )}
+        {!item.available && (
+          <Text color="secondary">
+            {t("Отключено администратором", "Disabled by administrator")}
+          </Text>
+        )}
+      </Flex>
+    );
+  }
   if (library.isLoading)
     return <LoadingPanel label={t("Загрузка каталога", "Loading catalog")} />;
   if (library.isError)
@@ -254,23 +347,25 @@ export function SkillLibrary({
       <Flex direction="column" gap="spacing-2">
         <Text as="h2" variant="header-1">
           {defaults
-            ? t("Скиллы по умолчанию", "Default skills")
-            : t("Каталог организации", "Organization catalog")}
+            ? t("Навыки по умолчанию", "Default skills")
+            : sets
+              ? t("Наборы навыков", "Skill sets")
+              : t("Навыки", "Skills")}
         </Text>
         <Text color="secondary">
           {defaults
             ? t(
-                "Установите и закрепите скиллы для всех. Личный выбор имеет приоритет. Отключённые здесь скиллы остаются в каталоге.",
+                "Установите и закрепите навыки для всех. Личный выбор имеет приоритет. Отключённые здесь навыки остаются в каталоге.",
                 "Install and pin skills for everyone. Personal choices take precedence. Items switched off here stay in the catalog.",
               )
             : t(
-                "Установленные скиллы доступны агенту. Закрепите нужные, чтобы агент видел их названия и описания сразу.",
+                "Установленные навыки доступны агенту. Закрепите нужные, чтобы агент видел их названия и описания сразу.",
                 "Install skills to make them available. Pin the ones whose names and descriptions the agent should see immediately.",
               )}
         </Text>
         <Text variant="caption-2" color="secondary">
           {t(
-            "Настройка отдельного скилла важнее настройки набора. Общий скилл остаётся доступным через другие установленные наборы.",
+            "Настройка отдельного навыка важнее настройки набора. Общий навык остаётся доступным через другие установленные наборы.",
             "An individual choice overrides a set. Shared skills stay available through other installed sets.",
           )}
         </Text>
@@ -345,25 +440,23 @@ export function SkillLibrary({
           <Button
             view="action"
             onClick={() => {
-              edit("skill");
+              edit(true);
               setError("");
+              setNotice("");
             }}
           >
-            {t("Опубликовать скилл", "Publish skill")}
-          </Button>
-          <Button
-            view="outlined"
-            onClick={() => {
-              edit("set");
-              setError("");
-            }}
-          >
-            <Icon data={Layers} />
-            {t("Создать набор", "Create set")}
+            {sets ? (
+              <>
+                <Icon data={Layers} />
+                {t("Создать набор", "Create set")}
+              </>
+            ) : (
+              t("Опубликовать навык", "Publish skill")
+            )}
           </Button>
         </Flex>
       )}
-      {!editor && problem}
+      {!editor && !selected && problem}
       {notice && (
         <Alert theme="success" message={notice} onClose={() => setNotice("")} />
       )}
@@ -390,11 +483,12 @@ export function SkillLibrary({
         />
       </Flex>
       <Flex gap="spacing-2" wrap="wrap" className="skill-filters">
-        {choice(t("Тип", "Type"), kind, selectKind, h("libraryType"), [
-          ["", t("Все типы", "All types")],
-          ["set", t("Наборы", "Sets")],
-          ["skill", t("Скиллы", "Skills")],
-        ])}
+        {defaults &&
+          choice(t("Тип", "Type"), kind, selectKind, h("libraryType"), [
+            ["", t("Все типы", "All types")],
+            ["set", t("Наборы", "Sets")],
+            ["skill", t("Навыки", "Skills")],
+          ])}
         {choice(
           t("Категория", "Category"),
           category,
@@ -402,7 +496,14 @@ export function SkillLibrary({
           h("libraryCategory"),
           [
             ["", t("Все категории", "All categories")],
-            ...[...new Set(items.map((x) => x.category))]
+            ...categoryNames
+              .filter((c) =>
+                items.some(
+                  (entry) =>
+                    (defaults || !!entry.isSet === sets) &&
+                    entry.category === c,
+                ),
+              )
               .sort((a, b) => label(a).localeCompare(label(b), locale))
               .map((c) => [c, label(c)]),
           ],
@@ -439,17 +540,7 @@ export function SkillLibrary({
         {result
           .slice(current * pageSize, (current + 1) * pageSize)
           .map((item) => {
-            const { enabled, pinned } = state(item);
-            const source =
-              item.source === "builtin"
-                ? t("Встроенный", "Built-in")
-                : item.source === "server"
-                  ? t("Сервер", "Server")
-                  : t("Пользователь", "Community");
-            const disabled = !!busy || (!defaults && !item.available);
-            const canReset = defaults
-              ? !item.isSet && !item.defaults.inherited
-              : item.overridden;
+            const source = sourceName(item);
             return (
               <Card
                 view="outlined"
@@ -461,124 +552,27 @@ export function SkillLibrary({
                   <Label theme={item.isSet ? "info" : "normal"}>
                     {item.isSet
                       ? t("Набор", "Set") + " · " + item.members.length
-                      : t("Скилл", "Skill")}
+                      : t("Навык", "Skill")}
                   </Label>
                   <Text color="secondary" variant="caption-2">
                     {label(item.category)}
                   </Text>
                 </Flex>
-                <Text variant="subheader-3">{item.name}</Text>
+                <button
+                  className="skill-card-title"
+                  type="button"
+                  onClick={() => {
+                    show([item.id]);
+                    setError("");
+                  }}
+                >
+                  {item.name}
+                </button>
                 <Text variant="caption-2" color="secondary">
                   {item.author} · {source}
                 </Text>
-                <Text>{describe(item)}</Text>
-                <Flex
-                  wrap="wrap"
-                  gap="spacing-2"
-                  alignItems="center"
-                  className="skill-tile-detail"
-                >
-                  <Button size="s" view="flat" onClick={() => show(item.id)}>
-                    {item.isSet
-                      ? t("Состав набора", "View members")
-                      : t("Инструкции", "Instructions")}
-                  </Button>
-                  {defaults ? (
-                    <Text color="secondary">♥ {item.likes}</Text>
-                  ) : (
-                    <Button
-                      view={item.liked ? "outlined-info" : "flat"}
-                      size="s"
-                      disabled={!!busy}
-                      selected={item.liked}
-                      aria-label={
-                        (item.liked
-                          ? t("Убрать лайк", "Unlike")
-                          : t("Нравится", "Like")) +
-                        " " +
-                        item.name
-                      }
-                      onClick={() => update(item, !item.liked, false, true)}
-                    >
-                      <Icon data={item.liked ? HeartFill : Heart} />
-                      {item.likes}
-                    </Button>
-                  )}
-                </Flex>
-                <Flex wrap="wrap" gap="spacing-2" alignItems="center">
-                  <Flex alignItems="center" gap="spacing-2">
-                    {defaults ? (
-                      <Switch
-                        checked={enabled}
-                        disabled={disabled}
-                        onUpdate={(value) => update(item, value)}
-                      >
-                        {t("Установить", "Install")}
-                      </Switch>
-                    ) : (
-                      <Button
-                        view={enabled ? "outlined" : "action"}
-                        size="s"
-                        disabled={disabled}
-                        loading={busy === item.id}
-                        onClick={() => update(item, !enabled)}
-                      >
-                        {enabled
-                          ? t("Отключить", "Disable")
-                          : t("Установить", "Install")}
-                      </Button>
-                    )}
-                    <FieldHelp
-                      label={t("Установка ", "Install ") + item.name}
-                      help={h(defaults ? "installDefault" : "install")}
-                    />
-                  </Flex>
-                  {enabled && !item.manifest?.manualOnly && (
-                    <Flex alignItems="center" gap="spacing-2">
-                      <Button
-                        size="s"
-                        view={pinned ? "outlined" : "flat"}
-                        disabled={disabled}
-                        onClick={() => update(item, true, !pinned)}
-                      >
-                        <Icon data={pinned ? PinSlash : Pin} />
-                        {pinned
-                          ? t("Открепить", "Unpin")
-                          : t("Закрепить", "Pin")}
-                      </Button>
-                      <FieldHelp
-                        label={t("Закрепление ", "Pin ") + item.name}
-                        help={h("pinLibrary")}
-                      />
-                    </Flex>
-                  )}
-                  {canReset && (
-                    <Flex alignItems="center" gap="spacing-2">
-                      <Button
-                        view="flat"
-                        size="s"
-                        disabled={disabled}
-                        onClick={() => update(item, null)}
-                      >
-                        {defaults
-                          ? t("Как в наборе", "Use set default")
-                          : t("По умолчанию", "Reset")}
-                      </Button>
-                      <FieldHelp
-                        label={t("Сброс настроек ", "Reset ") + item.name}
-                        help={h(defaults ? "resetDefault" : "reset")}
-                      />
-                    </Flex>
-                  )}
-                  {!item.available && (
-                    <Text color="secondary">
-                      {t(
-                        "Отключено администратором",
-                        "Disabled by administrator",
-                      )}
-                    </Text>
-                  )}
-                </Flex>
+                <SkillSummary content={describe(item)} />
+                <div className="skill-tile-detail">{actions(item)}</div>
               </Card>
             );
           })}
@@ -599,173 +593,141 @@ export function SkillLibrary({
           </Button>
         </Flex>
       )}
-      <Dialog
-        open={!!editor}
-        fullWidth
-        maxWidth="m"
-        onOpenChange={(open) => {
-          if (!open) close();
-        }}
-      >
-        <Dialog.Header
-          caption={
-            editor === "set"
-              ? t("Создать набор", "Create set")
-              : t("Опубликовать скилл", "Publish skill")
-          }
-        />
-        <Dialog.Body>
-          <Flex direction="column" gap="spacing-3">
-            <Text>
-              {t(
-                "Публикацию увидят все пользователи организации. Не включайте личные данные и ключи.",
-                "Everyone in this organization can see your publication. Leave out private data and credentials.",
-              )}
-            </Text>
-            {editor && problem}
-            {field("name", t("Название", "Name"), 100)}
-            {field("description", t("Описание", "Description"), 500)}
-            {field("category", t("Категория", "Category"), 64)}
-            {editor === "set" ? (
-              <Flex direction="column" gap="spacing-2" minWidth="0">
-                <FieldLabel
-                  label={t("Состав набора", "Set members")}
-                  help={h("members")}
-                />
-                <Select
-                  multiple
-                  filterable
-                  hasCounter
-                  width="max"
-                  aria-label={t("Состав набора", "Set members")}
-                  placeholder={t(
-                    "Выберите опубликованные скиллы",
-                    "Choose shared skills",
-                  )}
-                  value={draft.members}
-                  onUpdate={(members) => setDraft({ ...draft, members })}
-                  options={items
-                    .filter((s) => !s.isSet && s.available)
-                    .map((s) => ({
-                      value: s.id,
-                      content: s.name + " · " + s.author,
-                    }))}
-                />
-              </Flex>
-            ) : (
-              <Flex direction="column" gap="spacing-2">
-                <FieldLabel
-                  label={t("Инструкции", "Instructions")}
-                  required
-                  help={h("instructions")}
-                />
-                <TextArea
-                  minRows={8}
-                  maxRows={16}
-                  controlProps={{
-                    "aria-label": t("Инструкции", "Instructions"),
-                    maxLength: 32000,
-                  }}
-                  placeholder={t(
-                    "Инструкции в Markdown",
-                    "Markdown instructions",
-                  )}
-                  value={draft.content}
-                  onUpdate={(content) => setDraft({ ...draft, content })}
-                />
-              </Flex>
-            )}
-          </Flex>
-        </Dialog.Body>
-        <Dialog.Footer
-          textButtonCancel={t("Отмена", "Cancel")}
-          textButtonApply={t("Опубликовать", "Publish")}
-          loading={busy === "publish"}
-          onClickButtonCancel={close}
-          propsButtonApply={{
-            disabled:
-              !!busy ||
-              ![draft.name, draft.description, draft.category].every((v) =>
-                v.trim(),
-              ) ||
-              !(editor === "set" ? draft.members.length : draft.content.trim()),
+      {editor && (
+        <SkillPublicationDialog
+          api={api}
+          locale={locale}
+          items={items}
+          set={sets}
+          onClose={() => edit(false)}
+          onPublish={(name) => {
+            edit(false);
+            search(name);
+            selectCategory("");
+            selectFilter("");
+            setPage(0);
+            setNotice(
+              t(
+                "Опубликовано в каталоге организации.",
+                "Published in the organization catalog.",
+              ),
+            );
           }}
-          onClickButtonApply={() =>
-            void save("publish", async () => {
-              const { content, members, ...fields } = draft;
-              await api.request("/skills/library", "POST", {
-                ...fields,
-                ...(editor === "set" ? { members } : { content }),
-              });
-              reset();
-              search(draft.name);
-              selectCategory("");
-              selectKind("");
-              selectFilter("");
-              setPage(0);
-              setNotice(
-                t(
-                  "Опубликовано в каталоге организации.",
-                  "Published in the organization catalog.",
-                ),
-              );
-            })
-          }
         />
-      </Dialog>
-      <Dialog
-        open={!!selected}
-        onOpenChange={(open) => {
-          if (!open) show(null);
-        }}
-        fullWidth
-        maxWidth="m"
-      >
-        <Dialog.Header caption={selected?.name} />
-        <Dialog.Body>
-          <Flex direction="column" gap="spacing-3">
-            <Text color="secondary">
-              {selected?.author} · {selected && describe(selected)}
-            </Text>
-            {selected?.isSet ? (
-              selected.members.map((id) => {
-                const s = byId.get(id);
-                return (
-                  s && (
-                    <Card key={id} view="outlined" padding="spacing-3">
-                      <Flex direction="column" gap="spacing-1">
-                        <Text variant="subheader-2">
-                          {s.name} · {s.author}
-                        </Text>
-                        <Text>{describe(s)}</Text>
-                        <Flex wrap="wrap" gap="spacing-2">
-                          <Button view="flat" size="s" onClick={() => show(id)}>
-                            {t("Инструкции", "Instructions")}
-                          </Button>
-                          <Text color="secondary">
-                            {state(s).enabled
-                              ? t("Установлен", "Installed")
-                              : t("Отключён", "Disabled")}
-                          </Text>
-                        </Flex>
-                      </Flex>
-                    </Card>
-                  )
-                );
-              })
-            ) : preview.isError ? (
-              <Alert
-                theme="danger"
-                message={t("Инструкции недоступны", "Instructions unavailable")}
-              />
-            ) : (
-              <pre className="skill-preview">
-                {preview.data?.content ?? "…"}
-              </pre>
-            )}
-          </Flex>
-        </Dialog.Body>
-      </Dialog>
+      )}
+      {selected && (
+        <Dialog
+          open
+          key={selected.id}
+          fullWidth
+          maxWidth="l"
+          onOpenChange={(open) => {
+            if (!open) show([]);
+          }}
+        >
+          <Dialog.Header caption={selected.name} />
+          <Dialog.Body>
+            <Flex gap="spacing-3" direction="column" className="skill-document">
+              {trail.length > 1 && (
+                <Flex>
+                  <Button view="flat" onClick={() => show(trail.slice(0, -1))}>
+                    ← {byId.get(trail.at(-2)!)?.name}
+                  </Button>
+                </Flex>
+              )}
+              <Flex gap="spacing-2" wrap="wrap" alignItems="center">
+                <Label theme="info">
+                  {selected.isSet
+                    ? t("Набор навыков", "Skill set")
+                    : t("Навык", "Skill")}
+                </Label>
+                <Label>{label(selected.category)}</Label>
+                <Text color="secondary">
+                  {selected.author} · {sourceName(selected)}
+                  {selected.version ? " · v" + selected.version : ""}
+                </Text>
+              </Flex>
+              {actions(selected)}
+              {problem}
+              <SkillMarkdown content={describe(selected)} />
+              {setTools.length > 0 && (
+                <>
+                  <Text variant="subheader-2">
+                    {t("Инструменты участников", "Member tools")}
+                  </Text>
+                  <Flex wrap="wrap" gap="spacing-1">
+                    {setTools.map((name) => (
+                      <Label key={name}>{name}</Label>
+                    ))}
+                  </Flex>
+                </>
+              )}
+              <Text variant="subheader-2">
+                {selected.isSet
+                  ? t("Состав набора", "Set members")
+                  : t("Входит в наборы", "Included in sets")}{" "}
+                · {related.length}
+              </Text>
+              {related.length === 0 && (
+                <Text color="secondary">
+                  {selected.isSet
+                    ? t("Нет доступных навыков", "No available skills")
+                    : t("Пока не входит в наборы", "Not in any sets yet")}
+                </Text>
+              )}
+              {related.map((entry) => (
+                <div key={entry.id} className="skill-related">
+                  <button
+                    className="skill-card-title"
+                    type="button"
+                    onClick={() =>
+                      show(
+                        trail.includes(entry.id)
+                          ? trail.slice(0, trail.indexOf(entry.id) + 1)
+                          : [...trail, entry.id],
+                      )
+                    }
+                  >
+                    {entry.name}
+                  </button>
+                  <Text color="secondary" variant="caption-2">
+                    {entry.author} · ♥ {entry.likes} ·{" "}
+                    {state(entry).enabled
+                      ? t("Установлен", "Installed")
+                      : t("Отключён", "Disabled")}
+                  </Text>
+                  <SkillSummary content={describe(entry)} />
+                </div>
+              ))}
+              {!selected.isSet &&
+                (preview.isError ? (
+                  <Alert
+                    theme="danger"
+                    message={t(
+                      "Инструкции недоступны",
+                      "Instructions unavailable",
+                    )}
+                  />
+                ) : preview.data ? (
+                  <SkillDocumentView
+                    data={preview.data}
+                    locale={locale}
+                    url={(path) =>
+                      api.url(
+                        "/skills/versions/" +
+                          selected.versionId +
+                          "/resource?path=" +
+                          encodeURIComponent(path),
+                      )
+                    }
+                  />
+                ) : (
+                  <LoadingPanel label={t("Загрузка навыка", "Loading skill")} />
+                ))}
+            </Flex>
+          </Dialog.Body>
+        </Dialog>
+      )}
     </Flex>
   );
 }

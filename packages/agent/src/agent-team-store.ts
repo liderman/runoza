@@ -1,3 +1,4 @@
+import { skillFileContext } from "@runoza/contracts";
 import { sql, type Database } from "@runoza/db";
 import type { AgentTool } from "@earendil-works/pi-agent-core";
 import { ExecutionError } from "@runoza/execution";
@@ -160,7 +161,8 @@ export function skillLoader(
     return {
       versionId,
       name: String(value.name),
-      instructions: value.instructions,
+      instructions:
+        skillFileContext(versionId, value.files ?? []) + value.instructions,
       allowedTools,
       pinned: pinned.length
         ? "Skill tools (existing permissions still apply, use mcp_call for MCP)\n" +

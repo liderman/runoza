@@ -60,6 +60,8 @@ export {
   packageLimits,
   skillPath,
   unpackSkillZip,
+  normalizeSkillPackage,
+  skipSkillFile,
   skillArguments,
 } from "./skill-packages.ts";
 
@@ -80,3 +82,4 @@ export * from "./computer.ts";
 export * from "./search.ts";
 export * from "./limits.ts";
 export * from "./skill-library.ts";
+export * from "./skill-document.ts";

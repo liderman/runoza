@@ -143,7 +143,7 @@ In macOS, the conversation header, workspace, information and action menu are al
 
 ### Local Extensions (29–36)
 
-Extensions → Overview → Local Sources show `<configDir>/skills`, `.agents/skills` of selected
+Extensions → Manage → Local sources show `<configDir>/skills`, `.agents/skills` of selected
 folders, and config.toml’s own. Reading and preview do not run the code. Import publishes
 packet/metadata to your server; scopes and inclusion are checked there. Stdio MCP runs a
 permanent SDK broker only in a selected folder, with env refs from a trusted config. Config

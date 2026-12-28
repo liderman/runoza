@@ -115,7 +115,7 @@ import {
   type PlanTarget,
 } from "@runoza/contracts";
 
-import { readRunPlan, writeRunPlan } from "@runoza/resources";
+import { openSkillFile, readRunPlan, writeRunPlan } from "@runoza/resources";
 import {
   BROWSER_ACCESS_PROMPT,
   requestsBrowserSkill,
@@ -1898,15 +1898,17 @@ export class PiAgentRuntime implements AgentRuntime {
                 );
                 if (currentResource.sha256 !== resource.sha256)
                   throw new ExecutionError("SKILL_CHANGED");
-                const object = await this.storage.get(
-                    currentResource.object_key,
-                    undefined,
+                const body = await openSkillFile(
+                    db,
+                    this.storage,
+                    resourceArgs.versionId,
+                    resourceArgs.path,
                     signal,
                   ),
                   chunks: Buffer[] = [];
                 let size = 0;
                 try {
-                  for await (const chunk of object.body) {
+                  for await (const chunk of body) {
                     signal.throwIfAborted();
                     const bytes = Buffer.from(chunk);
                     size += bytes.length;
@@ -1914,7 +1916,7 @@ export class PiAgentRuntime implements AgentRuntime {
                     chunks.push(bytes);
                   }
                 } finally {
-                  object.body.destroy();
+                  body.destroy();
                 }
                 const data = Buffer.concat(chunks);
                 if (
@@ -2912,6 +2914,7 @@ export class PiAgentRuntime implements AgentRuntime {
             isComputerTool(tool.name) ||
             [
               "skills_read",
+              "skills_resource",
               "skills_search",
               "plan_update",
               "analyze_image",

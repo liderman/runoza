@@ -1,3 +1,5 @@
+import { zipSync, strToU8 } from "fflate";
+import { ExtensionsHub } from "../../packages/app/src/ExtensionsHub";
 import { test, expect, vi } from "vitest";
 import {
   render,
@@ -32,14 +34,28 @@ function setup(
   locale: "ru" | "en",
   defaults: boolean,
   theme: "light" | "dark",
+  sets = true,
+  hub = false,
 ) {
   const request = vi.fn(
     async (url: string | URL | Request, init?: RequestInit) => {
       const path = String(url);
+      if (path.endsWith("/files"))
+        return Response.json({
+          id: "uploaded-" + JSON.parse(String(init?.body)).name,
+        });
       if (init?.method === "PUT" || init?.method === "POST")
         return Response.json({ ok: true });
       if (path.includes("versions"))
-        return Response.json({ content: "Preview instructions" });
+        return Response.json({
+          content:
+            "**Preview instructions** [Read code](./scripts/read.py) ![ignore](https://example.test/hidden.png)",
+          manifest: {
+            allowedTools: ["execute"],
+            metadata: { project: "Test team" },
+          },
+          files: [{ path: "scripts/read.py", size: 81 }],
+        });
       if (path.includes("directories"))
         return Response.json({ roots: ["/mnt/shared"] });
       return Response.json({
@@ -65,7 +81,21 @@ function setup(
     <ThemeProvider theme={theme}>
       <AppDataProvider>
         <NavigationGuard>
-          <SkillLibrary api={api} locale={locale} defaults={defaults} />
+          {hub ? (
+            <ExtensionsHub
+              api={api}
+              locale={locale}
+              userId="demo"
+              admin={false}
+            />
+          ) : (
+            <SkillLibrary
+              api={api}
+              locale={locale}
+              defaults={defaults}
+              sets={sets}
+            />
+          )}
         </NavigationGuard>
       </AppDataProvider>
     </ThemeProvider>,
@@ -76,7 +106,9 @@ function setup(
     posts: () =>
       request.mock.calls
         .filter(
-          ([_, init]) => init?.method === "PUT" || init?.method === "POST",
+          ([_, init]) =>
+            typeof init?.body === "string" &&
+            (init?.method === "PUT" || init?.method === "POST"),
         )
         .map(([_, init]) => JSON.parse(String(init?.body))),
   };
@@ -88,6 +120,7 @@ for (const theme of ["light", "dark"] as const)
       const ru = locale === "ru";
       expect(await screen.findByText("Reports")).toBeTruthy();
       const cards = document.querySelectorAll(".skill-tile");
+      expect(cards).toHaveLength(1);
       expect(cards[0]?.textContent).toContain("Reports");
       await user.click(
         screen.getByRole("button", {
@@ -111,16 +144,36 @@ for (const theme of ["light", "dark"] as const)
       );
       await user.click(
         screen.getByRole("button", {
-          name: ru ? "Состав набора" : "View members",
+          name: "Reports",
         }),
       );
       const dialog = await screen.findByRole("dialog");
       await user.click(
         within(dialog).getByRole("button", {
-          name: ru ? "Инструкции" : "Instructions",
+          name: "xlsx",
         }),
       );
-      expect(await screen.findByText("Preview instructions")).toBeTruthy();
+      expect((await screen.findByText("Preview instructions")).tagName).toBe(
+        "STRONG",
+      );
+      expect(screen.getByText("execute")).toBeTruthy();
+      expect(screen.getByText("Test team")).toBeTruthy();
+      expect(
+        screen
+          .getByRole("link", { name: "scripts/read.py" })
+          .getAttribute("href"),
+      ).toContain("scripts%2Fread.py");
+      expect(
+        screen.getByRole("link", { name: "Read code" }).getAttribute("href"),
+      ).toContain("/skills/versions/v/resource?path=scripts%2Fread.py");
+      expect(screen.queryByRole("img", { name: "ignore" })).toBeNull();
+      const details = within(screen.getByRole("dialog"));
+      await user.click(details.getByRole("button", { name: "Reports" }));
+      expect(
+        within(screen.getByRole("dialog")).getByRole("button", {
+          name: ru ? "Нравится Reports" : "Like Reports",
+        }),
+      ).toBeTruthy();
     });
   }
 test("Administration uses organizational defaults even with different personal settings", async () => {
@@ -138,30 +191,111 @@ test("Administration uses organizational defaults even with different personal s
   );
   expect(screen.queryByRole("button", { name: "Publish skill" })).toBeNull();
 });
-test("Publishing a skill requires an explicit submit and includes its category", async () => {
-  const { user, posts } = setup("en", false, "light");
+test("Extensions separates skill cards from sets and keeps version history", async () => {
+  const { user } = setup("ru", false, "light", false, true);
+  expect(await screen.findByText("xlsx")).toBeTruthy();
+  expect(screen.queryByText("Reports")).toBeNull();
+  expect(screen.getByRole("tab", { name: "Навыки" })).toBeTruthy();
+  expect(screen.getByRole("tab", { name: "Версии" })).toBeTruthy();
+  await user.click(screen.getByRole("tab", { name: "Наборы навыков" }));
+  expect(await screen.findByText("Reports")).toBeTruthy();
+  expect(screen.queryByText("xlsx")).toBeNull();
+});
+test("Set description accepts Markdown and searching the inline list preserves selections", async () => {
+  const { user, posts } = setup("en", false, "dark");
+  await user.click(await screen.findByRole("button", { name: "Create set" }));
+  const d = within(screen.getByRole("dialog"));
+  fireEvent.change(d.getByRole("textbox", { name: "Name" }), {
+    target: { value: "Summary" },
+  });
+  const description = "## Review\n\n**Annual** report";
+  fireEvent.change(d.getByRole("textbox", { name: "Description" }), {
+    target: { value: description },
+  });
+  await user.click(d.getByText("Preview description"));
+  expect((await d.findByText("Annual")).tagName).toBe("STRONG");
+  await user.click(d.getByRole("checkbox", { name: /xlsx/ }));
+  fireEvent.change(d.getByRole("textbox", { name: "Search skills" }), {
+    target: { value: "absent" },
+  });
+  expect(d.queryByRole("checkbox")).toBeNull();
+  expect(d.queryByRole("textbox", { name: "Category" })).toBeNull();
+  await user.click(d.getByRole("button", { name: "Publish" }));
+  await waitFor(() =>
+    expect(posts()[0]).toEqual({
+      name: "Summary",
+      description,
+      category: "General",
+      members: ["a"],
+    }),
+  );
+});
+const manifest =
+  "---\nname: monthly\ndescription: Check a report\nmetadata:\n  author: Analysis team\ncategory: Finance\nallowed-tools: execute read_file\n---\n**Check totals**";
+function upload(name: string, bytes: Uint8Array, path = name) {
+  const file = new File([Uint8Array.from(bytes)], name);
+  Object.defineProperties(file, {
+    webkitRelativePath: { value: path },
+    arrayBuffer: { value: async () => Uint8Array.from(bytes).buffer },
+  });
+  return file;
+}
+for (const mode of ["ZIP", "Choose files", "Choose folder"]) {
+  test(
+    mode + " previews a package before uploading and publishes all files",
+    async () => {
+      const { user, posts } = setup("en", false, "light", false);
+      await user.click(
+        await screen.findByRole("button", { name: "Publish skill" }),
+      );
+      const d = within(screen.getByRole("dialog"));
+      const input = d.getByLabelText(mode, { selector: "input" });
+      const flat = mode === "Choose files";
+      const path = flat ? "total.py" : "scripts/total.py";
+      const data = {
+        "monthly/SKILL.md": strToU8(manifest),
+        "monthly/scripts/total.py": strToU8("print(42)"),
+      };
+      const files =
+        mode === "ZIP"
+          ? [upload("package.zip", zipSync(data))]
+          : Object.entries(data).map(([p, b]) => {
+              const name = p.split("/").at(-1)!;
+              return upload(name, b, flat ? name : p);
+            });
+      fireEvent.change(input, { target: { files } });
+      expect(await d.findByText("monthly")).toBeTruthy();
+      expect(d.getByText("Check totals")).toBeTruthy();
+      expect(d.getByText("Analysis team")).toBeTruthy();
+      expect(d.getByText("execute")).toBeTruthy();
+      expect(d.getByText(path)).toBeTruthy();
+      expect(posts()).toHaveLength(0);
+      await user.click(d.getByRole("button", { name: "Publish" }));
+      await waitFor(() =>
+        expect(posts().at(-1)).toMatchObject({
+          visibility: "organization",
+          category: "Finance",
+          files: [
+            { path: "SKILL.md", fileId: "uploaded-SKILL.md" },
+            { path, fileId: "uploaded-total.py" },
+          ],
+        }),
+      );
+    },
+  );
+}
+test("Malformed package cannot be published", async () => {
+  const { user, posts } = setup("en", false, "light", false);
   await user.click(
     await screen.findByRole("button", { name: "Publish skill" }),
   );
-  const dialog = within(await screen.findByRole("dialog"));
-  for (const [name, value] of [
-    ["Name", "Monthly"],
-    ["Description", "Monthly report"],
-    ["Category", "Finance"],
-    ["Instructions", "Review the period"],
-  ] as const) {
-    fireEvent.change(dialog.getByRole("textbox", { name }), {
-      target: { value },
-    });
-  }
+  const d = within(screen.getByRole("dialog"));
+  fireEvent.change(d.getByLabelText("Choose files", { selector: "input" }), {
+    target: { files: [upload("SKILL.md", strToU8("no header"))] },
+  });
+  expect(await d.findByText(/Check SKILL.md/)).toBeTruthy();
+  expect(
+    d.getByRole("button", { name: "Publish" }).hasAttribute("disabled"),
+  ).toBe(true);
   expect(posts()).toHaveLength(0);
-  await user.click(dialog.getByRole("button", { name: "Publish" }));
-  await waitFor(() =>
-    expect(posts()[0]).toEqual({
-      name: "Monthly",
-      description: "Monthly report",
-      category: "Finance",
-      content: "Review the period",
-    }),
-  );
 });

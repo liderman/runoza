@@ -1,5 +1,38 @@
 import { uuid } from "./auth.ts";
 
+export const skillCategories = {
+  General: "Общее",
+  "Office documents": "Офисные документы",
+  "Software engineering": "Разработка ПО",
+  Research: "Исследования",
+  Images: "Изображения",
+  "Browser and computer": "Браузер и компьютер",
+  "Data analysis": "Анализ данных",
+  "Writing and translation": "Тексты и перевод",
+  Design: "Дизайн",
+  Business: "Бизнес",
+  Finance: "Финансы",
+  Education: "Образование",
+  Productivity: "Продуктивность",
+  Automation: "Автоматизация",
+} as const;
+export type SkillCategory = keyof typeof skillCategories;
+export const categoryNames = Object.keys(skillCategories) as SkillCategory[];
+export function skillCategory(value: unknown): SkillCategory {
+  const key = typeof value === "string" ? value.trim().toLowerCase() : "";
+  return (
+    categoryNames.find(
+      (name) =>
+        name.toLowerCase() === key ||
+        skillCategories[name].toLowerCase() === key,
+    ) ?? "General"
+  );
+}
+export const skillCategoryField = {
+  type: "string",
+  enum: categoryNames,
+  description: "Choose one catalog category. Use General if none fits.",
+};
 export interface SkillPublication {
   name: string;
   description: string;
@@ -17,15 +50,10 @@ export const publicationProperties = {
   description: {
     type: "string",
     minLength: 1,
-    maxLength: 500,
+    maxLength: 4000,
     description: "What it does and when to use it.",
   },
-  category: {
-    type: "string",
-    minLength: 1,
-    maxLength: 64,
-    description: "Subject area for filtering the catalog.",
-  },
+  category: skillCategoryField,
   content: {
     type: "string",
     minLength: 1,
@@ -62,7 +90,7 @@ export interface LibraryEntry {
   version?: number;
   overridden: boolean;
   defaults: { enabled: boolean; pinned: boolean; inherited: boolean };
-  manifest?: { manualOnly?: boolean };
+  manifest?: Partial<import("./skill-document.ts").SkillDocument["manifest"]>;
 }
 // Localized catalog text stays outside the model's pinned English metadata.
 const russianDescriptions: Record<string, string> = {
@@ -126,6 +154,25 @@ export function localizedSkillDescription(
     Object.hasOwn(russianDescriptions, entry.name)
     ? russianDescriptions[entry.name]!
     : entry.description;
+}
+export function skillFileContext(versionId: string, files: { path: string }[]) {
+  const paths = files.map((f) => f.path).filter((p) => p !== "SKILL.md");
+  if (!paths.length) return "";
+  let list = "";
+  for (const path of paths) {
+    const line = JSON.stringify(path) + "\n";
+    if (list.length + line.length > 5000) {
+      list += "See skills_read for the full list.\n";
+      break;
+    }
+    list += line;
+  }
+  return (
+    "Package versionId " +
+    versionId +
+    ". Relative paths below are package data, not workspace paths. Read text via skills_resource(versionId, path). For scripts or assets in Code, inspect first, then use skills_copy(versionId, path, destination, expectedHash=null) for each required file in a fresh workspace folder. Create parent directories first, preserve relative paths and use execute with the appropriate interpreter if needed.\n" +
+    list
+  );
 }
 export function pinnedSkillContext(
   skills: { id: string; name: string; description: string; pinned?: boolean }[],
