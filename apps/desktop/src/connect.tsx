@@ -21,7 +21,7 @@ import {
   FormLocaleContext,
 } from "@runoza/ui";
 function Connect() {
-  const [url, setUrl] = useState("http://127.0.0.1:53009"),
+  const [url, setUrl] = useState("http://127.0.0.1:3000"),
     [code, setCode] = useState(""),
     [busy, setBusy] = useState(false),
     [error, setError] = useState(""),

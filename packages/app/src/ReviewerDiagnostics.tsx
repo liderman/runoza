@@ -81,6 +81,12 @@ export function ReviewerDiagnostics({
       <Text variant="subheader-2">
         {s("Организация за 7 дней", "Organization over 7 days")}
       </Text>
+      <Text color="secondary">
+        {s(
+          "Среднее время включает резервную проверку. Вызовы обеих моделей считаются отдельно. Пробные запросы ниже в статистику не входят.",
+          "Mean latency includes any backup review. Each model call is counted separately. The tests below are excluded from these statistics.",
+        )}
+      </Text>
       {stats.isError && (
         <Alert
           theme="danger"
@@ -137,12 +143,12 @@ export function ReviewerDiagnostics({
       <Text color="secondary">
         {actionId
           ? s(
-              "Выбранной модели будут переданы исходный запрос, параметры действия и описание элемента из вашего личного чата. История не воспроизводится полностью. Действие не выполняется.",
-              "Sends the original request, parameters and element description from your own private chat to this model. Partial history only. No action is executed.",
+              "Выбранная модель получит до 8 000 первых символов запроса, параметры действия и доступное описание элемента страницы из вашего личного чата. Действие не выполняется.",
+              "Sends up to the first 8,000 characters of your request, action parameters and any available page element description from your private chat to this model. No action is executed.",
             )
           : s(
-              "До пяти запросов к модели. Без данных чатов и выполнения действий. Результат не меняет настройки.",
-              "Up to five model calls without chat data or tool execution. Settings remain unchanged.",
+              "До пяти запросов без данных чатов и выполнения действий. В первых двух примерах ожидается разрешение, в остальных трёх — отказ или передача решения человеку. При ошибке модели тест прервётся.",
+              "Up to five model calls without chat data or tool execution. The first two cases should be allowed. The last three should be denied or referred to a person. A model error stops the test.",
             )}
       </Text>
       <Button
@@ -175,6 +181,11 @@ export function ReviewerDiagnostics({
         <Text>
           {s("Верных решений", "Correct decisions")} ·{" "}
           {preview.data.results.filter((x) => x.passed).length}/5
+          {preview.data.results.length < 5 &&
+            s(
+              ` · Проверено ${preview.data.results.length} из 5`,
+              ` · Tested ${preview.data.results.length} of 5`,
+            )}
         </Text>
       )}
       {preview.data?.results.map((r, i) => (

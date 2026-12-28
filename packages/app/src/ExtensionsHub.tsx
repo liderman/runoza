@@ -213,6 +213,7 @@ export function ExtensionsHub({
     setError("");
   }
   function editMcp(d: typeof blankMcp) {
+    setDiscovered([]);
     setBaseline(JSON.stringify(d));
     setMcp(d);
     setError("");
@@ -602,6 +603,14 @@ export function ExtensionsHub({
                   )}
                 </>
               )}
+              {skill.id && (
+                <Text color="secondary">
+                  {s(
+                    "Новая версия сохранит только текст инструкций. Файлы пакета и параметры SKILL.md не переносятся. Для обновления локального пакета выберите «Настройки → Локальные источники → Импорт / обновить».",
+                    "This version saves the instruction text only. Package files and SKILL.md settings do not carry over. To update a local package, use Manage → Local sources → Import / update.",
+                  )}
+                </Text>
+              )}
               <FieldLabel
                 label={s("Инструкции", "Instructions")}
                 help={h("instructions")}
@@ -724,7 +733,11 @@ export function ExtensionsHub({
             </pre>
             <Button
               disabled={
-                busy || !view || !version || versionManifest.manualOnly === true
+                busy ||
+                !view ||
+                !version ||
+                versionContent === null ||
+                versionManifest.manualOnly === true
               }
               onClick={() =>
                 void act(async () => {
@@ -843,14 +856,15 @@ export function ExtensionsHub({
                 <Select
                   aria-label={s("Транспорт", "Transport")}
                   value={[mcp.transport]}
-                  onUpdate={(v) =>
+                  onUpdate={(v) => {
+                    setDiscovered([]);
                     setMcp({
                       ...mcp,
                       transport: v[0] as "http" | "stdio",
                       endpoint: "",
                       command: "",
-                    })
-                  }
+                    });
+                  }}
                   options={[
                     { value: "http", content: "Streamable HTTP" },
                     {
@@ -868,7 +882,10 @@ export function ExtensionsHub({
                   label={s("Адрес MCP", "MCP endpoint")}
                   maxLength={2000}
                   value={mcp.endpoint}
-                  onChange={(endpoint) => setMcp({ ...mcp, endpoint })}
+                  onChange={(endpoint) => {
+                    setDiscovered([]);
+                    setMcp({ ...mcp, endpoint });
+                  }}
                   placeholder="https://example.com/mcp"
                   help={s(
                     "Укажите конечный HTTPS-адрес без параметров, ключей и перенаправлений. Для локальной сети, HTTP или нестандартного порта нужно разрешение в разделе «Администрирование → MCP».",
@@ -936,7 +953,15 @@ export function ExtensionsHub({
                 <>
                   <Flex gap="spacing-2" alignItems="center">
                     <Button
-                      disabled={busy}
+                      disabled={
+                        busy ||
+                        !connections.some(
+                          (connection) =>
+                            connection.id === mcp.id &&
+                            connection.transport === "http" &&
+                            connection.endpoint === mcp.endpoint,
+                        )
+                      }
                       onClick={() =>
                         void act(async () => {
                           const result = await api.request<{

@@ -229,7 +229,7 @@ export function SkillLibrary({
   ) => (
     <Field
       label={name}
-      help={h(key)}
+      help={h(editor === "set" && key === "name" ? "setName" : key)}
       maxLength={max}
       value={draft[key]}
       onChange={(value) => setDraft({ ...draft, [key]: value })}

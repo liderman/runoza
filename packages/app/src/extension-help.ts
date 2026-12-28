@@ -45,8 +45,12 @@ const hints = {
     "The agent sees pinned skill names, descriptions and versions up front. It loads instructions when needed. Unpinning keeps skills installed.",
   ],
   name: [
-    "Дайте короткое название до 100 символов. Для вызова скилла через / удобно имя без пробелов, например weekly-review.",
-    "Use a short name of up to 100 characters. A name without spaces such as weekly-review is easy to invoke with /.",
+    "До 100 символов. Для команды / используйте строчные латинские буквы и цифры, разделяйте слова дефисами, например weekly-review. Для других названий Runóza создаст команду из идентификатора версии.",
+    "Up to 100 characters. For a / command, use lowercase English letters and digits, separating words with hyphens, as in weekly-review. For other names, Runóza generates a command from the version ID.",
+  ],
+  setName: [
+    "Укажите общее название набора до 100 символов. Через / вызываются только отдельные скиллы.",
+    "Name this set in up to 100 characters. Only individual skills can be invoked with /.",
   ],
   description: [
     "Опишите, для какой задачи подходит запись и какой результат ожидать. До 500 символов. Этот текст виден коллегам в каталоге.",
@@ -75,8 +79,8 @@ const hints = {
     "Enter part of a connection name. Clear the box to see all available connections.",
   ],
   skillDescription: [
-    "Кратко опишите, когда применять скилл. Без описания у агента будет меньше информации при поиске.",
-    "Briefly describe when to use the skill. Leaving this blank gives the agent less information when searching.",
+    "Опишите, когда применять скилл, до 500 символов. Это необязательное поле помогает агенту найти подходящий скилл.",
+    "Describe when to use the skill in up to 500 characters. This optional field helps the agent find a relevant skill.",
   ],
   visibility: [
     "По умолчанию скилл личный. Выберите проект или организацию, чтобы поделиться инструкциями. При добавлении новой версии круг читателей не меняется.",
@@ -95,8 +99,8 @@ const hints = {
     "Shows lines added or removed since the preceding version. The first version shows the original text.",
   ],
   upload: [
-    "Выберите ZIP или папку с SKILL.md в корне. До 128 файлов и 20 МиБ. Перед отправкой на сервер можно проверить состав пакета и выбрать доступ.",
-    "Select a ZIP or folder with SKILL.md at its root. Up to 128 files and 20 MiB. Review the files and choose who has access before uploading.",
+    "Выберите ZIP или папку с SKILL.md в корне. В заголовке файла нужны name и description. До 128 файлов, 10 МиБ на файл и 20 МиБ на пакет. Каждый импорт папки или ZIP создаёт отдельный скилл.",
+    "Select a ZIP or folder with SKILL.md at its root. Include name and description in the file header. Up to 128 files, 10 MiB each and 20 MiB total. Each folder or ZIP import creates a separate skill.",
   ],
   importScope: [
     "Оставьте личный доступ или выберите проект с правом записи. Проверьте содержимое перед импортом — участники проекта увидят расширение.",
@@ -123,8 +127,8 @@ const hints = {
     "Pins the current version. The agent sees the name and description up front and loads instructions on demand. Manual-only skills cannot be pinned.",
   ],
   pinMcp: [
-    "Агент получит сохранённые схемы доступных инструментов заранее. Если схем нет, обновите список инструментов. Права на вызов сохраняются прежними.",
-    "Preloads cached schemas for available tools. If no schemas are cached, refresh the tools first. Call permissions stay the same.",
+    "Агент получит сохранённые схемы разрешённых инструментов заранее. Для HTTP обновите инструменты в каталоге. Без сохранённых схем закрепление недоступно. Разрешения не меняются.",
+    "Preloads cached schemas for allowed tools. For HTTP, refresh tools in the catalog. Pinning requires cached schemas and leaves permissions unchanged.",
   ],
   // MCP configuration
   origins: [
@@ -136,24 +140,24 @@ const hints = {
     "Connections are personal by default. Sharing with a project or organization exposes the configuration and allowed tools. Each user supplies their own credentials.",
   ],
   mcpName: [
-    "Укажите название для списка подключений, например «База знаний». Переименование сохраняет личные ключи.",
-    "Enter a name for the connection list, such as Knowledge base. Renaming preserves personal credentials.",
+    "До 100 символов, например «База знаний». Переименование сохраняет личные ключи.",
+    "Enter up to 100 characters, such as Knowledge base. Renaming preserves personal credentials.",
   ],
   transport: [
     "Для сервиса по URL выберите HTTP, для запуска программы в рабочей области — stdio. Переключение очищает адрес и команду. После сохранения смены транспорта потребуется повторная авторизация.",
     "Choose HTTP for a URL or stdio to run a program in a workspace. Switching clears the address and command. Saving a transport change requires reauthorization.",
   ],
   command: [
-    "Первая строка — программа, например node. Далее каждый аргумент с новой строки, например server.mjs. Всего до 32 строк. Установите программу в рабочей области заранее.",
-    "Put the executable on the first line, such as node, then one argument per line, such as server.mjs. Up to 32 lines in total. Install the program in the workspace first.",
+    "Сначала установите программу в рабочей области. На первой строке укажите программу, например node, далее по одному аргументу на строку, например server.mjs. До 32 строк по 2 000 символов. Не добавляйте секреты.",
+    "Install the program in the workspace first. Put the executable on the first line, such as node, then one argument per line, such as server.mjs. Up to 32 lines of 2,000 characters each. Keep secrets out of the command.",
   ],
   allowed: [
-    "Введите точные имена по одному на строку или выберите из найденных. Пустой список запрещает все вызовы. Получение списка само по себе ничего не разрешает.",
-    "Enter exact names, one per line, or select discovered tools. Leaving the list empty blocks all calls. Discovery alone enables nothing.",
+    "До 2 000 уникальных имён по 1–64 символа. Допустимы латинские буквы, цифры, дефис, точка и подчёркивание. Введите по одному имени на строку или выберите из найденных. Пустой список запрещает все вызовы.",
+    "Enter up to 2,000 unique names, one per line, or select discovered tools. Each name takes 1–64 Latin letters, digits, hyphens, dots or underscores. An empty list blocks all calls.",
   ],
   discover: [
-    "Запросит инструменты по сохранённому адресу с вашей авторизацией. Если адрес изменился, сначала сохраните его и войдите заново.",
-    "Queries the saved endpoint using your credentials. If the endpoint changed, save it and reconnect first.",
+    "Заполняет ваш кеш по сохранённому адресу с вашей авторизацией. Разрешения не меняются. Если адрес изменился, сначала сохраните его и войдите заново.",
+    "Updates your cache using the saved endpoint and your credentials. Permissions stay unchanged. If the endpoint changed, save it and reconnect first.",
   ],
   allowAll: [
     "Заменяет выбор всем найденным списком, включая инструменты, способные изменять данные. Проверьте его перед сохранением.",

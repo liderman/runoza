@@ -1,4 +1,4 @@
-import { FieldLabel } from "@runoza/ui";
+import { FieldHelp, FieldLabel } from "@runoza/ui";
 import { workspaceBlob, saveDownload } from "./workspace-download.ts";
 import { RunChangesButton } from "./RunChanges.tsx";
 import type { ChatRun } from "@runoza/contracts";
@@ -707,7 +707,18 @@ export function CodeWorkspace({
                     </div>
                     {file && (
                       <>
-                        <Text variant="subheader-2">{selected}</Text>
+                        <Flex alignItems="center" gap="spacing-2" wrap="wrap">
+                          <Text variant="subheader-2">{selected}</Text>
+                          {file.content !== null && (
+                            <FieldHelp
+                              label={s("Содержимое файла", "File contents")}
+                              help={s(
+                                "Сохранение заменит текст в рабочей папке. Введите до 60 000 байт в UTF-8. Если файл изменился на диске, скопируйте свои правки и откройте его заново.",
+                                "Saving replaces the text in the workspace. Use up to 60,000 UTF-8 bytes. If the file changed on disk, copy your edits and reopen it.",
+                              )}
+                            />
+                          )}
+                        </Flex>
                         {file.content === null ? (
                           <Text>
                             {s(

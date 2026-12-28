@@ -147,8 +147,8 @@ export function SearchSettingsPanel({
       <Text variant="subheader-2">{s("Веб-поиск", "Web search")}</Text>
       <Text color="secondary">
         {s(
-          "Агент сможет искать в интернете и читать найденные страницы. Провайдер получает поисковый запрос и адреса страниц. Изменения действуют для всех пользователей организации со следующего запроса.",
-          "The agent can search the web and read results. The provider receives search terms and page URLs. Changes apply to everyone in the organization starting with the next request.",
+          "Агент сможет искать в интернете и читать найденные страницы. Провайдер получает поисковый запрос и адреса страниц. Список подключений обновится в новом запуске. Перед каждым обращением Runóza проверяет, включено ли подключение, и берёт текущий ключ.",
+          "The agent can search the web and read results. The provider receives search terms and page URLs. New runs use the updated connection list. Each call checks that the connection is still enabled and uses the current key.",
         )}
       </Text>
       {error && <Alert theme="danger" message={error} />}

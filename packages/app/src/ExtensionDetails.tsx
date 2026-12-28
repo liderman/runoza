@@ -27,8 +27,18 @@ export function extensionReason(
 ) {
   const ru = locale === "ru";
   switch (item.reason) {
+    case "manual_in_chat":
+      return ru
+        ? "Скилл требует ручного вызова в беседе."
+        : "This skill requires manual invocation in a chat.";
     case "disabled_by_administrator":
-      return ru ? "Запрещено администратором" : "Disabled by administrator";
+      return item.kind === "mcp"
+        ? ru
+          ? "Проверьте, включены ли подключение и функция MCP. Для stdio также нужен «Код». Учитываются запреты организации."
+          : "Check the connection and the MCP feature are enabled. Stdio also requires Code. Organization restrictions apply."
+        : ru
+          ? "Запрещено администратором"
+          : "Disabled by administrator";
     case "device_workspace_required":
       return ru
         ? "Нужна рабочая область на подключённом устройстве"
@@ -95,6 +105,13 @@ export function ExtensionDetails({
       {extensionReason(item, locale, workspace) && (
         <Text variant="caption-2" color="secondary">
           {extensionReason(item, locale, workspace)}
+        </Text>
+      )}
+      {item.kind === "skill" && item.manifest?.userInvocable === false && (
+        <Text variant="caption-2" color="secondary">
+          {ru
+            ? "В этой версии отключён ручной вызов через / и «Попробовать»."
+            : "This version disables manual invocation with / and Try."}
         </Text>
       )}
       {item.kind === "mcp" && (

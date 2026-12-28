@@ -36,7 +36,11 @@ const docs = base + "docs/";
 const artwork = screenshot("chat", lang);
 const visible = features
   .filter((feature) => catalog || feature.home)
-  .map((feature) => ({ ...feature, copy: t.items[feature.id] }));
+  .map((feature) => ({
+    ...feature,
+    doc: feature.doc + (feature.section ? "#" + feature.section[lang] : ""),
+    copy: t.items[feature.id],
+  }));
 ---
 
 <!doctype html>

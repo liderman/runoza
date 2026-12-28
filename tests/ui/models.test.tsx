@@ -19,7 +19,8 @@ for (const theme of ["light", "dark"] as const)
         enabled: i === 0,
         metadata: {},
         override: { group: "Custom group" },
-        reasoning: null,
+        reasoning:
+          i === 249 ? { transport: "reasoning_effort", levels: ["low"] } : null,
         reasoningSource: "unknown",
       }));
       const transport: typeof fetch = async (_url, options) => {
@@ -119,16 +120,20 @@ for (const theme of ["light", "dark"] as const)
       expect(
         screen.getAllByRole("switch").map((e) => e.getAttribute("aria-label")),
       ).toEqual(before);
-      await user.type(
-        screen.getByRole("textbox", {
-          name: locale === "ru" ? "Поиск моделей" : "Search models",
-        }),
+      const search = screen.getByRole("textbox", {
+        name: locale === "ru" ? "Поиск моделей" : "Search models",
+      });
+      for (const term of [
         "Model 249",
-      );
-      expect(
-        await screen.findByRole("button", { name: "Model 249" }),
-      ).toBeTruthy();
-      expect(screen.queryByRole("button", { name: "Model 000" })).toBeNull();
+        locale === "ru" ? "Рассуждения" : "Reasoning",
+      ]) {
+        await user.clear(search);
+        await user.type(search, term);
+        expect(
+          await screen.findByRole("button", { name: "Model 249" }),
+        ).toBeTruthy();
+        expect(screen.queryByRole("button", { name: "Model 000" })).toBeNull();
+      }
     });
   }
 
@@ -162,4 +167,53 @@ afterAll(() => {
         name
       ];
   }
+});
+
+test("an oversized group shows the server limit without attempting a partial update", async () => {
+  const models: CatalogModel[] = Array.from({ length: 2001 }, (_, i) => ({
+    id: "model-" + i,
+    providerId: "p",
+    providerName: "Local",
+    name: "Model " + i,
+    group: "Test",
+    enabled: i === 0,
+    metadata: {},
+    override: {},
+    reasoning: null,
+    reasoningSource: "unknown",
+  }));
+  let writes = 0;
+  const transport: typeof fetch = async (_url, options) => {
+    if (options?.method === "PATCH") writes++;
+    return Response.json({
+      models,
+      providers: [
+        {
+          id: "p",
+          name: "Local",
+          enabled: true,
+          catalog_synced_at: new Date().toISOString(),
+          catalog_error: null,
+        },
+      ],
+    });
+  };
+  render(
+    <ThemeProvider theme="dark">
+      <AppDataProvider>
+        <NavigationGuard>
+          <ModelSettings
+            api={createIdentityClient("http://catalog-fixture.test", transport)}
+            locale="en"
+          />
+        </NavigationGuard>
+      </AppDataProvider>
+    </ThemeProvider>,
+  );
+  const user = userEvent.setup();
+  const enable = await screen.findByRole("button", { name: "Enable group" });
+  await waitFor(() => expect(enable.hasAttribute("disabled")).toBe(false));
+  await user.click(enable);
+  await screen.findByText(/up to 2,000 models at a time/);
+  expect(writes).toBe(0);
 });

@@ -9,7 +9,7 @@ Enable **MCP connections** under **Administration → Available features**. Choo
 ## Connect an HTTP service
 
 1. Open **Extensions → MCP → Add MCP**. Choose who can use the connection. It is personal by default. Sharing with a project requires write access. Administrators can add organization-wide connections. The audience sees the connection settings. Each person supplies their own credentials.
-2. Enter a name and choose **Streamable HTTP**. Under **MCP endpoint**, enter the service’s final URL, such as `https://example.org/mcp`. Include the endpoint path. Omit usernames, passwords, query parameters after `?` and fragments after `#`. Redirects are blocked.
+2. Enter a name of up to 100 characters and choose **Streamable HTTP**. Under **MCP endpoint**, enter the service’s final URL (up to 2,000 characters), such as `https://example.org/mcp`. Include the endpoint path. Omit usernames, passwords, query parameters after `?` and fragments after `#`. Redirects are blocked.
 3. Leave **Allowed tools** blank if you do not know the exact names yet. This blocks all calls. Keep **Available in chat** checked and select **Save**.
 4. If the service requires authorization, connect your account on the MCP card. Skip this step for a public service.
 5. Select **Configure → Discover using my key**. Discovery queries the saved endpoint. Select only the tools you need and save. Start with a read-only tool. **Allow all discovered tools** replaces your selection with the entire list, which may include write operations.
@@ -19,10 +19,10 @@ You can also enter exact names, one per line. Use up to 2,000 unique names of 1�
 ### Personal key or OAuth
 
 - For OAuth, select **Connect OAuth → Open authorization**, complete sign-in on the service’s website, return to Runóza and choose **Done**. To switch accounts, use **Reconnect OAuth**.
-- For a token, select **My key** or **Change my key**. Paste only the token into **Bearer token**, without the `Bearer` prefix. Select **Save**. Saving an empty field deletes your key. **Cancel** keeps it unchanged.
+- For a token, select **My key** or **Change my key**. Paste just the token (up to 8,000 characters) into **Bearer token**, without the `Bearer` prefix. Select **Save**. Saving an empty field deletes your key. **Cancel** keeps it unchanged.
 - If you set up both methods, available OAuth authorization takes precedence. To remove both, disconnect OAuth and delete the token separately.
 
-Renaming or disabling a connection preserves credentials. Saving a different transport, endpoint or command removes keys and OAuth credentials **for everyone using that connection**. Reauthorize and refresh the tools after a change.
+Clearing **Available in chat** and saving disables the connection for everyone using it. To disable it just for yourself, choose **Extensions → Manage → Catalog → For me** and switch off the connection in the list. Renaming or disabling a connection preserves credentials. Saving a different transport, endpoint or command clears the tool cache and removes keys and OAuth credentials **for everyone using that connection**. Reauthorize and refresh the tools after a change.
 
 ## Allow an internal address
 
@@ -37,7 +37,7 @@ Omit wildcards, paths and secrets from the allowlist. Select **Save**. Changes a
 
 ## Run a program over stdio
 
-Choose **Extensions → MCP → Add MCP → stdio · in workspace**. Install the program and dependencies in the target [workspace](guide:workspace/) first. Under **Command and arguments**, enter the executable on the first line and each argument on a separate line. Use up to 32 lines in total. For an installed server invoked as `node server.mjs`, enter
+Choose **Extensions → MCP → Add MCP → stdio · in workspace**. Install the program and dependencies in the target [workspace](guide:workspace/) first. Under **Command and arguments**, enter the executable on the first line and each argument on a separate line. Use up to 32 lines of 2,000 characters each. Keep secrets out of the arguments. For an installed server invoked as `node server.mjs`, enter
 
 ```text
 node
@@ -58,20 +58,24 @@ allowed_tools = ["search"]
 env = { TOKEN = "env:MY_MCP_TOKEN" }
 ```
 
+For stdio, set `cwd` to a workspace subdirectory using a relative path without `..`. In `env`, use references such as `env:MY_MCP_TOKEN` only. For HTTP, replace `command`, `args`, `env` and `cwd` with `url = "https://example.org/mcp"`. The Runóza server connects without a device binding. For either transport, `enabled = false` disables the connection and an empty `allowed_tools` blocks calls.
+
 In the desktop app, open **Extensions → Manage → Local sources → Refresh**. Choose **Connect** on the entry. Review the command, arguments, working directory, variable references and installation scope, then confirm. Environment values stay on the device. Update the registration after configuration changes. A device-bound connection requires a workspace on that device.
 
-In the [CLI](https://github.com/liderman/runoza/blob/main/docs/extensions-guide.md#cli-and-local-sources), `mcp list --local` shows local entries and `mcp test docs --local` starts the saved program in the current folder to check the connection and tool list. Preview compatible TOML or JSON imports with `mcp import` without `--apply`.
+In the [CLI](https://github.com/liderman/runoza/blob/main/docs/extensions-guide.md#cli-and-local-sources), `mcp list --local` shows local entries and `mcp test docs --local` starts the saved program in the current folder to check the connection and tool list. Preview compatible TOML or JSON imports with `mcp import ./mcp.json`. Add `--apply` to save entries to the user’s `config.toml` or include `--scope project` to write to `.runoza/config.toml` in the current folder. Review name conflicts before replacing entries with `--replace`. Connect the entries under Local sources.
 
 ## Verify access in a chat
 
 Open **Extensions → Manage → Catalog**, choose the project and check **Settings scope**. Changing projects resets the scope to **For me**. Enabling takes effect immediately. Shared project settings require write access. Organization settings require a system administrator. The card shows your effective access after organization restrictions.
 
-For HTTP, select **Refresh tools**. Compare the counts of allowed tools and schemas in your cache. **Pin** preloads available schemas and becomes available once you have schemas to load. Without pinning, the agent requests schemas when needed. Authorization and [action approvals](guide:permissions/) are separate checks.
+The **Enabled** tab lists extensions enabled for you. Availability also depends on server settings, workspace and device. For HTTP, select **Refresh tools**. Compare the counts of allowed tools and schemas in your cache. **Pin** preloads available schemas and becomes available once you have schemas to load. Without pinning, the agent requests schemas when needed. Authorization and [action approvals](guide:permissions/) are separate checks.
 
-In a chat, open the add menu → **MCP connections → Try**. Edit the example, such as “Use Knowledge base to find the return policy and give me its link. Leave everything unchanged.” Send it and check the tool in the activity history. If a connection drops during a write, verify the external result before retrying.
+In a chat, open the add menu → **MCP connections → Try**. Edit the example, such as “Use Knowledge base to find the return policy and give me its link. Leave everything unchanged.” Send it and check the tool in the activity history. If the agent searched the catalog or looked up a schema, check for a separate MCP tool call and its result. If a connection drops during a write, verify the external result before retrying.
 
 ### If a tool asks a question
 
-Open the marked chat. Verify the server, tool and question on the activity card. Only the run owner can send an answer, decline or cancel. Tools may request text, a date, a number or a choice from a list. Check any prefilled fields. Empty optional values are omitted. An answer supplies data to the current call without granting additional permissions. Enter passwords and keys only in the connection settings.
+Open the marked chat. Verify the server, tool and question on the activity card. Only the run owner can send an answer, decline or cancel. Forms support up to 16 fields. A tool can ask for text of up to 4,000 characters, a date, a number, a whole number, a yes or no answer or a single choice. An asterisk marks required fields. Review the limits and prefilled values. Clear optional fields to omit them.
+
+**Send answer** passes the values to the tool. **Decline** and **Cancel** tell the tool your choice without sending field values. To end the entire run, select **Stop response** in the chat. An answer supplies data to the current call without granting additional permissions. Enter passwords and keys only in the connection settings.
 
 Enable **Questions from MCP tools** in **Administration → Available features**. Forms are unavailable in Full access and [tasks](guide:schedules/). The default response window is 120 seconds. Set `MCP_FORM_TIMEOUT_SECONDS` in the worker environment to an integer from 5 to 300. You can reopen a chat while the call is active. Expired forms no longer accept responses.

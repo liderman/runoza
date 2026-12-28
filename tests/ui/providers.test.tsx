@@ -9,7 +9,7 @@ import { NavigationGuard } from "../../packages/app/src/NavigationGuard";
 import type { ProviderView } from "../../packages/contracts/src/chat";
 for (const theme of ["light", "dark"] as const)
   for (const locale of ["en", "ru"] as const) {
-    function fixture(existing: boolean) {
+    function fixture(existing: boolean, catalogError?: string) {
       let providers: ProviderView[] = existing
         ? [
             {
@@ -32,7 +32,10 @@ for (const theme of ["light", "dark"] as const)
           const body = JSON.parse(String(options.body));
           writes.push({ method: options.method, body });
           providers = [{ ...providers[0]!, name: body.name }];
-          return Response.json({ id: "provider-test" });
+          return Response.json({
+            id: "provider-test",
+            catalog: { error: catalogError },
+          });
         }
         return Response.json({ providers });
       };
@@ -51,6 +54,26 @@ for (const theme of ["light", "dark"] as const)
       );
       return { writes };
     }
+    test(`${theme}/${locale}: a saved provider can still fail discovery`, async () => {
+      const ru = locale === "ru";
+      fixture(true, "PROVIDER_UNAVAILABLE");
+      const user = userEvent.setup();
+      await user.click(
+        await screen.findByRole("button", {
+          name: ru ? "Редактировать" : "Edit",
+        }),
+      );
+      await user.click(
+        screen.getByRole("button", {
+          name: ru ? "Сохранить провайдера" : "Save provider",
+        }),
+      );
+      await screen.findByText(
+        ru
+          ? /Провайдер сохранён, но каталог/
+          : /Provider saved, but the catalog/,
+      );
+    });
     test(`${theme}/${locale}: new OpenRouter connection rejects an empty key before sending`, async () => {
       const { writes } = fixture(false);
       const user = userEvent.setup();

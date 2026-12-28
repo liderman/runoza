@@ -7,6 +7,33 @@ import {
   type ToolInputResponse,
 } from "@runoza/contracts";
 import type { IdentityClient } from "@runoza/api-client";
+
+function fieldLimits(
+  field: ToolQuestion["schema"]["properties"][string],
+  ru: boolean,
+) {
+  if (field.type === "boolean" || field.enum) return "";
+  if (field.format === "date") return ru ? "Выберите дату." : "Choose a date.";
+  if (field.type === "string") {
+    const max = Math.min(4000, field.maxLength ?? 4000);
+    const min = field.minLength ?? 0;
+    if (!min) return ru ? `До ${max} символов.` : `Up to ${max} characters.`;
+    return ru
+      ? `Длина текста от ${min} до ${max} символов.`
+      : `Text length from ${min} to ${max} characters.`;
+  }
+  const integer = field.type === "integer";
+  return [
+    integer ? (ru ? "Целое число" : "Whole number") : ru ? "Число" : "Number",
+    field.minimum !== undefined &&
+      (ru ? `от ${field.minimum}` : `at least ${field.minimum}`),
+    field.maximum !== undefined &&
+      (ru ? `до ${field.maximum}` : `at most ${field.maximum}`),
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
 export function ToolQuestionForm({
   api,
   runId,
@@ -100,8 +127,9 @@ export function ToolQuestionForm({
             : "This MCP server receives your answer. Keep passwords and keys out of this form."}
         </Text>
         {Object.entries(q.schema.properties).map(([key, f]) => {
-          const label =
-            (f.title ?? key) + (q.schema.required?.includes(key) ? " *" : "");
+          const limits = fieldLimits(f, ru);
+          const required = q.schema.required?.includes(key);
+          const label = (f.title || key) + (required ? " *" : "");
           const options =
             f.enum?.map((value) => ({ value, content: value })) ??
             (f.type === "boolean"
@@ -120,7 +148,7 @@ export function ToolQuestionForm({
               <FieldLabel
                 label={label}
                 help={
-                  q.schema.required?.includes(key)
+                  required
                     ? ru
                       ? "Это поле нужно для ответа инструменту. Проверьте получателя. Если не хотите передавать данные, выберите «Отказать»."
                       : "This field is required to answer the tool. Check the recipient. Choose Decline if you do not want to share the information."
@@ -129,9 +157,11 @@ export function ToolQuestionForm({
                       : "Empty fields are omitted from the tool response. Check any prefilled value. Keep passwords and access keys out of this form."
                 }
               />
+              {limits && <Text color="secondary">{limits}</Text>}
               {options ? (
                 <Select
                   aria-label={label}
+                  hasClear={!required}
                   disabled={sending}
                   value={values[key] ? [values[key]!] : []}
                   options={options}
@@ -168,6 +198,11 @@ export function ToolQuestionForm({
             {error}
           </Text>
         )}
+        <Text color="secondary">
+          {ru
+            ? "«Отказать» и «Отменить» передают инструменту ваш выбор без содержимого полей. Чтобы прервать весь запуск, нажмите «Остановить ответ» в беседе."
+            : "Decline and Cancel tell the tool your choice without sending the fields. To end the entire run, select Stop response in the chat."}
+        </Text>
         <Flex wrap="wrap" gap="spacing-2">
           {(["accept", "decline", "cancel"] as const).map((action, i) => (
             <Button

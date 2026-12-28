@@ -267,7 +267,9 @@ export function ExtensionsCatalog({
                           (scope === "organization" &&
                             x.source !== "organization") ||
                           (scope === "project" && x.source === "personal") ||
-                          (!x.available && !x.enabled) ||
+                          (!x.available &&
+                            !x.enabled &&
+                            scope !== "organization") ||
                           busy === x.id
                         }
                         onUpdate={(value) => void update(x, value)}
@@ -295,7 +297,7 @@ export function ExtensionsCatalog({
                             x.source !== "organization") ||
                           (scope === "project" && x.source === "personal") ||
                           x.manifest?.manualOnly === true ||
-                          (x.kind === "mcp" && !x.cachedToolCount)
+                          (x.kind === "mcp" && !x.pinned && !x.cachedToolCount)
                         }
                         onClick={() => void update(x, true, !x.pinned)}
                       >
@@ -308,30 +310,40 @@ export function ExtensionsCatalog({
                         help={h(x.kind === "mcp" ? "pinMcp" : "pinSkill")}
                       />
                       <Text variant="caption-2" color="secondary">
-                        {x.manifest?.manualOnly
-                          ? s(
-                              "Только ручной вызов через /",
-                              "Manual invocation with / only",
-                            )
-                          : x.kind === "mcp"
-                            ? x.pinned
-                              ? s(
-                                  "Схемы загружаются заранее",
-                                  "Schemas are preloaded",
-                                )
-                              : s(
-                                  "Схемы доступны по запросу",
-                                  "Schemas are available on demand",
-                                )
-                            : x.pinned
-                              ? s(
-                                  "Имя и описание добавляются в контекст",
-                                  "Name and description are included in context",
-                                )
-                              : s(
-                                  "Доступен через / и поиск агента",
-                                  "Available through / and agent discovery",
-                                )}
+                        {x.manifest?.userInvocable === false
+                          ? x.manifest.manualOnly
+                            ? s(
+                                "Вызов отключён в SKILL.md",
+                                "Invocation disabled in SKILL.md",
+                              )
+                            : s(
+                                "Агент может найти скилл",
+                                "Available through agent discovery",
+                              )
+                          : x.manifest?.manualOnly
+                            ? s(
+                                "Только ручной вызов через /",
+                                "Manual invocation with / only",
+                              )
+                            : x.kind === "mcp"
+                              ? x.pinned
+                                ? s(
+                                    "Схемы загружаются заранее",
+                                    "Schemas are preloaded",
+                                  )
+                                : s(
+                                    "Схемы доступны по запросу",
+                                    "Schemas are available on demand",
+                                  )
+                              : x.pinned
+                                ? s(
+                                    "Имя и описание добавляются в контекст",
+                                    "Name and description are included in context",
+                                  )
+                                : s(
+                                    "Доступен через / и поиск агента",
+                                    "Available through / and agent discovery",
+                                  )}
                       </Text>
                     </Flex>
                   )}

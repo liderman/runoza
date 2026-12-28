@@ -7,7 +7,7 @@ Start with [installation](guide:). A standard deployment requires the six secret
 ## Address and connectivity
 
 - `BIND_ADDRESS` and `PORT` set the host binding. Use `127.0.0.1` and `3000` for local work or a proxy on the same host. If the port is taken, change it and check the proxy configuration.
-- Set `PUBLIC_ORIGIN` to the exact browser origin, including scheme and any nonstandard port, without a path or trailing slash. Use HTTPS for a team, for example `https://ai.example.org`. Forward requests to the Runóza port. Check a streamed reply and terminal connection. Allow unbuffered events and WebSocket connections.
+- Set `PUBLIC_ORIGIN` to the exact browser origin, including scheme and any nonstandard port, without a path or trailing slash. Use HTTPS for a team, for example `https://ai.example.org`. Forward requests to the Runóza port. Check a streamed reply and terminal connection. Disable proxy buffering for HTTP event streams so replies appear as they are generated.
 - For an origin error, compare the address bar with `PUBLIC_ORIGIN`. After changing it, check the [OIDC callback](guide:team/) too. Keep `OIDC_ALLOW_INSECURE_HTTP=false` in production.
 
 ## Database and files
@@ -24,7 +24,7 @@ Dedicate storage to each installation. Cleanup removes objects missing from the 
 
 ## Shared terminal
 
-`TERMINAL_MEMORY=2g` and `TERMINAL_CPUS=2` limit the entire container. For the bundled service leave `SHARED_TERMINAL_URL` and `SHARED_TERMINAL_API_KEY` unset. The `terminal-init` job creates a key. For external Open Terminal specify both values and use a dedicated instance with `OPEN_TERMINAL_MULTI_USER=true` and an empty `OPEN_TERMINAL_USER_PREFIX`. Check [execution and file persistence](guide:workspace/) in a test chat.
+`TERMINAL_MEMORY=2g` and `TERMINAL_CPUS=2` limit the entire container. For the bundled service leave `SHARED_TERMINAL_URL` and `SHARED_TERMINAL_API_KEY` unset. The `terminal-init` job creates a key. For external Open Terminal use an HTTP or HTTPS origin without credentials, path, query or fragment. Supply a single-line API key at least 32 characters long. Use a dedicated instance with `OPEN_TERMINAL_MULTI_USER=true` and an empty `OPEN_TERMINAL_USER_PREFIX`. A proxy between the worker and Open Terminal must support WebSocket connections. Check [execution and file persistence](guide:workspace/) in a test chat.
 
 ## Optional features
 
@@ -34,7 +34,7 @@ Dedicate storage to each installation. Cleanup removes objects missing from the 
 | `RUNOZA_READ_BATCH` | Enable grouped reads of saved results and metadata. |
 | `RUNOZA_MODEL_JOURNAL` | Enable saved round boundaries and limited recovery after interruptions. |
 | `RUNOZA_RESEARCH` | Enable alongside the journal for [read-only researchers](guide:agents/). |
-| `RUNOZA_ROLLBACK_PREVIEW` | Check whether [file rollback](guide:workspace/) is possible without changing files. |
+| `RUNOZA_ROLLBACK_PREVIEW` | Check [older saved revisions](guide:workspace/) through the API without writes. This adds no controls to the interface. |
 | `RUNOZA_ROLLBACK_APPLY` | Enable alongside preview to permit separately confirmed file restores. |
 | `RUNOZA_SKILL_DIRECTORIES` | Set directories visible to the API for [skills and sets](guide:skills/). Mount the directories into the container too. |
 | `MCP_ALLOWED_INTERNAL_ORIGINS`, `MCP_OAUTH_ALLOWED_ORIGINS` | Exceptions for internal services and additional HTTPS OAuth endpoints. Empty by default. See [MCP format and access](guide:extensions/). |
@@ -47,6 +47,10 @@ Batch reads, journal, research and rollback switches default to off. For example
 RUNOZA_ROLLBACK_PREVIEW=true
 RUNOZA_ROLLBACK_APPLY=false
 ```
+
+## Container versions
+
+The release file supplies images for Runóza, PostgreSQL and Open Terminal. Leave `RUNOZA_IMAGE`, `POSTGRES_IMAGE` and `SHARED_TERMINAL_IMAGE` unset for a standard installation. For a private registry, specify verified copies with matching versions and digests. Review all overrides on upgrade. An old `RUNOZA_IMAGE` in the environment takes precedence over the new release file.
 
 ## Apply changes
 

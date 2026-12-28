@@ -4,6 +4,7 @@ import {
   resultGroups,
   type AnswerPart,
 } from "./AnswerFiles.tsx";
+import { FieldHelp } from "@runoza/ui";
 import type { RunPlan } from "@runoza/contracts";
 import { memo, useMemo, useRef, useState } from "react";
 import { MessageList, type TChatMessage } from "@gravity-ui/aikit";
@@ -353,6 +354,15 @@ export const ChatHistory = memo(function ChatHistory({
                     content: `${i + 1} · ${r.model}`,
                   }))}
                   onUpdate={(v) => onVersion(v[0]!)}
+                />,
+                <FieldHelp
+                  key="version-help"
+                  label={locale === "ru" ? "Версия ответа" : "Response version"}
+                  help={
+                    locale === "ru"
+                      ? "Беседа продолжится с выбранного ответа. Остальные версии сохранятся. В общем проекте выбор меняет текущую ветку для всех участников."
+                      : "Continue from the selected answer. Other versions remain available. In a shared project this changes the current branch for everyone."
+                  }
                 />,
               ]
             : []),

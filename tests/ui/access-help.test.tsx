@@ -28,7 +28,22 @@ function renderAdmin(locale: Locale, section: string) {
     "/conversations": { conversations: [] },
     "/projects": { projects: [] },
     "/admin/users": { users: [] },
-    "/admin/audit": { events: [] },
+    "/admin/audit": {
+      events: [
+        { id: "1", event: "user.created", created_at: "2026-01-02T10:00:00Z" },
+        {
+          id: "3",
+          event: "permission.review.ARBITER_BUDGET",
+          created_at: "2026-01-02T10:02:00Z",
+        },
+        {
+          id: "4",
+          event: "schedule.paused",
+          created_at: "2026-01-02T10:03:00Z",
+        },
+        { id: "2", event: "future.event", created_at: "2026-01-02T10:01:00Z" },
+      ],
+    },
     "/features": {
       flags: Object.fromEntries(
         Object.keys(authBodies.flags.properties).map((key) => [key, false]),
@@ -70,6 +85,26 @@ for (const locale of ["ru", "en"] as const) {
 
   test(
     locale +
+      " audit shows translated names and keeps unrecognized events legible",
+    async () => {
+      const writes = renderAdmin(locale, "audit");
+      await screen.findByText("future.event");
+      screen.getByText(t("user.created"));
+      screen.getByText(
+        locale === "ru"
+          ? "Исчерпан лимит вызовов арбитра"
+          : "Review call limit reached",
+      );
+      screen.getByText(
+        locale === "ru" ? "Расписание приостановлено" : "Schedule paused",
+      );
+      expect(screen.queryByText(t("error"))).toBeNull();
+      expect(writes).toEqual([]);
+    },
+  );
+
+  test(
+    locale +
       " feature help is specific to every organization flag and leaves switches unchanged",
     async () => {
       const user = userEvent.setup();
@@ -81,7 +116,12 @@ for (const locale of ["ru", "en"] as const) {
         screen.getByRole("button", { name: help(key) });
       }
       await user.click(screen.getByRole("button", { name: help("code") }));
-      await screen.findByText(featureHelp("code", locale)!);
+      const helpText = await screen.findByText(featureHelp("code", locale)!);
+      expect(helpText.textContent).toMatch(
+        locale === "ru"
+          ? /браузером и окнами Mac вне режима плана/
+          : /browser and Mac windows outside Plan mode/,
+      );
       expect(
         screen.getByRole<HTMLInputElement>("checkbox", { name: t("code") })
           .checked,

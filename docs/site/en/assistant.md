@@ -6,15 +6,15 @@ As a system administrator, open **Settings → Administration → Assistant**. C
 
 ## Conversation titles
 
-- **Auto · fast model** picks an enabled chat model. It prefers Flash Lite, Nano, Haiku, Mini, Flash and then small Qwen models. Without a match, it uses the first available model. The selected destination appears below the field.
-- **A specific model** pins one connection for titles. For example, choose a local model for conversations that must stay in-house.
+- **Auto · fast model** picks an enabled chat model. It checks model IDs for Gemini Flash Lite, GPT Nano, Haiku, GPT Mini, Gemini Flash and then small Qwen models in that order. Without a match, it uses the first available model. The selected destination appears below the field and can change when you update the catalog.
+- Selecting a specific model pins one connection for titles. For example, choose a local model for conversations that must stay in-house.
 - **Off · question excerpt** uses up to 80 characters from the first question without an extra model call.
 
-The first two options can send up to 4,000 characters from the first question to the selected provider. A failed request leaves the question excerpt in place. Manual renames are preserved. To test, open a new chat, send a short sample question and check its title in the sidebar.
+Automatic and manual model selection can send up to 4,000 characters of the first message to the selected provider, including change excerpts, attachment text and image metadata. For private material choose a trusted model or turn off title generation. Runóza keeps up to 120 characters from the first line of the generated title. If the chosen model is unavailable or the request fails, the question excerpt stays in place. To save other settings after disabling a manually selected model, choose another model, Auto or Off. Manual renames are preserved. To test, open a new chat, send a short sample question and check its title in the sidebar.
 
 ## Images
 
-For **Image analysis**, choose an enabled chat model that accepts images. **Image generation** and **Image editing** require the corresponding capabilities in the [catalog](guide:models/). Each setting is independent. Choose **Off** to disable a tool. Check which provider will receive files before enabling it. [Configure and test images](guide:images/)
+For **Image analysis**, choose an enabled chat model that accepts images. The list includes text-only chat models too. Verify image support with the provider. **Image generation** and **Image editing** require the corresponding capabilities in the [catalog](guide:models/). Each setting is independent. Choose **Off** to disable a tool. Check which provider will receive files before enabling it. [Configure and test images](guide:images/)
 
 If a model is unavailable, enable both its connection and the model and reopen the page. Alternatively, select a replacement or turn off that tool. Resolve missing assignments before saving, even when changing only limits.
 
@@ -26,7 +26,7 @@ A request starts a run. One step is one model turn, which can include several to
 | --- | ---: | --- |
 | Main agent steps | 2,000 | 0–1,000,000 per run. Zero removes this ceiling. |
 | Child steps | 300 | 0–1,000,000 per child launch. Zero removes the step limit. |
-| Active Code time | 360 min | 1–1,440 minutes shared by the agent and its children. Approval waits are excluded. |
+| Active Code time | 360 min | 1–1,440 minutes shared by the agent and its children. Approval waits are excluded. Children stop using tools when 10% of the shared time remains. |
 | Maximum child depth | 4 | 0–16. At 1, only the main agent can delegate. At 2, its children can delegate too. |
 | Children per run | 32 | 0–10,000 across all levels, including children that have finished. |
 | Concurrent responses | 10 | 1–100 per user across conversations, including queued runs and pending approvals. |
@@ -39,7 +39,7 @@ One agent works in each conversation at a time. If the user has reached the over
 
 | Setting | Default | Effect |
 | --- | ---: | --- |
-| Virtual storage, MiB | 5,120 | Total agent virtual file size across one user’s chats. Lowering the quota keeps existing files and prevents writes over the limit. |
+| Virtual storage, MiB | 5,120 | Total agent virtual file size across one user’s chats. Each file has a 10 MiB limit. Lowering the quota keeps existing files and prevents writes over the limit. |
 | Virtual file count | 10,000 | At the limit the agent cannot create new files. It can update existing ones within the storage quota. |
 | Results per search | 10 | 1–100 links per query. Without a count the agent requests up to five within this limit. |
 | Characters per page | 12,000 | 1–200,000 characters when reading a search result page. Longer text is truncated. |

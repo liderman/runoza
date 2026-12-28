@@ -7,8 +7,8 @@ const limits = {
     "Each child gets its own turns per launch. The last turn is for the answer. Zero removes the step limit.",
   ],
   codeMinutes: [
-    "Агент и субагенты делят это время. Ожидание согласия не учитывается. В конце агент подводит итог без новых действий.",
-    "The agent and its children share this time. Waiting for approval is excluded. At the limit the agent wraps up without taking further actions.",
+    "Ожидание согласия не учитывается. Субагенты прекращают работу с инструментами, когда остаётся 10 % общего времени. Основной агент может использовать остаток.",
+    "Approval waits are excluded. Children stop using tools when 10% of the shared time remains. The main agent can use the remaining time.",
   ],
   depth: [
     "На первом уровне субагентов запускает только основной агент. На втором они сами могут поручать работу другим. Ноль отключает делегирование.",
@@ -19,8 +19,8 @@ const limits = {
     "Total children the agent can create across all levels in one run, including those already finished. Zero disables delegation.",
   ],
   fileMiB: [
-    "Общий размер виртуальных файлов агента во всех чатах пользователя. Запись сверх квоты отклоняется. Уменьшение квоты не удаляет файлы.",
-    "Total size of the agent’s virtual files across the user’s chats. Writes over the quota fail. Lowering it keeps existing files.",
+    "Общий размер виртуальных файлов агента во всех чатах пользователя. Один файл занимает до 10 МиБ. Запись сверх квоты отклоняется. Уменьшение квоты не удаляет файлы.",
+    "Total size of the agent’s virtual files across the user’s chats. Each file can be up to 10 MiB. Writes over the quota fail. Lowering it keeps existing files.",
   ],
   fileCount: [
     "При достижении лимита агент не сможет создавать новые виртуальные файлы в чатах пользователя. Существующие можно обновлять в пределах квоты по размеру.",
@@ -50,8 +50,8 @@ const limits = {
 
 const images = {
   api: [
-    "Оставьте «Авто», если каталог верно определил API. Для /images/generations и /images/edits выберите OpenAI Images, для /chat/completions с modalities — Chat Completions.",
-    "Use Auto if the catalog identifies the API correctly. Choose OpenAI Images for /images/generations and /images/edits, or Chat Completions for /chat/completions with modalities.",
+    "Начните с «Авто». Для /images выберите OpenRouter Images, для /images/generations и /images/edits — OpenAI Images, для /chat/completions с modalities — Chat Completions.",
+    "Start with Auto. Use OpenRouter Images for /images, OpenAI Images for /images/generations and /images/edits, or Chat Completions for /chat/completions with modalities.",
   ],
   generate: [
     "Выберите «Да», если модель создаёт изображение по тексту без исходника. Она появится в списке генераторов после включения. При «Нет» её нельзя назначить генератором.",
@@ -86,6 +86,18 @@ const images = {
 const hints = {
   ...limits,
   ...images,
+  catalogFailed: [
+    "Провайдер сохранён, но каталог не загрузился. Проверьте адрес и ключ. Если сервер не поддерживает /models, добавьте модель по ID в разделе «Модели».",
+    "Provider saved, but the catalog did not load. Check the URL and key. If the server lacks /models, use Add by ID under Models.",
+  ],
+  catalogTest: [
+    "Сервер ответил на запрос списка моделей. Для обновления каталога откройте «Модели». Проверьте ответ модели в чате.",
+    "The server answered the model discovery request. Open Models to refresh the catalog. Test an actual reply in chat.",
+  ],
+  bulkLimit: [
+    "За один раз можно изменить до 2000 моделей. Уточните поиск или отметьте меньше строк.",
+    "You can change up to 2,000 models at a time. Narrow the search or select fewer rows.",
+  ],
   preset: [
     "Шаблон из models.dev подставит название, тип и адрес, а поле ключа очистит. Проверьте адрес перед вводом ключа. Можно заполнить всё вручную.",
     "A models.dev preset fills the name, type and URL and clears the key field. Check the URL before entering a key. You can also enter everything manually.",
@@ -107,16 +119,16 @@ const hints = {
     "Copy the key from the provider. Leave blank to keep it at the same URL. For a new URL, enter the key again or explicitly select a server without authentication.",
   ],
   noAuth: [
-    "Отметьте только для сервера, который принимает запросы без ключа. При сохранении Runóza удалит прежний ключ этого подключения.",
-    "Select only for a server that accepts requests without a key. Saving clears the previous key for this connection.",
+    "Отметьте только для сервера, который принимает запросы без ключа. Сохранение удалит прежний ключ. При повторном открытии флажок всегда снят.",
+    "Select only for a server that accepts requests without a key. Saving clears the previous key. This box starts unchecked every time you open the form.",
   ],
   providerEnabled: [
-    "Снимите флажок и сохраните, чтобы закрыть доступ ко всем моделям подключения. Каталог и настройки сохранятся.",
-    "Clear and save to make all models on this connection unavailable. The catalog and settings are kept.",
+    "Снимите флажок и сохраните, чтобы закрыть доступ ко всем моделям подключения. Каталог и настройки сохранятся. Runóza по-прежнему может запрашивать список моделей.",
+    "Clear and save to make all models on this connection unavailable. The catalog and settings are kept. Runóza can still request the model list.",
   ],
   filter: [
-    "Ищите по имени, ID, группе или подключению. Изменение запроса снимает отметки. Очистите поле, чтобы вернуть весь каталог.",
-    "Search by name, ID, group or connection. Changing the query clears the selection. Clear the field to see the full catalog.",
+    "Ищите по имени, ID, группе, подключению или возможностям, например «Рассуждения». Изменение запроса снимает отметки. Очистите поле, чтобы вернуть весь каталог.",
+    "Search by name, ID, group, connection or capability such as Reasoning. Changing the query clears the selection. Clear the field to see the full catalog.",
   ],
   selectMatching: [
     "Отмечает все совпадения, включая строки за пределами экрана. Доступ изменится после нажатия «Включить» или «Выключить».",
@@ -159,8 +171,8 @@ const hints = {
     "Copy the exact ID from the provider API. If it already exists on this connection, edit its entry. Adding it again resets manual settings.",
   ],
   title: [
-    "Авто выбирает быструю включённую модель. Её провайдер получит до 4000 символов первого вопроса. Чтобы название бралось из начала вопроса без отдельного запроса, выберите «Отключено».",
-    "Auto picks a fast enabled model. Its provider receives up to 4,000 characters of the first question. Choose Off to use the opening text without an extra request.",
+    "«Авто» выбирает модель чата. Её провайдер или провайдер выбранной вами модели может получить первые 4000 символов сообщения, включая текст вложений и фрагменты правок. «Отключено» берёт начало сообщения без отдельного запроса.",
+    "Auto picks an available chat model. The selected provider can receive the first 4,000 characters, including attachment text and change excerpts. Choose Off to use the opening text without an extra request.",
   ],
   vision: [
     "Выберите модель, которая принимает изображения. Её провайдер получит снимки или файлы для анализа. «Отключено» убирает отдельный инструмент распознавания и проверку черновиков.",
@@ -179,8 +191,8 @@ const hints = {
     "Choose the service that issued the key. Once saved, this service cannot be changed. Create another connection to switch services.",
   ],
   searchName: [
-    "Укажите уникальное имя до 60 символов. По нему агент различает подключения, даже если они используют один сервис.",
-    "Use a unique name up to 60 characters. The agent uses it to distinguish connections, even for the same service.",
+    "Укажите уникальное имя до 60 символов. Регистр не учитывается. По нему агент различает подключения, даже если они используют один сервис.",
+    "Use a unique name up to 60 characters. Names are case-insensitive. The agent uses it to distinguish connections, even for the same service.",
   ],
   searchKey: [
     "Для нового подключения нужен ключ поискового сервиса. При изменении оставьте поле пустым, чтобы проверить или сохранить подключение с прежним ключом.",
@@ -199,12 +211,12 @@ const hints = {
     "Sets the initial switch position for all users. When on, checks can be handed to a separate model. Users can change this per tab.",
   ],
   captchaModel: [
-    "Выберите включённую модель для проверок во встроенном браузере. Без модели или при выключенном переключателе агент попросит пользователя пройти проверку во вкладке.",
-    "Choose an enabled model for checks in the embedded browser. With no model or the switch off, the agent asks the user to complete the check in the tab.",
+    "Выберите модель чата для своей организации. Она может получить описание задачи, данные вкладки и результаты анализа изображений. Без модели или при выключенном переключателе агент попросит пользователя пройти проверку во вкладке.",
+    "Choose a chat model for your organization. It can receive task details, tab data and image analysis results. With no model or the switch off, the agent asks the user to complete the check in the tab.",
   ],
   captchaTab: [
-    "Если администратор выбрал модель, она сможет помочь с проверкой в этой вкладке. Выключите, чтобы пройти проверку самостоятельно.",
-    "If the administrator selected a model, it can assist with checks in this tab. Turn off to complete checks yourself.",
+    "Относится к этой вкладке. Если администратор назначил модель, она может получить данные страницы для проверки. Выключите, чтобы пройти проверку самостоятельно.",
+    "Applies to this tab. If the administrator selected a model, it can receive page details for verification. Turn off to complete checks yourself.",
   ],
 } satisfies Record<string, Copy>;
 

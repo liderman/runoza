@@ -8,12 +8,12 @@ Runóza can describe a photo, generate an image from text or edit an existing im
 
 Under **Settings → Models**, refresh the [catalog](guide:models/), enable the model, click its name and expand **Images**. Start with **Auto**. If the catalog is incomplete, check with your provider and override only verified capabilities.
 
-- **Image protocol.** Choose **OpenAI Images · LiteLLM** for `/images/generations` and `/images/edits`. For OpenRouter start with automatic selection. If your server uses `/chat/completions` with `modalities`, choose **Chat Completions · modalities**.
+- **Image protocol.** Choose **OpenAI Images · LiteLLM** for `/images/generations` and `/images/edits`. For an API using `/images`, choose **OpenRouter Images**. If your server uses `/chat/completions` with `modalities`, choose **Chat Completions · modalities**.
 - **Text to image** makes the model eligible as a generator. Enable it when the model creates images from text alone.
-- **Instruction editing** is needed for input images. If LiteLLM reports generation alone but you have also tested editing, select **Yes**. Additional editor options appear.
-- **Maximum input images** includes the first image and all references. Replacing an object in a scene with one from another photo needs at least two slots. Runóza allows up to 16. Providers may accept fewer. A separate mask does not take a slot.
+- **Instruction editing** is needed for input images. If LiteLLM reports generation alone but you have also tested editing, select **Yes**. Additional editor options appear. Selecting **No** clears mask settings.
+- **Maximum input images** includes the first image and all references. Replacing an object in a scene with one from another photo needs at least two slots. Runóza allows up to 16. Providers may accept fewer. A separate mask does not take a slot. Check the input range shown below the settings. Some editors require multiple inputs.
 - **Pixel dimensions** should be enabled if the API accepts explicit dimensions. This field is hidden for Chat Completions. Available aspect ratios, resolutions, quality levels and backgrounds depend on the model.
-- Leave **Show as a chat model** off for image-only output. Chat and analysis require text responses.
+- Leave **Show as a chat model** off for image-only output. Chat and analysis require text responses. With **Auto**, a model configured for generation or editing is hidden from chat unless the catalog lists it as a chat model.
 
 **Reset image settings** clears the manual overrides in this section, including mask usage. Save the model dialog to apply changes.
 
@@ -35,11 +35,13 @@ Add files using **+**, drop them on the composer or paste them. Check the order 
 
 Use PNG, JPEG or still WebP. Each file can be up to 10 MiB and 20 megapixels, with a maximum of 16,384 pixels per side. Attach up to 10 files in one message. You can also refer to images in previous messages. For editing, keep all inputs including the mask within 32 MiB.
 
+For analysis, you can ask for a close-up of a region on the first image, with up to 4× zoom. Reference images stay whole. A comparison supports one main image and up to 16 distinct references, with a total limit of 32 MiB both before and after preparation. If the text is hard to read, ask about a smaller area or compare fewer files.
+
 ## 4. Restrict the edit area if needed
 
-Masks start off. Try the instructions and source images first. If the editor changes too much, enable **Images → Use masks** in the model dialog and save. This lets the agent and its children select a region. For precise boundaries, attach a PNG mask matching the dimensions of the first image and identify it by name. Transparent pixels indicate the edit area.
+Masks start off. Try the instructions and source images first. If the editor changes too much, enable **Images → Use masks** in the model dialog and save. This lets the agent and its children select a region. For precise boundaries, attach a PNG mask matching the dimensions of the first image and identify it by name. Transparent pixels indicate the edit area. The mask must contain at least one fully transparent pixel. Keep the output aspect ratio the same as the first image.
 
-**API accepts a PNG mask** is available for OpenAI Images. With masks enabled, choose **Yes** if the API accepts a separate PNG. Runóza sends the selection to the editor. With **No**, OpenRouter Images or Chat Completions, Runóza applies the mask locally after editing.
+**API accepts a PNG mask** is available for OpenAI Images. With masks enabled, choose **Yes** if the API accepts a separate PNG. Runóza sends the selection to the editor. With **No**, OpenRouter Images or Chat Completions, Runóza applies the mask locally after editing. Switching away from OpenAI Images clears the manual API mask setting. Switching to Chat Completions also clears the pixel dimensions setting.
 
 In both cases Runóza restores the original pixels outside the selection. An object moving outside the boundary may be clipped. Expand the selection or turn off masks for changes to the whole composition.
 

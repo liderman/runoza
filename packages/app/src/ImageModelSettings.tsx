@@ -204,8 +204,8 @@ export function ImageModelSettings({
                           "The editor receives the mask. Runóza also preserves the original pixels outside the selection.",
                         )
                       : s(
-                          "API не принимает маску. Runóza наложит её локально после правки. Если объект сдвинется, он может обрезаться.",
-                          "This API does not accept a mask. Runóza applies it locally after editing. Objects that move outside the selection may be clipped.",
+                          "Маска не отправляется редактору. Runóza наложит её локально после правки. Если объект сдвинется, он может обрезаться.",
+                          "The editor will not receive the mask. Runóza applies it locally after editing. Objects that move outside the selection may be clipped.",
                         )}
                   </Text>
                 )}

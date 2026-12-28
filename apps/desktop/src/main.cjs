@@ -429,7 +429,7 @@ app.whenReady().then(async () => {
     return {
       deviceId: config.deviceId,
       server:
-        config.server ?? process.env.RUNOZA_SERVER ?? "http://127.0.0.1:53009",
+        config.server ?? process.env.RUNOZA_SERVER ?? "http://127.0.0.1:3000",
       code: connectionCode,
       platform: process.platform,
     };

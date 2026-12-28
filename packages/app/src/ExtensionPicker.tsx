@@ -134,15 +134,20 @@ export function ExtensionPicker({
         <Dialog.Body>
           <Flex direction="column" gap="spacing-3">
             <Text color="secondary">
-              {kind === "mcp"
+              {!selection
                 ? s(
-                    "Включённые подключения доступны агенту по запросу. Закрепление загружает инструменты заранее и не даёт новых разрешений.",
-                    "Enabled connections are available on demand. Pinning preloads tools without granting new permissions.",
+                    "Сначала укажите беседу на шаге «Место». Закрепление сохраняется сразу для вас в этой беседе, а для новой беседы — в личных настройках. Отмена правок задания не отменяет закрепление. Скиллы только для ручного вызова и формы MCP в заданиях недоступны.",
+                    "Choose a chat in Place first. Pins save immediately for you in that chat, or in your personal preferences for a new chat. Discarding task edits keeps the pins. Manual-only skills and MCP forms are unavailable in tasks.",
                   )
-                : s(
-                    "Вызовите скилл через / или дайте агенту найти его самостоятельно. После закрепления агент сразу увидит имя и описание скилла. Права на выполнение команд не меняются.",
-                    "Invoke a skill with / or let the agent find it. Pinning shows the agent its name and description up front. Execution permissions stay the same.",
-                  )}
+                : kind === "mcp"
+                  ? s(
+                      "Включённые подключения доступны агенту по запросу. Закрепление загружает инструменты заранее и не даёт новых разрешений.",
+                      "Enabled connections are available on demand. Pinning preloads tools without granting new permissions.",
+                    )
+                  : s(
+                      "Вызовите скилл через / или дайте агенту найти его самостоятельно. После закрепления агент сразу увидит имя и описание скилла. Права на выполнение команд не меняются.",
+                      "Invoke a skill with / or let the agent find it. Pinning shows the agent its name and description up front. Execution permissions stay the same.",
+                    )}
             </Text>
             {(error || catalog.isError) && (
               <Alert
@@ -173,7 +178,13 @@ export function ExtensionPicker({
                       )}
               </Text>
             ) : (
-              items.map((item) => {
+              items.map((entry) => {
+                const item =
+                  !selection &&
+                  entry.kind === "skill" &&
+                  entry.manifest?.manualOnly === true
+                    ? { ...entry, available: false, reason: "manual_in_chat" }
+                    : entry;
                 const unavailable = extensionUnavailable(item, workspace);
                 return (
                   <Box key={item.kind + item.id} paddingBlock="spacing-2">
@@ -207,7 +218,9 @@ export function ExtensionPicker({
                             unavailable ||
                             pending === item.id ||
                             item.manifest?.manualOnly === true ||
-                            (item.kind === "mcp" && !item.cachedToolCount)
+                            (item.kind === "mcp" &&
+                              !item.pinned &&
+                              !item.cachedToolCount)
                           }
                           onUpdate={(value) => void pin(item, value)}
                           content={s("Закрепить", "Pin")}

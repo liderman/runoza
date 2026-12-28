@@ -1,3 +1,4 @@
+import { FieldHelp } from "@runoza/ui";
 import { RevisionComposerContext } from "./revision-composer.tsx";
 
 import {
@@ -445,6 +446,7 @@ function ChangePreview({
     Number.isInteger(Number(end)) &&
     Number(start) >= 1 &&
     Number(end) >= Number(start) &&
+    Number(end) <= 4000 &&
     Number(end) - Number(start) < MAX_REFERENCE_LINES;
   async function discuss() {
     if (!canDiscuss || composer.disabled || !rangeValid || adding) return;
@@ -662,6 +664,13 @@ function ChangePreview({
                     setEnd("");
                   }}
                 />
+                <FieldHelp
+                  label={s("Сторона сравнения", "Diff side")}
+                  help={s(
+                    "«До» показывает исходный текст, «После» — результат правки. Смена стороны сбрасывает диапазон. Ссылка ведёт на сохранённую версию файла.",
+                    "Before uses the original text. After uses the edited text. Switching sides clears the range. The reference uses the saved revision.",
+                  )}
+                />
                 <TextInput
                   type="number"
                   value={start}
@@ -685,6 +694,13 @@ function ChangePreview({
                     min: 1,
                     max: 4000,
                   }}
+                />
+                <FieldHelp
+                  label={s("Диапазон строк", "Line range")}
+                  help={s(
+                    "Укажите первую и последнюю строки включительно, от 1 до 4000. Для одной строки повторите её номер. В ссылку помещается до 100 строк и 16 КиБ. Вопрос можно дописать перед отправкой.",
+                    "Enter the first and last lines, inclusive, from 1 to 4,000. Repeat the number for one line. A reference holds up to 100 lines and 16 KiB. Add your question before sending.",
+                  )}
                 />
                 <Button
                   loading={adding}

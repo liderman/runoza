@@ -123,6 +123,13 @@ for (const theme of ["light", "dark"] as const)
           locale === "ru" ? "Устройство отключено" : "Device offline",
         ),
       ).toBeTruthy();
+      expect(
+        screen.getByText(
+          locale === "ru"
+            ? /отключён ручной вызов/
+            : /disables manual invocation/,
+        ),
+      ).toBeTruthy();
       current = { ...skill, versionId: "version-2", version: 2 };
       fireEvent.click(button);
       await waitFor(() =>
@@ -384,6 +391,14 @@ test("MCP configuration accepts long endpoints and personal keys and explains em
   await user.click(await screen.findByRole("button", { name: "Configure" }));
   const endpoint = await screen.findByRole("textbox", { name: "MCP endpoint" });
   expect(endpoint.getAttribute("maxlength")).toBe("2000");
+  const discover = screen.getByRole("button", {
+    name: "Discover using my key",
+  }) as HTMLButtonElement;
+  expect(discover.disabled).toBe(false);
+  fireEvent.change(endpoint, { target: { value: "https://new.test/mcp" } });
+  expect(discover.disabled).toBe(true);
+  fireEvent.change(endpoint, { target: { value: "https://example.test/mcp" } });
+  expect(discover.disabled).toBe(false);
   expect(screen.getByLabelText("Help for Allowed tools")).toBeTruthy();
   await user.click(screen.getByRole("button", { name: "Cancel" }));
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
@@ -394,4 +409,66 @@ test("MCP configuration accepts long endpoints and personal keys and explains em
   expect(
     await screen.findByText(/saving an empty field deletes it/),
   ).toBeTruthy();
+});
+
+test("a stale MCP pin can be removed even when the schema cache is empty", async () => {
+  const writes: unknown[] = [];
+  const api = createIdentityClient(
+    "http://extensions.test",
+    async (_url, options) => {
+      if (options?.method === "PUT")
+        writes.push(JSON.parse(String(options.body)));
+      return Response.json({
+        extensions: [{ ...mcp, pinned: true, cachedToolCount: 0 }],
+      });
+    },
+  );
+  render(
+    <ThemeProvider>
+      <AppDataProvider>
+        <ExtensionsCatalog api={api} locale="en" />
+      </AppDataProvider>
+    </ThemeProvider>,
+  );
+  await userEvent
+    .setup()
+    .click(await screen.findByRole("button", { name: "Unpin" }));
+  expect(writes).toEqual([
+    {
+      kind: "mcp",
+      resourceId: "mcp",
+      scope: "user",
+      enabled: true,
+      pinned: false,
+    },
+  ]);
+});
+
+test("task extensions explain immediate pins and exclude manual-only skills", async () => {
+  const api = createIdentityClient("http://extensions.test", async () =>
+    Response.json({
+      extensions: [{ ...skill, manifest: { manualOnly: true } }],
+    }),
+  );
+  render(
+    <ThemeProvider>
+      <AppDataProvider>
+        <ExtensionPicker
+          api={api}
+          locale="en"
+          conversationId={null}
+          projectId=""
+          workspace
+        />
+      </AppDataProvider>
+    </ThemeProvider>,
+  );
+  await userEvent
+    .setup()
+    .click(screen.getByRole("button", { name: "Extensions" }));
+  expect(
+    await screen.findByText(/requires manual invocation in a chat/),
+  ).toBeTruthy();
+  expect(screen.getByText(/Discarding task edits keeps the pins/)).toBeTruthy();
+  expect(screen.queryByText("Available in this context")).toBeNull();
 });

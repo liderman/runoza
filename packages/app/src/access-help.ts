@@ -13,7 +13,7 @@ const en = {
   signInPassword:
     "Enter your local Runóza password. For an SSO-only account, sign in through your organization.",
   currentPassword:
-    "Enter your current local Runóza password. If you only use SSO, manage your password with your identity provider.",
+    "Use your current Runóza password. Changing it keeps desktop devices paired. Revoke lost devices separately. SSO-only users change passwords with their identity provider.",
   firstPassword:
     "Choose a unique password of 12–128 characters. Keep it for signing in to this server.",
   newEmail:
@@ -24,7 +24,7 @@ const en = {
   systemAdmin:
     "Adds control of system settings, models, SSO and other system administrators. Turning it off leaves the organization role in place. Saving ends active sessions.",
   disabled:
-    "Saving with this switch on blocks sign-in and closes active sessions. Turn it off and save to restore access without recreating the account.",
+    "Saving with this switch on blocks sign-in and ends sessions. Data and device pairings are kept. Clear the switch and save to restore access, including for paired computers.",
   deleteEmail:
     "Type the address above exactly to confirm permanent removal. To suspend access temporarily, cancel and use Disabled.",
   resetPassword:
@@ -38,20 +38,20 @@ const en = {
   enabled:
     "Save to offer SSO at sign-in and allow account linking. Turning this off keeps local sign-in available but prevents SSO-only users from signing in.",
   allowSignup:
-    "With SSO enabled, a verified new email can create a Member account. Leave off to restrict SSO sign-in to linked accounts. Existing accounts must always link explicitly.",
+    "Any user your provider admits with a verified, unused email can join as a Member. Limit access at the provider or leave this off to admit only linked accounts. Existing users must link explicitly.",
   link: "Sign in again if more than 10 minutes have passed. Confirm your organization account to use it for future sign-ins. Your local password stays valid.",
   session:
     "Ends only this sign-in immediately. Revoking your current session signs you out. Revoke a paired computer separately under Desktop devices.",
   device:
-    "Stops this device from receiving jobs and ends its device sessions. Local files stay on the computer. Pair again to reconnect.",
+    "Ends device sessions and cancels pending jobs. Files stay on the computer. Pairing again creates a new device. Existing chats stay tied to the old one for local execution.",
   reviewer:
     "Makes the reviewer available to the organization after saving. Users choose it per conversation. With it off, actions needing review go to the user.",
   testModel:
-    "Select one reviewer to test with its current settings. This does not change the order of reviewers or save your edits.",
+    "Tests just the selected model with its current reasoning, timeout and token settings. The per-run call limit does not apply. Tests do not save changes.",
   testInput:
     "Start with five synthetic examples. Selecting a recent action sends details of your private chat to the chosen model when you start the test. No tools run.",
   revoke:
-    "Removes this rule immediately. Future actions follow the remaining rules and selected mode. Completed actions are unaffected.",
+    "Removes this rule immediately. Actions it approved that have not started yet return to review. Other rules and the selected mode still apply. Completed actions are unaffected.",
   accessibility:
     "Allow Runóza in macOS to share selected windows. This alone does not share any window. Without permission, the agent cannot inspect app controls.",
   screen:
@@ -70,7 +70,7 @@ const ru: Record<keyof typeof en, string> = {
   signInPassword:
     "Введите локальный пароль Runóza. Если вы пользуетесь только SSO, войдите через учётную запись организации.",
   currentPassword:
-    "Введите действующий локальный пароль Runóza. Если вы входите только через SSO, поменяйте пароль у провайдера единого входа.",
+    "Введите текущий пароль Runóza. После смены пароля компьютеры останутся привязаны. Отзовите доступ потерянных устройств отдельно. При входе только через SSO меняйте пароль у провайдера.",
   firstPassword:
     "Задайте уникальный пароль длиной от 12 до 128 символов. Сохраните его для входа на этот сервер.",
   newEmail:
@@ -81,7 +81,7 @@ const ru: Record<keyof typeof en, string> = {
   systemAdmin:
     "Даёт доступ к системным настройкам, моделям, SSO и управлению другими администраторами системы. При отключении останется роль в организации. Сохранение завершит активные сессии.",
   disabled:
-    "Включите и сохраните, чтобы запретить вход и завершить активные сессии. Для возврата доступа снимите отметку и сохраните изменения. Аккаунт и данные сохранятся.",
+    "Включите и сохраните, чтобы запретить вход и завершить сессии. Данные и привязки устройств сохранятся. Если снять отметку и сохранить, доступ вернётся и у привязанных компьютеров.",
   deleteEmail:
     "Введите адрес в точности как показано выше, чтобы подтвердить безвозвратное удаление. Для временной блокировки вернитесь назад и включите «Отключён».",
   resetPassword:
@@ -95,20 +95,20 @@ const ru: Record<keyof typeof en, string> = {
   enabled:
     "После сохранения появятся вход и привязка через SSO. При отключении останется вход по локальному паролю. Пользователи только с SSO войти не смогут.",
   allowSignup:
-    "При включённом SSO новый подтверждённый адрес получит роль участника. Если выключить, через SSO войдут только привязанные аккаунты. Существующий аккаунт всегда нужно привязать вручную.",
+    "Участником сможет стать любой, кого провайдер допустит с новым подтверждённым адресом. Ограничьте доступ у провайдера или оставьте вход только для привязанных аккаунтов. Существующий аккаунт нужно привязать вручную.",
   link: "Если прошло больше 10 минут, войдите заново. Подтвердите аккаунт организации, чтобы использовать его для входа в Runóza. Локальный пароль продолжит действовать.",
   session:
     "Сразу завершает выбранную сессию. При отзыве текущей сессии вы выйдете из аккаунта. Сам компьютер отвязывается отдельно в разделе «Desktop-устройства».",
   device:
-    "Устройство перестанет получать задания, его сессии завершатся. Локальные файлы останутся на компьютере. Для повторного подключения снова подтвердите код.",
+    "Завершает сессии устройства и отменяет ожидающие задания. Файлы останутся на компьютере. При повторном подключении появится новое устройство. Локальные беседы останутся привязаны к прежнему.",
   reviewer:
     "После сохранения режим станет доступен организации. Пользователь выбирает его в каждой беседе. Если отключить арбитра, спорные действия будет подтверждать сам пользователь.",
   testModel:
-    "Выберите одного арбитра для теста с текущими параметрами. Порядок проверок не изменится, правки не сохранятся.",
+    "Проверяется только выбранная модель с текущими настройками рассуждений, времени и токенов. Лимит вызовов на запуск не действует. Тест не сохраняет изменения.",
   testInput:
     "Начните с пяти учебных примеров. Если выбрать недавнее действие, при запуске теста модель получит данные из вашего личного чата. Инструменты не запускаются.",
   revoke:
-    "Сразу удаляет правило. Дальнейшие действия зависят от оставшихся правил и выбранного режима. Уже выполненные действия сохранят результат.",
+    "Сразу удаляет правило. Если одобренное им действие ещё не началось, оно вернётся на проверку. Остальные правила и режим сохраняются. Выполненные действия не отменяются.",
   accessibility:
     "Разрешите Runóza доступ в macOS, затем выберите окна в чате. До выбора агент их не увидит. Без разрешения он не сможет читать элементы приложений.",
   screen:
@@ -123,8 +123,8 @@ const featureHints: Record<string, [string, string]> = {
     "Allows requests to models. Turning it off also prevents tasks that require chat from running. Conversation history is retained.",
   ],
   code: [
-    "Разрешает работу с файлами и командами в рабочей среде. Для выполнения нужна доступная среда на сервере или подключённый компьютер. Локальным MCP через stdio тоже нужен этот флажок.",
-    "Enables workspace files and commands. Execution needs a server environment or a connected desktop. Local stdio MCP servers also need this option.",
+    "Разрешает работу с файлами и командами в рабочей среде и локальные MCP через stdio. Нужен также для управления браузером и окнами Mac вне режима плана. Открыть браузер самостоятельно можно и без «Кода».",
+    "Enables workspace files, commands and local stdio MCP servers. Also required for agent control of the browser and Mac windows outside Plan mode. You can still open the browser yourself without Code.",
   ],
   skills: [
     "Разрешает использовать библиотеку скиллов и подключать инструкции к задачам. Снятие отметки не удаляет сохранённые версии.",

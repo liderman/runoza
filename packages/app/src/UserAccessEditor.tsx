@@ -104,8 +104,8 @@ export function UserAccessEditor({
             <Text>
               {deleting
                 ? ru
-                  ? "Вход и членство будут удалены без возможности отмены. Данные и журнал сохранятся без имени пользователя. Для подтверждения введите адрес почты."
-                  : "Sign-in and membership will be removed permanently. Data and audit history will remain under an anonymous account. Enter the email address to confirm."
+                  ? "Runóza навсегда удалит способы входа и членство, отзовёт доступ устройств и отключит расписания. В общих данных и журнале останется обезличенный автор. Для подтверждения введите адрес почты."
+                  : "This permanently removes sign-in methods and memberships, revokes devices and disables schedules. Shared data and audit history retain an anonymous author. Enter the email address to confirm."
                 : ru
                   ? "Все сеансы завершатся. Потребуется заново подключить устройства."
                   : "All sessions will end. Devices will need to be paired again."}

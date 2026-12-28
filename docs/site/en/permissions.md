@@ -6,7 +6,7 @@ For a first task, select a [test folder](guide:workspace/) and **Ask me**. Try �
 
 ## Choose a conversation mode
 
-Open **Agent mode** next to the message box before sending a request. Wait for the current run to finish before changing approval modes. In a project you need owner or editor access.
+Open **Agent mode** next to the message box before sending a request. Wait for the current run to finish before changing approval modes. In a project you need owner or editor access. The selection applies to your own runs in that conversation. If the menu is missing, ask an administrator to check **Code** or **MCP connections**. Plan mode also requires a configured server workspace or a selected local folder.
 
 | Mode | When to use it |
 | --- | --- |
@@ -32,15 +32,22 @@ If the card offers **More options**, open **Approval scope** and read the explan
 1. Choose this conversation or, for a local folder, all chats using it. Keep **Only once** for a single action.
 2. Check the match. A file rule may allow the same operation on later versions of the file. A command ending in an ellipsis allows different arguments after the listed prefix. Such a rule excludes shell chains, substitutions and redirects.
 3. Choose **Permission duration**. The default is 30 days. Other choices are **This run**, **Until revoked** and, where supported, **Until this window closes**. The last option also expires after a minute offline.
-4. Choose **Allow and remember**. For repeated requests Runóza may suggest a rule. Check its scope or select **Not now** or **Don’t suggest again**.
+4. Choose **Allow and remember**. Runóza can suggest a rule on the first file read or site visit. The checkbox starts unchecked. For repeated requests, **Not now** hides the suggestion for this action. **Don’t suggest again** mutes similar suggestions after you submit your decision.
 
-Group rules can cover reading or editing files in subfolders, inspection commands, pages on one site or a specific MCP method. Read the card before agreeing. For example, permission to read a site excludes form submission. For a [Mac window](guide:desktop/), you may allow navigation until disconnected. Typing, saving and sending require separate checks.
+### Check what a group rule covers
+
+- A file group covers ordinary files throughout the workspace and its subfolders. **Read and edit files** includes creating files. Hidden paths, keys, agent instructions and attachments are checked separately.
+- An inspection group covers supported forms of `pwd`, `ls`, `wc`, `cat`, `head` and `tail`. A single command rule with an ellipsis covers just the indicated prefix.
+- Site permissions are limited to one HTTPS origin in this chat. **Open and read** includes waiting and scrolling. **Read and interact** can also cover clicks. Typing and submitting forms require separate checks.
+- A supported MCP group applies to the same method, connection and configuration. Only the pagination values `page`, `offset` and `limit` can vary within the range 0–500. Check the parameters in the action card.
+
+In **Ask me**, for a [Mac window](guide:desktop/) you may allow navigation until disconnected. Typing, saving and sending require separate checks.
 
 ## Trust a project or folder
 
-Go to **Settings → Account → Agent permissions → Trusted workspaces**. The list includes server projects you own or edit and workspace folders on your linked devices. You can also use **Server project trust** inside a project.
+Go to **Settings → Account → Agent permissions → Trusted workspaces**. The list includes server projects you own or edit and workspace folders on your linked devices. You can also use **Server project trust** inside a project. The section appears when there is at least one eligible workspace. For local execution, set trust on the folder even if the chat belongs to a project.
 
-Expand a workspace, select operations and choose **Save permissions**. The selected permissions cover your runs in every chat in that workspace until revoked, without individual prompts.
+Expand a workspace, select operations and choose **Save permissions**. The permissions apply to your runs across all chats in this workspace until revoked. Explicit blocks still apply. A sensitive action or one outside your request can still need review.
 
 | Permission | What it covers |
 | --- | --- |
@@ -56,5 +63,5 @@ Only supported command forms qualify. Combined operations require every applicab
 ## Revoke a rule and verify
 
 - For workspace trust, clear individual options or select **Clear all**, then **Save permissions**.
-- Under saved permissions, find the tool, scope and duration. Select **Revoke**. Lifting a block makes the action eligible for regular review again.
-- Repeat the test request in **Ask me** mode. If an action still runs automatically, check the other active rules and workspace trust. Revocation does not undo completed actions. Revoke device and folder access [separately](guide:desktop/).
+- Under saved permissions, check the tool, scope and duration in the 200 most recent active rules. Select **Revoke**. Lifting a block makes the action eligible for regular review again.
+- Repeat the test request in **Ask me** mode. If an action still runs automatically, check the other active rules and workspace trust. Changing trust or revoking a rule sends actions it approved back for review if execution has not started. Revocation does not undo completed actions. Revoke device and folder access [separately](guide:desktop/).

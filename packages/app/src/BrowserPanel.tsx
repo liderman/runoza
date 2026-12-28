@@ -443,8 +443,8 @@ export function BrowserPanel({
             label={t.address}
             help={
               locale === "ru"
-                ? "Введите адрес HTTP или HTTPS и нажмите Enter. Без протокола откроется HTTPS. Агент сможет читать открытую страницу в этом чате."
-                : "Enter an HTTP or HTTPS address and press Enter. The default is HTTPS. The agent can read the open page in this chat."
+                ? "Введите адрес HTTP или HTTPS без логина и пароля и нажмите Enter. По умолчанию используется HTTPS. Для доступа агента к странице нужен «Код» и новый запрос вне режима плана."
+                : "Enter an HTTP or HTTPS address without credentials and press Enter. HTTPS is the default. Agent access requires Code and a new request outside Plan mode."
             }
           />
           <Button

@@ -115,8 +115,12 @@ export function Schedules({
         "Check the task parameters and timezone.",
       ],
       WORKSPACE_CHANGED: [
-        "Рабочая область беседы изменилась. Обновите задание.",
-        "The conversation workspace changed. Edit the task.",
+        "Рабочая область беседы изменилась. На шаге «Место» выберите другую беседу, затем снова нужную. Проверьте место выполнения и сохраните задание.",
+        "The conversation workspace changed. In Place, switch to another chat and back. Check the execution location and save the task.",
+      ],
+      DEVICE_OFFLINE: [
+        "Устройство не в сети. Откройте настольное приложение на компьютере с выбранной папкой.",
+        "Device offline. Open the desktop app on the computer with the selected folder.",
       ],
       DEVICE_REVOKED: [
         "Доступ к устройству отозван.",
@@ -437,6 +441,14 @@ export function Schedules({
           {s("Создать задание", "Create task")}
         </Button>
       </Flex>
+      {modelQuery.isSuccess && !models.length && (
+        <Text color="secondary">
+          {s(
+            "Для создания задания нужна хотя бы одна доступная модель. Попросите администратора включить её в разделе «Модели».",
+            "To create a task, you need an available model. Ask an administrator to enable one under Models.",
+          )}
+        </Text>
+      )}
       {(listUnavailable || (selected && historyUnavailable)) && !draft && (
         <Alert
           theme="warning"
@@ -856,8 +868,8 @@ export function Schedules({
                       }
                     />,
                     s(
-                      "По умолчанию команды выключены. Подключения MCP по HTTP остаются доступны. Если включите команды, проверьте место выполнения и подтверждения на следующем шаге.",
-                      "Workspace commands are off by default. HTTP MCP connections remain available. If you enable commands, check the location and approval mode in the next step.",
+                      "По умолчанию команды выключены. Подключения MCP по HTTP остаются доступны. Отключение команд возвращает режим «Спрашивать». Для локальной папки команды обязательны.",
+                      "Commands are off by default. HTTP MCP connections remain available. Turning commands off resets approval to Ask me. Local folders require commands.",
                     ),
                   )}
                   <ExtensionPicker
@@ -939,8 +951,8 @@ export function Schedules({
                         <Text color="secondary">
                           {draft.config.conversationId
                             ? s(
-                                "Место фиксируется из беседы. Чтобы сменить папку или устройство, измените «Работать в» в этой беседе.",
-                                "The location is pinned from the chat. To change folders or devices, update Work in there.",
+                                "Чтобы сменить папку или устройство, измените «Работать в» в беседе, затем заново выберите беседу и сохраните задание.",
+                                "To change folders or devices, update Work in the chat, then reselect the chat and save the task.",
                               )
                             : s(
                                 "У каждой новой беседы своя рабочая область на сервере.",
@@ -1290,8 +1302,8 @@ export function Schedules({
                           }
                         />,
                         s(
-                          "Можно пропустить новый запуск или оставить один в очереди до истечения времени ожидания. Остальные пересечения будут пропущены.",
-                          "Skip the new run or keep one pending until the wait limit. Further overlapping runs are skipped.",
+                          "Если задание уже выполняется или беседа занята, можно пропустить новый запуск или оставить один в очереди до истечения времени ожидания. Остальные пересечения будут пропущены.",
+                          "If the task is running or the conversation is busy, skip the new run or keep one pending until the wait limit. Further overlapping runs are skipped.",
                         ),
                       )}
                       {label(
@@ -1359,6 +1371,14 @@ export function Schedules({
                       </Text>
                     </Flex>
                   </Disclosure>
+                  {draft.id && (
+                    <Text color="secondary">
+                      {s(
+                        "Сохранение отменит ожидающие запуски. Уже начатый запуск продолжит работу с прежними настройками. Приостановленное расписание останется на паузе.",
+                        "Saving cancels pending runs. A run in progress keeps its previous settings. A paused schedule stays paused.",
+                      )}
+                    </Text>
+                  )}
                 </>
               )}
             </Flex>

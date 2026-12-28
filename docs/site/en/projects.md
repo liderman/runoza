@@ -6,8 +6,8 @@ For private work, open **Personal files** and start a conversation outside any p
 
 ## Set up a shared project
 
-1. Select **Projects** in the sidebar. On the **Projects and files** page, select **Create project**. Give it a recognizable name such as “2026 contracts”.
-2. Optionally add instructions such as “Cite the contract clause for each deadline. Say when a date is missing.” Leave this blank to add no project instructions. Each request captures the instructions when queued. Later edits apply to future requests.
+1. Select **Projects** in the sidebar. On the **Projects and files** page, select **Create project**. Give it a recognizable name of up to 160 characters, such as “2026 contracts”.
+2. Optionally add up to 16,000 characters of instructions, such as “Cite the contract clause for each deadline. Say when a date is missing.” Leave this blank to add no project instructions. Owners and editors can change the name and instructions on the **Instructions** tab. Runs already started keep their original instructions. Changing instructions can pause the [queue](guide:chat/) for pending requests. Review the request and save it again.
 3. Open **Members**, enter an existing organization member’s email, choose a role and select **Grant access**. This includes earlier conversations. Ask an [administrator to create an account](guide:team/) first if needed.
 4. Start a chat from the project’s conversations tab or its group in the sidebar. Check the project name before sending.
 
@@ -17,7 +17,7 @@ For private work, open **Personal files** and start a conversation outside any p
 | Editor | Also participate in chats and edit instructions, files, indexing and collections |
 | Owner | Also manage access and delete the entire project |
 
-An administrator needs project membership to see private material. Use **Remove access** in the member list to revoke access. Copies already downloaded remain with the recipient. Before editors run commands, review [project trust](guide:permissions/) and [whose account runs the shell](guide:workspace/).
+An administrator needs project membership to see private material. To change a role, enter the same email, choose the new role and select **Grant access** again. Use **Remove access** in the member list to revoke access. Copies already downloaded remain with the recipient. Before editors run commands, review [project trust](guide:permissions/) and [whose account runs the shell](guide:workspace/).
 
 ## Choose how to share a file
 
@@ -28,17 +28,17 @@ An administrator needs project membership to see private material. Use **Remove 
 | Ask about a long document | Make it searchable and ask in the project chat. The model receives matching passages. |
 | Process data with a script | Upload to the [workspace](guide:workspace/), which has separate storage. |
 
-Library files must be nonempty and at most 64 MiB each. Each uploader has a quota of 1 GiB and 1,000 files including project files and unfinished uploads. If you hit the quota, delete unused files and allow time for storage cleanup.
+Personal files and each project list up to 200 recent uploads. Older files still count toward quotas. Library files must be nonempty and at most 64 MiB each. Each uploader has a quota of 1 GiB and 1,000 files including project files, stored revisions and unfinished uploads. When an agent stores a result file, the same thresholds are checked across the organization. Saving can therefore fail even with room left in your personal quota. If you hit the quota, delete unused files and allow time for storage cleanup.
 
 For text preview and direct attachment, use UTF-8 without null characters, up to 1 MiB and 60,000 characters. Supported extensions are TXT, MD, CSV, JSON, JSONL, YAML, YML, XML, LOG, TS, TSX, JS, JSX, PY, GO, RS, JAVA, C, H, CPP, CSS, HTML, SQL and SH. A message accepts up to ten files. Combined text, filenames and metadata must fit within 60,000 characters. Split larger inputs across messages. [Image limits](guide:images/)
 
 ## Verify a citation
 
-1. An organization administrator enables **Available features → Project document search**. Upload TXT, MD or a PDF with selectable text to the project. Run OCR on scans first.
-2. Choose **Make searchable** from the file menu. For a PDF, wait for **Searchable in project**. If processing fails, choose **Retry indexing**. Split documents over 1,000 pages or one million extracted characters.
-3. To narrow the scope, choose **Create collection**, enter a unique name, select files and save. Open a collection by name to edit membership. Only indexed files appear in results.
+1. An organization administrator enables **Available features → Project document search**. Upload TXT, MD or a PDF with selectable text to the project. TXT and MD use the 1 MiB and 60,000-character preview limits. Run OCR on scans first.
+2. Choose **Make searchable** from the file menu. For a PDF, wait for **Searchable in project**. If processing fails, choose **Retry indexing**. Split documents over 1,000 pages, one million extracted characters or 10,000 passages.
+3. To narrow the scope, choose **Create collection**, enter a name up to 120 characters long and choose files. The picker shows ready TXT, MD and PDF files from the latest 200 project uploads. A collection can contain up to 1,000 files. Names must be unique within the project regardless of case. You can save an empty collection and fill it later. Open a collection by name to edit membership. Only indexed files appear in results.
 4. In a project conversation, choose **+ → Search project files** and select all files or a collection. Ask “How much notice must we give the supplier before renewal? Cite the source.” Search applies to this message. Remove the search chip to cancel it before sending.
-5. Open a citation number. Verify the filename, PDF page and surrounding paragraphs. If nothing matches, check the collection and indexing status, then try the document’s exact wording.
+5. Search uses the first 64 words in your question, matches English and Russian terms and sends up to five matching passages to the model. Open a citation number. Verify the filename, PDF page and surrounding paragraphs. If nothing matches, check the collection and indexing status, then try the document’s exact wording.
 
 Retrying uses the current index and current members of the selected collection. **Remove from project search** keeps the document. Deleting a collection keeps its files. Choose a valid scope again before searching.
 

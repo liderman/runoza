@@ -87,3 +87,57 @@ for (const locale of ["ru", "en"] as const)
         );
       },
     );
+
+test("a missing title model must be replaced even when another provider serves the same ID", async () => {
+  const request = vi.fn(async () => ({
+    settings: {
+      title_mode: "manual",
+      title_model: "sample",
+      title_provider_id: "old",
+      max_agent_steps: 2000,
+      max_parallel_runs: 10,
+    },
+    models: [
+      {
+        id: "sample",
+        providerId: "new",
+        name: "Sample",
+        providerName: "Local",
+      },
+    ],
+    autoSelected: null,
+    selected: null,
+  }));
+  const user = userEvent.setup();
+  render(
+    <ThemeProvider theme="dark">
+      <NavigationGuard>
+        <AssistantSettings
+          api={{ request } as unknown as IdentityClient}
+          locale="en"
+        />
+      </NavigationGuard>
+    </ThemeProvider>,
+  );
+  await screen.findByText(/The title model is unavailable/);
+  const save = screen.getByRole("button", {
+    name: "Save",
+  }) as HTMLButtonElement;
+  expect(save.disabled).toBe(true);
+  await user.click(screen.getByLabelText("Title model"));
+  await user.click(
+    await screen.findByRole("option", { name: "Sample · Local" }),
+  );
+  expect(screen.queryByText(/The title model is unavailable/)).toBeNull();
+  expect(save.disabled).toBe(false);
+  await user.click(save);
+  expect(request).toHaveBeenLastCalledWith(
+    "/admin/assistant-settings",
+    "PUT",
+    expect.objectContaining({
+      title_mode: "manual",
+      title_model: "sample",
+      title_provider_id: "new",
+    }),
+  );
+});

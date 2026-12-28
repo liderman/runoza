@@ -34,7 +34,7 @@ export default {
   privacy: {
     title: "What leaves your server?",
     local:
-      "Runóza stores conversations and files in your infrastructure. If documents must stay on the company network, use local models for chat, action review and image analysis.",
+      "Runóza stores conversations and files in your infrastructure. If documents must stay on the company network, use local models for chat, action review and image tools. For chat titles, choose a local model or disable the extra request.",
     cloud:
       "A cloud provider receives the context of each request. This can include chat history, file excerpts and command output. Review search and MCP connections too, and restrict outbound traffic.",
     link: "Plan a pilot deployment",
@@ -83,7 +83,7 @@ export default {
     },
     models: {
       title: "Connect a model",
-      text: "An administrator adds an OpenAI-compatible API endpoint or connects OpenRouter. Enable the models you want in the catalog to make them available in chat.",
+      text: "An administrator adds an OpenAI-compatible API endpoint or connects OpenRouter. Enable a model with text output in the catalog and allow it to appear in the chat picker.",
       label: "Configure a provider",
     },
   },
@@ -110,7 +110,7 @@ export default {
       title: "Auto-approval",
       hint: "Assign up to two reviewers",
       caption:
-        "Two local models are configured to review actions. The administrator sets a call budget, timeout and output token limit per review.",
+        "Two local models are configured to review actions. They share a call budget per run. Timeout and output token limits apply to each attempt.",
     },
     browser: {
       title: "Browser",
@@ -156,11 +156,11 @@ export default {
     },
     browser: {
       title: "Browser Use",
-      text: "The desktop agent reads pages, follows links and fills forms in visible tabs under the chat’s approval settings. Closing the panel or switching chats revokes access.",
+      text: "The desktop agent reads pages, follows links and fills forms in the embedded browser under the chat’s approval settings. This requires Code outside Plan mode. Closing the panel or switching chats revokes access.",
     },
     "computer-use": {
       title: "Computer Use",
-      text: "On macOS 14 and later, select windows for read access. Enable control and visual access separately. Sharing ends after 15 minutes, when you lock the screen or when you switch chats.",
+      text: "On macOS 14 and later, enable Code and select windows for reading outside Plan mode. Enable control and visual access separately. Sharing ends after 15 minutes, when you lock the screen or when you switch chats.",
     },
     chat: {
       title: "Conversation branches",
@@ -224,7 +224,7 @@ export default {
     },
     web: {
       title: "Web search",
-      text: "Search and read pages through Exa from chat. Administrators choose the default connection and set limits. Ask for links and compare the answer against the original publications.",
+      text: "Search with Exa and ask for source links. The agent can read pages found during this run. Use the embedded browser for an arbitrary URL.",
     },
     scratch: {
       title: "Agent files without a terminal",
@@ -236,15 +236,15 @@ export default {
     },
     changes: {
       title: "Discuss changes",
-      text: "Compare saved versions before and after a write. Select lines in the diff and attach them to a follow-up. Check the status to distinguish a confirmed write from an attempt.",
+      text: "Check the path, status and checksums for new edits. For older entries with saved text, compare versions and attach selected lines to a follow-up.",
     },
     rollback: {
-      title: "File rollback",
-      text: "When enabled, preview a run’s changes and check for conflicts. Restoring supported text files requires separate confirmation. The journal tracks the outcome for each path.",
+      title: "File recovery API",
+      text: "An optional server API can check older edits with saved revisions and accept separate confirmation to restore them. Use backups or version control for current edits.",
     },
     skills: {
       title: "Skill and set catalog",
-      text: "Browse by category or author, like a skill, install it and pin instructions. Publish sets for colleagues. Administrators choose defaults and connect server directories.",
+      text: "Browse by category or author, like a skill and pin it after installation. The agent sees its description and loads instructions as needed. Publish sets for colleagues. Administrators choose defaults and connect server directories.",
     },
     builtins: {
       title: "Built-in skills",
@@ -278,9 +278,69 @@ export default {
       title: "Organization controls",
       text: "Create, disable or delete accounts and reset local passwords. Toggle chat, code, project search, tasks, skills, MCP and interactive forms separately. Review changes in the activity log.",
     },
+    providers: {
+      title: "API connections",
+      text: "Use a models.dev preset or enter an endpoint manually. Test the connection, rotate a key or temporarily disable the provider while keeping its model settings.",
+    },
+    "model-options": {
+      title: "Per-model settings",
+      text: "Set the context window and output limit for a model ID. Configure reasoning effort parameters and image formats. Choose whether to list the model in chat.",
+    },
+    modes: {
+      title: "Agent modes",
+      text: "Choose Ask me to make decisions yourself or delegate reviews. Full access skips routine approval prompts for your runs in this chat. Explicit blocks and device restrictions still apply.",
+    },
+    pairing: {
+      title: "Pair a computer",
+      text: "Compare the code in the app and browser, confirm the connection and check device status. Revoke a computer’s access independently of browser sessions.",
+    },
+    tasks: {
+      title: "Task history and run policies",
+      text: "Set a run limit, a maximum wait and a pause on failure. Open the conversation from history, stop work or retry an unsuccessful run with current settings.",
+    },
+    parallel: {
+      title: "Parallel reads",
+      text: "When batching is enabled, the agent can look up skills, inspect MCP schemas and read saved results concurrently. Check the timing and status of each operation in the activity log.",
+    },
+    verification: {
+      title: "Verification results",
+      text: "Recognized checks show a status and exit code when available. Expand the output to verify which tests actually ran. For uncertain outcomes, check the files before retrying.",
+    },
+    recovery: {
+      title: "Interrupted runs",
+      text: "With the model journal enabled, Runóza can resume from a saved step. Check unconfirmed results before continuing to avoid repeating a write or submission.",
+    },
+    "mcp-access": {
+      title: "MCP authentication and access",
+      text: "Connect with OAuth or a personal token. Allow specific tools, refresh the catalog and pin tool schemas. Administrators manage exceptions for internal addresses.",
+    },
+    "mcp-forms": {
+      title: "MCP tool questions",
+      text: "Check the recipient and answer a form in chat, decline or cancel. Only the person who started the run can answer. Interactive forms are disabled for tasks and Full access.",
+    },
+    "local-sources": {
+      title: "Local MCP sources",
+      text: "Connect a program from config.toml in the desktop app. Inspect its command and arguments, reference environment variables and refresh the registration after edits. Use the CLI to test it.",
+    },
+    upgrades: {
+      title: "Upgrades and recovery",
+      text: "Back up the database, objects, terminal volumes and keys. Update Compose and check service health. If a rollback requires older data, restore a consistent backup.",
+    },
+    marketplace: {
+      title: "Plugin catalog imports",
+      text: "Inspect marketplace.json with the CLI. Import skills from local directories or HTTPS Git repositories. Review and connect entries from .mcp.json separately.",
+    },
+    audit: {
+      title: "Activity log",
+      text: "Check the type and time of the latest 100 organization events, including permission changes, updates to models and connections, reviewer decisions and task dispatches.",
+    },
+    titles: {
+      title: "Chat titles",
+      text: "Let a fast model suggest titles or select a specific provider and model. The provider may receive attachment text. To avoid a separate request, use the start of the message or rename the chat yourself.",
+    },
     deployment: {
       title: "Self-hosting",
-      text: "Deploy with Docker Compose, set the public address and use bundled or external PostgreSQL and S3. Configure terminal resources, backups and upgrades.",
+      text: "Deploy with Docker Compose, set the public address and configure terminal resources. Use the bundled PostgreSQL and RustFS or connect an external database and S3.",
     },
   },
 };

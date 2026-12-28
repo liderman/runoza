@@ -14,7 +14,7 @@ For a team deployment, first [plan your pilot](guide:pilot/).
 | --- | --- |
 | Sign in and get a reply | [Account and SSO](guide:team/), [first request](guide:chat/), [desktop app](guide:desktop/) |
 | Work with material | [Projects and documents](guide:projects/), [images](guide:images/), [web search](guide:browser/) |
-| Delegate work | [Plans and subagents](guide:agents/), [workspace and rollback](guide:workspace/), [permissions](guide:permissions/) |
+| Delegate work | [Plans and subagents](guide:agents/), [workspace and change history](guide:workspace/), [permissions](guide:permissions/) |
 | Repeat a procedure | [Skills and sets](guide:skills/), [MCP tools](guide:extensions/), [scheduled tasks](guide:schedules/) |
 | Configure an organization | [Providers and models](guide:models/), [assistant limits](guide:assistant/), [action review](guide:review/), [user access](guide:team/) |
 | Operate the installation | [Server configuration](guide:server/), [backups and upgrades](guide:upgrades/) |

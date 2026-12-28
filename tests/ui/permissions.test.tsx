@@ -373,7 +373,11 @@ for (const locale of ["ru", "en"] as const)
             </AppDataProvider>
           </ThemeProvider>,
         );
-        await user.click(await screen.findByText(/Atlas/));
+        const summary = await screen.findByText(/Atlas/);
+        expect(summary.textContent).toContain(
+          locale === "ru" ? "Нет выбранных прав" : "No permissions selected",
+        );
+        await user.click(summary);
         expect(screen.queryByText(/Hidden/)).toBeNull();
         const boxes = await screen.findAllByRole("checkbox");
         expect(boxes).toHaveLength(6);
@@ -532,6 +536,7 @@ for (const locale of ["en", "ru"] as const) {
         await screen.findByRole("option", { name: /ARBITER_UNCERTAIN/ }),
       );
       expect(body).toBeUndefined();
+      screen.getByText(ru ? /8 000 первых символов/ : /first 8,000 characters/);
       await user.click(
         screen.getByRole("button", {
           name: ru
@@ -551,6 +556,47 @@ for (const locale of ["en", "ru"] as const) {
     },
   );
 }
+
+test("reviewer diagnostics distinguish an interrupted test from a full set of five", async () => {
+  const api = createIdentityClient(
+    "http://fixture.test",
+    async (_url, options) =>
+      Response.json(
+        options?.method === "POST"
+          ? {
+              results: [
+                { tool: "execute", decision: "allow", passed: true, ms: 11 },
+                {
+                  tool: "browser_navigate",
+                  decision: "error",
+                  passed: false,
+                  ms: 501,
+                },
+              ],
+            }
+          : { stats: {}, recent: [] },
+      ),
+  );
+  render(
+    <ThemeProvider theme="light">
+      <AppDataProvider>
+        <ReviewerDiagnostics
+          api={api}
+          locale="en"
+          model="checker"
+          providerId="p"
+          timeoutSeconds={30}
+          maxTokens={1024}
+        />
+      </AppDataProvider>
+    </ThemeProvider>,
+  );
+  await userEvent
+    .setup()
+    .click(screen.getByRole("button", { name: "Run examples" }));
+  await screen.findByText(/1\/5.*Tested 2 of 5/);
+  screen.getByText(/Model error/);
+});
 
 test("reviewers save independent reasoning, restore provider default and raise the protective budget", async () => {
   const providerId = "01234567-89ab-4cde-8123-456789abcdef";

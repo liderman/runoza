@@ -47,7 +47,7 @@ const en = {
   selectProvider: "Select a provider to edit its connection.",
   optional: "Optional",
   instructionsHelp:
-    "A reusable prompt for this project. It is sent with every new response and applies to all its conversations. Describe the role, language, tone or rules you want the model to follow. This field is optional.",
+    "Set the language, tone or rules for every chat in the project. Leave blank for no extra instructions. After editing, check any pending requests in the queue.",
   instructionsExample:
     "For example: You help our support team. Answer in Russian, keep replies concise and ask for missing details instead of guessing.",
   instructionsShort: "Applied to every new model response in this project.",
@@ -70,7 +70,7 @@ const en = {
   filesTab: "Files",
   membersTab: "Members",
   membersHelp:
-    "Add an existing member of your organization by email. Editors can change instructions, files and conversations. Viewers can only read and download.",
+    "Editors can change instructions, files and conversations. Viewers can only read and download. Granting access again replaces the existing member’s role.",
   noMembers: "This project has no invited members yet.",
   memberMissing:
     "No active user with this email was found in your organization.",
@@ -108,7 +108,7 @@ const en = {
   createChat: "Open a project chat",
   invalid: "Check the highlighted fields.",
   passwordHelp:
-    "Use 12–128 characters. Changing the password signs out active sessions.",
+    "Use 12–128 characters. Changing your password ends active sessions. Paired computers stay linked until you revoke them.",
   signinHelp: "Sign in with your organization account.",
   nameHelp: "The name other people in your organization will see.",
 };
@@ -160,7 +160,7 @@ const ru: Record<keyof typeof en, string> = {
   selectProvider: "Выберите провайдера, чтобы изменить подключение.",
   optional: "Необязательно",
   instructionsHelp:
-    "Общий промпт проекта. Передаётся при каждом новом ответе модели и действует во всех беседах проекта. Опишите роль, язык, стиль ответа или правила, которым должна следовать модель. Поле можно оставить пустым.",
+    "Задайте язык, стиль или правила для всех бесед проекта. Оставьте поле пустым, если общих инструкций нет. После изменения проверьте ожидающие запросы в очереди.",
   instructionsExample:
     "Например: Ты помогаешь нашей службе поддержки. Отвечай на русском, кратко и по делу. Если данных недостаточно, уточни их, а не придумывай.",
   instructionsShort:
@@ -184,7 +184,7 @@ const ru: Record<keyof typeof en, string> = {
   filesTab: "Файлы",
   membersTab: "Участники",
   membersHelp:
-    "Добавьте существующего пользователя вашей организации по email. Редактор может менять инструкции, файлы и беседы. Читатель — только просматривать и скачивать.",
+    "Редактор может менять инструкции, файлы и беседы. Читатель может просматривать и скачивать. Если участник уже добавлен, повторная выдача доступа заменит его роль.",
   noMembers: "В проект пока не приглашены участники.",
   memberMissing: "В организации не найден активный пользователь с таким email.",
   emailInvalid: "Введите корректный email.",
@@ -220,7 +220,8 @@ const ru: Record<keyof typeof en, string> = {
   projectSaved: "Проект сохранён.",
   createChat: "Открыть чат проекта",
   invalid: "Проверьте выделенные поля.",
-  passwordHelp: "От 12 до 128 символов. Смена пароля завершит активные сессии.",
+  passwordHelp:
+    "От 12 до 128 символов. При смене пароля активные сессии завершатся. Привязка компьютеров сохранится, пока вы не отзовёте доступ.",
   signinHelp: "Войдите с учётной записью вашей организации.",
   nameHelp: "Это имя увидят другие пользователи вашей организации.",
 };

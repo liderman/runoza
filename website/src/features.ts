@@ -1,4 +1,4 @@
-import type { locales } from "./locales";
+import type { locales, Lang } from "./locales";
 import {
   Boxes,
   ShieldCheck,
@@ -37,12 +37,27 @@ import {
   CircleUserRound,
   UserCog,
   Database,
+  PackageOpen,
+  TextCursorInput,
+  Plug,
+  SlidersVertical,
+  ShieldAlert,
+  Laptop,
+  CalendarClock,
+  ListTree,
+  ClipboardCheck,
+  RotateCcwClock,
+  KeySquare,
+  MessageSquareText,
+  FolderCog,
+  ArchiveArrowUp,
 } from "@lucide/astro";
 type Copy = typeof locales.en;
 export const features = [
   {
     id: "models",
     doc: "models/",
+    section: { en: "curate-the-catalog", ru: "соберите-каталог-для-команды" },
     icon: Boxes,
     topics: ["team", "development"],
     home: true,
@@ -67,6 +82,7 @@ export const features = [
   {
     id: "projects",
     doc: "projects/",
+    section: { en: "verify-a-citation", ru: "получите-ответ-с-цитатой" },
     icon: FolderSearch,
     topics: ["research", "team"],
     home: true,
@@ -99,6 +115,7 @@ export const features = [
   {
     id: "browser",
     doc: "browser/",
+    section: { en: "browse-together", ru: "встроенный-браузер" },
     icon: Globe,
     topics: ["research", "development"],
     home: false,
@@ -115,6 +132,7 @@ export const features = [
   {
     id: "chat",
     doc: "chat/",
+    section: { en: "compare-answers", ru: "сравните-ответы" },
     icon: MessagesSquare,
     topics: ["chat"],
     home: false,
@@ -147,6 +165,10 @@ export const features = [
   {
     id: "queue",
     doc: "chat/",
+    section: {
+      en: "clarify-a-task-or-queue-a-request",
+      ru: "уточните-задачу-или-поставьте-запрос-в-очередь",
+    },
     icon: ListOrdered,
     topics: ["chat"],
     home: false,
@@ -155,6 +177,10 @@ export const features = [
   {
     id: "context",
     doc: "chat/",
+    section: {
+      en: "check-usage-and-free-up-context",
+      ru: "проверьте-расход-и-освободите-контекст",
+    },
     icon: ChartNoAxesColumn,
     topics: ["chat", "development"],
     home: false,
@@ -163,6 +189,7 @@ export const features = [
   {
     id: "activity",
     doc: "agents/",
+    section: { en: "read-the-activity", ru: "читайте-ход-работы" },
     icon: ScrollText,
     topics: ["chat", "development"],
     home: false,
@@ -179,6 +206,10 @@ export const features = [
   {
     id: "delegation",
     doc: "agents/",
+    section: {
+      en: "delegate-part-of-the-work",
+      ru: "делегируйте-часть-работы",
+    },
     icon: Network,
     topics: ["development", "research"],
     home: false,
@@ -195,6 +226,10 @@ export const features = [
   {
     id: "library",
     doc: "projects/",
+    section: {
+      en: "choose-how-to-share-a-file",
+      ru: "выберите-способ-передачи-файла",
+    },
     icon: Files,
     topics: ["chat", "research"],
     home: false,
@@ -203,6 +238,7 @@ export const features = [
   {
     id: "results",
     doc: "workspace/",
+    section: { en: "get-files-in-a-reply", ru: "получите-файл-в-ответе" },
     icon: FileOutput,
     topics: ["chat", "research", "development"],
     home: false,
@@ -211,6 +247,7 @@ export const features = [
   {
     id: "vision",
     doc: "images/",
+    section: { en: "3-prepare-the-inputs", ru: "3-подготовьте-исходники" },
     icon: ScanText,
     topics: ["research", "chat"],
     home: false,
@@ -219,6 +256,7 @@ export const features = [
   {
     id: "generation",
     doc: "images/",
+    section: { en: "2-assign-tools", ru: "2-назначьте-инструменты" },
     icon: Image,
     topics: ["research", "chat"],
     home: false,
@@ -227,6 +265,10 @@ export const features = [
   {
     id: "editing",
     doc: "images/",
+    section: {
+      en: "4-restrict-the-edit-area-if-needed",
+      ru: "4-ограничьте-область-правки-при-необходимости",
+    },
     icon: Layers,
     topics: ["research", "chat"],
     home: false,
@@ -243,6 +285,10 @@ export const features = [
   {
     id: "scratch",
     doc: "agents/",
+    section: {
+      en: "revisit-large-results",
+      ru: "вернитесь-к-большим-результатам",
+    },
     icon: Notebook,
     topics: ["research", "development"],
     home: false,
@@ -251,6 +297,7 @@ export const features = [
   {
     id: "terminal",
     doc: "workspace/",
+    section: { en: "use-files-and-terminals", ru: "откройте-файлы-и-терминал" },
     icon: PanelsTopLeft,
     topics: ["development"],
     home: false,
@@ -259,6 +306,7 @@ export const features = [
   {
     id: "changes",
     doc: "workspace/",
+    section: { en: "discuss-specific-lines", ru: "обсудите-конкретные-строки" },
     icon: FileDiff,
     topics: ["development"],
     home: false,
@@ -267,6 +315,7 @@ export const features = [
   {
     id: "rollback",
     doc: "workspace/",
+    section: { en: "for-api-integrations", ru: "для-интеграций-с-api" },
     icon: RotateCcw,
     topics: ["development"],
     home: false,
@@ -283,6 +332,10 @@ export const features = [
   {
     id: "builtins",
     doc: "skills/",
+    section: {
+      en: "explore-the-built-in-catalog",
+      ru: "что-уже-есть-в-каталоге",
+    },
     icon: Package,
     topics: ["development", "research"],
     home: false,
@@ -291,6 +344,7 @@ export const features = [
   {
     id: "versions",
     doc: "skills/",
+    section: { en: "import-a-package", ru: "импортируйте-пакет" },
     icon: GitBranch,
     topics: ["development", "team"],
     home: false,
@@ -299,6 +353,7 @@ export const features = [
   {
     id: "rules",
     doc: "permissions/",
+    section: { en: "decide-what-to-allow", ru: "решите-что-разрешить" },
     icon: KeyRound,
     topics: ["team", "development"],
     home: false,
@@ -307,6 +362,10 @@ export const features = [
   {
     id: "trust",
     doc: "permissions/",
+    section: {
+      en: "trust-a-project-or-folder",
+      ru: "настройте-доверие-к-проекту-или-папке",
+    },
     icon: ClipboardList,
     topics: ["team", "development"],
     home: false,
@@ -315,6 +374,10 @@ export const features = [
   {
     id: "diagnostics",
     doc: "review/",
+    section: {
+      en: "check-quality-and-usage",
+      ru: "проверьте-качество-и-расход",
+    },
     icon: ListChecks,
     topics: ["team", "development"],
     home: false,
@@ -331,6 +394,7 @@ export const features = [
   {
     id: "accounts",
     doc: "team/",
+    section: { en: "manage-your-account", ru: "управляйте-своим-аккаунтом" },
     icon: CircleUserRound,
     topics: ["team", "chat"],
     home: false,
@@ -339,6 +403,10 @@ export const features = [
   {
     id: "administration",
     doc: "team/",
+    section: {
+      en: "choose-available-features",
+      ru: "настройте-доступные-функции",
+    },
     icon: UserCog,
     topics: ["team"],
     home: false,
@@ -352,9 +420,150 @@ export const features = [
     home: false,
     screen: null,
   },
+  {
+    id: "providers",
+    doc: "models/",
+    icon: Plug,
+    topics: ["team", "development"],
+    home: false,
+    screen: null,
+  },
+  {
+    id: "model-options",
+    doc: "models/",
+    section: { en: "check-the-model-details", ru: "проверьте-карточку-модели" },
+    icon: SlidersVertical,
+    topics: ["team", "development"],
+    home: false,
+    screen: null,
+  },
+  {
+    id: "modes",
+    doc: "permissions/",
+    icon: ShieldAlert,
+    topics: ["chat", "team"],
+    home: false,
+    screen: null,
+  },
+  {
+    id: "pairing",
+    doc: "desktop/",
+    section: { en: "pair-the-device", ru: "привяжите-устройство" },
+    icon: Laptop,
+    topics: ["team", "chat"],
+    home: false,
+    screen: null,
+  },
+  {
+    id: "tasks",
+    doc: "schedules/",
+    section: {
+      en: "verify-the-result-and-manage-runs",
+      ru: "проверьте-результат-и-управляйте-запусками",
+    },
+    icon: CalendarClock,
+    topics: ["chat", "development"],
+    home: false,
+    screen: null,
+  },
+  {
+    id: "parallel",
+    doc: "agents/",
+    section: { en: "parallel-reads", ru: "параллельное-чтение" },
+    icon: ListTree,
+    topics: ["research", "development"],
+    home: false,
+    screen: null,
+  },
+  {
+    id: "verification",
+    doc: "agents/",
+    section: { en: "check-command-results", ru: "проверьте-результат-команды" },
+    icon: ClipboardCheck,
+    topics: ["development"],
+    home: false,
+    screen: null,
+  },
+  {
+    id: "recovery",
+    doc: "agents/",
+    section: { en: "recover-interrupted-work", ru: "если-работа-прервалась" },
+    icon: RotateCcwClock,
+    topics: ["chat", "development"],
+    home: false,
+    screen: null,
+  },
+  {
+    id: "mcp-access",
+    doc: "extensions/",
+    section: { en: "personal-key-or-oauth", ru: "личный-ключ-или-oauth" },
+    icon: KeySquare,
+    topics: ["development", "team"],
+    home: false,
+    screen: null,
+  },
+  {
+    id: "mcp-forms",
+    doc: "extensions/",
+    section: {
+      en: "if-a-tool-asks-a-question",
+      ru: "если-инструмент-просит-уточнение",
+    },
+    icon: MessageSquareText,
+    topics: ["chat", "development"],
+    home: false,
+    screen: null,
+  },
+  {
+    id: "local-sources",
+    doc: "extensions/",
+    section: {
+      en: "connect-a-local-configuration",
+      ru: "подключите-локальную-конфигурацию",
+    },
+    icon: FolderCog,
+    topics: ["development"],
+    home: false,
+    screen: null,
+  },
+  {
+    id: "upgrades",
+    doc: "upgrades/",
+    icon: ArchiveArrowUp,
+    topics: ["team"],
+    home: false,
+    screen: null,
+  },
+  {
+    id: "marketplace",
+    doc: "skills/",
+    section: { en: "import-a-plugin-catalog", ru: "импорт-каталога-плагинов" },
+    icon: PackageOpen,
+    topics: ["development", "team"],
+    home: false,
+    screen: null,
+  },
+  {
+    id: "audit",
+    doc: "team/",
+    section: { en: "check-the-activity-log", ru: "проверьте-журнал-действий" },
+    icon: ListChecks,
+    topics: ["team"],
+    home: false,
+    screen: null,
+  },
+  {
+    id: "titles",
+    doc: "assistant/",
+    icon: TextCursorInput,
+    topics: ["chat", "team"],
+    home: false,
+    screen: null,
+  },
 ] satisfies {
   id: keyof Copy["items"];
   doc: string;
+  section?: Record<Lang, string>;
   icon: typeof Boxes;
   topics: (keyof Copy["filters"])[];
   home: boolean;

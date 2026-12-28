@@ -150,6 +150,8 @@ export function ModelSettings({
       m.id,
       m.name,
       m.group,
+      m.group === "Other" && ru ? "Другие" : "",
+      m.reasoning ? (ru ? "Рассуждения" : "Reasoning") : "",
       m.providerName,
       ...imageSummary(
         imageProfile(
@@ -182,6 +184,10 @@ export function ModelSettings({
           Number(a.models.some(initiallyOn)) || a.name.localeCompare(b.name),
     );
   async function toggle(models: CatalogModel[], enabled: boolean) {
+    if (models.length > 2000) {
+      setError(modelHelp("bulkLimit", ru));
+      return;
+    }
     await action(async () => {
       await api.request("/admin/models", "PATCH", {
         models: models.map(({ providerId, id }) => ({ providerId, id })),
@@ -204,8 +210,8 @@ export function ModelSettings({
       <Flex direction="column" gap="spacing-2">
         <Text color="secondary">
           {ru
-            ? "Каталог обновляется раз в сутки при открытии. Новые модели выключены; ваши настройки сохраняются."
-            : "The catalog refreshes daily when opened. New models start disabled; your settings are preserved."}
+            ? "При открытии обновляются каталоги старше суток. Новые модели выключены. Ваши настройки сохраняются."
+            : "Opening this page refreshes catalogs older than 24 hours. New models start disabled. Your settings are preserved."}
         </Text>
       </Flex>
       <Flex gap="spacing-2" wrap="wrap">
@@ -236,8 +242,8 @@ export function ModelSettings({
             >
               {p.catalog_error
                 ? ru
-                  ? "Ошибка обновления; сохранён прежний каталог"
-                  : "Refresh failed; using cached catalog"
+                  ? "Не удалось обновить каталог. Прежние записи сохранены."
+                  : "Refresh failed. Existing entries are preserved."
                 : p.catalog_synced_at
                   ? new Date(p.catalog_synced_at).toLocaleString(locale)
                   : ru
@@ -546,8 +552,8 @@ export function ModelSettings({
               )}
               help={
                 ru
-                  ? "Укажите общий размер окна для входа и ответа в токенах. Пустое поле использует каталог или справочник. Если данных нет, Runóza примет размер окна за 131 072 токена."
-                  : "Enter the total token window for input and output together. Leave blank for the catalog or reference value. If unknown, Runóza assumes 131,072 tokens."
+                  ? "Укажите общий размер окна для входа и ответа в токенах. Пустое поле использует каталог. Для совместимого API Runóza также проверит справочник. Если данных нет, Runóza примет размер окна за 131 072 токена."
+                  : "Enter the total token window for input and output together. Leave blank for the catalog value. For compatible APIs, Runóza also checks the reference data. If unknown, Runóza assumes 131,072 tokens."
               }
               error={
                 invalidContextLimit
@@ -833,6 +839,7 @@ export function ModelSettings({
               label={ru ? "ID модели" : "Model ID"}
               help={modelHelp("modelId", ru)}
               value={manualId}
+              maxLength={200}
               onChange={setManualId}
             />
             {error && <Alert theme="danger" message={error} />}

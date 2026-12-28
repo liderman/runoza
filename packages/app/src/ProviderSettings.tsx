@@ -60,7 +60,10 @@ export function ProviderSettings({
     [id, setId] = useState(""),
     [editing, setEditing] = useState(false),
     [error, setError] = useState(""),
-    [notice, setNotice] = useState(""),
+    [notice, setNotice] = useState<{
+      theme: "success" | "warning";
+      message: string;
+    }>(),
     [errors, setErrors] = useState<ReturnType<typeof providerForm>["errors"]>(
       {},
     ),
@@ -123,7 +126,7 @@ export function ProviderSettings({
     }
     setErrors({});
     setError("");
-    setNotice("");
+    setNotice(undefined);
   };
   useDirtyGuard(dirty, () => {
     form.reset();
@@ -136,7 +139,7 @@ export function ProviderSettings({
   async function action(fn: () => Promise<void>) {
     if (busy) return;
     setError("");
-    setNotice("");
+    setNotice(undefined);
     try {
       await mutation.mutateAsync(fn);
     } catch (e) {
@@ -150,7 +153,7 @@ export function ProviderSettings({
     setId(p?.id ?? "");
     setEditing(!close);
     setError("");
-    setNotice("");
+    setNotice(undefined);
     setErrors({});
   }
   function choose(p?: ProviderView, close = false) {
@@ -163,7 +166,10 @@ export function ProviderSettings({
     if (Object.keys(validated.errors).length) return;
     await action(async () => {
       const { models: _models, ...payload } = validated.payload;
-      const result = await api.request<{ id: string }>(
+      const result = await api.request<{
+        id: string;
+        catalog?: { error?: string };
+      }>(
         "/admin/providers" + (id ? "/" + id : ""),
         id ? "PUT" : "POST",
         payload,
@@ -172,7 +178,11 @@ export function ProviderSettings({
       await queryClient.invalidateQueries({ queryKey: ["admin", "models"] });
       await queryClient.invalidateQueries({ queryKey: ["models"] });
       open(all.find((p) => p.id === result.id));
-      setNotice(u("providerSaved"));
+      setNotice(
+        result.catalog?.error
+          ? { theme: "warning", message: modelHelp("catalogFailed", ru) }
+          : { theme: "success", message: u("providerSaved") },
+      );
     });
   }
   return (
@@ -279,9 +289,10 @@ export function ProviderSettings({
                 <Dialog.Body>
                   <Flex direction="column" gap="spacing-5">
                     {error && <Alert theme="danger" message={t(error)} />}{" "}
-                    {notice && <Alert theme="success" message={notice} />}
+                    {notice && <Alert {...notice} />}
                     <Flex
                       as="form"
+                      noValidate
                       direction="column"
                       gap="spacing-5"
                       onSubmit={(e) => {
@@ -391,7 +402,7 @@ export function ProviderSettings({
                         type="password"
                         autoComplete="new-password"
                         maxLength={4096}
-                        required={false}
+                        required={!draft.noAuth && (!id || changed)}
                         disabled={busy || draft.noAuth}
                         help={modelHelp(
                           draft.kind === "openrouter"
@@ -418,8 +429,8 @@ export function ProviderSettings({
                       )}
                       <Text color="secondary">
                         {locale === "ru"
-                          ? "Каталог загрузится после сохранения. Включите нужные модели в разделе «Модели»."
-                          : "The catalog loads after saving. Enable models in the Models section."}
+                          ? "При сохранении Runóza запросит каталог. Включите нужные модели в разделе «Модели»."
+                          : "Saving requests the catalog. Enable models in the Models section."}
                       </Text>
                       <Flex alignItems="center" gap="spacing-2">
                         <Checkbox
@@ -466,7 +477,10 @@ export function ProviderSettings({
                                 "POST",
                               );
 
-                              setNotice(t("ready"));
+                              setNotice({
+                                theme: "success",
+                                message: modelHelp("catalogTest", ru),
+                              });
                             })
                           }
                         >

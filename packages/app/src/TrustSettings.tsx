@@ -194,7 +194,7 @@ export function TrustSettings({ api, locale, project }: Props) {
             item.name +
             " · " +
             (item.capabilities.length ||
-              (ru ? "Всегда проверять" : "Review each action"))
+              (ru ? "Нет выбранных прав" : "No permissions selected"))
           }
         >
           <RuleEditor

@@ -7,27 +7,29 @@ title: Chats, queue and context
 1. Select **New conversation** in the sidebar. Only you can access a personal conversation. To collaborate, start in a [project](guide:projects/). Sidebar search matches conversation and project names.
 2. Open the model picker beside the message. Filter by provider, name or ID. If the list is empty, ask an administrator to [enable a chat model](guide:models/). When switching providers, remember that the selected model receives context from this branch.
 3. If **Reasoning effort** is available, start with the default. Increase it for demanding tasks, allowing for more time and tokens. Changing models resets effort. For commands, choose the [workspace](guide:workspace/) and [approval mode](guide:permissions/) first.
-4. Type a question and press **Enter** or the send button. **Shift + Enter** adds a line. Messages can contain up to 32,000 characters. The first message creates the chat. Each chat keeps a separate draft when you switch.
+4. Type a question and press **Enter** or the send button. **Shift + Enter** adds a line. Messages can contain up to 32,000 characters. If the chat does not exist yet, the first message creates it. You can switch between chats and return to each draft in the same window until you reload or close it.
+
+On wide screens, expand the sidebar to see search. Search covers the loaded list of up to 200 most recently updated chats and 200 most recently created projects. Use the arrow beside a group to collapse its chats. Selecting a project name opens the project. The sidebar’s compact state is remembered on this device. On macOS desktop, use **Back** and **Forward** in the title bar or `⌘ + [` and `⌘ + ]` to revisit recent pages.
 
 The **+** menu also offers [attachments and project search](guide:projects/), [skills](guide:skills/) and [MCP](guide:extensions/). Remove unwanted chips before sending. Type `/` and choose an available skill to start with saved instructions.
 
 ## Clarify a task or queue a request
 
-While the agent works, send a clarification such as “Flag contracts with no end date separately.” Compatible follow-ups reach the agent between steps. A request with different settings waits for a new run. If the agent is waiting for an answer or approval, respond in its card.
+While the agent works, send a clarification such as “Flag contracts with no end date separately.” The person who started the run can send a text-only update between steps with the same model, settings and tools. Attachments, change references, project search and model changes require a separate run. Updates cannot skip earlier requests in the queue. If the agent is waiting for an answer or approval, respond in its card.
 
-- Open **Pending messages** and expand **Request settings**. Check the model, mode, location, attachments, skills, MCP connections and change references. Pausing the queue holds upcoming requests. Use the separate stop button to interrupt the current run.
-- If an entry needs attention, choose **Edit**. **Save and revalidate** keeps its existing settings. To switch to an available model, select it in chat first and save the entry with composer settings. Remove unwanted entries and resume the queue.
+- Open **Pending messages** and expand **Request settings**. Check the model, mode, location, attachments, skills, MCP connections and change references. In a project, members can read the queue. Only the author with write access can edit an entry. Project owners and editors can remove entries or pause the queue. The queue accepts up to 100 pending requests. Pausing holds upcoming requests, including updates. After a cancellation or failure, check whether the queue paused. Use the separate stop button to interrupt the current run.
+- If an entry needs attention, choose **Edit**. **Save and revalidate** keeps its existing settings. To change models, select one in chat and choose **Save with composer settings**. This also applies the current reasoning effort, mode, skills and MCP connections. The entry keeps its attachments, search scope and references. Remove unwanted entries and resume the queue.
 - If the connection drops during submission, use **Check receipt** first. If it was not accepted, choose **Retry same submission** to avoid a duplicate.
 
 ## Compare answers
 
-Hover over a message or Tab to its actions. Copy Markdown, expand run details or choose how to proceed.
+Hover over a message or Tab to its actions. For long prompts choose **Expand request** to read the full text. Copy Markdown, expand run details or choose how to proceed.
 
 | Action | Result |
 | --- | --- |
-| Generate another answer | Get an alternative to the same question. Switch versions below the reply. |
+| Generate another answer | Get an alternative to the same question. Selecting a version below the reply changes the active branch for everyone in the chat. The next message continues from that version. |
 | Edit and branch | Start a new branch with an edited prompt. Earlier history remains available. |
-| Branch in new chat | Copy the message path and attachments into the same space up to this point. A selected question opens as a draft. Processes and the workspace stay behind. |
+| Branch in new chat | Copy the message path and attachments into the same space up to this point. A selected question opens as a draft with its change references. Reattach files and reselect search for that question. Processes and the workspace stay behind. |
 
 Use the title menu to rename the conversation or delete it with all branches. Stop active work before deletion. Closing the browser tab lets server work continue. Keep the desktop app connected for local commands.
 
@@ -37,7 +39,7 @@ Open **Conversation information** in the header to see the last response model, 
 
 Open **Context** beside the composer to inspect instructions, tool definitions, messages and results. The estimate covers a prepared request and excludes the current draft. Provider figures and estimated cache reuse may differ.
 
-Choose **Compact context** or send `/compaction Keep deadlines, section numbers and unresolved questions`. During a run, compaction waits for a step boundary. It also runs automatically near the limit. The model receives a summary while history and complete tool results remain available. Verify quotations against originals. If the request is still too large, remove unnecessary attachments and tools or start a new conversation.
+Choose **Compact context** or send `/compaction Keep deadlines, section numbers and unresolved questions`. The first 2,000 characters of instructions after the command are used. During a run, compaction waits for a step boundary. It also runs automatically near the limit. The model receives a summary while history and complete tool results remain available. Verify quotations against originals. Compaction keeps the message count unchanged. Once the chat has 1,000 messages across all branches, start a new one and bring over a short summary. If the request is still too large, remove unnecessary attachments and tools or start a new conversation.
 
 [Plans, activity and recovery](guide:agents/)
 

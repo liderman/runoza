@@ -53,6 +53,13 @@ for (const theme of ["light", "dark"] as const)
       });
       await waitFor(() => expect(screen.queryByText(warning)).toBeNull());
       expect(
+        await screen.findByText(
+          locale === "ru"
+            ? /нужна хотя бы одна доступная модель/
+            : /you need an available model/,
+        ),
+      ).toBeTruthy();
+      expect(
         (
           screen.getByRole("button", {
             name: locale === "ru" ? "Создать задание" : "Create task",

@@ -484,8 +484,8 @@ export function ConversationQueuePanel({
                           }
                           help={
                             ru
-                              ? "Исправьте текст до запуска. «Сохранить и перепроверить» оставит прежние параметры. Чтобы использовать выбранную сейчас модель, сохраните с настройками композера."
-                              : "Edit before the run starts. Save and revalidate keeps the original settings. To use the currently selected model, save with composer settings."
+                              ? "«Сохранить и перепроверить» проверит исходные настройки заново. Вариант с настройками композера заменит в том числе модель, режим, скиллы и MCP. Вложения и ссылки на изменения останутся у запроса."
+                              : "Save and revalidate checks the original settings again. Saving with composer settings replaces the model, mode, skills and MCP connections, among other choices. Attachments and change references stay with the request."
                           }
                         />
                         <TextArea

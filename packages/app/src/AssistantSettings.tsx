@@ -175,6 +175,12 @@ export function AssistantSettings({
     ) : (
       <LoadingPanel label={s("Загрузка настроек", "Loading settings")} />
     );
+  const titleMissing =
+    draft.title_mode === "manual" &&
+    !models.some(
+      (m) =>
+        m.id === draft.title_model && m.providerId === draft.title_provider_id,
+    );
   const visionMissing =
     !!draft.vision_model &&
     !models.some(
@@ -278,6 +284,7 @@ export function AssistantSettings({
         />
         <Select
           aria-label={s("Модель для названий", "Title model")}
+          disabled={busy}
           value={[titleKey]}
           filterable
           options={[
@@ -292,6 +299,18 @@ export function AssistantSettings({
                 "Off · question excerpt",
               ),
             },
+            ...(titleMissing
+              ? [
+                  {
+                    value: titleKey,
+                    content:
+                      s("Недоступна", "Unavailable") +
+                      " · " +
+                      draft.title_model,
+                    disabled: true,
+                  },
+                ]
+              : []),
             ...models.map((m) => ({
               value: JSON.stringify([m.providerId, m.id]),
               content: m.name + " · " + m.providerName,
@@ -317,6 +336,15 @@ export function AssistantSettings({
             }
           }}
         />
+        {titleMissing && (
+          <Alert
+            theme="warning"
+            message={s(
+              "Модель для названий недоступна. Выберите другую модель, «Авто» или «Отключено».",
+              "The title model is unavailable. Choose a different model, Auto or Off.",
+            )}
+          />
+        )}
         {draft.title_mode === "auto" && (
           <Text color="secondary">
             {s("Автоматически выбрана: ", "Automatically selected: ")}
@@ -432,8 +460,8 @@ export function AssistantSettings({
             : undefined
         }
         help={s(
-          "Один шаг — один ход модели, в том числе с вызовами инструментов. Последний шаг отведён для ответа. Ноль снимает лимит шагов.",
-          "One step is one model turn, including any tool calls. The last step is reserved for the answer. Zero removes the step limit.",
+          "Один шаг — один ход модели, в том числе с вызовами инструментов. Последний шаг отведён для ответа. При 1 агент ответит без инструментов. Ноль снимает лимит шагов. По умолчанию 2000.",
+          "One step is one model turn, including any tool calls. The last step is reserved for the answer. With 1, the agent answers without tools. Zero removes the step limit. The default is 2,000.",
         )}
       />
       {limitKeys.map((k) => {
@@ -491,6 +519,7 @@ export function AssistantSettings({
             invalid ||
             limitKeys.some(badLimit) ||
             invalidParallel ||
+            titleMissing ||
             visionMissing ||
             imageFields.some((f) => f.missing)
           }

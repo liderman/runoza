@@ -66,7 +66,7 @@ import { accessHelp, featureHelp } from "./access-help.ts";
 import type { PlatformAdapter } from "@runoza/platform";
 import { IdentityApiError, type IdentityClient } from "@runoza/api-client";
 import type { SessionView, Conversation, ProjectView } from "@runoza/contracts";
-import { translator, type Locale } from "./locales.ts";
+import { dictionaries, translator, type Locale } from "./locales.ts";
 const ChatWorkspace = lazy(() =>
   import("./ChatWorkspace.tsx").then((m) => ({ default: m.ChatWorkspace })),
 );
@@ -1125,7 +1125,14 @@ function RunozaAppContent({
                 </Panel>
               )}
               {settingsSection === "users" && (
-                <Panel title={t("users")}>
+                <Panel
+                  title={t("users")}
+                  description={
+                    locale === "ru"
+                      ? "Собственные права изменить нельзя. Управлять другими системными администраторами может только администратор системы. Изменение доступа завершит сессии пользователя."
+                      : "You cannot edit your own access. Only a system administrator can manage other system administrators. Changing access ends the user’s sessions."
+                  }
+                >
                   {users.map((user) => (
                     <div className="user-row" key={user.id}>
                       <div>
@@ -1248,7 +1255,11 @@ function RunozaAppContent({
                       justifyContent="space-between"
                       wrap="wrap"
                     >
-                      <Text>{t(event.event)}</Text>
+                      <Text className="agent-wrap">
+                        {Object.hasOwn(dictionaries[locale], event.event)
+                          ? t(event.event)
+                          : event.event}
+                      </Text>
                       <Text color="secondary">
                         {new Intl.DateTimeFormat(locale, {
                           dateStyle: "medium",

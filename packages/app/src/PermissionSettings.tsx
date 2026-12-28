@@ -246,8 +246,8 @@ export function PermissionSettings({
             </Text>
             <Text color="secondary">
               {s(
-                "Выбранной модели передаются точное действие, ограниченная история текущей ветки, предыдущие операции и имя рабочей папки. Обе модели должны поддерживать строгий вывод по JSON Schema. Журнал и трассировки не содержат тексты ответов и ошибок арбитра.",
-                "The selected model receives the exact action, bounded current-branch history, recent operations and workspace name. Both models must support strict JSON Schema output. Response and exception text are excluded from audit and traces.",
+                "Модель получает параметры действия, часть запросов пользователя в текущей ветке, недавние операции и имя локальной папки. В проверку могут войти текст скрипта и сведения об элементе страницы или окна. Обе модели должны поддерживать строгий вывод по JSON Schema. Журнал и трассировки не содержат тексты ответов и ошибок арбитра.",
+                "The model receives action parameters, recent user requests on this branch, recent operations and the local folder name. The review may include script contents and details of a page or window control. Both models must support strict JSON Schema output. Response and exception text are excluded from audit and traces.",
               )}
             </Text>
           </Flex>
@@ -291,8 +291,8 @@ export function PermissionSettings({
         <FieldLabel
           label={s("Резервный арбитр", "Backup reviewer")}
           help={s(
-            "По умолчанию при сбое решаете вы. Резервная модель получит те же данные только при ошибке или таймауте основной. Обе попытки учитываются в лимите.",
-            "By default, you decide if a review fails. A backup receives the same data only on a primary error or timeout. Both attempts count toward the limit.",
+            "При сбое, таймауте или неверном формате ответа проверка перейдёт к резервной модели, если остались вызовы. Если основной арбитр отклонил действие или попросил уточнение, решает пользователь.",
+            "If a call remains, the backup can retry a failed, timed-out or malformed response. A denial or a request for human review goes directly to the user.",
           )}
         />
         <Select
@@ -337,8 +337,8 @@ export function PermissionSettings({
         onChange={(v) => form.setFieldValue("maxCalls", v)}
         disabled={save.isPending}
         help={s(
-          "Пустое поле или 0 означает без ограничения. Если задан лимит, дальнейшие действия подтверждает человек.",
-          "Leave blank or enter 0 for unlimited reviews. After a configured limit, a human approves further actions.",
+          "Оставьте поле пустым или укажите 0, чтобы не ограничивать вызовы. У обеих моделей общий лимит на запуск. При лимите 1 резервная проверка не запустится. После исчерпания лимита спорные действия решает пользователь.",
+          "Leave blank or enter 0 for unlimited calls. Both models share one limit per run. A limit of 1 leaves no call for the backup. Once exhausted, actions needing review go to the user.",
         )}
         error={
           !/^\d*$/.test(values.maxCalls) ||

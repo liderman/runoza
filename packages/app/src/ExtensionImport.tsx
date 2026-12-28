@@ -431,9 +431,20 @@ export function ExtensionImport({
           <Flex direction="column" gap="spacing-3">
             {scope}
             <Text>
+              {mcp?.transport === "stdio"
+                ? s(
+                    "Регистрация не запускает программу. Для вызова нужна рабочая папка на этом устройстве. На сервер передаются имена переменных окружения, их значения остаются на компьютере.",
+                    "Registration does not start the program. Calls need a workspace on this device. The server receives environment variable names. Their values stay on this computer.",
+                  )
+                : s(
+                    "Сервер Runóza подключается к этому адресу без привязки к устройству. При необходимости добавьте личный ключ или подключите OAuth на вкладке MCP.",
+                    "The Runóza server connects to this address without a device binding. If needed, add your personal key or connect OAuth on the MCP tab.",
+                  )}
+            </Text>
+            <Text color="secondary">
               {s(
-                "Регистрация не запускает процесс. Локальные инструменты доступны только в рабочей папке этого устройства; значения env-секретов остаются на компьютере.",
-                "Registration does not start a process. Local tools require a workspace on this device; env secret values stay on this computer.",
+                "Повторная регистрация в той же области обновляет настройки. Смена адреса или команды удалит ключи и привязки OAuth всех пользователей подключения.",
+                "Registering again in the same scope updates the settings. Changing the endpoint or command removes credentials and OAuth links for everyone using the connection.",
               )}
             </Text>
             <pre className="skill-preview">
@@ -442,6 +453,7 @@ export function ExtensionImport({
                   transport: mcp?.transport,
                   command: mcp?.command,
                   endpoint: mcp?.endpoint,
+                  enabled: mcp?.enabled,
                   allowedTools: mcp?.allowedTools,
                   cwd: mcp?.cwd,
                   envRefs: mcp?.envRefs,

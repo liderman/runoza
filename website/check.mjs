@@ -168,6 +168,21 @@ try {
     await page.locator("[data-copy].done").waitFor({ timeout: 3000 });
     assert.equal(await page.evaluate(() => window.copied), commands);
     await page.goto(origin + base + "features/");
+    const cards = await page.locator("article.feature").evaluateAll((nodes) =>
+      nodes.map((node) => ({
+        id: node.id,
+        target: node.querySelector("a[href]")?.getAttribute("href"),
+      })),
+    );
+    assert.deepEqual(
+      cards.map(({ id }) => id).sort(),
+      Object.keys(locales[lang].items).sort(),
+    );
+    for (const { id, target } of cards)
+      assert.ok(
+        target?.startsWith(base + "docs/"),
+        id + " must link to the localized guide",
+      );
     const featureQuery = page.getByRole("searchbox");
     await featureQuery.fill(base === "/" ? "MASKS" : "МАСК");
     assert.ok(await page.locator("#editing").isVisible());

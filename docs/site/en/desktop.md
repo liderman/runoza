@@ -20,15 +20,17 @@ If the checksums differ, do not launch the file. The bundles lack production sig
 
 ## Pair the device
 
+Use **EN / RU** to change the connection screen language. **Switch theme** saves the theme for this screen on the computer. After sign-in the workspace has its own language and theme settings.
+
 1. Enter your server’s exact `PUBLIC_ORIGIN` without a path. Standard local Compose uses `http://127.0.0.1:3000`. Check the port even if the address is prefilled. Remote servers require HTTPS.
 2. Choose **Sign in through browser**. Sign in to the intended account in the browser and compare its code with the desktop window. Only approve a connection you initiated when both codes match. Select **Connect device** and return to the app. A code lasts five minutes. Start again if it expires.
-3. Open **Settings → Account → Desktop devices**. Look for your computer’s name and **Online** status. **Offline** means the server has not recently heard from this device. Check connectivity and open the app on that computer.
+3. Open **Settings → Account → Desktop devices**. Find your computer in the list. **Online** means the app contacted the server in the last 15 seconds. If it shows **Offline**, check connectivity, open the app on that computer and reopen the device list to refresh.
 
-If the connection cannot be saved, check that the OS key store is available. To switch servers, choose **Runóza → Change Server or Connect** in the application menu.
+If the connection cannot be saved, check that the OS key store is available. To switch servers, finish local work and choose **Runóza → Change Server or Connect**. This stops local execution and clears the app’s current connection. Revoke the old device separately on the original server. A new pairing gets a new device ID, even on the same computer.
 
 ## Choose a workspace folder
 
-Before the first request in a new conversation, open **Work in → Local · choose folder…**. Choose a test folder and confirm **Allow for this folder**. If the choice is missing, check that you are in the desktop app, can edit the project and have **Code** enabled by the administrator. After the first run, start a new conversation to change folders or switch to the server.
+Before the first request in a new conversation, open **Work in → Local · choose folder…**. Choose a test folder and confirm **Allow for this folder**. If the choice is missing, check that you are in the desktop app, can edit the project and have both **Chat** and **Code** enabled by the administrator. After the first run, start a new conversation to change folders or switch to the server.
 
 Ask the agent to list the files without making changes. Check the folder name and any [approval request](guide:permissions/). Execution stays on that computer. For local [tasks](guide:schedules/), leave the app open and the computer online. Jobs do not move to the server automatically.
 
@@ -50,8 +52,8 @@ If you had to enable Screen Recording during a run and restart the app, return t
 
 ## Revoke access
 
-- **Runóza → Revoke Workspace Folder Access** removes all workspace folder grants in the app. Future access requires another approval.
-- In **Account → Desktop devices**, select **Revoke** next to the computer. Device sessions end and pending jobs for that computer are cancelled. Files stay on the computer. Pair again with a new code to reconnect.
+- **Runóza → Revoke Workspace Folder Access** removes all workspace folder grants in the app. Future access requires another approval. This leaves [saved permissions and workspace trust](guide:permissions/) on the server. Review them before allowing the folder again.
+- In **Account → Desktop devices**, select **Revoke** next to the computer. Device sessions end and pending jobs for that computer are cancelled. Files stay on the computer. Revoking only an active session leaves the device paired. After pairing again with a new code, start a new conversation and choose the folder again. Earlier local chats stay tied to the old device.
 - Change macOS permissions separately under **Privacy & Security**.
 
 [Technical reference on GitHub](https://github.com/liderman/runoza/blob/main/docs/desktop.md)

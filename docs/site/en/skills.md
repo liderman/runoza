@@ -11,6 +11,8 @@ A skill is a set of instructions you can reuse across conversations. For example
 3. Choose **Install** so the agent can find the skill. For frequent tasks, select **Pin**. The agent sees the name, description and version ID at the start of a request and loads the full instructions when needed. Unpinning keeps the skill installed.
 4. In a conversation, open the add menu → **Skills** and select **Try**. Edit the suggested prompt before sending. To supply instructions explicitly for one turn, type `/` at the start of a message, choose a skill with the arrow keys and Enter, then add arguments. Escape dismisses the list. If names match, choose the command with the right prefix. For names unsuitable as commands, Runóza generates a command from the version ID.
 
+You can explicitly include up to 10 skill versions in one request. Their instructions can total up to 64,000 characters after argument substitution. Pinning is handled separately.
+
 You can ask the agent to find and install a skill or set and use it in the same run. Installation grants no command or device permissions. The agent cannot install or publish skills in plan mode.
 
 ## Explore the built-in catalog
@@ -30,11 +32,13 @@ If a skill needs browser access, image generation or commands, enable the releva
 
 ## Write personal or project instructions
 
-Go to **Extensions → Skills → Create skill**. Enter a name such as `weekly-review`. A description is optional and helps the agent select the skill. The default audience is just you. To share, choose project members and a project where you can write, or the whole organization.
+Go to **Extensions → Skills → Create skill**. Enter a name of up to 100 characters, such as `weekly-review`. For a matching command, use lowercase English letters and digits, separating words with hyphens. A description of up to 500 characters is optional and helps the agent select the skill. The default audience is just you. To share, choose project members and a project where you can write, or the whole organization.
 
 In **Instructions**, describe the steps, checks and output. For example, “Check the reporting period and totals against the source spreadsheet. List discrepancies with row numbers. If the spreadsheet is missing, ask for it.” Select **Publish**. The chosen audience can read the content.
 
 Owners can select **New version**, edit the instructions and publish to the same audience. Under **Versions**, choose a version and select **Compare with previous version**. Previewing changes nothing. **Pin this version for me** enables that version for your account. A run already in progress keeps its own version snapshot.
+
+**New version** saves only the instruction text, up to 32,000 characters. Package files and settings from the `SKILL.md` header do not carry over. To update a local package, choose **Import / update** from the same source with the original installation scope. Each browser import of a folder or ZIP creates a separate skill.
 
 ## Publish a skill or set for everyone in the organization
 
@@ -65,9 +69,13 @@ List discrepancies and the row numbers where you found them.
 
 **If import fails**, check the header between the `---` lines. Include `name` (up to 64 lowercase letters and digits, with optional hyphens between words) and a nonempty `description` (up to 1,024 characters). Limits are 128,000 bytes for `SKILL.md`, 128 files, 10 MiB per file and 20 MiB per package. Remove hidden files, unsafe paths and case-insensitive duplicate names.
 
-Set `disable-model-invocation: true` for manual invocation only. This also prevents pinning. Set `user-invocable: false` to hide the skill from the `/` menu. `allowed-tools` suggests tools without granting access. Runóza does not execute `hooks`, `context` or `agent` fields.
+Set `disable-model-invocation: true` for manual invocation only. This also prevents pinning. Set `user-invocable: false` to hide the skill from the `/` menu and disable **Try**. Disabling both automatic and manual invocation prevents use from the chat interface. In `allowed-tools`, provide up to 128 names of up to 256 characters each as a list or a string separated by spaces or commas. This suggests tools without granting access. Runóza does not execute `hooks`, `context` or `agent` fields.
 
 In the desktop app, open **Extensions → Manage → Local sources** and select **Refresh**. Runóza checks `skills` under the configuration directory and `.agents/skills` in selected workspaces. Choose **Import / update** to transfer changes to the server. For folder, ZIP or Git installation from a terminal, see the [CLI guide](https://github.com/liderman/runoza/blob/main/docs/extensions-guide.md#cli-and-local-sources).
+
+### Import a plugin catalog
+
+For a compatible plugin catalog, run `marketplace inspect ./marketplace.json` in the CLI and review the sources. The command `marketplace import ./marketplace.json --apply` processes local directories and HTTPS Git repositories, imports skill packages and saves `.mcp.json` entries to the local configuration. Review and connect these entries under [MCP local sources](guide:extensions/) before use.
 
 ## Configure installation defaults
 

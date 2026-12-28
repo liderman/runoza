@@ -442,6 +442,31 @@ for (const locale of ["en", "ru"] as const)
       const line = await screen.findByRole("button", {
         name: locale === "ru" ? "До строка 1" : "Before line 1",
       });
+      const rangeHelp = screen.getByRole("button", {
+        name: locale === "ru" ? /Диапазон строк/ : /Line range/,
+      });
+      await user.click(rangeHelp);
+      expect(
+        await screen.findByText(
+          locale === "ru" ? /Для одной строки/ : /Repeat the number/,
+        ),
+      ).toBeTruthy();
+      await user.keyboard("{Escape}");
+      const lastLine = screen.getByRole("spinbutton", {
+        name: locale === "ru" ? "Последняя строка" : "Last line",
+      });
+      const firstLine = screen.getByRole("spinbutton", {
+        name: locale === "ru" ? "Первая строка" : "First line",
+      });
+      for (const field of [firstLine, lastLine])
+        fireEvent.change(field, { target: { value: "4001" } });
+      expect(
+        (
+          screen.getByRole("button", {
+            name: locale === "ru" ? "Обсудить выделенное" : "Discuss selection",
+          }) as HTMLButtonElement
+        ).disabled,
+      ).toBe(true);
       line.focus();
       await user.keyboard("{Enter}");
       expect(line.getAttribute("aria-pressed")).toBe("true");

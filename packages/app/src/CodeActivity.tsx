@@ -709,8 +709,8 @@ export function CodeActivity({
                               label={description}
                               help={
                                 ru
-                                  ? "При подтверждении Runóza запомнит это разрешение в чате. Срок по умолчанию — 30 дней. Для разового доступа выберите «Только один раз» в других вариантах."
-                                  : "Approving saves this permission in the chat for 30 days by default. Choose Only once under More options to allow just this action."
+                                  ? "Отметьте этот вариант и нажмите «Разрешить и запомнить», чтобы сохранить правило в чате на 30 дней. Срок можно изменить в разделе «Другие варианты». Для разового согласия выберите «Только один раз»."
+                                  : "Select this option and choose Allow and remember to save the rule in this chat for 30 days. Change the duration under More options. Choose Only once for a single action."
                               }
                             />
                           </Flex>

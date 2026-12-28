@@ -43,8 +43,8 @@ export function DesktopConnect({
             <>
               <Text>
                 {ru
-                  ? "Подтверждайте только код, показанный в открытом вами приложении Runóza. Устройство получит доступ к вашей учётной записи. Папки и локальные команды разрешаются отдельно на компьютере."
-                  : "Only approve the code displayed in the Runóza app you opened. This connects the device to your account. Folders and local commands require separate approval on the computer."}
+                  ? "Сверьте код с приложением Runóza, которое вы открыли. Код действует пять минут. Устройство получит доступ к текущему аккаунту. На компьютере отдельно разрешите доступ к папке. Дальше команды зависят от правил и режима беседы."
+                  : "Only approve a matching code from the Runóza app you opened. It expires in five minutes. This connects the device to your current account. Grant folder access separately on the computer. Rules and the chat mode then govern commands."}
               </Text>
               <Text variant="display-1">{code}</Text>
             </>
@@ -115,8 +115,13 @@ export function DesktopDevices({
       <Text variant="subheader-2">
         {ru ? "Desktop-устройства" : "Desktop devices"}
       </Text>
+      <Text color="secondary">
+        {ru
+          ? "Статус при открытии списка. Online означает, что приложение выходило на связь за последние 15 секунд. Чтобы обновить статус, откройте раздел заново."
+          : "Status is checked when the list opens. Online means the app was in contact within the last 15 seconds. Reopen this section to refresh."}
+      </Text>
       {error && <Alert theme="danger" title={error} />}
-      {!devices.length && (
+      {!error && !devices.length && (
         <Text color="secondary">
           {ru ? "Нет подключённых устройств" : "No connected devices"}
         </Text>
@@ -124,11 +129,12 @@ export function DesktopDevices({
       {devices.map((d) => (
         <Flex
           key={d.id}
+          wrap="wrap"
           alignItems="center"
           justifyContent="space-between"
           gap="spacing-3"
         >
-          <Text>
+          <Text className="agent-wrap">
             {d.name} ·{" "}
             {d.revoked_at
               ? ru

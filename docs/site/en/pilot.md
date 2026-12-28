@@ -9,7 +9,7 @@ Start with one task, such as finding a renewal date in a contract. Create a test
 | Action | What to check |
 | --- | --- |
 | Chat | The selected provider can receive branch history, project instructions and attachment contents. When switching providers for public work, start a new conversation outside the private project. |
-| Titles and images | In [Assistant](guide:assistant/), check who receives the beginning of the first prompt and which models handle analysis, generation and editing. |
+| Titles and images | In [Assistant](guide:assistant/), check who receives the start of the first message (possibly including attachment text or excerpts of edits) and which models handle analysis, generation and editing. |
 | Document search | Retrieved passages enter the model context. Check the provider before your first query. |
 | Action review | Reviewers receive task and action details. If a second reviewer is configured, check both models. |
 | Desktop work | File contents read by tools and command output pass through the server. Screenshots may reach the image analysis model. |
