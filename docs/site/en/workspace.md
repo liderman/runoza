@@ -43,7 +43,7 @@ For recent edits, use a backup or your project’s version control history. Save
 
 ### For API integrations
 
-Version 1.5.0 has no rollback buttons in the interface. Older entries with stored revisions may qualify for the [server API](guide:server/). Both stages default to off. Only confirmed replacements of existing UTF-8 text with a continuous revision history are supported. New files, shell effects, subsequent edits or missing versions can prevent rollback of the entire run.
+The Runóza interface has no rollback button. Older entries with stored revisions may qualify for the [server API](guide:server/). Both stages default to off. Only confirmed replacements of existing UTF-8 text with a continuous revision history are supported. New files, shell effects, subsequent edits or missing versions can prevent rollback of the entire run.
 
 1. Keep the environment active, wait for work to finish and close terminals. Workspace write access is required. Local folders require the owner’s connected device.
 2. Request a check with `POST /api/v1/runs/{id}/rollback-preview` and a unique UUID in `requestId`. Read the result with `GET` at the same path with `/{requestId}` appended. Preview leaves files unchanged. Limits are 25 files, 50 changes and 8 MiB. Verify the workspace, paths and checksums. Confirmation expires after 60 seconds.
