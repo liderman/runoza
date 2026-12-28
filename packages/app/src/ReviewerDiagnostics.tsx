@@ -1,3 +1,5 @@
+import { FieldLabel } from "@runoza/ui";
+import { accessHelp } from "./access-help.ts";
 import { reviewReason } from "./reviewReason.ts";
 import { maxReviewTokens } from "@runoza/contracts";
 import { useState } from "react";
@@ -103,6 +105,10 @@ export function ReviewerDiagnostics({
         {s("Проверить выбранного арбитра", "Test selected reviewer")}
       </Text>
       <Text>{model ?? s("Выберите модель выше", "Choose a model above")}</Text>
+      <FieldLabel
+        label={s("Данные проверки", "Review input")}
+        help={accessHelp[locale].testInput}
+      />
       <Select
         width="max"
         aria-label={s("Данные проверки", "Review input")}

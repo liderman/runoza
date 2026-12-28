@@ -1,3 +1,4 @@
+import { FieldLabel } from "@runoza/ui";
 import { workspaceBlob, saveDownload } from "./workspace-download.ts";
 import { RunChangesButton } from "./RunChanges.tsx";
 import type { ChatRun } from "@runoza/contracts";
@@ -793,6 +794,13 @@ export function CodeWorkspace({
           }
         />
         <Dialog.Body>
+          <FieldLabel
+            label={s("Имя", "Name")}
+            help={s(
+              "Введите свободное имя в текущей папке без пути. Для файла добавьте расширение, например notes.md. Новый файл будет пустым.",
+              "Enter an unused name in this directory without a path. Include the extension for a file, such as notes.md. New files start empty.",
+            )}
+          />
           <TextInput
             value={name}
             onUpdate={setName}

@@ -1,3 +1,4 @@
+import { FieldHelp } from "@runoza/ui";
 import { useEffect, useId, useRef, useState } from "react";
 import { Check, ChevronDown, Magnifier } from "@gravity-ui/icons";
 import {
@@ -179,7 +180,11 @@ export function ComposerModelPicker({
               ))}
             </Flex>
           )}
-          <div className="model-picker-search">
+          <Flex
+            className="model-picker-search"
+            alignItems="center"
+            gap="spacing-2"
+          >
             <TextInput
               controlRef={search}
               controlProps={filterProps}
@@ -195,7 +200,15 @@ export function ComposerModelPicker({
               }}
               hasClear
             />
-          </div>
+            <FieldHelp
+              label={title}
+              help={
+                ru
+                  ? "Ищите по названию, ID или провайдеру. Выбранная модель получит контекст ветки при следующем запросе. Смена модели сбрасывает усилие рассуждений."
+                  : "Search by name, ID or provider. The selected model receives this branch’s context on the next request. Switching models resets reasoning effort."
+              }
+            />
+          </Flex>
           {rows.length ? (
             <List<ModelRow>
               className="model-picker-list"

@@ -1,3 +1,5 @@
+import { extensionHelp } from "./extension-help.ts";
+import { FieldHelp } from "@runoza/ui";
 import {
   ExtensionDetails,
   extensionExample,
@@ -37,6 +39,7 @@ export function ExtensionPicker({
   onTry?: (item: ExtensionEntry, example: string) => void;
   selection?: { kind: "skill" | "mcp" | null; onClose: () => void };
 }) {
+  const h = extensionHelp(locale);
   const ru = locale === "ru",
     s = (a: string, b: string) => (ru ? a : b);
   const [standaloneOpen, setStandaloneOpen] = useState(false),
@@ -137,8 +140,8 @@ export function ExtensionPicker({
                     "Enabled connections are available on demand. Pinning preloads tools without granting new permissions.",
                   )
                 : s(
-                    "Включённые расширения доступны для поиска автоматически. Скилл можно вызвать через /. Закрепление заранее загружает инструкции, но не даёт права выполнять команды.",
-                    "Enabled extensions are discovered automatically. Invoke a skill with /. Pinning preloads instructions; it does not grant execution permission.",
+                    "Вызовите скилл через / или дайте агенту найти его самостоятельно. После закрепления агент сразу увидит имя и описание скилла. Права на выполнение команд не меняются.",
+                    "Invoke a skill with / or let the agent find it. Pinning shows the agent its name and description up front. Execution permissions stay the same.",
                   )}
             </Text>
             {(error || catalog.isError) && (
@@ -197,7 +200,7 @@ export function ExtensionPicker({
                           {item.description || item.transport}
                         </Text>
                       </Flex>
-                      {
+                      <Flex alignItems="center" gap="spacing-2">
                         <Switch
                           checked={item.pinned}
                           disabled={
@@ -210,7 +213,22 @@ export function ExtensionPicker({
                           content={s("Закрепить", "Pin")}
                           aria-label={s("Закрепить ", "Pin ") + item.name}
                         />
-                      }
+                        <FieldHelp
+                          label={s("Закрепить ", "Pin ") + item.name}
+                          help={[
+                            h(item.kind === "mcp" ? "pinMcp" : "pinSkill"),
+                            conversationId
+                              ? s(
+                                  "Изменение сохранится для вас в этой беседе.",
+                                  "This saves your preference for this chat.",
+                                )
+                              : s(
+                                  "Изменение сохранится в ваших личных настройках.",
+                                  "This saves your account preference.",
+                                ),
+                          ].join(" ")}
+                        />
+                      </Flex>
                     </Flex>
                     <Flex
                       direction="column"

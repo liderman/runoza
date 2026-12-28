@@ -12,6 +12,7 @@ import type { ChatRun } from "@runoza/contracts";
 import { createIdentityClient } from "../../packages/api-client/src/index";
 import { AppDataProvider } from "../../packages/app/src/data-client";
 import { ExtensionPicker } from "../../packages/app/src/ExtensionPicker";
+import { ExtensionsHub } from "../../packages/app/src/ExtensionsHub";
 import { ExtensionsCatalog } from "../../packages/app/src/ExtensionsCatalog";
 import { RunExtensions } from "../../packages/app/src/RunExtensions";
 import { ChatWorkspace } from "../../packages/app/src/ChatWorkspace";
@@ -346,4 +347,51 @@ test("composer Try preserves draft and sends no request until explicit Send", as
   expect(writes[0]!.path).toBe("/conversations/chat/runs");
   expect(writes[0]!.body.skillVersionIds).toEqual(["version-1"]);
   expect(writes[0]!.body.mcpConnectionIds).toEqual(["mcp"]);
+});
+
+test("MCP configuration accepts long endpoints and personal keys and explains empty values", async () => {
+  const request = vi.fn(async () =>
+    Response.json({
+      items: [],
+      projects: [],
+      skills: [],
+      connections: [
+        {
+          id: "c",
+          name: "Fixture",
+          enabled: true,
+          transport: "http",
+          endpoint: "https://example.test/mcp",
+          command: [],
+          allowed_tools: [],
+          hasSecret: true,
+        },
+      ],
+    }),
+  );
+  const api = createIdentityClient("http://extensions.test", request);
+  const user = userEvent.setup();
+  render(
+    <ThemeProvider>
+      <AppDataProvider>
+        <NavigationGuard>
+          <ExtensionsHub api={api} locale="en" userId="user" admin />
+        </NavigationGuard>
+      </AppDataProvider>
+    </ThemeProvider>,
+  );
+  await user.click(screen.getByRole("tab", { name: "MCP" }));
+  await user.click(await screen.findByRole("button", { name: "Configure" }));
+  const endpoint = await screen.findByRole("textbox", { name: "MCP endpoint" });
+  expect(endpoint.getAttribute("maxlength")).toBe("2000");
+  expect(screen.getByLabelText("Help for Allowed tools")).toBeTruthy();
+  await user.click(screen.getByRole("button", { name: "Cancel" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  await user.click(screen.getByRole("button", { name: "Change my key" }));
+  const key = await screen.findByLabelText("Bearer token");
+  expect(key.getAttribute("maxlength")).toBe("8000");
+  await user.hover(screen.getByLabelText("Help for Bearer token"));
+  expect(
+    await screen.findByText(/saving an empty field deletes it/),
+  ).toBeTruthy();
 });

@@ -1,5 +1,7 @@
 import { useState, useEffect } from "react";
 import { Dialog, Text, Flex, Button, Alert } from "@gravity-ui/uikit";
+import { FieldHelp } from "@runoza/ui";
+import { accessHelp } from "./access-help.ts";
 import type { IdentityClient } from "@runoza/api-client";
 export function DesktopConnect({
   api,
@@ -99,7 +101,13 @@ export function DesktopDevices({
       .request<{ devices: typeof devices }>("/desktop/devices")
       .then((r) => setDevices(r.devices));
   useEffect(() => {
-    void load().catch(() => setError("Could not load devices"));
+    void load().catch(() =>
+      setError(
+        locale === "ru"
+          ? "Не удалось загрузить список устройств"
+          : "Could not load devices",
+      ),
+    );
   }, []);
   const ru = locale === "ru";
   return (
@@ -130,24 +138,30 @@ export function DesktopDevices({
                 ? "Online"
                 : "Offline"}
           </Text>
-          <Button
-            disabled={Boolean(d.revoked_at)}
-            view="outlined-danger"
-            onClick={() =>
-              void api
-                .request("/desktop/devices/" + d.id + "/revoke", "POST", {})
-                .then(load)
-                .catch(() =>
-                  setError(
-                    ru
-                      ? "Не удалось отозвать доступ"
-                      : "Could not revoke device",
-                  ),
-                )
-            }
-          >
-            {ru ? "Отозвать доступ" : "Revoke"}
-          </Button>
+          <Flex alignItems="center" gap="spacing-2">
+            <Button
+              disabled={Boolean(d.revoked_at)}
+              view="outlined-danger"
+              onClick={() =>
+                void api
+                  .request("/desktop/devices/" + d.id + "/revoke", "POST", {})
+                  .then(load)
+                  .catch(() =>
+                    setError(
+                      ru
+                        ? "Не удалось отозвать доступ"
+                        : "Could not revoke device",
+                    ),
+                  )
+              }
+            >
+              {ru ? "Отозвать доступ" : "Revoke"}
+            </Button>
+            <FieldHelp
+              label={ru ? "Отозвать доступ" : "Revoke"}
+              help={accessHelp[locale].device}
+            />
+          </Flex>
         </Flex>
       ))}
     </Flex>

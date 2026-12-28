@@ -230,6 +230,13 @@ test("a task can create a project chat with full access without an existing chat
   );
   await user.click(create);
   const name = await screen.findByRole("textbox", { name: "Name" });
+  expect(name.getAttribute("maxlength")).toBe("100");
+  expect(
+    screen
+      .getByRole("textbox", { name: "Task instructions" })
+      .getAttribute("maxlength"),
+  ).toBe("32000");
+  expect(screen.getByLabelText("Help for Model")).toBeTruthy();
   // Let the modal take initial focus before interacting with its popups.
   await waitFor(() => expect(document.activeElement).toBe(name));
   await user.type(name, "Fresh chat");

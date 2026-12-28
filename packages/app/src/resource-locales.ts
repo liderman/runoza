@@ -4,6 +4,10 @@ const en = {
   project: "Project",
   newProject: "Create project",
   name: "Project name",
+  projectNameHelp:
+    "Choose a name members will recognize in the sidebar. You can rename the project without changing its files, chats or access.",
+  memberEmailHelp:
+    "Use the sign-in email of an existing organization member. Granting access shares all project conversations and files, including earlier ones.",
   instructions: "Project instructions",
   instructionsHint:
     "These instructions are included in every new model response in this project.",
@@ -66,6 +70,10 @@ const ru: Record<keyof typeof en, string> = {
   project: "Проект",
   newProject: "Создать проект",
   name: "Название проекта",
+  projectNameHelp:
+    "По этому названию участники найдут проект в боковом меню. Его можно изменить в любой момент. Файлы, беседы и доступ сохранятся.",
+  memberEmailHelp:
+    "Укажите адрес, с которым сотрудник уже входит в организацию. После предоставления доступа он увидит все файлы и беседы проекта, в том числе старые.",
   instructions: "Инструкции проекта",
   instructionsHint:
     "Эти инструкции передаются модели при каждом новом ответе в проекте.",

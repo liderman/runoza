@@ -13,6 +13,8 @@ import {
   type TrustCapability,
   type TrustTarget,
 } from "@runoza/contracts";
+import { FieldHelp } from "@runoza/ui";
+import { trustHelp } from "./access-help.ts";
 import type { IdentityClient } from "@runoza/api-client";
 
 const labels: Record<TrustCapability, [string, string]> = {
@@ -63,26 +65,31 @@ function RuleEditor({
     <Flex direction="column" gap="spacing-3" paddingBlockStart="spacing-2">
       <Text color="secondary">
         {ru
-          ? "Для ваших запусков во всех чатах этой области до отзыва. Команды имеют права пользователя среды и могут переходить по символическим ссылкам."
-          : "For your runs in all chats in this scope until revoked. Shell commands have the environment user’s access and can follow symbolic links."}
+          ? "Сохранённые права действуют до отзыва во всех ваших чатах этой области. Без отметки применяются остальные правила и режим беседы. Команды выполняются с правами пользователя среды и могут переходить по символическим ссылкам."
+          : "Saved permissions apply to your runs across all chats in this workspace until revoked. Unchecked actions follow other rules and the conversation mode. Commands have the environment user’s access and can follow symbolic links."}
       </Text>
       {trustCapabilities.map((c) => (
-        <Checkbox
-          key={c}
-          content={labels[c][ru ? 0 : 1]}
-          checked={values.includes(c)}
-          disabled={save.isPending}
-          onUpdate={(checked) =>
-            setValues((prev) =>
-              checked ? [...prev, c] : prev.filter((x) => x !== c),
-            )
-          }
-        />
+        <Flex key={c} alignItems="center" gap="spacing-2">
+          <Checkbox
+            content={labels[c][ru ? 0 : 1]}
+            checked={values.includes(c)}
+            disabled={save.isPending}
+            onUpdate={(checked) =>
+              setValues((prev) =>
+                checked ? [...prev, c] : prev.filter((x) => x !== c),
+              )
+            }
+          />
+          <FieldHelp
+            label={labels[c][ru ? 0 : 1]}
+            help={trustHelp[c][locale]}
+          />
+        </Flex>
       ))}
       {values.includes("inspect") && (
         <Text color="secondary" variant="caption-2">
-          pwd, cd, ls, cat, wc, head, tail, git status/diff/log/show/ls-files,
-          node --check.{" "}
+          pwd, cd, ls, cat, wc, head, tail, grep, git
+          status/diff/log/show/ls-files, node --check.{" "}
           {ru
             ? "Git и Node могут запускать код из локальной конфигурации."
             : "Git and Node may run code from local configuration."}

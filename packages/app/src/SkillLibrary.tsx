@@ -1,3 +1,4 @@
+import { extensionHelp } from "./extension-help.ts";
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -27,7 +28,7 @@ import {
   localizedSkillDescription,
   type LibraryEntry,
 } from "@runoza/contracts";
-import { Field, LoadingPanel } from "@runoza/ui";
+import { Field, LoadingPanel, FieldLabel, FieldHelp } from "@runoza/ui";
 import { useDirtyGuard, useNavigationGuard } from "./NavigationGuard.tsx";
 
 const categories: Record<string, string> = {
@@ -56,6 +57,7 @@ export function SkillLibrary({
   locale: "ru" | "en";
   defaults?: boolean;
 }) {
+  const h = extensionHelp(locale);
   const ru = locale === "ru";
   const t = (r: string, en: string) => (ru ? r : en);
   const label = (v: string) =>
@@ -199,18 +201,22 @@ export function SkillLibrary({
     name: string,
     value: string,
     set: (v: string) => void,
+    help: string,
     fields: string[][],
   ) {
     return (
-      <Select
-        aria-label={name}
-        value={[value]}
-        onUpdate={(values) => {
-          set(values[0] ?? "");
-          setPage(0);
-        }}
-        options={fields.map(([id, text]) => ({ value: id!, content: text }))}
-      />
+      <Flex alignItems="center" gap="spacing-2">
+        <Select
+          aria-label={name}
+          value={[value]}
+          onUpdate={(values) => {
+            set(values[0] ?? "");
+            setPage(0);
+          }}
+          options={fields.map(([id, text]) => ({ value: id!, content: text }))}
+        />
+        <FieldHelp label={name} help={help} />
+      </Flex>
     );
   }
   const problem = error && (
@@ -223,6 +229,7 @@ export function SkillLibrary({
   ) => (
     <Field
       label={name}
+      help={h(key)}
       maxLength={max}
       value={draft[key]}
       onChange={(value) => setDraft({ ...draft, [key]: value })}
@@ -271,9 +278,15 @@ export function SkillLibrary({
       {defaults ? (
         <Card view="outlined" padding="spacing-3">
           <Flex direction="column" gap="spacing-2">
-            <Text variant="subheader-2">
-              {t("Каталоги сервера", "Server directories")}
-            </Text>
+            <Flex alignItems="center" gap="spacing-2">
+              <Text variant="subheader-2">
+                {t("Каталоги сервера", "Server directories")}
+              </Text>
+              <FieldHelp
+                label={t("Каталоги сервера", "Server directories")}
+                help={h("directories")}
+              />
+            </Flex>
             <Text color="secondary">
               {t(
                 "Пути задаются в RUNOZA_SKILL_DIRECTORIES сервиса API. После изменения файлов обновите каталог.",
@@ -354,44 +367,62 @@ export function SkillLibrary({
       {notice && (
         <Alert theme="success" message={notice} onClose={() => setNotice("")} />
       )}
-      <TextInput
-        hasClear
-        startContent={<Icon data={Magnifier} size={16} />}
-        value={query}
-        onUpdate={(v) => {
-          search(v);
-          setPage(0);
-        }}
-        placeholder={t(
-          "Искать по задаче, автору или названию",
-          "Search by task, author or name",
-        )}
-        controlProps={{
-          "aria-label": t("Поиск по каталогу", "Search catalog"),
-        }}
-      />
+      <Flex alignItems="center" gap="spacing-2">
+        <TextInput
+          hasClear
+          startContent={<Icon data={Magnifier} size={16} />}
+          value={query}
+          onUpdate={(v) => {
+            search(v);
+            setPage(0);
+          }}
+          placeholder={t(
+            "Искать по задаче, автору или названию",
+            "Search by task, author or name",
+          )}
+          controlProps={{
+            "aria-label": t("Поиск по каталогу", "Search catalog"),
+          }}
+        />
+        <FieldHelp
+          label={t("Поиск по каталогу", "Search catalog")}
+          help={h("librarySearch")}
+        />
+      </Flex>
       <Flex gap="spacing-2" wrap="wrap" className="skill-filters">
-        {choice(t("Тип", "Type"), kind, selectKind, [
+        {choice(t("Тип", "Type"), kind, selectKind, h("libraryType"), [
           ["", t("Все типы", "All types")],
           ["set", t("Наборы", "Sets")],
           ["skill", t("Скиллы", "Skills")],
         ])}
-        {choice(t("Категория", "Category"), category, selectCategory, [
-          ["", t("Все категории", "All categories")],
-          ...[...new Set(items.map((x) => x.category))]
-            .sort((a, b) => label(a).localeCompare(label(b), locale))
-            .map((c) => [c, label(c)]),
-        ])}
-        {choice(t("Фильтр", "Filter"), filter, selectFilter, [
-          ["", t("Все записи", "All entries")],
-          ["enabled", t("Установленные", "Installed")],
-          ["pinned", t("Закреплённые", "Pinned")],
-          ["builtin", t("Встроенные", "Built-in")],
-          ["server", t("С сервера", "Server")],
-          ["community", t("От пользователей", "Community")],
-          ...(!defaults ? [["liked", t("Понравившиеся", "Liked")]] : []),
-        ])}
-        {choice(t("Сортировка", "Sort"), sort, selectSort, [
+        {choice(
+          t("Категория", "Category"),
+          category,
+          selectCategory,
+          h("libraryCategory"),
+          [
+            ["", t("Все категории", "All categories")],
+            ...[...new Set(items.map((x) => x.category))]
+              .sort((a, b) => label(a).localeCompare(label(b), locale))
+              .map((c) => [c, label(c)]),
+          ],
+        )}
+        {choice(
+          t("Фильтр", "Filter"),
+          filter,
+          selectFilter,
+          h("libraryFilter"),
+          [
+            ["", t("Все записи", "All entries")],
+            ["enabled", t("Установленные", "Installed")],
+            ["pinned", t("Закреплённые", "Pinned")],
+            ["builtin", t("Встроенные", "Built-in")],
+            ["server", t("С сервера", "Server")],
+            ["community", t("От пользователей", "Community")],
+            ...(!defaults ? [["liked", t("Понравившиеся", "Liked")]] : []),
+          ],
+        )}
+        {choice(t("Сортировка", "Sort"), sort, selectSort, h("librarySort"), [
           ["rank", t("По лайкам", "Most liked")],
           ["name", t("По названию", "By name")],
         ])}
@@ -475,49 +506,69 @@ export function SkillLibrary({
                   )}
                 </Flex>
                 <Flex wrap="wrap" gap="spacing-2" alignItems="center">
-                  {defaults ? (
-                    <Switch
-                      checked={enabled}
-                      disabled={disabled}
-                      onUpdate={(value) => update(item, value)}
-                    >
-                      {t("Установить", "Install")}
-                    </Switch>
-                  ) : (
-                    <Button
-                      view={enabled ? "outlined" : "action"}
-                      size="s"
-                      disabled={disabled}
-                      loading={busy === item.id}
-                      onClick={() => update(item, !enabled)}
-                    >
-                      {enabled
-                        ? t("Отключить", "Disable")
-                        : t("Установить", "Install")}
-                    </Button>
-                  )}
+                  <Flex alignItems="center" gap="spacing-2">
+                    {defaults ? (
+                      <Switch
+                        checked={enabled}
+                        disabled={disabled}
+                        onUpdate={(value) => update(item, value)}
+                      >
+                        {t("Установить", "Install")}
+                      </Switch>
+                    ) : (
+                      <Button
+                        view={enabled ? "outlined" : "action"}
+                        size="s"
+                        disabled={disabled}
+                        loading={busy === item.id}
+                        onClick={() => update(item, !enabled)}
+                      >
+                        {enabled
+                          ? t("Отключить", "Disable")
+                          : t("Установить", "Install")}
+                      </Button>
+                    )}
+                    <FieldHelp
+                      label={t("Установка ", "Install ") + item.name}
+                      help={h(defaults ? "installDefault" : "install")}
+                    />
+                  </Flex>
                   {enabled && !item.manifest?.manualOnly && (
-                    <Button
-                      size="s"
-                      view={pinned ? "outlined" : "flat"}
-                      disabled={disabled}
-                      onClick={() => update(item, true, !pinned)}
-                    >
-                      <Icon data={pinned ? PinSlash : Pin} />
-                      {pinned ? t("Открепить", "Unpin") : t("Закрепить", "Pin")}
-                    </Button>
+                    <Flex alignItems="center" gap="spacing-2">
+                      <Button
+                        size="s"
+                        view={pinned ? "outlined" : "flat"}
+                        disabled={disabled}
+                        onClick={() => update(item, true, !pinned)}
+                      >
+                        <Icon data={pinned ? PinSlash : Pin} />
+                        {pinned
+                          ? t("Открепить", "Unpin")
+                          : t("Закрепить", "Pin")}
+                      </Button>
+                      <FieldHelp
+                        label={t("Закрепление ", "Pin ") + item.name}
+                        help={h("pinLibrary")}
+                      />
+                    </Flex>
                   )}
                   {canReset && (
-                    <Button
-                      view="flat"
-                      size="s"
-                      disabled={disabled}
-                      onClick={() => update(item, null)}
-                    >
-                      {defaults
-                        ? t("Как в наборе", "Use set default")
-                        : t("По умолчанию", "Reset")}
-                    </Button>
+                    <Flex alignItems="center" gap="spacing-2">
+                      <Button
+                        view="flat"
+                        size="s"
+                        disabled={disabled}
+                        onClick={() => update(item, null)}
+                      >
+                        {defaults
+                          ? t("Как в наборе", "Use set default")
+                          : t("По умолчанию", "Reset")}
+                      </Button>
+                      <FieldHelp
+                        label={t("Сброс настроек ", "Reset ") + item.name}
+                        help={h(defaults ? "resetDefault" : "reset")}
+                      />
+                    </Flex>
                   )}
                   {!item.available && (
                     <Text color="secondary">
@@ -576,40 +627,53 @@ export function SkillLibrary({
             {field("description", t("Описание", "Description"), 500)}
             {field("category", t("Категория", "Category"), 64)}
             {editor === "set" ? (
-              <Select
-                multiple
-                filterable
-                hasCounter
-                width="max"
-                aria-label={t("Состав набора", "Set members")}
-                placeholder={t(
-                  "Выберите опубликованные скиллы",
-                  "Choose shared skills",
-                )}
-                value={draft.members}
-                onUpdate={(members) => setDraft({ ...draft, members })}
-                options={items
-                  .filter((s) => !s.isSet && s.available)
-                  .map((s) => ({
-                    value: s.id,
-                    content: s.name + " · " + s.author,
-                  }))}
-              />
+              <Flex direction="column" gap="spacing-2" minWidth="0">
+                <FieldLabel
+                  label={t("Состав набора", "Set members")}
+                  help={h("members")}
+                />
+                <Select
+                  multiple
+                  filterable
+                  hasCounter
+                  width="max"
+                  aria-label={t("Состав набора", "Set members")}
+                  placeholder={t(
+                    "Выберите опубликованные скиллы",
+                    "Choose shared skills",
+                  )}
+                  value={draft.members}
+                  onUpdate={(members) => setDraft({ ...draft, members })}
+                  options={items
+                    .filter((s) => !s.isSet && s.available)
+                    .map((s) => ({
+                      value: s.id,
+                      content: s.name + " · " + s.author,
+                    }))}
+                />
+              </Flex>
             ) : (
-              <TextArea
-                minRows={8}
-                maxRows={16}
-                controlProps={{
-                  "aria-label": t("Инструкции", "Instructions"),
-                  maxLength: 32000,
-                }}
-                placeholder={t(
-                  "Инструкции в Markdown",
-                  "Markdown instructions",
-                )}
-                value={draft.content}
-                onUpdate={(content) => setDraft({ ...draft, content })}
-              />
+              <Flex direction="column" gap="spacing-2">
+                <FieldLabel
+                  label={t("Инструкции", "Instructions")}
+                  required
+                  help={h("instructions")}
+                />
+                <TextArea
+                  minRows={8}
+                  maxRows={16}
+                  controlProps={{
+                    "aria-label": t("Инструкции", "Instructions"),
+                    maxLength: 32000,
+                  }}
+                  placeholder={t(
+                    "Инструкции в Markdown",
+                    "Markdown instructions",
+                  )}
+                  value={draft.content}
+                  onUpdate={(content) => setDraft({ ...draft, content })}
+                />
+              </Flex>
             )}
           </Flex>
         </Dialog.Body>

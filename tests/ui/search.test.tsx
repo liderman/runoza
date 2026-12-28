@@ -50,7 +50,7 @@ for (const locale of ["ru", "en"] as const)
         const add = await button(ru ? "Добавить провайдера" : "Add provider");
         await user.hover(add);
         await user.click(add);
-        const key = screen.getByLabelText(/API/);
+        const key = screen.getByLabelText(/API/, { selector: "input" });
         expect(key.getAttribute("type")).toBe("password");
         await user.type(key, "synthetic-key");
         expect(document.activeElement).toBe(key);
@@ -61,9 +61,13 @@ for (const locale of ["ru", "en"] as const)
         await user.click(await button(ru ? "Сохранить" : "Save"));
         const edit = ru ? "Изменить" : "Edit";
         await user.click(await button(edit));
-        expect((screen.getByLabelText(/API/) as HTMLInputElement).value).toBe(
-          "",
-        );
+        expect(
+          (
+            screen.getByLabelText(/API/, {
+              selector: "input",
+            }) as HTMLInputElement
+          ).value,
+        ).toBe("");
         await user.click(
           screen.getByText(ru ? "Доступен агенту" : "Available to agent"),
         );

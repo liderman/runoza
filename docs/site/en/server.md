@@ -1,0 +1,61 @@
+---
+title: Server configuration
+---
+
+Start with [installation](guide:). A standard deployment requires the six secrets in `.env`. These additional settings apply to the release `compose.yaml`. Edit them in the installation directory. See [roles](guide:team/) for access to web settings.
+
+## Address and connectivity
+
+- `BIND_ADDRESS` and `PORT` set the host binding. Use `127.0.0.1` and `3000` for local work or a proxy on the same host. If the port is taken, change it and check the proxy configuration.
+- Set `PUBLIC_ORIGIN` to the exact browser origin, including scheme and any nonstandard port, without a path or trailing slash. Use HTTPS for a team, for example `https://ai.example.org`. Forward requests to the Runóza port. Check a streamed reply and terminal connection. Allow unbuffered events and WebSocket connections.
+- For an origin error, compare the address bar with `PUBLIC_ORIGIN`. After changing it, check the [OIDC callback](guide:team/) too. Keep `OIDC_ALLOW_INSECURE_HTTP=false` in production.
+
+## Database and files
+
+By default `COMPOSE_PROFILES=local-db,local-storage` starts PostgreSQL and RustFS. Configure external services before installation. Changing an endpoint alone does not move existing data. [Back up](guide:upgrades/) a working installation first.
+
+| Service | Configuration |
+| --- | --- |
+| External PostgreSQL | Remove `local-db` from profiles. Set `DATABASE_URL` with the host, port, database and credentials. Grant the database user permissions for migrations. |
+| External S3 | Remove `local-storage`. Set `S3_ENDPOINT` with the scheme, a dedicated `S3_BUCKET`, `S3_REGION`, `S3_ACCESS_KEY` and `S3_SECRET_KEY`. Keep `S3_PATH_STYLE=true` for `host/bucket/key`. Use `false` for `bucket.host/key`. |
+| Both external | Leave `COMPOSE_PROFILES=` empty and configure both connections. Check connectivity from containers, upload a small file and download it. |
+
+Dedicate storage to each installation. Cleanup removes objects missing from the database. Retain `SECRETS_KEY` and `PROVIDER_SECRETS_KEY` across moves and upgrades. Losing them can make encrypted settings inaccessible.
+
+## Shared terminal
+
+`TERMINAL_MEMORY=2g` and `TERMINAL_CPUS=2` limit the entire container. For the bundled service leave `SHARED_TERMINAL_URL` and `SHARED_TERMINAL_API_KEY` unset. The `terminal-init` job creates a key. For external Open Terminal specify both values and use a dedicated instance with `OPEN_TERMINAL_MULTI_USER=true` and an empty `OPEN_TERMINAL_USER_PREFIX`. Check [execution and file persistence](guide:workspace/) in a test chat.
+
+## Optional features
+
+| Variable | When to change it |
+| --- | --- |
+| `RUNOZA_MAX_SUBAGENT_DEPTH` | Initial delegation depth from 0 to 16, normally 4. Once saved for an organization, adjust it in [Assistant](guide:assistant/). |
+| `RUNOZA_READ_BATCH` | Enable grouped reads of saved results and metadata. |
+| `RUNOZA_MODEL_JOURNAL` | Enable saved round boundaries and limited recovery after interruptions. |
+| `RUNOZA_RESEARCH` | Enable alongside the journal for [read-only researchers](guide:agents/). |
+| `RUNOZA_ROLLBACK_PREVIEW` | Check whether [file rollback](guide:workspace/) is possible without changing files. |
+| `RUNOZA_ROLLBACK_APPLY` | Enable alongside preview to permit separately confirmed file restores. |
+| `RUNOZA_SKILL_DIRECTORIES` | Set directories visible to the API for [skills and sets](guide:skills/). Mount the directories into the container too. |
+| `MCP_ALLOWED_INTERNAL_ORIGINS`, `MCP_OAUTH_ALLOWED_ORIGINS` | Exceptions for internal services and additional HTTPS OAuth endpoints. Empty by default. See [MCP format and access](guide:extensions/). |
+| `MCP_CATALOG_MAX_TOOLS` | Maximum tools in a connection catalog. Accepts 1–20,000, normally 2,000. Larger catalogs are rejected. |
+| `MCP_FORM_TIMEOUT_SECONDS` | Wait 5–300 seconds for an MCP form response, default 120. |
+
+Batch reads, journal, research and rollback switches default to off. For example, to allow rollback checks without writes, add or update the following values in `.env`.
+
+```dotenv
+RUNOZA_ROLLBACK_PREVIEW=true
+RUNOZA_ROLLBACK_APPLY=false
+```
+
+## Apply changes
+
+Wait for active work to finish. Keep the original Compose project name and any configuration overlays. For a standard installation run these commands from its directory.
+
+```sh
+docker compose config --quiet &&
+  docker compose up -d --wait --wait-timeout 180
+docker compose ps -a
+```
+
+Check `/health/ready` on your server and try a fresh chat request. For startup failures inspect `docker compose logs --tail 100 migrate api worker` locally. For terminal issues check `terminal-init terminal worker`. `LOG_LEVEL` accepts `info` by default, plus `debug`, `warn` and `error`. Keep raw logs and `.env` private. Follow [upgrade instructions](guide:upgrades/) when changing versions.

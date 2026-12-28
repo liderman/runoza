@@ -5,7 +5,7 @@ import { locales, repo } from "./src/locales.ts";
 import release from "./src/release.json" with { type: "json" };
 import { join } from "node:path";
 
-const origin = "http://127.0.0.1:4321";
+const origin = `http://127.0.0.1:${Number(process.env.SITE_CHECK_PORT ?? 4321)}`;
 const browser = await chromium.launch({ channel: "chrome" });
 try {
   function schema(obj, prefix = "") {
@@ -26,15 +26,31 @@ try {
   const paths = readdirSync("dist", { recursive: true }).filter((file) =>
     file.endsWith("index.html"),
   );
+  const targets = new Map();
+  const fragments = [];
   for (const file of paths) {
     const path = "/" + file.replaceAll("\\", "/").slice(0, -10);
     await page.goto(origin + path);
+    targets.set(
+      path,
+      new Set(
+        await page
+          .locator("[id]")
+          .evaluateAll((nodes) => nodes.map((node) => node.id)),
+      ),
+    );
     const links = await page
       .locator("a[href]")
       .evaluateAll((anchors) => anchors.map((a) => a.href));
     for (const href of links) {
       const url = new URL(href);
+      assert.notEqual(
+        url.protocol,
+        "guide:",
+        file + " has an unexpanded guide link",
+      );
       if (url.origin !== origin) continue;
+      if (url.hash) fragments.push({ file, url });
       const target = join(
         "dist",
         decodeURIComponent(url.pathname),
@@ -52,6 +68,12 @@ try {
         path + " overflows at " + width,
       );
     }
+  }
+  for (const { file, url } of fragments) {
+    assert.ok(
+      targets.get(url.pathname)?.has(decodeURIComponent(url.hash.slice(1))),
+      file + " links to missing section " + url.href,
+    );
   }
   for (const [base, query] of [
     ["/", "model"],
@@ -146,6 +168,20 @@ try {
     await page.locator("[data-copy].done").waitFor({ timeout: 3000 });
     assert.equal(await page.evaluate(() => window.copied), commands);
     await page.goto(origin + base + "features/");
+    const featureQuery = page.getByRole("searchbox");
+    await featureQuery.fill(base === "/" ? "MASKS" : "МАСК");
+    assert.ok(await page.locator("#editing").isVisible());
+    assert.ok(await page.locator("#chat").isHidden());
+    await page.locator('[data-topics="team"]').click();
+    assert.ok(
+      await page.locator('.feature-controls [role="status"]').isVisible(),
+    );
+    await featureQuery.fill("");
+    await page.locator('[data-topics="all"]').click();
+    assert.equal(
+      await page.locator(".feature:visible").count(),
+      Object.keys(locales[lang].items).length,
+    );
     const shots = page.locator(".feature .detail");
     await shots.first().click();
     assert.ok(await page.locator("#zoom").isVisible());

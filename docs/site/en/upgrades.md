@@ -16,4 +16,10 @@ Verify the new `compose.yaml` against the release checksums and replace the old 
 
 Confirm both initialization jobs exited with code 0. Check `/health/ready`, sign in, open a file and run a test chat. Update the desktop client to the same tag. If migration fails, inspect the logs and schema before rollback. Older images may require a full restore.
 
+## If the upgrade fails
+
+1. Restrict access during investigation. In the installation directory inspect `docker compose ps -a` and `docker compose logs --tail 100 migrate api worker`. Keep error details free of credentials and personal information.
+2. For an incompatible schema, restore the previous image and Compose file, database, objects, terminal volumes and original keys together in a separate project. Start API and worker only after restoring every component. Back up desktop folders separately.
+3. Verify sign-in, an earlier chat, a file download, the model connection, terminal and queue processing. Prevent live external calls and duplicate scheduled tasks during a restore drill. Switch traffic after verification.
+
 [Technical reference on GitHub](https://github.com/liderman/runoza/blob/main/docs/releases.md#deploy-or-upgrade)

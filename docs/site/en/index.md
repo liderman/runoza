@@ -8,6 +8,17 @@ To try it on your computer, [copy the Docker Compose commands](/#docker). They g
 
 For a team deployment, first [plan your pilot](guide:pilot/).
 
+## If you already have a server
+
+| Goal | Start here |
+| --- | --- |
+| Sign in and get a reply | [Account and SSO](guide:team/), [first request](guide:chat/), [desktop app](guide:desktop/) |
+| Work with material | [Projects and documents](guide:projects/), [images](guide:images/), [web search](guide:browser/) |
+| Delegate work | [Plans and subagents](guide:agents/), [workspace and rollback](guide:workspace/), [permissions](guide:permissions/) |
+| Repeat a procedure | [Skills and sets](guide:skills/), [MCP tools](guide:extensions/), [scheduled tasks](guide:schedules/) |
+| Configure an organization | [Providers and models](guide:models/), [assistant limits](guide:assistant/), [action review](guide:review/), [user access](guide:team/) |
+| Operate the installation | [Server configuration](guide:server/), [backups and upgrades](guide:upgrades/) |
+
 ## Download a release
 
 Use **Docker Engine and Docker Compose v2** on a Linux amd64 or arm64 host. The server image includes the application. Compose starts PostgreSQL, RustFS and a shared terminal alongside it.
@@ -16,7 +27,7 @@ Use **Docker Engine and Docker Compose v2** on a Linux amd64 or arm64 host. The 
 Follow the [upgrade guide](guide:upgrades/) to keep your data and keys.
 :::
 
-For a new installation, choose a tag from [GitHub Releases](https://github.com/liderman/runoza/releases). Include the leading `v`, for example `{{release}}`. Alpha builds are previews. Run the two blocks in the same Linux or macOS shell. The second downloads and checks the files.
+For a new installation, choose a tag from [GitHub Releases](https://github.com/liderman/runoza/releases). Include the leading `v`, for example `{{release}}`. Run the two blocks in the same Linux or macOS shell. The second downloads and checks the files.
 
 <!-- install -->
 
@@ -39,7 +50,7 @@ docker compose config --quiet &&
 docker compose ps -a
 ```
 
-Look for five healthy services. The one-time jobs `migrate` and `terminal-init` should exit with code 0. Open the configured address, enter `BOOTSTRAP_TOKEN` and create an administrator. [Connect a model](guide:models/) to start your first conversation.
+In a standard installation look for five healthy services. The one-time jobs `migrate` and `terminal-init` should exit with code 0. Open the configured address, enter `BOOTSTRAP_TOKEN` and create an administrator. [Connect a model](guide:models/) to start your first conversation.
 
 To shut down and keep the named volumes, run `docker compose down`. The shared terminal is intended for a trusted organization. [Check how execution works](guide:workspace/) before enabling it.
 

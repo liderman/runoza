@@ -1,3 +1,5 @@
+import { extensionHelp } from "./extension-help.ts";
+import { FieldHelp, FieldLabel } from "@runoza/ui";
 import { ExtensionDetails } from "./ExtensionDetails.tsx";
 import { ExtensionImport } from "./ExtensionImport.tsx";
 import { useState } from "react";
@@ -30,6 +32,7 @@ export function ExtensionsCatalog({
   admin?: boolean;
   projects?: ProjectView[];
 }) {
+  const h = extensionHelp(locale);
   const ru = locale === "ru",
     s = (a: string, b: string) => (ru ? a : b);
   const [tab, setTab] = useState("catalog"),
@@ -139,62 +142,80 @@ export function ExtensionsCatalog({
         <>
           <ExtensionImport api={api} locale={locale} />
           <Flex gap="spacing-3" wrap="wrap" alignItems="center">
-            <Select
-              aria-label={s("Проект каталога", "Catalog project")}
-              value={[project]}
-              onUpdate={(values) => {
-                setProject(values[0] ?? "");
-                setScope("user");
-              }}
-              options={[
-                { value: "", content: s("Без проекта", "No project") },
-                ...projects.map((p) => ({ value: p.id, content: p.name })),
-              ]}
-            />
-            <Select
-              aria-label={s("Область настройки", "Settings scope")}
-              value={[scope]}
-              onUpdate={(values) => setScope(values[0] ?? "user")}
-              options={[
-                { value: "user", content: s("Для меня", "For me") },
-                ...(project
-                  ? [
-                      {
-                        value: "project",
-                        content: s("Для проекта", "For the project"),
-                        disabled: projectView?.role === "viewer",
-                      },
-                    ]
-                  : []),
-                ...(admin
-                  ? [
-                      {
-                        value: "organization",
-                        content: s("Для организации", "For the organization"),
-                      },
-                    ]
-                  : []),
-              ]}
-            />
+            <Flex direction="column" gap="spacing-2" minWidth="0">
+              <FieldLabel
+                label={s("Проект каталога", "Catalog project")}
+                help={h("catalogProject")}
+              />
+              <Select
+                aria-label={s("Проект каталога", "Catalog project")}
+                value={[project]}
+                onUpdate={(values) => {
+                  setProject(values[0] ?? "");
+                  setScope("user");
+                }}
+                options={[
+                  { value: "", content: s("Без проекта", "No project") },
+                  ...projects.map((p) => ({ value: p.id, content: p.name })),
+                ]}
+              />
+            </Flex>
+            <Flex direction="column" gap="spacing-2" minWidth="0">
+              <FieldLabel
+                label={s("Область настройки", "Settings scope")}
+                help={h("catalogScope")}
+              />
+              <Select
+                aria-label={s("Область настройки", "Settings scope")}
+                value={[scope]}
+                onUpdate={(values) => setScope(values[0] ?? "user")}
+                options={[
+                  { value: "user", content: s("Для меня", "For me") },
+                  ...(project
+                    ? [
+                        {
+                          value: "project",
+                          content: s("Для проекта", "For the project"),
+                          disabled: projectView?.role === "viewer",
+                        },
+                      ]
+                    : []),
+                  ...(admin
+                    ? [
+                        {
+                          value: "organization",
+                          content: s("Для организации", "For the organization"),
+                        },
+                      ]
+                    : []),
+                ]}
+              />
+            </Flex>
           </Flex>
           <Text variant="caption-2" color="secondary">
             {s(
-              "Показана итоговая доступность для вас. Личные настройки имеют приоритет над проектными; запрет организации обойти нельзя.",
-              "Showing your effective availability. Personal preferences override project preferences; organization restrictions always apply.",
+              "Показана итоговая доступность для вас. Личные настройки имеют приоритет над проектными. Запрет организации действует для всех.",
+              "Showing your effective availability. Personal preferences override project preferences. Organization restrictions always apply.",
             )}
           </Text>
-          <TextInput
-            value={query}
-            onUpdate={setQuery}
-            hasClear
-            placeholder={s(
-              "Поиск скиллов и инструментов…",
-              "Search skills and tools…",
-            )}
-            controlProps={{
-              "aria-label": s("Поиск каталога", "Search catalog"),
-            }}
-          />
+          <Flex alignItems="center" gap="spacing-2">
+            <TextInput
+              value={query}
+              onUpdate={setQuery}
+              hasClear
+              placeholder={s(
+                "Поиск скиллов и инструментов…",
+                "Search skills and tools…",
+              )}
+              controlProps={{
+                "aria-label": s("Поиск каталога", "Search catalog"),
+              }}
+            />
+            <FieldHelp
+              label={s("Поиск каталога", "Search catalog")}
+              help={h("catalogSearch")}
+            />
+          </Flex>
           {catalog.isPending ? (
             <Text>{s("Загрузка…", "Loading…")}</Text>
           ) : catalog.isError ? (
@@ -238,19 +259,25 @@ export function ExtensionsCatalog({
                             : s("Организация", "Organization")}
                       </Label>
                     </Flex>
-                    <Switch
-                      checked={x.enabled}
-                      disabled={
-                        !canEdit ||
-                        (scope === "organization" &&
-                          x.source !== "organization") ||
-                        (scope === "project" && x.source === "personal") ||
-                        (!x.available && !x.enabled) ||
-                        busy === x.id
-                      }
-                      onUpdate={(value) => void update(x, value)}
-                      aria-label={s("Включить ", "Enable ") + x.name}
-                    />
+                    <Flex alignItems="center" gap="spacing-2">
+                      <Switch
+                        checked={x.enabled}
+                        disabled={
+                          !canEdit ||
+                          (scope === "organization" &&
+                            x.source !== "organization") ||
+                          (scope === "project" && x.source === "personal") ||
+                          (!x.available && !x.enabled) ||
+                          busy === x.id
+                        }
+                        onUpdate={(value) => void update(x, value)}
+                        aria-label={s("Включить ", "Enable ") + x.name}
+                      />
+                      <FieldHelp
+                        label={s("Включить ", "Enable ") + x.name}
+                        help={h("enable")}
+                      />
+                    </Flex>
                   </Flex>
                   {x.description && (
                     <Text color="secondary">{x.description}</Text>
@@ -276,6 +303,10 @@ export function ExtensionsCatalog({
                           ? s("Открепить", "Unpin")
                           : s("Закрепить", "Pin")}
                       </Button>
+                      <FieldHelp
+                        label={s("Закрепить ", "Pin ") + x.name}
+                        help={h(x.kind === "mcp" ? "pinMcp" : "pinSkill")}
+                      />
                       <Text variant="caption-2" color="secondary">
                         {x.manifest?.manualOnly
                           ? s(

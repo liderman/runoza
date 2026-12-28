@@ -1,3 +1,4 @@
+import { FormLocaleContext } from "@runoza/ui";
 import { useState } from "react";
 import { afterEach, beforeEach, test, expect, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
@@ -66,7 +67,9 @@ for (const theme of ["light", "dark"] as const)
       render(
         <ThemeProvider theme={theme}>
           <div style={{ maxWidth: 375 }}>
-            <Picker locale={locale} />
+            <FormLocaleContext.Provider value={locale}>
+              <Picker locale={locale} />
+            </FormLocaleContext.Provider>
           </div>
         </ThemeProvider>,
       );
@@ -84,6 +87,14 @@ for (const theme of ["light", "dark"] as const)
       const slider = screen.getByRole("slider", {
         name: ru ? "Усилие рассуждений Средне" : "Reasoning effort Medium",
       });
+      for (const name of ru
+        ? ["Подсказка для «Модель»", "Подсказка для «Усилие рассуждений»"]
+        : ["Help for Model", "Help for Reasoning effort"]) {
+        await user.tab();
+        expect(document.activeElement).toBe(
+          screen.getByRole("button", { name }),
+        );
+      }
       await user.tab();
       expect(document.activeElement).toBe(slider);
       fireEvent.input(slider, { target: { value: "2" } });

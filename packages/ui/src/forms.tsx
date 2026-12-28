@@ -43,6 +43,23 @@ export function Panel({
     </Card>
   );
 }
+export function FieldHelp({ label, help }: { label: string; help: string }) {
+  const locale = useContext(FormLocaleContext);
+  const title =
+    locale === "ru" ? `Подсказка для «${label}»` : `Help for ${label}`;
+  return (
+    <HelpMark aria-label={title}>
+      <Box
+        width="22rem"
+        maxWidth="calc(100vw - 4rem)"
+        style={{ overflowWrap: "anywhere" }}
+      >
+        {help}
+      </Box>
+    </HelpMark>
+  );
+}
+
 export function FieldLabel({
   label,
   htmlFor,
@@ -51,7 +68,7 @@ export function FieldLabel({
 }: {
   label: string;
   htmlFor?: string;
-  help?: string;
+  help: string;
   required?: boolean;
 }) {
   return (
@@ -65,13 +82,7 @@ export function FieldLabel({
           </Text>
         )}
       </Text>
-      {help && (
-        <HelpMark aria-label={label}>
-          <Box width="22rem" maxWidth="calc(100vw - 4rem)">
-            {help}
-          </Box>
-        </HelpMark>
-      )}
+      <FieldHelp label={label} help={help} />
     </Flex>
   );
 }
@@ -100,7 +111,7 @@ export function Field({
   autoComplete?: string;
   maxLength?: number;
   minLength?: number;
-  help?: string;
+  help: string;
   description?: string;
   placeholder?: string;
   error?: string;
@@ -191,7 +202,7 @@ export function MultilineField({
   label: string;
   value: string;
   onChange: (v: string) => void;
-  help?: string;
+  help: string;
   description?: string;
   placeholder?: string;
   maxLength?: number;
@@ -243,7 +254,7 @@ export function NumericField({
   label: string;
   value: string;
   onChange: (value: string) => void;
-  help?: string;
+  help: string;
   description?: string;
   error?: string;
   placeholder?: string;

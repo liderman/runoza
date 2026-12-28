@@ -2,6 +2,7 @@ import { ComputerResume } from "../../packages/app/src/ComputerResume.tsx";
 import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ThemeProvider } from "@gravity-ui/uikit";
+import { FormLocaleContext } from "@runoza/ui";
 import { expect, test, vi } from "vitest";
 import { ComputerButton } from "../../packages/app/src/ComputerButton.tsx";
 for (const locale of ["ru", "en"] as const)
@@ -105,13 +106,26 @@ for (const locale of ["ru", "en"] as const)
         render(
           <ThemeProvider theme={theme}>
             <div style={{ width: 340 }}>
-              <ComputerSettings bridge={bridge} locale={locale} />
+              <FormLocaleContext.Provider value={locale}>
+                <ComputerSettings bridge={bridge} locale={locale} />
+              </FormLocaleContext.Provider>
             </div>
           </ThemeProvider>,
         );
         const allowed = locale === "ru" ? "Разрешено" : "Allowed";
         await screen.findByText(allowed);
-        const buttons = screen.getAllByRole("button");
+        const buttons = screen.getAllByRole("button", {
+          name: locale === "ru" ? /^Открыть настройки · / : /^Open Settings · /,
+        });
+        expect(buttons).toHaveLength(2);
+        const help = screen.getByRole("button", {
+          name:
+            locale === "ru"
+              ? "Подсказка для «Универсальный доступ»"
+              : "Help for Accessibility",
+        });
+        await user.tab();
+        expect(document.activeElement).toBe(help);
         await user.tab();
         expect(document.activeElement).toBe(buttons[0]);
         await user.keyboard("{Enter}");

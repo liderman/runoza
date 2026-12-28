@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { FieldHelp, FieldLabel } from "@runoza/ui";
+import { accessHelp } from "./access-help.ts";
 import {
   Button,
   TextInput,
@@ -42,6 +44,7 @@ export function UserAccessEditor({
   const [value, setValue] = useState("");
   const [repeat, setRepeat] = useState("");
   const ru = locale === "ru";
+  const h = accessHelp[locale];
   const reset = ru ? "Сбросить пароль" : "Reset password";
   const remove = ru ? "Удалить пользователя" : "Delete user";
   const guard = useNavigationGuard(),
@@ -107,13 +110,17 @@ export function UserAccessEditor({
                   ? "Все сеансы завершатся. Потребуется заново подключить устройства."
                   : "All sessions will end. Devices will need to be paired again."}
             </Text>
-            <label htmlFor="account-value">
-              {deleting
-                ? t("email")
-                : ru
-                  ? "Новый пароль (12–128 символов)"
-                  : "New password (12–128 characters)"}
-            </label>
+            <FieldLabel
+              htmlFor="account-value"
+              help={deleting ? h.deleteEmail : h.resetPassword}
+              label={
+                deleting
+                  ? t("email")
+                  : ru
+                    ? "Новый пароль (12–128 символов)"
+                    : "New password (12–128 characters)"
+              }
+            />
             <TextInput
               type={deleting ? "text" : "password"}
               autoComplete={deleting ? "off" : "new-password"}
@@ -124,9 +131,11 @@ export function UserAccessEditor({
             />
             {!deleting && (
               <>
-                <label htmlFor="account-repeat">
-                  {ru ? "Повторите пароль" : "Confirm password"}
-                </label>
+                <FieldLabel
+                  htmlFor="account-repeat"
+                  help={h.repeatPassword}
+                  label={ru ? "Повторите пароль" : "Confirm password"}
+                />
                 <TextInput
                   type="password"
                   autoComplete="new-password"
@@ -174,7 +183,10 @@ export function UserAccessEditor({
         <Flex direction="column" gap="spacing-5">
           <Text color="secondary">{user.email}</Text>
           {error && <Alert theme="danger" message={t(error)} />}
-          <Text variant="subheader-2">{t("role")}</Text>
+          <Flex alignItems="center" gap="spacing-2">
+            <Text variant="subheader-2">{t("role")}</Text>
+            <FieldHelp label={t("role")} help={h.role} />
+          </Flex>
           <RadioGroup
             value={draft.role}
             options={[
@@ -187,21 +199,27 @@ export function UserAccessEditor({
             disabled={busy}
           />
           {canSystem && (
+            <Flex alignItems="center" gap="spacing-2">
+              <Switch
+                checked={draft.systemAdmin}
+                onUpdate={(systemAdmin) => setDraft({ ...draft, systemAdmin })}
+                disabled={busy}
+              >
+                {t("systemAdmin")}
+              </Switch>
+              <FieldHelp label={t("systemAdmin")} help={h.systemAdmin} />
+            </Flex>
+          )}
+          <Flex alignItems="center" gap="spacing-2">
             <Switch
-              checked={draft.systemAdmin}
-              onUpdate={(systemAdmin) => setDraft({ ...draft, systemAdmin })}
+              checked={draft.disabled}
+              onUpdate={(disabled) => setDraft({ ...draft, disabled })}
               disabled={busy}
             >
-              {t("systemAdmin")}
+              {t("disabled")}
             </Switch>
-          )}
-          <Switch
-            checked={draft.disabled}
-            onUpdate={(disabled) => setDraft({ ...draft, disabled })}
-            disabled={busy}
-          >
-            {t("disabled")}
-          </Switch>
+            <FieldHelp label={t("disabled")} help={h.disabled} />
+          </Flex>
           <Flex wrap="wrap" gap="spacing-2">
             <Button
               disabled={busy || dirty}

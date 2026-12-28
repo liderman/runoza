@@ -1,3 +1,5 @@
+import { modelHelp } from "./model-help.ts";
+import { FieldHelp } from "@runoza/ui";
 import { useEffect, useRef, useState } from "react";
 import {
   ArrowLeft,
@@ -437,6 +439,14 @@ export function BrowserPanel({
             }}
             onUpdate={setAddress}
           />
+          <FieldHelp
+            label={t.address}
+            help={
+              locale === "ru"
+                ? "Введите адрес HTTP или HTTPS и нажмите Enter. Без протокола откроется HTTPS. Агент сможет читать открытую страницу в этом чате."
+                : "Enter an HTTP or HTTPS address and press Enter. The default is HTTPS. The agent can read the open page in this chat."
+            }
+          />
           <Button
             type="submit"
             view="outlined"
@@ -452,23 +462,27 @@ export function BrowserPanel({
           </Text>
         )}
         {enabled !== undefined && activeTabId && (
-          <Switch
-            checked={enabled}
-            disabled={savingTab || !bridge.setCaptcha}
-            onUpdate={(value) => void updateCaptcha(value)}
-            size="s"
-            title={
-              !bridge.setCaptcha
-                ? locale === "ru"
-                  ? "Обновите приложение для настройки вкладки."
-                  : "Update the app to change this tab setting."
-                : locale === "ru"
-                  ? "Позвать человека для прохождения CAPTCHA в этой вкладке."
-                  : "Ask a person to complete the CAPTCHA in this tab."
-            }
-          >
-            {locale === "ru" ? "Обход CAPTCHA" : "CAPTCHA bypass"}
-          </Switch>
+          <Flex alignItems="center" gap="spacing-2">
+            <Switch
+              checked={enabled}
+              disabled={savingTab || !bridge.setCaptcha}
+              onUpdate={(value) => void updateCaptcha(value)}
+              size="s"
+              title={
+                !bridge.setCaptcha
+                  ? locale === "ru"
+                    ? "Обновите приложение для настройки вкладки."
+                    : "Update the app to change this tab setting."
+                  : undefined
+              }
+            >
+              {locale === "ru" ? "Обход CAPTCHA" : "CAPTCHA bypass"}
+            </Switch>
+            <FieldHelp
+              label={locale === "ru" ? "Обход CAPTCHA" : "CAPTCHA bypass"}
+              help={modelHelp("captchaTab", locale === "ru")}
+            />
+          </Flex>
         )}
       </Flex>
       <div ref={viewport} className="conversation-browser-viewport">

@@ -1,6 +1,7 @@
+import { extensionHelp } from "./extension-help.ts";
 import { useEffect, useState } from "react";
 import { Alert, Button, Flex, Text, TextArea } from "@gravity-ui/uikit";
-import { LoadingPanel } from "@runoza/ui";
+import { LoadingPanel, FieldHelp } from "@runoza/ui";
 import type { IdentityClient } from "@runoza/api-client";
 import { useDirtyGuard } from "./NavigationGuard.tsx";
 type Settings = { allowedOrigins: string[]; environmentOrigins: string[] };
@@ -11,6 +12,7 @@ export function McpNetworkSettings({
   api: IdentityClient;
   locale: "ru" | "en";
 }) {
+  const h = extensionHelp(locale);
   const s = (ru: string, en: string) => (locale === "ru" ? ru : en);
   const [saved, setSaved] = useState<Settings | null>(null);
   const [draft, setDraft] = useState("");
@@ -48,11 +50,14 @@ export function McpNetworkSettings({
   );
   return (
     <Flex direction="column" gap="spacing-4">
-      <Text variant="subheader-2">{label}</Text>
+      <Flex alignItems="center" gap="spacing-2">
+        <Text variant="subheader-2">{label}</Text>
+        <FieldHelp label={label} help={h("origins")} />
+      </Flex>
       <Text color="secondary">
         {s(
-          "Укажите адреса, к которым Runoza может подключаться по HTTP или через локальную сеть. Каждый адрес с новой строки: протокол, хост и порт, без пути /private_… и токенов. Изменения применяются без перезапуска.",
-          "Allow MCP connections over HTTP or to your local network. Enter one origin per line: scheme, host and port, without paths or tokens. Changes apply without a restart.",
+          "Здесь можно разрешить Runóza подключаться к MCP по HTTP или внутри локальной сети. Введите по одному адресу на строку. Укажите протокол, хост и порт без пути и токенов. Список действует сразу после сохранения.",
+          "Allow HTTP or internal MCP connections. Enter one origin per line with scheme, host and port only. Omit paths and tokens. Changes take effect when saved.",
         )}
       </Text>
       {error && <Alert theme="danger" message={error} />}

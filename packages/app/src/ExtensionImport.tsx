@@ -1,3 +1,5 @@
+import { extensionHelp } from "./extension-help.ts";
+import { FieldHelp, FieldLabel } from "@runoza/ui";
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -32,6 +34,7 @@ export function ExtensionImport({
   locale: "en" | "ru";
   local?: boolean;
 }) {
+  const h = extensionHelp(locale);
   const ru = locale === "ru",
     s = (a: string, b: string) => (ru ? a : b),
     client = useQueryClient();
@@ -236,18 +239,24 @@ export function ExtensionImport({
     }
   }
   const scope = (
-    <Select
-      aria-label={s("Область установки", "Installation scope")}
-      value={[projectId]}
-      onUpdate={(v) => setProjectId(v[0] ?? "")}
-      disabled={busy}
-      options={[
-        { value: "", content: s("Лично для меня", "Personal") },
-        ...(projects.data?.projects ?? [])
-          .filter((p) => p.role !== "viewer")
-          .map((p) => ({ value: p.id, content: p.name })),
-      ]}
-    />
+    <Flex direction="column" gap="spacing-2" minWidth="0">
+      <FieldLabel
+        label={s("Область установки", "Installation scope")}
+        help={h("importScope")}
+      />
+      <Select
+        aria-label={s("Область установки", "Installation scope")}
+        value={[projectId]}
+        onUpdate={(v) => setProjectId(v[0] ?? "")}
+        disabled={busy}
+        options={[
+          { value: "", content: s("Лично для меня", "Personal") },
+          ...(projects.data?.projects ?? [])
+            .filter((p) => p.role !== "viewer")
+            .map((p) => ({ value: p.id, content: p.name })),
+        ]}
+      />
+    </Flex>
   );
   return (
     <Flex direction="column" gap="spacing-3">
@@ -255,7 +264,7 @@ export function ExtensionImport({
         <Alert theme="danger" message={error} onClose={() => setError("")} />
       )}
       {!local ? (
-        <Flex gap="spacing-2" wrap="wrap">
+        <Flex gap="spacing-2" wrap="wrap" alignItems="center">
           <input {...zip.controlProps} accept=".zip" />
           <Button {...zip.triggerProps}>{s("Импорт ZIP", "Import ZIP")}</Button>
           <input
@@ -271,6 +280,10 @@ export function ExtensionImport({
           <Button {...folder.triggerProps}>
             {s("Импорт папки", "Import folder")}
           </Button>
+          <FieldHelp
+            label={s("Импорт пакета", "Import package")}
+            help={h("upload")}
+          />
         </Flex>
       ) : !native?.localExtensions ? (
         <Text color="secondary">

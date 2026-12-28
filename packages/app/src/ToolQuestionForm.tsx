@@ -1,3 +1,4 @@
+import { FieldLabel } from "@runoza/ui";
 import { useState } from "react";
 import { Button, Card, Flex, Select, Text, TextInput } from "@gravity-ui/uikit";
 import {
@@ -116,7 +117,18 @@ export function ToolQuestionForm({
           };
           return (
             <Flex key={key} direction="column" gap="spacing-1">
-              <Text>{label}</Text>
+              <FieldLabel
+                label={label}
+                help={
+                  q.schema.required?.includes(key)
+                    ? ru
+                      ? "Это поле нужно для ответа инструменту. Проверьте получателя. Если не хотите передавать данные, выберите «Отказать»."
+                      : "This field is required to answer the tool. Check the recipient. Choose Decline if you do not want to share the information."
+                    : ru
+                      ? "Пустое поле не отправится инструменту. Проверьте подставленное значение. Не указывайте пароли или ключи доступа."
+                      : "Empty fields are omitted from the tool response. Check any prefilled value. Keep passwords and access keys out of this form."
+                }
+              />
               {options ? (
                 <Select
                   aria-label={label}

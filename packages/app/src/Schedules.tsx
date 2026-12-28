@@ -1,5 +1,4 @@
 import { ComposerModeMenu } from "./ComposerModeMenu.tsx";
-import { LoadingPanel } from "@runoza/ui";
 import { WorkComposerSteps } from "./WorkComposer.tsx";
 import { scheduleConfigSchema } from "@runoza/contracts";
 import { useForm, useStore } from "@tanstack/react-form";
@@ -21,7 +20,13 @@ import {
   TextInput,
   Checkbox,
 } from "@gravity-ui/uikit";
-import { NumericField, Field, FieldLabel } from "@runoza/ui";
+import {
+  NumericField,
+  Field,
+  FieldHelp,
+  FieldLabel,
+  LoadingPanel,
+} from "@runoza/ui";
 import type { IdentityClient } from "@runoza/api-client";
 import type {
   Conversation,
@@ -395,7 +400,7 @@ export function Schedules({
         .then(() => load())
         .catch(() => {});
   }, [selected]);
-  const label = (title: string, content: React.ReactNode, help?: string) => (
+  const label = (title: string, content: React.ReactNode, help: string) => (
     <Flex direction="column" gap="spacing-2">
       <FieldLabel label={title} help={help} />
       {content}
@@ -584,12 +589,23 @@ export function Schedules({
         </>
       ) : (
         <>
-          <TextInput
-            controlProps={{ "aria-label": s("Поиск заданий", "Search tasks") }}
-            placeholder={s("Поиск заданий…", "Search tasks…")}
-            value={query}
-            onUpdate={setQuery}
-          />
+          <Flex alignItems="center" gap="spacing-2">
+            <TextInput
+              controlProps={{
+                "aria-label": s("Поиск заданий", "Search tasks"),
+              }}
+              placeholder={s("Поиск заданий…", "Search tasks…")}
+              value={query}
+              onUpdate={setQuery}
+            />
+            <FieldHelp
+              label={s("Поиск заданий", "Search tasks")}
+              help={s(
+                "Введите часть названия. Очистите строку, чтобы увидеть все свои задания.",
+                "Enter part of a task name. Clear the box to see all your tasks.",
+              )}
+            />
+          </Flex>
           {!loaded ? (
             <LoadingPanel label={s("Загрузка заданий", "Loading tasks")} />
           ) : !tasks.length ? (
@@ -753,6 +769,11 @@ export function Schedules({
                   <Field
                     label={s("Название", "Name")}
                     inputRef={nameInput}
+                    maxLength={100}
+                    help={s(
+                      "До 100 символов. По этому названию можно найти задание. Оно же станет заголовком новых бесед с результатом.",
+                      "Use up to 100 characters. This searchable task name also becomes the title of each new result conversation.",
+                    )}
                     value={draft.name}
                     onChange={(name) => setDraft({ ...draft, name })}
                     required
@@ -761,6 +782,7 @@ export function Schedules({
                     s("Что сделать", "What to do"),
                     <TextArea
                       controlProps={{
+                        maxLength: 32000,
                         "aria-label": s(
                           "Инструкция задания",
                           "Task instructions",
@@ -771,8 +793,8 @@ export function Schedules({
                       rows={4}
                     />,
                     s(
-                      "Запрос отправится выбранной модели. История беседы и инструкции проекта сохраняют своё действие.",
-                      "The request goes to the selected model, with conversation history and project instructions.",
+                      "Опишите задачу, источники и ожидаемый результат, до 32 000 символов. Каждый запуск отправляет этот запрос с учётом выбранной беседы и проекта.",
+                      "Describe the task, sources and expected result in up to 32,000 characters. Each run sends this prompt with the selected chat and project context.",
                     ),
                   )}
                   {label(
@@ -797,6 +819,10 @@ export function Schedules({
                         }
                       }}
                     />,
+                    s(
+                      "Выберите модель и провайдера для каждого запуска. Если модель отключат, выберите другую в настройках задания.",
+                      "Choose the model and provider for each run. If the model is disabled, edit the task to select another one.",
+                    ),
                   )}
                   {label(
                     s("Инструменты", "Tools"),
@@ -807,8 +833,8 @@ export function Schedules({
                         {
                           value: "chat",
                           content: s(
-                            "Только ответ модели",
-                            "Model response only",
+                            "Без команд в рабочей области",
+                            "No workspace commands",
                           ),
                           disabled: Boolean(draft.config.desktopWorkspaceId),
                         },
@@ -820,7 +846,7 @@ export function Schedules({
                                 "Commands on the selected device",
                               )
                             : s(
-                                "Команды на сервере Runoza",
+                                "Команды на сервере Runóza",
                                 "Commands on the Runóza server",
                               ),
                         },
@@ -830,8 +856,8 @@ export function Schedules({
                       }
                     />,
                     s(
-                      "Разрешения действуют и для фоновых запусков. Способ подтверждения настраивается на следующем шаге.",
-                      "Permissions also apply to background runs. Choose the approval mode in the next step.",
+                      "По умолчанию команды выключены. Подключения MCP по HTTP остаются доступны. Если включите команды, проверьте место выполнения и подтверждения на следующем шаге.",
+                      "Workspace commands are off by default. HTTP MCP connections remain available. If you enable commands, check the location and approval mode in the next step.",
                     ),
                   )}
                   <ExtensionPicker
@@ -876,12 +902,12 @@ export function Schedules({
                     />,
                     draft.config.conversationId
                       ? s(
-                          "Задание продолжит выбранную беседу.",
-                          "The task continues the selected chat.",
+                          "Запуски продолжат эту беседу с её историей. Выбор беседы с локальной папкой включает команды на этом устройстве.",
+                          "Runs continue this chat with its history. Selecting a chat with a local folder enables commands on that device.",
                         )
                       : s(
-                          "Каждый запуск создаёт отдельную беседу.",
-                          "Each run creates a separate chat.",
+                          "Каждый запуск создаст отдельную беседу. Чтобы сохранить историю или использовать локальную папку, выберите существующую беседу.",
+                          "Each run creates a separate chat. Choose an existing chat to reuse its history or work in a local folder.",
                         ),
                   )}
 
@@ -894,8 +920,8 @@ export function Schedules({
                         <Text>
                           {draft.config.mode === "chat"
                             ? s(
-                                "Ответ модели без инструментов",
-                                "Model response without tools",
+                                "Без команд в рабочей области",
+                                "No workspace commands",
                               )
                             : draft.config.desktopWorkspaceId
                               ? (chats.find(
@@ -947,27 +973,48 @@ export function Schedules({
                         }}
                       />,
                       s(
-                        "Режим применяется ко всем запускам задания.",
-                        "This mode applies to all task runs.",
+                        "Действует для всех запусков этого задания независимо от режима беседы. Если потребуется ваше решение, задание будет ждать ответа в беседе.",
+                        "This applies to every run independently of the chat mode. If a decision is needed, the task waits for your response in the chat.",
                       ),
                     )}
-                  <Checkbox
-                    checked={draft.config.notifyOnCompletion !== false}
-                    onUpdate={(notifyOnCompletion) =>
-                      update({ notifyOnCompletion })
-                    }
-                    content={s(
-                      "Отмечать новые результаты в Runoza",
-                      "Mark new results in Runoza",
-                    )}
-                  />
+                  <Flex alignItems="center" gap="spacing-2">
+                    <Checkbox
+                      checked={draft.config.notifyOnCompletion !== false}
+                      onUpdate={(notifyOnCompletion) =>
+                        update({ notifyOnCompletion })
+                      }
+                      content={s(
+                        "Отмечать новые результаты в Runóza",
+                        "Mark new results in Runóza",
+                      )}
+                    />
+                    <FieldHelp
+                      label={s(
+                        "Отмечать новые результаты в Runóza",
+                        "Mark new results in Runóza",
+                      )}
+                      help={s(
+                        "В списке заданий появится личная отметка об успехе или ошибке. Она исчезнет при открытии истории. При отключении история сохранится.",
+                        "The task list marks new successes and failures for you until you open the history. Turning this off keeps your history.",
+                      )}
+                    />
+                  </Flex>
                 </>
               )}
               {step === 2 && (
                 <>
-                  <Text variant="subheader-2">
-                    {s("Когда запускать", "When to run")}
-                  </Text>
+                  <Flex alignItems="center" gap="spacing-2">
+                    <Text variant="subheader-2">
+                      {s("Когда запускать", "When to run")}
+                    </Text>
+                    <FieldHelp
+                      label={s("Периодичность", "Frequency")}
+                      help={s(
+                        "По умолчанию запуск только вручную. Для автоматических запусков выберите период и проверьте ближайшее время.",
+                        "Tasks start manually by default. Choose a frequency for automatic runs and check the next run time.",
+                      )}
+                    />
+                  </Flex>
                   <Select
                     aria-label={s("Периодичность", "Frequency")}
                     value={[draft.config.cadence]}
@@ -1004,6 +1051,10 @@ export function Schedules({
                           ].map((value) => ({ value, content: value }))}
                           onUpdate={(v) => update({ timezone: v[0]! })}
                         />,
+                        s(
+                          "Изначально выбран пояс устройства. Расписание сохраняет его при смене языка или поездке. При необходимости выберите другой город или UTC.",
+                          "Defaults to your device’s time zone. The schedule keeps that zone when you travel or change language. Choose another city or UTC if needed.",
+                        ),
                       )}
                       <Flex gap="spacing-3" alignItems="end" wrap="wrap">
                         {draft.config.cadence === "weekly" &&
@@ -1023,6 +1074,10 @@ export function Schedules({
                                 update({ weekday: Number(v[0]) })
                               }
                             />,
+                            s(
+                              "Задание будет запускаться раз в неделю в этот день по выбранному часовому поясу.",
+                              "Runs once a week on this day in the selected time zone.",
+                            ),
                           )}
                         {draft.config.cadence !== "hourly" &&
                           label(
@@ -1036,6 +1091,10 @@ export function Schedules({
                               }))}
                               onUpdate={(v) => update({ hour: Number(v[0]) })}
                             />,
+                            s(
+                              "Укажите час от 00 до 23 по выбранному часовому поясу. Например, для семи вечера выберите 19.",
+                              "Select 00–23 in the chosen time zone. For example, choose 19 for 7 pm.",
+                            ),
                           )}
                         {label(
                           s("Минута", "Minute"),
@@ -1048,6 +1107,10 @@ export function Schedules({
                             }))}
                             onUpdate={(v) => update({ minute: Number(v[0]) })}
                           />,
+                          s(
+                            "Минута начала от 00 до 59. При ежечасном запуске значение 15 означает 09:15, 10:15 и так далее.",
+                            "Start minute from 00 to 59. An hourly task set to 15 runs at 09:15, 10:15 and so on.",
+                          ),
                         )}
                       </Flex>
                       <Text color={previewError ? "danger" : "secondary"}>
@@ -1093,18 +1156,30 @@ export function Schedules({
                     }
                     required={false}
                     help={s(
-                      "Пусто — без ограничения. От 1 до 10000. Считает всю историю задания, включая ручные и отменённые запуски; изменение задания не обнуляет счётчик.",
-                      "Blank means unlimited. 1–10000. Counts the task's entire history, including manual and cancelled runs; editing does not reset it.",
+                      "Пусто — без лимита. Можно задать от 1 до 10 000. Учитываются и ручные, и отменённые запуски за всё время. Пропуски не считаются. Правки не сбрасывают счётчик.",
+                      "Leave blank for no limit or enter 1–10,000. Manual and cancelled runs count across the task’s lifetime. Skipped runs do not count. Editing keeps the total.",
                     )}
                   />
-                  <Checkbox
-                    checked={draft.config.stopOnFailure === true}
-                    onUpdate={(stopOnFailure) => update({ stopOnFailure })}
-                    content={s(
-                      "Остановить расписание после ошибки",
-                      "Stop the schedule after a failure",
-                    )}
-                  />
+                  <Flex alignItems="center" gap="spacing-2">
+                    <Checkbox
+                      checked={draft.config.stopOnFailure === true}
+                      onUpdate={(stopOnFailure) => update({ stopOnFailure })}
+                      content={s(
+                        "Остановить расписание после ошибки",
+                        "Stop the schedule after a failure",
+                      )}
+                    />
+                    <FieldHelp
+                      label={s(
+                        "Остановить расписание после ошибки",
+                        "Stop the schedule after a failure",
+                      )}
+                      help={s(
+                        "После ошибки расписание встанет на паузу, а ожидающие запуски отменятся. Если выключить, следующая попытка пройдёт по расписанию.",
+                        "A failure pauses the schedule and cancels pending runs. Leave off to continue at the next scheduled time.",
+                      )}
+                    />
+                  </Flex>
                   <Card view="outlined">
                     <Box padding="spacing-4">
                       <Flex direction="column" gap="spacing-2">
@@ -1123,7 +1198,10 @@ export function Schedules({
                         </Text>
                         <Text color="secondary">
                           {draft.config.mode === "chat"
-                            ? s("Только ответ модели", "Model response only")
+                            ? s(
+                                "Без команд в рабочей области",
+                                "No workspace commands",
+                              )
                             : draft.config.approvalMode === "arbiter"
                               ? s(
                                   "Инструменты с проверкой арбитра",
@@ -1131,8 +1209,8 @@ export function Schedules({
                                 )
                               : draft.config.approvalMode === "full"
                                 ? s(
-                                    "Полный доступ · без подтверждений",
-                                    "Full access · no approvals",
+                                    "Полный доступ · разрешённые действия автоматически",
+                                    "Full access · eligible actions approved automatically",
                                   )
                                 : s(
                                     "Инструменты с вашим подтверждением и точными правилами",
@@ -1175,6 +1253,10 @@ export function Schedules({
                             update({ misfire: v[0] as "once" | "skip" })
                           }
                         />,
+                        s(
+                          "При задержке более двух минут можно выполнить один пропущенный запуск или дождаться следующего. Все пропущенные интервалы подряд не повторяются.",
+                          "After a delay of over two minutes, run once on recovery or wait for the next scheduled time. Missed intervals never run back to back.",
+                        ),
                       )}
                       {label(
                         s(
@@ -1207,6 +1289,10 @@ export function Schedules({
                             update({ concurrency: v[0] as "wait" | "skip" })
                           }
                         />,
+                        s(
+                          "Можно пропустить новый запуск или оставить один в очереди до истечения времени ожидания. Остальные пересечения будут пропущены.",
+                          "Skip the new run or keep one pending until the wait limit. Further overlapping runs are skipped.",
+                        ),
                       )}
                       {label(
                         s("Устройство не в сети", "Device offline"),
@@ -1233,6 +1319,10 @@ export function Schedules({
                             update({ offline: v[0] as "wait" | "skip" })
                           }
                         />,
+                        s(
+                          "Для локальной папки выберите ожидание подключения или пропуск. Команды не переносятся на сервер.",
+                          "For a local folder, wait for the device to reconnect or skip this run. Commands never switch to the server.",
+                        ),
                       )}
                       <NumericField
                         label={s(
@@ -1257,8 +1347,8 @@ export function Schedules({
                             : undefined
                         }
                         help={s(
-                          "От 1 до 1440. Применяется к занятой беседе, лимиту запросов и офлайн-устройству.",
-                          "1–1440. Applies to a busy conversation, request capacity and offline devices.",
+                          "От 1 до 1440 минут, по умолчанию 60. Если за это время запуск не начнётся из-за занятой беседы, лимита запросов или отключённого устройства, он завершится ошибкой.",
+                          "1–1,440 minutes, default 60. If the chat, device or request capacity stays unavailable, the run fails. This only limits the wait before work starts.",
                         )}
                       />
                       <Text color="secondary">

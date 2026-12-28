@@ -72,6 +72,17 @@ func candidates(_ request: String? = nil) -> [Choice] {
   return list
 }
 
+private final class SharingHelpButton: NSButton {
+  var heading = ""
+
+  @objc func showDetails(_ sender: Any?) {
+    let details = NSAlert()
+    details.messageText = heading
+    details.informativeText = toolTip ?? ""
+    details.runModal()
+  }
+}
+
 func choose(_ ru: Bool, entries: [Choice]) -> DesktopSession? {
   let ui = NSApplication.shared
   ui.setActivationPolicy(.accessory)
@@ -107,8 +118,27 @@ func choose(_ ru: Bool, entries: [Choice]) -> DesktopSession? {
     checkboxWithTitle: ru
       ? "Визуальный доступ · снимки окон для модели"
       : "Visual access · send window images to the model", target: nil, action: nil)
-  control.frame = NSRect(x: 0, y: 48, width: 440, height: 24)
-  visual.frame = NSRect(x: 0, y: 24, width: 440, height: 24)
+  func addOption(_ option: NSButton, y: CGFloat, detail: String) {
+    option.frame = NSRect(x: 0, y: y, width: 410, height: 24)
+    let help = SharingHelpButton(frame: NSRect(x: 412, y: y, width: 24, height: 24))
+    help.bezelStyle = .helpButton
+    help.title = ""
+    help.heading = option.title
+    help.toolTip = detail
+    help.setAccessibilityLabel((ru ? "Подсказка · " : "Help · ") + option.title)
+    help.target = help
+    help.action = #selector(SharingHelpButton.showDetails(_:))
+    box.addSubview(option)
+    box.addSubview(help)
+  }
+  addOption(control, y: 48, detail:
+    ru
+    ? "Оставьте выключенным для просмотра открытых окон. Включите, чтобы агент мог нажимать кнопки, вводить текст и запускать выбранные приложения. Подтверждения зависят от режима чата."
+    : "Leave off to view open windows only. Turn on to allow clicks, typing and launching selected apps. The chat mode determines which actions require approval.")
+  addOption(visual, y: 24, detail:
+    ru
+    ? "Разрешает передавать снимки выбранных окон и распознанный текст модели и участникам чата. Нужна запись экрана в macOS. Оставьте выключенным, если достаточно описаний элементов."
+    : "Shares window images and recognized text with the model and chat participants. Requires Screen Recording in macOS. Leave off if control descriptions are sufficient.")
   let note = NSTextField(
     labelWithString: ru
       ? "В режиме «Полный доступ» действия выполняются без запроса."
@@ -116,7 +146,7 @@ func choose(_ ru: Bool, entries: [Choice]) -> DesktopSession? {
   note.textColor = .secondaryLabelColor
   note.font = .systemFont(ofSize: 11)
   note.frame = NSRect(x: 0, y: 0, width: 440, height: 20)
-  for view in [control, visual, note] as [NSView] { box.addSubview(view) }
+  box.addSubview(note)
   alert.accessoryView = box
   alert.addButton(withTitle: ru ? "Поделиться" : "Share")
   alert.addButton(withTitle: ru ? "Отмена" : "Cancel")

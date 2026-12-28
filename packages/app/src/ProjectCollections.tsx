@@ -1,14 +1,7 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  Alert,
-  Button,
-  Dialog,
-  Flex,
-  Select,
-  Text,
-  TextInput,
-} from "@gravity-ui/uikit";
+import { Alert, Button, Dialog, Flex, Select, Text } from "@gravity-ui/uikit";
+import { Field, FieldLabel } from "@runoza/ui";
 import type { IdentityClient } from "@runoza/api-client";
 import type { FileView } from "@runoza/contracts";
 type Collection = { id: string; name: string; fileIds: string[] };
@@ -144,15 +137,25 @@ export function ProjectCollections({
           {draft &&
             (!remove ? (
               <Flex direction="column" gap="spacing-3">
-                <label>
-                  {ru ? "Название" : "Name"}
-                  <TextInput
-                    value={draft.name}
-                    onUpdate={(name) => setDraft({ ...draft, name })}
-                    controlProps={{ maxLength: 120 }}
-                  />
-                </label>
-                <Text>{ru ? "Файлы коллекции" : "Collection files"}</Text>
+                <Field
+                  label={ru ? "Название" : "Name"}
+                  help={
+                    ru
+                      ? "Выберите уникальное для проекта название, например «Договоры 2026». Участники увидят его при выборе области поиска."
+                      : "Use a name unique to this project, such as Contracts 2026. Members will see it when choosing where to search."
+                  }
+                  value={draft.name}
+                  onChange={(name) => setDraft({ ...draft, name })}
+                  maxLength={120}
+                />
+                <FieldLabel
+                  label={ru ? "Файлы коллекции" : "Collection files"}
+                  help={
+                    ru
+                      ? "Выберите файлы TXT, MD или PDF. Пустую коллекцию можно заполнить позже. Удаление файла из подборки оставит его в проекте."
+                      : "Choose TXT, MD or PDF files or leave the collection empty for now. Removing a file from the selection keeps it in the project."
+                  }
+                />
                 <Select
                   aria-label={ru ? "Файлы коллекции" : "Collection files"}
                   multiple

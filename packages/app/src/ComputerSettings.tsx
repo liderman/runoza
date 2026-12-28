@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { Display, LayoutHeaderCursor } from "@gravity-ui/icons";
 import { Alert, Button, Flex, Icon, Label, Text } from "@gravity-ui/uikit";
-import { Panel } from "@runoza/ui";
+import { FieldHelp, Panel } from "@runoza/ui";
+import { accessHelp } from "./access-help.ts";
 import type { DesktopBridge } from "@runoza/platform";
 
 type Permission = "accessibility" | "screen";
@@ -90,6 +91,7 @@ export function ComputerSettings({
             >
               <Flex alignItems="center" wrap="wrap" gap="spacing-2">
                 <Text variant="subheader-2">{title}</Text>
+                <FieldHelp label={title} help={accessHelp[locale][kind]} />
                 <Label
                   theme={
                     !status ? "unknown" : status[kind] ? "success" : "warning"

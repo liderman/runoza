@@ -157,20 +157,31 @@ const visible = features
       <section class="wrap highlights">
         {!catalog && <h2>{t.intro}</h2>}
         {catalog && (
-          <div class="filters" role="group" aria-label={t.features} hidden>
-            {Object.entries(t.filters).map(([id, name]) => (
-              <button
-                data-topics={id}
-                aria-pressed={id === "all" ? "true" : "false"}
-              >
-                {name}
-              </button>
-            ))}
+          <div class="feature-controls" hidden>
+            <input
+              type="search"
+              class="feature-search"
+              placeholder={t.featureSearch}
+              aria-label={t.featureSearch}
+            />
+            <div class="filters" role="group" aria-label={t.features}>
+              {Object.entries(t.filters).map(([id, name]) => (
+                <button
+                  data-topics={id}
+                  aria-pressed={id === "all" ? "true" : "false"}
+                >
+                  {name}
+                </button>
+              ))}
+            </div>
+            <p role="status" hidden>
+              {t.noFeatures}
+            </p>
           </div>
         )}
         <div class="grid">
-          {visible.map(({ icon: Icon, doc, topics, copy, screen }) => (
-            <article class="feature" data-topic={topics.join(" ")}>
+          {visible.map(({ id, icon: Icon, doc, topics, copy, screen }) => (
+            <article class="feature" id={id} data-topic={topics.join(" ")}>
               <div class="explanation">
                 <Icon class="feature-icon" size={27} stroke-width={1.6} />
                 <h3>{copy.title}</h3>
@@ -220,26 +231,54 @@ const visible = features
       </a>
     </footer>
     <script>
-      const filters = document.querySelector<HTMLElement>(".filters");
-      if (filters) {
-        const choices = filters.querySelectorAll("button");
-        const cards = document.querySelectorAll<HTMLElement>(".feature");
+      const controls = document.querySelector<HTMLElement>(".feature-controls");
+      if (controls) {
+        const choices = controls.querySelectorAll("button");
+        const search = controls.querySelector<HTMLInputElement>("input")!;
+        const empty = controls.querySelector<HTMLElement>('[role="status"]')!;
+        const normalize = (text: string) =>
+          text.toLowerCase().replaceAll("ё", "е");
+        const entries = Array.from(
+          document.querySelectorAll<HTMLElement>(".feature"),
+          (card) => ({
+            card,
+            topics: card.dataset.topic!.split(" "),
+            text: normalize(
+              [
+                card.id,
+                ...Array.from(
+                  card.querySelectorAll("h3,p"),
+                  (el) => el.textContent,
+                ),
+              ].join(" "),
+            ),
+          }),
+        );
+        let topic = "all";
+        function update() {
+          const words = normalize(search.value.trim()).split(/\s+/);
+          let found = false;
+          for (const { card, topics, text } of entries) {
+            card.hidden =
+              (topic !== "all" && !topics.includes(topic)) ||
+              !words.every((word) => text.includes(word));
+            if (!card.hidden) found = true;
+          }
+          empty.hidden = found;
+        }
         choices.forEach(
           (button) =>
             (button.onclick = () => {
-              const topics = button.dataset.topics;
+              topic = button.dataset.topics!;
               choices.forEach((item) =>
                 item.setAttribute("aria-pressed", String(item === button)),
               );
-              cards.forEach(
-                (card) =>
-                  (card.hidden =
-                    topics !== "all" &&
-                    !card.dataset.topic!.split(" ").includes(topics!)),
-              );
+              update();
             }),
         );
-        filters.hidden = false;
+        search.oninput = update;
+        controls.hidden = false;
+        update();
       }
       const toggle = document.querySelector<HTMLButtonElement>(".toggle")!;
       const lang = document.querySelector("details")!;

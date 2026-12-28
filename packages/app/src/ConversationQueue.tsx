@@ -1,3 +1,4 @@
+import { FieldLabel } from "@runoza/ui";
 import { useEffect, useRef, useState } from "react";
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -475,6 +476,18 @@ export function ConversationQueuePanel({
                     )}
                     {editing?.item.id === item.id && (
                       <Flex direction="column" gap="spacing-2">
+                        <FieldLabel
+                          label={
+                            ru
+                              ? "Текст следующего запроса"
+                              : "Next request text"
+                          }
+                          help={
+                            ru
+                              ? "Исправьте текст до запуска. «Сохранить и перепроверить» оставит прежние параметры. Чтобы использовать выбранную сейчас модель, сохраните с настройками композера."
+                              : "Edit before the run starts. Save and revalidate keeps the original settings. To use the currently selected model, save with composer settings."
+                          }
+                        />
                         <TextArea
                           value={editing.content}
                           onUpdate={(content) =>

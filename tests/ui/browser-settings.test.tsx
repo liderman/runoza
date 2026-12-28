@@ -2,6 +2,7 @@ import { test, expect, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ThemeProvider } from "@gravity-ui/uikit";
+import { FormLocaleContext } from "@runoza/ui";
 import type { IdentityClient } from "@runoza/api-client";
 import { BrowserSettingsPanel } from "../../packages/app/src/BrowserSettingsPanel.tsx";
 import { NavigationGuard } from "../../packages/app/src/NavigationGuard.tsx";
@@ -28,12 +29,14 @@ for (const locale of ["ru", "en"] as const)
           .mockResolvedValueOnce({ captchaBypassEnabled: true, captchaModel });
         render(
           <ThemeProvider theme={theme}>
-            <NavigationGuard>
-              <BrowserSettingsPanel
-                api={{ request } as unknown as IdentityClient}
-                locale={locale}
-              />
-            </NavigationGuard>
+            <FormLocaleContext.Provider value={locale}>
+              <NavigationGuard>
+                <BrowserSettingsPanel
+                  api={{ request } as unknown as IdentityClient}
+                  locale={locale}
+                />
+              </NavigationGuard>
+            </FormLocaleContext.Provider>
           </ThemeProvider>,
         );
         const button = (name: string) => screen.findByRole("button", { name });
@@ -43,6 +46,18 @@ for (const locale of ["ru", "en"] as const)
         const save = await button(ru ? "Сохранить" : "Save");
         expect(save.hasAttribute("disabled")).toBe(true);
         expect(toggle.textContent).not.toMatch(/макет|preview/i);
+        const help = await button(
+          ru ? "Подсказка для «Обход CAPTCHA»" : "Help for CAPTCHA bypass",
+        );
+        await user.hover(help);
+        await screen.findByText(
+          ru
+            ? /Пользователь может изменить выбор во вкладке/
+            : /Users can change this per tab/,
+        );
+        await user.unhover(help);
+        expect((toggle as HTMLInputElement).checked).toBe(false);
+        expect(save.hasAttribute("disabled")).toBe(true);
         await user.click(
           screen.getByLabelText(ru ? "Модель для CAPTCHA" : "CAPTCHA model"),
         );

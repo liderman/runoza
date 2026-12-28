@@ -1,3 +1,4 @@
+import { FieldLabel, FieldHelp } from "@runoza/ui";
 import { useState, useRef } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -341,7 +342,14 @@ export function RunPlanPanel({
                 </Button>
               </>
             )}
-            <Text>{ru ? "Задача" : "Task"}</Text>
+            <FieldLabel
+              label={ru ? "Задача" : "Task"}
+              help={
+                ru
+                  ? "Опишите ожидаемый результат и ограничения. Сохранение обновляет план. Для начала работы подтвердите план отдельно."
+                  : "Describe the expected result and constraints. Saving updates the plan. Approve the plan separately to start work."
+              }
+            />
             <TextArea
               value={editing?.summary ?? ""}
               controlProps={{
@@ -353,33 +361,65 @@ export function RunPlanPanel({
             />
             {editing?.steps.map((s, i) => (
               <Flex direction="column" gap="spacing-1" key={s.id}>
-                <TextInput
-                  label={(ru ? "Шаг " : "Step ") + (i + 1)}
-                  value={s.title}
-                  controlProps={{ maxLength: 500 }}
-                  disabled={saving}
-                  onUpdate={(title) => change(i, { title })}
-                />
-                <Select
-                  aria-label={(ru ? "Статус шага " : "Step status ") + (i + 1)}
-                  value={[s.status]}
-                  options={Object.entries(labels).map(([value, content]) => ({
-                    value,
-                    content,
-                  }))}
-                  disabled={saving}
-                  onUpdate={(v) =>
-                    change(i, { status: v[0] as PlanStep["status"] })
-                  }
-                />
-                {s.status === "blocked" && (
+                <Flex gap="spacing-2" alignItems="center">
                   <TextInput
-                    label={ru ? "Причина блокировки" : "Blocker"}
-                    value={s.reason ?? ""}
-                    controlProps={{ maxLength: 1000 }}
+                    label={(ru ? "Шаг " : "Step ") + (i + 1)}
+                    value={s.title}
+                    controlProps={{ maxLength: 500 }}
                     disabled={saving}
-                    onUpdate={(reason) => change(i, { reason })}
+                    onUpdate={(title) => change(i, { title })}
                   />
+                  <FieldHelp
+                    label={(ru ? "Шаг " : "Step ") + (i + 1)}
+                    help={
+                      ru
+                        ? "Запишите одно конкретное действие. В плане нужен хотя бы один шаг, максимум — 20."
+                        : "Enter one concrete action. A plan needs between 1 and 20 steps."
+                    }
+                  />
+                </Flex>
+                <Flex gap="spacing-2" alignItems="center">
+                  <Select
+                    aria-label={
+                      (ru ? "Статус шага " : "Step status ") + (i + 1)
+                    }
+                    value={[s.status]}
+                    options={Object.entries(labels).map(([value, content]) => ({
+                      value,
+                      content,
+                    }))}
+                    disabled={saving}
+                    onUpdate={(v) =>
+                      change(i, { status: v[0] as PlanStep["status"] })
+                    }
+                  />
+                  <FieldHelp
+                    label={(ru ? "Статус шага " : "Step status ") + (i + 1)}
+                    help={
+                      ru
+                        ? "Оставьте будущие шаги запланированными. В работе может быть только один шаг. Для заблокированного шага укажите причину."
+                        : "Keep future steps pending. Only one step can be in progress. A blocked step requires a reason."
+                    }
+                  />
+                </Flex>
+                {s.status === "blocked" && (
+                  <Flex gap="spacing-2" alignItems="center">
+                    <TextInput
+                      label={ru ? "Причина блокировки" : "Blocker"}
+                      value={s.reason ?? ""}
+                      controlProps={{ maxLength: 1000 }}
+                      disabled={saving}
+                      onUpdate={(reason) => change(i, { reason })}
+                    />
+                    <FieldHelp
+                      label={ru ? "Причина блокировки" : "Blocker"}
+                      help={
+                        ru
+                          ? "Укажите, чего не хватает для продолжения, например доступа к файлу. Без причины заблокированный шаг не сохранится."
+                          : "Describe what is missing, such as file access. A blocked step cannot be saved without a reason."
+                      }
+                    />
+                  </Flex>
                 )}
                 <Button
                   view="flat"

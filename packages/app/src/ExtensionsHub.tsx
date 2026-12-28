@@ -1,3 +1,4 @@
+import { extensionHelp } from "./extension-help.ts";
 import { useQueryClient } from "@tanstack/react-query";
 import { skillDiff } from "./skill-diff.ts";
 import { SkillLibrary } from "./SkillLibrary.tsx";
@@ -20,7 +21,7 @@ import {
   TextArea,
   TextInput,
 } from "@gravity-ui/uikit";
-import { Field, FieldLabel } from "@runoza/ui";
+import { Field, FieldLabel, FieldHelp } from "@runoza/ui";
 import type { IdentityClient } from "@runoza/api-client";
 import type { ProjectView } from "@runoza/contracts";
 import { useDirtyGuard, useNavigationGuard } from "./NavigationGuard.tsx";
@@ -79,6 +80,7 @@ export function ExtensionsHub({
   admin: boolean;
   publisher?: boolean;
 }) {
+  const h = extensionHelp(locale);
   const cache = useQueryClient();
   const ru = locale === "ru",
     s = (ruText: string, en: string) => (ru ? ruText : en),
@@ -263,15 +265,21 @@ export function ExtensionsHub({
       </TabProvider>
       {!skill && !mcp && !credential && err}
       {tab !== "catalog" && tab !== "library" && (
-        <TextInput
-          value={query}
-          onUpdate={setQuery}
-          hasClear
-          placeholder={s("Поиск расширений…", "Search extensions…")}
-          controlProps={{
-            "aria-label": s("Поиск расширений", "Search extensions"),
-          }}
-        />
+        <Flex alignItems="center" gap="spacing-2">
+          <TextInput
+            value={query}
+            onUpdate={setQuery}
+            hasClear
+            placeholder={s("Поиск расширений…", "Search extensions…")}
+            controlProps={{
+              "aria-label": s("Поиск расширений", "Search extensions"),
+            }}
+          />
+          <FieldHelp
+            label={s("Поиск расширений", "Search extensions")}
+            help={h(tab === "mcp" ? "searchMcp" : "searchSkills")}
+          />
+        </Flex>
       )}
       {tab === "library" ? (
         <SkillLibrary api={api} locale={locale} />
@@ -362,8 +370,8 @@ export function ExtensionsHub({
         <Flex direction="column" gap="spacing-3">
           <Text color="secondary">
             {s(
-              "Администратор настраивает подключения и разрешённые инструменты. Ключ доступа — личный для каждого пользователя. Каждый вызов требует подтверждения в беседе.",
-              "Administrators configure connections and allowed tools. Credentials belong to each user. Every call requires approval in the conversation.",
+              "Владелец или администратор выбирает разрешённые инструменты. Ключ доступа у каждого свой. Порядок подтверждения вызовов зависит от режима и правил доступа.",
+              "The owner or an administrator chooses which tools to allow. Each user supplies their own credentials. Calls follow the current approval mode and access rules.",
             )}
           </Text>
           {!connections.length && (
@@ -535,6 +543,7 @@ export function ExtensionsHub({
                 <>
                   <Field
                     label={s("Название", "Name")}
+                    help={h("name")}
                     value={skill.name}
                     maxLength={100}
                     onChange={(name) => setSkill({ ...skill, name })}
@@ -542,13 +551,17 @@ export function ExtensionsHub({
                   <Field
                     label={s("Описание", "Description")}
                     required={false}
+                    help={h("skillDescription")}
                     value={skill.description}
                     maxLength={500}
                     onChange={(description) =>
                       setSkill({ ...skill, description })
                     }
                   />
-                  <FieldLabel label={s("Кому доступен", "Who can use it")} />
+                  <FieldLabel
+                    label={s("Кому доступен", "Who can use it")}
+                    help={h("visibility")}
+                  />
                   <Select
                     aria-label={s("Кому доступен", "Who can use it")}
                     value={[skill.visibility]}
@@ -569,24 +582,29 @@ export function ExtensionsHub({
                     ]}
                   />
                   {skill.visibility === "project" && (
-                    <Select
-                      aria-label={s("Проект", "Project")}
-                      placeholder={s("Выберите проект", "Select a project")}
-                      value={skill.projectId ? [skill.projectId] : []}
-                      onUpdate={(v) => setSkill({ ...skill, projectId: v[0]! })}
-                      options={projects
-                        .filter((p) => p.role !== "viewer")
-                        .map((p) => ({ value: p.id, content: p.name }))}
-                    />
+                    <Flex direction="column" gap="spacing-2" minWidth="0">
+                      <FieldLabel
+                        label={s("Проект", "Project")}
+                        help={h("project")}
+                      />
+                      <Select
+                        aria-label={s("Проект", "Project")}
+                        placeholder={s("Выберите проект", "Select a project")}
+                        value={skill.projectId ? [skill.projectId] : []}
+                        onUpdate={(v) =>
+                          setSkill({ ...skill, projectId: v[0]! })
+                        }
+                        options={projects
+                          .filter((p) => p.role !== "viewer")
+                          .map((p) => ({ value: p.id, content: p.name }))}
+                      />
+                    </Flex>
                   )}
                 </>
               )}
               <FieldLabel
                 label={s("Инструкции", "Instructions")}
-                help={s(
-                  "Текст добавляется к инструкциям модели при выборе этой версии в чате. Скилл сам по себе не устанавливает и не запускает программы. Старые версии сохраняются.",
-                  "This text is added to model instructions when the version is selected in chat. Skills do not install or run programs by themselves. Older versions are preserved.",
-                )}
+                help={h("instructions")}
               />
               <TextArea
                 minRows={10}
@@ -647,23 +665,38 @@ export function ExtensionsHub({
         <Dialog.Body>
           <Flex direction="column" gap="spacing-4">
             {err}
-            <Select
-              aria-label={s("Версия скилла", "Skill version")}
-              value={[version]}
-              onUpdate={(v) => setVersion(v[0]!)}
-              options={
-                view?.versions.map((v) => ({
-                  value: v.id,
-                  content: "v" + v.version,
-                })) ?? []
-              }
-            />
-            <Checkbox checked={compare} onUpdate={setCompare}>
-              {s(
-                "Сравнить с предыдущей версией",
-                "Compare with previous version",
-              )}
-            </Checkbox>
+            <Flex direction="column" gap="spacing-2" minWidth="0">
+              <FieldLabel
+                label={s("Версия скилла", "Skill version")}
+                help={h("version")}
+              />
+              <Select
+                aria-label={s("Версия скилла", "Skill version")}
+                value={[version]}
+                onUpdate={(v) => setVersion(v[0]!)}
+                options={
+                  view?.versions.map((v) => ({
+                    value: v.id,
+                    content: "v" + v.version,
+                  })) ?? []
+                }
+              />
+            </Flex>
+            <Flex alignItems="center" gap="spacing-2">
+              <Checkbox checked={compare} onUpdate={setCompare}>
+                {s(
+                  "Сравнить с предыдущей версией",
+                  "Compare with previous version",
+                )}
+              </Checkbox>
+              <FieldHelp
+                label={s(
+                  "Сравнить с предыдущей версией",
+                  "Compare with previous version",
+                )}
+                help={h("compare")}
+              />
+            </Flex>
             <pre className="skill-preview">
               {compare && previousContent !== null && versionContent !== null
                 ? skillDiff(previousContent, versionContent).map((line, i) => (
@@ -741,7 +774,10 @@ export function ExtensionsHub({
               {err}
               {!mcp.id && (
                 <>
-                  <FieldLabel label={s("Кому доступно", "Who can use it")} />
+                  <FieldLabel
+                    label={s("Кому доступно", "Who can use it")}
+                    help={h("mcpVisibility")}
+                  />
                   <Select
                     aria-label={s("Область MCP", "MCP scope")}
                     value={[mcp.visibility]}
@@ -772,67 +808,78 @@ export function ExtensionsHub({
                     ]}
                   />
                   {mcp.visibility === "project" && (
-                    <Select
-                      aria-label={s("Проект для MCP", "MCP project")}
-                      value={mcp.projectId ? [mcp.projectId] : []}
-                      onUpdate={(v) =>
-                        setMcp({ ...mcp, projectId: v[0] ?? "" })
-                      }
-                      options={projects
-                        .filter((p) => p.role !== "viewer")
-                        .map((p) => ({ value: p.id, content: p.name }))}
-                    />
+                    <Flex direction="column" gap="spacing-2" minWidth="0">
+                      <FieldLabel
+                        label={s("Проект для MCP", "MCP project")}
+                        help={h("project")}
+                      />
+                      <Select
+                        aria-label={s("Проект для MCP", "MCP project")}
+                        value={mcp.projectId ? [mcp.projectId] : []}
+                        onUpdate={(v) =>
+                          setMcp({ ...mcp, projectId: v[0] ?? "" })
+                        }
+                        options={projects
+                          .filter((p) => p.role !== "viewer")
+                          .map((p) => ({ value: p.id, content: p.name }))}
+                      />
+                    </Flex>
                   )}
                 </>
               )}
 
               <Field
                 label={s("Название", "Name")}
+                help={h("mcpName")}
                 value={mcp.name}
                 maxLength={100}
                 onChange={(name) => setMcp({ ...mcp, name })}
               />
-              <Select
-                aria-label={s("Транспорт", "Transport")}
-                value={[mcp.transport]}
-                onUpdate={(v) =>
-                  setMcp({
-                    ...mcp,
-                    transport: v[0] as "http" | "stdio",
-                    endpoint: "",
-                    command: "",
-                  })
-                }
-                options={[
-                  { value: "http", content: "Streamable HTTP" },
-                  {
-                    value: "stdio",
-                    content: s(
-                      "stdio · в рабочей области",
-                      "stdio · in workspace",
-                    ),
-                  },
-                ]}
-              />
+              <Flex direction="column" gap="spacing-2" minWidth="0">
+                <FieldLabel
+                  label={s("Транспорт", "Transport")}
+                  help={h("transport")}
+                />
+                <Select
+                  aria-label={s("Транспорт", "Transport")}
+                  value={[mcp.transport]}
+                  onUpdate={(v) =>
+                    setMcp({
+                      ...mcp,
+                      transport: v[0] as "http" | "stdio",
+                      endpoint: "",
+                      command: "",
+                    })
+                  }
+                  options={[
+                    { value: "http", content: "Streamable HTTP" },
+                    {
+                      value: "stdio",
+                      content: s(
+                        "stdio · в рабочей области",
+                        "stdio · in workspace",
+                      ),
+                    },
+                  ]}
+                />
+              </Flex>
               {mcp.transport === "http" ? (
                 <Field
                   label={s("Адрес MCP", "MCP endpoint")}
+                  maxLength={2000}
                   value={mcp.endpoint}
                   onChange={(endpoint) => setMcp({ ...mcp, endpoint })}
                   placeholder="https://example.com/mcp"
                   help={s(
-                    "Публичный HTTPS-адрес без ключа в URL. Локальные адреса разрешает администратор в Администрирование → MCP. Перенаправления запрещены.",
-                    "Public HTTPS endpoint without credentials in the URL. Internal origins require administrator approval in Administration → MCP. Redirects are denied.",
+                    "Укажите конечный HTTPS-адрес без параметров, ключей и перенаправлений. Для локальной сети, HTTP или нестандартного порта нужно разрешение в разделе «Администрирование → MCP».",
+                    "Enter the final HTTPS endpoint without query parameters, credentials or redirects. Internal addresses, HTTP or other ports require approval under Administration → MCP.",
                   )}
                 />
               ) : (
                 <>
                   <FieldLabel
                     label={s("Команда и аргументы", "Command and arguments")}
-                    help={s(
-                      "Каждый аргумент с новой строки. Запускается только в выбранной рабочей области после подтверждения. Нужен Python 3. Программу устанавливают в среде заранее; автоматической установки нет.",
-                      "One argument per line. Runs only in the selected workspace after approval. Python 3 is required. Install the program in the environment beforehand; there is no automatic installation.",
-                    )}
+                    help={h("command")}
                   />
                   <TextArea
                     minRows={4}
@@ -849,10 +896,7 @@ export function ExtensionsHub({
               )}
               <FieldLabel
                 label={s("Разрешённые инструменты", "Allowed tools")}
-                help={s(
-                  "Точные имена, каждое с новой строки. Пустой список запрещает все вызовы. Обнаружение списка не включает инструменты автоматически.",
-                  "Exact names, one per line. Empty means no tools are allowed. Discovery does not enable tools automatically.",
-                )}
+                help={h("allowed")}
               />
               {discovered.length ? (
                 <Select
@@ -890,49 +934,73 @@ export function ExtensionsHub({
               )}
               {mcp.id && mcp.transport === "http" && (
                 <>
-                  <Button
-                    disabled={busy}
-                    onClick={() =>
-                      void act(async () => {
-                        const result = await api.request<{
-                          tools: { name: string }[];
-                        }>("/mcp/" + mcp.id + "/discover", "POST");
-                        setDiscovered(result.tools.map((t) => t.name));
-                      })
-                    }
-                  >
-                    {s(
-                      "Получить список с моим ключом",
-                      "Discover using my key",
-                    )}
-                  </Button>
+                  <Flex gap="spacing-2" alignItems="center">
+                    <Button
+                      disabled={busy}
+                      onClick={() =>
+                        void act(async () => {
+                          const result = await api.request<{
+                            tools: { name: string }[];
+                          }>("/mcp/" + mcp.id + "/discover", "POST");
+                          setDiscovered(result.tools.map((t) => t.name));
+                        })
+                      }
+                    >
+                      {s(
+                        "Получить список с моим ключом",
+                        "Discover using my key",
+                      )}
+                    </Button>
+                    <FieldHelp
+                      label={s(
+                        "Получить список с моим ключом",
+                        "Discover using my key",
+                      )}
+                      help={h("discover")}
+                    />
+                  </Flex>
                   {discovered.length > 0 && (
                     <Flex direction="column" gap="spacing-2">
                       <Text color="secondary">{discovered.join(", ")}</Text>
-                      <Button
-                        onClick={() =>
-                          setMcp({ ...mcp, tools: discovered.join("\n") })
-                        }
-                      >
-                        {s(
-                          "Разрешить все найденные инструменты",
-                          "Allow all discovered tools",
-                        )}
-                      </Button>
+                      <Flex gap="spacing-2" alignItems="center">
+                        <Button
+                          onClick={() =>
+                            setMcp({ ...mcp, tools: discovered.join("\n") })
+                          }
+                        >
+                          {s(
+                            "Разрешить все найденные инструменты",
+                            "Allow all discovered tools",
+                          )}
+                        </Button>
+                        <FieldHelp
+                          label={s(
+                            "Разрешить все найденные инструменты",
+                            "Allow all discovered tools",
+                          )}
+                          help={h("allowAll")}
+                        />
+                      </Flex>
                     </Flex>
                   )}
                 </>
               )}
-              <Checkbox
-                checked={mcp.enabled}
-                onUpdate={(enabled) => setMcp({ ...mcp, enabled })}
-              >
-                {s("Доступно для выбора в чате", "Available in chat")}
-              </Checkbox>
+              <Flex alignItems="center" gap="spacing-2">
+                <Checkbox
+                  checked={mcp.enabled}
+                  onUpdate={(enabled) => setMcp({ ...mcp, enabled })}
+                >
+                  {s("Доступно для выбора в чате", "Available in chat")}
+                </Checkbox>
+                <FieldHelp
+                  label={s("Доступно для выбора в чате", "Available in chat")}
+                  help={h("available")}
+                />
+              </Flex>
               <Text color="secondary">
                 {s(
-                  "Смена адреса или команды требует повторной привязки ключей. Переименование и отключение сохраняют ключи. Сохранение не запускает программы.",
-                  "Changing endpoint or command requires reauthorizing credentials. Renaming or disabling preserves them. Saving does not execute programs.",
+                  "Смена транспорта, адреса или команды удалит ключи и привязки OAuth всех пользователей этого подключения. Переименование и отключение сохраняют их. Сохранение не запускает программы.",
+                  "Changing the transport, endpoint or command removes keys and OAuth credentials for everyone using this connection. Renaming or disabling preserves them. Saving does not run programs.",
                 )}
               </Text>
             </Flex>
@@ -1012,6 +1080,8 @@ export function ExtensionsHub({
               label="Bearer token"
               required={false}
               type="password"
+              help={h("bearer")}
+              maxLength={8000}
               value={token}
               onChange={setToken}
             />

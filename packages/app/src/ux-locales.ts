@@ -5,6 +5,10 @@ const en = {
   closeMenu: "Close navigation",
   workspace: "Workspace",
   settings: "Settings",
+  languageHelp:
+    "Switch between English and Russian. This changes interface labels immediately and keeps messages in their original language.",
+  themeHelp:
+    "Switch between light and dark. This device remembers the choice. Other users’ settings stay unchanged.",
   accountHint: "Profile, sign-in methods and active sessions.",
   adminHint: "Manage people, access and organization settings.",
   providersHint:
@@ -17,12 +21,13 @@ const en = {
     "Enter a key from your provider. It is stored encrypted on the Runóza server.",
   keyKeep:
     "Leave blank to keep the saved key. Enter a new key only to replace it.",
-  keyLocal: "Optional if your local server does not require authentication.",
+  keyLocal:
+    "Enter a key or select the option below for a server without authentication.",
   keyChanged:
     "The address has changed. Re-enter a key for this server, or explicitly select “No authentication”. The old key will not be sent to a new address.",
   noAuth: "This server does not require authentication",
   endpointHelp:
-    "The server address including /v1. Requests are sent from the Runóza server, not from your browser. For a service on the Docker host, use host.docker.internal.",
+    "Enter the API base URL, usually ending in /v1, without /chat/completions. It must be reachable from the Runóza server. For services on a Docker Desktop host, try host.docker.internal.",
   modelsHelp:
     "One model ID per line. Only these models appear in chat. You can retrieve IDs from a saved connection or enter them manually.",
   modelsInvalid: "Use at most 100 model IDs, each up to 200 characters.",
@@ -91,12 +96,8 @@ const en = {
     "Exports available conversations and metadata. File contents are downloaded separately.",
   oidcHelp:
     "Connect an OpenID Connect identity provider to let people sign in through your organization.",
-  issuerHelp:
-    "The issuer URL from your identity provider, not its sign-in page. Runóza uses it to discover the SSO configuration.",
   clientIdHelp:
     "The application client ID registered with your identity provider.",
-  clientSecretHelp:
-    "Leave blank to keep the saved secret. A new public client may not need a secret.",
   flagsHelp: "Controls feature availability across the organization.",
   notAvailable: "Not available yet",
   choose: "Choose",
@@ -118,6 +119,10 @@ const ru: Record<keyof typeof en, string> = {
   closeMenu: "Закрыть меню",
   workspace: "Рабочее пространство",
   settings: "Настройки",
+  languageHelp:
+    "Переключает интерфейс между русским и английским. Подписи изменятся сразу. Сообщения останутся на исходном языке.",
+  themeHelp:
+    "Переключает светлую и тёмную тему. Выбор запомнится на этом устройстве. У других пользователей оформление не изменится.",
   accountHint: "Профиль, способы входа и активные сессии.",
   adminHint: "Пользователи, права доступа и настройки организации.",
   providersHint:
@@ -129,12 +134,13 @@ const ru: Record<keyof typeof en, string> = {
     "Введите ключ из кабинета провайдера. Он хранится на сервере Runóza в зашифрованном виде.",
   keyKeep:
     "Оставьте пустым, чтобы сохранить текущий ключ. Введите новый только для замены.",
-  keyLocal: "Необязательно, если ваш локальный сервер не требует авторизации.",
+  keyLocal:
+    "Введите ключ или отметьте ниже, что сервер работает без авторизации.",
   keyChanged:
     "Адрес изменён. Введите ключ для нового сервера или явно выберите «Без авторизации». Старый ключ не будет отправлен на новый адрес.",
   noAuth: "Этот сервер работает без авторизации",
   endpointHelp:
-    "Адрес сервера, включая /v1. Запросы отправляет сервер Runóza, а не браузер. Для сервиса на хосте Docker используйте host.docker.internal.",
+    "Укажите базовый адрес API, обычно с /v1, без /chat/completions. Он должен открываться с сервера Runóza. Для сервиса на хосте Docker Desktop подойдёт host.docker.internal.",
   modelsHelp:
     "По одному ID модели на строку. Только эти модели появятся в чате. ID можно получить из сохранённого подключения или ввести вручную.",
   modelsInvalid: "Не более 100 моделей, до 200 символов в каждом ID.",
@@ -203,12 +209,8 @@ const ru: Record<keyof typeof en, string> = {
     "Экспортирует доступные беседы и метаданные. Содержимое файлов скачивается отдельно.",
   oidcHelp:
     "Подключите OpenID Connect, чтобы пользователи могли входить через учётную запись организации.",
-  issuerHelp:
-    "Адрес издателя (issuer) из настроек провайдера идентификации, а не страница входа. Runóza получает по нему конфигурацию SSO.",
   clientIdHelp:
     "Идентификатор приложения, зарегистрированного у провайдера идентификации.",
-  clientSecretHelp:
-    "Оставьте пустым, чтобы сохранить прежний секрет. Для нового публичного клиента секрет может не требоваться.",
   flagsHelp: "Управляет доступностью функций в организации.",
   notAvailable: "Пока недоступно",
   choose: "Выбрать",

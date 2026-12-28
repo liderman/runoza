@@ -631,6 +631,25 @@ h3 {
 .feature a:hover span {
   text-decoration: underline;
 }
+.feature-controls {
+  display: grid;
+  justify-items: center;
+  gap: 20px;
+}
+.feature-search {
+  width: min(100%, 32rem);
+  min-width: 0;
+  padding: 14px 18px;
+  border: 1px solid #acc6bd;
+  border-radius: 12px;
+  color: var(--ink);
+  background: white;
+  font: inherit;
+}
+.feature-search:focus-visible {
+  outline: 2px solid var(--teal);
+  outline-offset: 3px;
+}
 .filters {
   display: flex;
   gap: 6px;

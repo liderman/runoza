@@ -59,11 +59,10 @@ import {
   Select,
   Checkbox,
   Switch,
-  HelpMark,
-  Box,
   Dialog,
 } from "@gravity-ui/uikit";
-import { Field, Panel } from "@runoza/ui";
+import { Field, FieldLabel, FieldHelp, Panel } from "@runoza/ui";
+import { accessHelp, featureHelp } from "./access-help.ts";
 import type { PlatformAdapter } from "@runoza/platform";
 import { IdentityApiError, type IdentityClient } from "@runoza/api-client";
 import type { SessionView, Conversation, ProjectView } from "@runoza/contracts";
@@ -418,7 +417,8 @@ function RunozaAppContent({
       });
   };
   const ct = chatText(locale),
-    u = uxText(locale);
+    u = uxText(locale),
+    h = accessHelp[locale];
   const t = translator(locale),
     admin = Boolean(
       session &&
@@ -565,7 +565,7 @@ function RunozaAppContent({
               <Text color="secondary">{t("tagline")}</Text>
             </div>
           </div>
-          <Flex gap="spacing-2">
+          <Flex gap="spacing-2" alignItems="center" wrap="wrap">
             <Button
               onClick={() =>
                 void run(async () => {
@@ -580,11 +580,13 @@ function RunozaAppContent({
             >
               EN / RU
             </Button>
+            <FieldHelp label="English / Русский" help={u("languageHelp")} />
             <Button
               onClick={() => setTheme(theme === "light" ? "dark" : "light")}
             >
               {t("theme")}
             </Button>
+            <FieldHelp label={t("theme")} help={u("themeHelp")} />
           </Flex>
         </Flex>
       )}
@@ -637,6 +639,7 @@ function RunozaAppContent({
                 <Text color="secondary">{t("bootstrapHint")}</Text>
                 <Field
                   label={t("name")}
+                  help={u("nameHelp")}
                   value={name}
                   onChange={setName}
                   autoComplete="name"
@@ -644,6 +647,7 @@ function RunozaAppContent({
                 />
                 <Field
                   label={t("organization")}
+                  help={h.organization}
                   value={org}
                   onChange={setOrg}
                   autoComplete="organization"
@@ -651,6 +655,7 @@ function RunozaAppContent({
                 <Field
                   label={t("setupToken")}
                   maxLength={256}
+                  help={h.token}
                   value={setup}
                   onChange={setSetup}
                   type="password"
@@ -661,6 +666,7 @@ function RunozaAppContent({
             <Field
               label={t("email")}
               type="email"
+              help={options.bootstrapRequired ? h.adminEmail : h.signInEmail}
               value={email}
               onChange={setEmail}
               autoComplete="username"
@@ -669,6 +675,9 @@ function RunozaAppContent({
               label={t(options.bootstrapRequired ? "newPassword" : "password")}
               type="password"
               minLength={options.bootstrapRequired ? 12 : undefined}
+              help={
+                options.bootstrapRequired ? h.firstPassword : h.signInPassword
+              }
               value={password}
               onChange={setPassword}
               autoComplete={
@@ -834,21 +843,23 @@ function RunozaAppContent({
                     <Button href={api.url("/data/export")}>
                       {resourceText(locale)("export")}
                     </Button>
-                    <HelpMark aria-label={resourceText(locale)("export")}>
-                      <Box width="22rem" maxWidth="calc(100vw - 4rem)">
-                        {u("exportHelp")}
-                      </Box>
-                    </HelpMark>
+                    <FieldHelp
+                      label={resourceText(locale)("export")}
+                      help={u("exportHelp")}
+                    />
                   </Flex>
                   {options.ssoEnabled && (
                     <>
                       <Text color="secondary">{t("linkHint")}</Text>
-                      <Button
-                        disabled={busy}
-                        onClick={() => void run(() => sso("link"))}
-                      >
-                        {t("linkSso")}
-                      </Button>
+                      <Flex alignItems="center" gap="spacing-2">
+                        <Button
+                          disabled={busy}
+                          onClick={() => void run(() => sso("link"))}
+                        >
+                          {t("linkSso")}
+                        </Button>
+                        <FieldHelp label={t("linkSso")} help={h.link} />
+                      </Flex>
                     </>
                   )}
                 </Panel>
@@ -872,20 +883,23 @@ function RunozaAppContent({
                               timeStyle: "short",
                             }).format(new Date(s.created_at))}
                       </Text>
-                      <Button
-                        disabled={busy}
-                        onClick={() =>
-                          void run(async () => {
-                            await api.request(
-                              "/auth/sessions/" + s.id,
-                              "DELETE",
-                            );
-                            await refresh();
-                          })
-                        }
-                      >
-                        {t("revoke")}
-                      </Button>
+                      <Flex alignItems="center" gap="spacing-2">
+                        <Button
+                          disabled={busy}
+                          onClick={() =>
+                            void run(async () => {
+                              await api.request(
+                                "/auth/sessions/" + s.id,
+                                "DELETE",
+                              );
+                              await refresh();
+                            })
+                          }
+                        >
+                          {t("revoke")}
+                        </Button>
+                        <FieldHelp label={t("revoke")} help={h.session} />
+                      </Flex>
                     </Flex>
                   ))}
                 </Panel>
@@ -910,6 +924,7 @@ function RunozaAppContent({
                     <Field
                       type="password"
                       label={t("currentPassword")}
+                      help={h.currentPassword}
                       value={current}
                       onChange={setCurrent}
                       autoComplete="current-password"
@@ -1038,6 +1053,7 @@ function RunozaAppContent({
                   >
                     <Field
                       label={t("name")}
+                      help={u("nameHelp")}
                       maxLength={120}
                       value={newName}
                       onChange={setNewName}
@@ -1045,6 +1061,7 @@ function RunozaAppContent({
                     <Field
                       type="email"
                       label={t("email")}
+                      help={h.newEmail}
                       value={newEmail}
                       onChange={setNewEmail}
                     />
@@ -1055,9 +1072,9 @@ function RunozaAppContent({
                       onChange={setNewPass}
                       autoComplete="new-password"
                       minLength={12}
-                      help={u("passwordHelp")}
+                      help={h.newPassword}
                     />
-                    <Text>{t("role")}</Text>
+                    <FieldLabel label={t("role")} help={h.role} />
                     <Select
                       aria-label={t("role")}
                       value={[newRole]}
@@ -1073,14 +1090,21 @@ function RunozaAppContent({
               {settingsSection === "features" && (
                 <Panel title={t("flags")} description={u("flagsHelp")}>
                   {Object.entries(flags).map(([key, value]) => (
-                    <Checkbox
-                      key={key}
-                      checked={value}
-                      disabled={busy || capabilities.isPending}
-                      onUpdate={(value) => setFlags({ ...flags, [key]: value })}
-                    >
-                      {t(key)}
-                    </Checkbox>
+                    <Flex key={key} alignItems="center" gap="spacing-2">
+                      <Checkbox
+                        checked={value}
+                        disabled={busy || capabilities.isPending}
+                        onUpdate={(value) =>
+                          setFlags({ ...flags, [key]: value })
+                        }
+                      >
+                        {t(key)}
+                      </Checkbox>
+                      <FieldHelp
+                        label={t(key)}
+                        help={featureHelp(key, locale) ?? u("flagsHelp")}
+                      />
+                    </Flex>
                   ))}
                   <Button
                     disabled={
@@ -1160,7 +1184,7 @@ function RunozaAppContent({
                     <Field
                       type="url"
                       label={t("issuer")}
-                      help={u("issuerHelp")}
+                      help={h.issuer}
                       value={oidc.issuer}
                       onChange={(value) => setOidc({ ...oidc, issuer: value })}
                     />
@@ -1175,27 +1199,40 @@ function RunozaAppContent({
                     <Field
                       type="password"
                       label={t("clientSecret")}
-                      help={u("clientSecretHelp")}
+                      help={h.secret}
                       maxLength={4096}
                       value={secret}
                       onChange={setSecret}
-                      required={false}
+                      required={
+                        !oidcDefaults.oidc.hasSecret ||
+                        oidcDefaults.oidc.issuer !== oidc.issuer ||
+                        oidcDefaults.oidc.clientId !== oidc.clientId
+                      }
                       autoComplete="off"
                     />
-                    <Switch
-                      checked={oidc.enabled}
-                      onUpdate={(enabled) => setOidc({ ...oidc, enabled })}
-                    >
-                      {t("enabled")}
-                    </Switch>
-                    <Switch
-                      checked={oidc.allowSignup}
-                      onUpdate={(allowSignup) =>
-                        setOidc({ ...oidc, allowSignup })
-                      }
-                    >
-                      {t("allowSignup")}
-                    </Switch>
+                    <Flex alignItems="center" gap="spacing-2">
+                      <Switch
+                        checked={oidc.enabled}
+                        onUpdate={(enabled) => setOidc({ ...oidc, enabled })}
+                      >
+                        {t("enabled")}
+                      </Switch>
+                      <FieldHelp label={t("enabled")} help={h.enabled} />
+                    </Flex>
+                    <Flex alignItems="center" gap="spacing-2">
+                      <Switch
+                        checked={oidc.allowSignup}
+                        onUpdate={(allowSignup) =>
+                          setOidc({ ...oidc, allowSignup })
+                        }
+                      >
+                        {t("allowSignup")}
+                      </Switch>
+                      <FieldHelp
+                        label={t("allowSignup")}
+                        help={h.allowSignup}
+                      />
+                    </Flex>
                     <Button type="submit" loading={busy}>
                       {t("save")}
                     </Button>

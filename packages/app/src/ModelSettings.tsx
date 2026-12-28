@@ -1,3 +1,4 @@
+import { modelHelp } from "./model-help.ts";
 import { ImageModelSettings, imageSummary } from "./ImageModelSettings.tsx";
 import { LoadingPanel } from "@runoza/ui";
 import { CatalogRows } from "./CatalogRows.tsx";
@@ -20,11 +21,12 @@ import {
   Text,
   TextInput,
 } from "@gravity-ui/uikit";
-import { NumericField, Field, FieldLabel } from "@runoza/ui";
+import { NumericField, Field, FieldHelp, FieldLabel } from "@runoza/ui";
 import type { IdentityClient } from "@runoza/api-client";
 import { IdentityApiError } from "@runoza/api-client";
 import {
   imageProfile,
+  modelDetails,
   reasoningLevels,
   type CatalogModel,
   type ModelOverride,
@@ -271,6 +273,10 @@ export function ModelSettings({
             hasClear
           />
         </Box>
+        <FieldHelp
+          label={ru ? "Поиск моделей" : "Search models"}
+          help={modelHelp("filter", ru)}
+        />
         <Button
           disabled={busy || !catalog.providers.length}
           onClick={() => {
@@ -283,19 +289,25 @@ export function ModelSettings({
         </Button>
       </Flex>
       <Flex gap="spacing-3" alignItems="center" wrap="wrap">
-        <Checkbox
-          disabled={busy || !filtered.length}
-          checked={
-            filtered.length > 0 &&
-            filtered.every((m) => selected.includes(key(m)))
-          }
-          indeterminate={
-            selected.length > 0 &&
-            !filtered.every((m) => selected.includes(key(m)))
-          }
-          onUpdate={(v) => setSelected(v ? filtered.map(key) : [])}
-          content={`${ru ? "Выбрать найденные" : "Select matching"} (${filtered.length})`}
-        />
+        <Flex alignItems="center" gap="spacing-2">
+          <Checkbox
+            disabled={busy || !filtered.length}
+            checked={
+              filtered.length > 0 &&
+              filtered.every((m) => selected.includes(key(m)))
+            }
+            indeterminate={
+              selected.length > 0 &&
+              !filtered.every((m) => selected.includes(key(m)))
+            }
+            onUpdate={(v) => setSelected(v ? filtered.map(key) : [])}
+            content={`${ru ? "Выбрать найденные" : "Select matching"} (${filtered.length})`}
+          />
+          <FieldHelp
+            label={ru ? "Выбрать найденные" : "Select matching"}
+            help={modelHelp("selectMatching", ru)}
+          />
+        </Flex>
         <Text color="secondary">
           {ru ? "Выбрано" : "Selected"}: {picked.length}
         </Text>
@@ -332,7 +344,7 @@ export function ModelSettings({
               onUpdate={(v) => setExpanded((e) => ({ ...e, [g.name]: v }))}
             >
               <Flex direction="column" gap="spacing-3">
-                <Flex gap="spacing-2" wrap="wrap">
+                <Flex gap="spacing-2" wrap="wrap" alignItems="center">
                   <Button
                     disabled={busy}
                     onClick={() => void toggle(g.models, true)}
@@ -347,6 +359,10 @@ export function ModelSettings({
                     {ru ? "Выключить группу" : "Disable group"}
                     {query ? (ru ? " (найденные)" : " (matching)") : ""}
                   </Button>
+                  <FieldHelp
+                    label={g.name}
+                    help={modelHelp("groupActions", ru)}
+                  />
                 </Flex>
                 <CatalogRows ids={g.models.map(key)} label={g.name}>
                   {(index) => {
@@ -431,15 +447,24 @@ export function ModelSettings({
                         {m.reasoning && (
                           <Label>{ru ? "Рассуждения" : "Reasoning"}</Label>
                         )}
-                        <Switch
-                          checked={m.enabled}
-                          disabled={busy}
-                          controlProps={{
-                            "aria-label":
-                              (ru ? "Доступность " : "Availability ") + m.name,
-                          }}
-                          onUpdate={(v) => void toggle([m], v)}
-                        />
+                        <Flex alignItems="center" gap="spacing-2">
+                          <Switch
+                            checked={m.enabled}
+                            disabled={busy}
+                            controlProps={{
+                              "aria-label":
+                                (ru ? "Доступность " : "Availability ") +
+                                m.name,
+                            }}
+                            onUpdate={(v) => void toggle([m], v)}
+                          />
+                          <FieldHelp
+                            label={
+                              (ru ? "Доступность " : "Availability ") + m.name
+                            }
+                            help={modelHelp("availability", ru)}
+                          />
+                        </Flex>
                       </Flex>
                     );
                   }}
@@ -494,8 +519,17 @@ export function ModelSettings({
               required={false}
               maxLength={100}
               label={ru ? "Группа" : "Group"}
+              help={modelHelp("group", ru)}
               value={draft.group ?? ""}
-              placeholder={editing?.group}
+              placeholder={
+                editing
+                  ? modelDetails(
+                      editing.id,
+                      editing.kind ?? "compatible",
+                      editing.metadata,
+                    ).group
+                  : undefined
+              }
               onChange={(group) => setDraft((d) => ({ ...d, group }))}
             />
             <NumericField
@@ -503,17 +537,23 @@ export function ModelSettings({
               label={ru ? "Контекст модели, токенов" : "Model context tokens"}
               value={contextLimit}
               onChange={setContextLimit}
-              placeholder={String(editing?.metadata.contextLength ?? 131072)}
+              placeholder={String(
+                editing?.metadata.contextLength ??
+                  (editing?.kind === "compatible"
+                    ? editing.metadata.reference?.contextLength
+                    : undefined) ??
+                  131072,
+              )}
               help={
                 ru
-                  ? "Общее окно модели: вход и ответ вместе. Пустое поле использует каталог; если размер неизвестен — 131072 токена. Для локального псевдонима задайте реальный размер окна."
-                  : "Total model window: input and output together. Blank uses the catalog, or 131072 tokens if unknown. Set the actual window for a local alias."
+                  ? "Укажите общий размер окна для входа и ответа в токенах. Пустое поле использует каталог или справочник. Если данных нет, Runóza примет размер окна за 131 072 токена."
+                  : "Enter the total token window for input and output together. Leave blank for the catalog or reference value. If unknown, Runóza assumes 131,072 tokens."
               }
               error={
                 invalidContextLimit
                   ? ru
-                    ? "Введите целое число от 1024."
-                    : "Enter a whole number of at least 1024."
+                    ? "Введите целое число от 1024 до 2 147 483 647."
+                    : "Enter a whole number from 1024 to 2,147,483,647."
                   : undefined
               }
             />
@@ -540,8 +580,8 @@ export function ModelSettings({
               }
               help={
                 ru
-                  ? "Этот объём резервируется внутри контекста и передаётся как лимит ответа. Пустое поле использует каталог; если лимит неизвестен — до 8192 токенов, не более четверти окна. Рассуждения могут входить в этот бюджет."
-                  : "This budget is reserved within the context and sent as the output limit. Blank uses the catalog; if unknown, up to 8192 tokens and at most a quarter of the window. Reasoning may count toward this budget."
+                  ? "Укажите лимит ответа в токенах, оставив место для вопроса и истории. Пустое поле берёт лимит из каталога. Если он неизвестен, длину определит провайдер. Рассуждения могут входить в лимит."
+                  : "Set a token limit for the answer, leaving room for the question and history. Leave blank for the catalog limit. If unknown, the provider determines the length. Reasoning may count toward the limit."
               }
               error={
                 invalidOutputLimit
@@ -551,10 +591,13 @@ export function ModelSettings({
                   : undefined
               }
             />
-            <Text>
-              {ru ? "Рассуждения" : "Reasoning"} ·{" "}
-              {editing && sources[editing.reasoningSource]}
-            </Text>
+            <FieldLabel
+              label={ru ? "Профиль рассуждений" : "Reasoning profile"}
+              help={modelHelp("profile", ru)}
+            />
+            {editing && (
+              <Text color="secondary">{sources[editing.reasoningSource]}</Text>
+            )}
             <Select
               aria-label={ru ? "Профиль рассуждений" : "Reasoning profile"}
               value={[
@@ -623,7 +666,10 @@ export function ModelSettings({
                     }))
                   }
                 />
-                <Text>{ru ? "Доступные уровни" : "Available levels"}</Text>
+                <FieldLabel
+                  label={ru ? "Доступные уровни" : "Available levels"}
+                  help={modelHelp("levels", ru)}
+                />
                 <Flex gap="spacing-3" wrap="wrap">
                   {reasoningLevels.map((level) => (
                     <Checkbox
@@ -652,6 +698,7 @@ export function ModelSettings({
                 </Flex>
                 <FieldLabel
                   label={ru ? "Уровень по умолчанию" : "Default level"}
+                  help={modelHelp("defaultLevel", ru)}
                 />
                 <Select
                   aria-label={ru ? "Уровень по умолчанию" : "Default level"}
@@ -685,6 +732,7 @@ export function ModelSettings({
                       <Field
                         key={level}
                         label={`${level} · ${ru ? "бюджет токенов" : "token budget"} (≥1024)`}
+                        help={modelHelp("budget", ru)}
                         value={String(profile.budgets?.[level] ?? 2048)}
                         onChange={(v) =>
                           setDraft((d) => ({
@@ -768,6 +816,10 @@ export function ModelSettings({
                 ? "Для подключений, которые не возвращают список моделей. Новая модель будет выключена."
                 : "For endpoints without model discovery. The new model starts disabled."}
             </Text>
+            <FieldLabel
+              label={ru ? "Подключение" : "Connection"}
+              help={modelHelp("connection", ru)}
+            />
             <Select
               aria-label={ru ? "Подключение" : "Connection"}
               value={[manualProvider]}
@@ -777,7 +829,12 @@ export function ModelSettings({
               }))}
               onUpdate={(v) => setManualProvider(v[0] ?? "")}
             />
-            <Field label="Model ID" value={manualId} onChange={setManualId} />
+            <Field
+              label={ru ? "ID модели" : "Model ID"}
+              help={modelHelp("modelId", ru)}
+              value={manualId}
+              onChange={setManualId}
+            />
             {error && <Alert theme="danger" message={error} />}
           </Flex>
         </Dialog.Body>

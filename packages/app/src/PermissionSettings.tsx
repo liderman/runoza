@@ -19,7 +19,8 @@ import {
   Card,
   Box,
 } from "@gravity-ui/uikit";
-import { NumericField, Field, FieldLabel } from "@runoza/ui";
+import { NumericField, FieldLabel, FieldHelp } from "@runoza/ui";
+import { accessHelp } from "./access-help.ts";
 import {
   permissionSettingsSchema,
   defaultReviewTokens,
@@ -203,20 +204,25 @@ export function PermissionSettings({
         }
       />
     );
+  const toggleLabel = s(
+    "Разрешить режим «Подтверждать за меня»",
+    "Enable “Approve for me”",
+  );
+  const testLabel = s("Модель для проверки", "Model to test");
   return (
     <Flex direction="column" gap="spacing-5">
       <Text variant="header-1">
         {s("Разрешения агента", "Agent permissions")}
       </Text>
-      <Checkbox
-        checked={values.enabled}
-        disabled={save.isPending}
-        onUpdate={(enabled) => form.setFieldValue("enabled", enabled)}
-        content={s(
-          "Разрешить режим «Подтверждать за меня»",
-          "Enable “Approve for me”",
-        )}
-      />
+      <Flex alignItems="center" gap="spacing-2">
+        <Checkbox
+          checked={values.enabled}
+          disabled={save.isPending}
+          onUpdate={(enabled) => form.setFieldValue("enabled", enabled)}
+          content={toggleLabel}
+        />
+        <FieldHelp label={toggleLabel} help={accessHelp[locale].reviewer} />
+      </Flex>
       <Text color="secondary">
         {s(
           "Пользователь сам выбирает этот режим в беседе. Сначала применяются ваши правила. Арбитр оценивает остальные допустимые действия. При сомнениях или сбое решение остаётся за вами.",
@@ -234,13 +240,13 @@ export function PermissionSettings({
             </Text>
             <Text>
               {s(
-                "Арбитр оценивает навигацию, поиск в браузере, операции с файлами, shell-команды целиком (включая пайпы и inline-скрипты) и поддержанные вызовы MCP по задаче пользователя. Риск, неясность или сбой проверки требуют вашего решения. Секретные пути и stdio MCP с секретными env-ссылками остаются ручными. Локальная папка — область согласия, а не системная песочница.",
-                "The reviewer assesses navigation, browser searches, file operations, whole shell commands (including pipelines and inline scripts), and supported MCP calls against your task. Risk, uncertainty or review failure requires your decision. Protected paths and stdio MCP with secret environment references remain manual. The local folder is a consent boundary, not an OS sandbox.",
+                "Арбитр сопоставляет с задачей переходы и поиск в браузере, операции с файлами, команды целиком (включая конвейеры и встроенные скрипты) и поддерживаемые вызовы MCP. Защищённые пути и подключения MCP через stdio со ссылками на секреты в переменных окружения требуют ручного решения. Локальные команды могут выйти за пределы выбранной папки.",
+                "The reviewer checks navigation, browser searches, file operations, entire commands (including pipelines and inline scripts) and supported MCP calls against your task. Protected paths and stdio MCP with secret environment references require manual review. Local commands can reach outside the selected folder.",
               )}
             </Text>
             <Text color="secondary">
               {s(
-                "Выбранной модели передаются точное действие, ограниченная история текущей ветки, предыдущие операции и имя рабочей папки. Обе модели должны поддерживать строгий вывод по JSON Schema. Ответы и тексты исключений не попадают в аудит или traces.",
+                "Выбранной модели передаются точное действие, ограниченная история текущей ветки, предыдущие операции и имя рабочей папки. Обе модели должны поддерживать строгий вывод по JSON Schema. Журнал и трассировки не содержат тексты ответов и ошибок арбитра.",
                 "The selected model receives the exact action, bounded current-branch history, recent operations and workspace name. Both models must support strict JSON Schema output. Response and exception text are excluded from audit and traces.",
               )}
             </Text>
@@ -251,8 +257,8 @@ export function PermissionSettings({
         <FieldLabel
           label={s("Модель-арбитр", "Reviewer model")}
           help={s(
-            "Только включённые модели. Арбитр делает отдельный вызов с бюджетом и таймаутом ниже. Проверить поддержку схемы можно на примерах ниже.",
-            "Enabled models only. The reviewer makes a separate call with the budget and timeout below. Test schema support with the examples below.",
+            "Для включения режима выберите активную модель со строгим выводом по JSON Schema. На проверку уходит отдельный запрос. Сначала протестируйте модель на примерах.",
+            "To enable this mode, choose an active model with strict JSON Schema output. Each review uses a separate request. Test the model with the examples first.",
           )}
         />
         <Select
@@ -285,8 +291,8 @@ export function PermissionSettings({
         <FieldLabel
           label={s("Резервный арбитр", "Backup reviewer")}
           help={s(
-            "Получает те же данные только при ошибке или таймауте основной модели. Не пересматривает решения. Обе попытки учитываются в лимите.",
-            "Receives the same data only on a primary error or timeout. Valid decisions are final. Both attempts count toward the limit.",
+            "По умолчанию при сбое решаете вы. Резервная модель получит те же данные только при ошибке или таймауте основной. Обе попытки учитываются в лимите.",
+            "By default, you decide if a review fails. A backup receives the same data only on a primary error or timeout. Both attempts count toward the limit.",
           )}
         />
         <Select
@@ -338,8 +344,8 @@ export function PermissionSettings({
           !/^\d*$/.test(values.maxCalls) ||
           !Number.isSafeInteger(Number(values.maxCalls))
             ? s(
-                "Введите целое число или оставьте поле пустым.",
-                "Enter a whole number or leave the field blank.",
+                "Введите целое число от 0 или оставьте поле пустым.",
+                "Enter a whole number of 0 or more, or leave the field blank.",
               )
             : undefined
         }
@@ -349,9 +355,20 @@ export function PermissionSettings({
         value={values.timeoutSeconds}
         onChange={(v) => form.setFieldValue("timeoutSeconds", v)}
         disabled={save.isPending}
+        error={
+          !parsed.success &&
+          parsed.error.issues.some(
+            (issue) => issue.path[0] === "timeoutSeconds",
+          )
+            ? s(
+                "Введите целое число от 5 до 120.",
+                "Enter a whole number from 5 to 120.",
+              )
+            : undefined
+        }
         help={s(
-          "5–120 секунд. На каждую модель отдельно.",
-          "5–120 seconds. Applies to each model separately.",
+          "От 5 до 120 секунд на каждую модель, по умолчанию 30. Если ответ задержится, проверка перейдёт к резервной модели или к вам.",
+          "Allow 5–120 seconds per model, 30 by default. A timeout hands the decision to the backup reviewer or to you.",
         )}
       />
       <NumericField
@@ -359,9 +376,18 @@ export function PermissionSettings({
         value={values.outputTokens}
         onChange={(v) => form.setFieldValue("outputTokens", v)}
         disabled={save.isPending}
+        error={
+          !parsed.success &&
+          parsed.error.issues.some((issue) => issue.path[0] === "outputTokens")
+            ? s(
+                "Введите целое число от 256 до 2 147 483 647.",
+                "Enter a whole number from 256 to 2,147,483,647.",
+              )
+            : undefined
+        }
         help={s(
-          "От 256 токенов. По умолчанию 16 000, включая рассуждения.",
-          "At least 256 tokens. Defaults to 16,000 including reasoning.",
+          "Не меньше 256 токенов. По умолчанию 16 000 на попытку вместе с рассуждениями. Слишком низкий лимит может оборвать ответ арбитра.",
+          "At least 256 tokens. The default is 16,000 per attempt including reasoning. A low limit may cut the review short.",
         )}
       />
       {error && (
@@ -397,22 +423,29 @@ export function PermissionSettings({
         )}
       >
         {values.secondaryModel && (
-          <Select
-            width="max"
-            aria-label={s("Модель для проверки", "Model to test")}
-            value={[backup ? "backup" : "primary"]}
-            options={[
-              {
-                value: "primary",
-                content: s("Основной арбитр", "Primary reviewer"),
-              },
-              {
-                value: "backup",
-                content: s("Резервный арбитр", "Backup reviewer"),
-              },
-            ]}
-            onUpdate={([v]) => setPreviewBackup(v === "backup")}
-          />
+          <Flex
+            direction="column"
+            gap="spacing-2"
+            paddingBlockStart="spacing-2"
+          >
+            <FieldLabel label={testLabel} help={accessHelp[locale].testModel} />
+            <Select
+              width="max"
+              aria-label={testLabel}
+              value={[backup ? "backup" : "primary"]}
+              options={[
+                {
+                  value: "primary",
+                  content: s("Основной арбитр", "Primary reviewer"),
+                },
+                {
+                  value: "backup",
+                  content: s("Резервный арбитр", "Backup reviewer"),
+                },
+              ]}
+              onUpdate={([v]) => setPreviewBackup(v === "backup")}
+            />
+          </Flex>
         )}
         <ReviewerDiagnostics
           key={JSON.stringify([values, backup])}
@@ -538,12 +571,18 @@ export function PermissionGrants({
                             new Date(g.expires_at).toLocaleString(locale)
                           : s("До отзыва", "Until revoked")}
                   </Text>
-                  <Button
-                    disabled={revoke.isPending}
-                    onClick={() => revoke.mutate(g.id)}
-                  >
-                    {s("Отозвать", "Revoke")}
-                  </Button>
+                  <Flex alignItems="center" gap="spacing-2">
+                    <Button
+                      disabled={revoke.isPending}
+                      onClick={() => revoke.mutate(g.id)}
+                    >
+                      {s("Отозвать", "Revoke")}
+                    </Button>
+                    <FieldHelp
+                      label={s("Отозвать", "Revoke")}
+                      help={accessHelp[locale].revoke}
+                    />
+                  </Flex>
                 </Flex>
               </Flex>
             </Box>

@@ -1,16 +1,47 @@
 ---
-title: Projects and files
+title: Projects, files and search
 ---
 
-Create a project, add instructions and invite existing members by email. Owners manage access, editors change files and conversations, and viewers can read and download them. Instructions apply when a request enters the queue.
+For private work, open **Personal files** and start a conversation outside any project. Create a project to share material and replies with colleagues. Choose the space before the first message. An existing conversation cannot move to another project.
 
-## Find a cited answer
+## Set up a shared project
 
-1. Open **Files** in the project. Upload Markdown, plain text or a PDF with selectable text and choose **Make searchable**. Wait for indexing.
-2. Optionally select **Create collection** to narrow the search to a group of documents.
-3. In a project conversation, choose **+ → Search project files**, select the collection and ask “What date did we agree on for the pilot? Cite the source.”
-4. Open a numbered citation to read the matching passage and its surroundings.
+1. Select **Projects** in the sidebar. On the **Projects and files** page, select **Create project**. Give it a recognizable name such as “2026 contracts”.
+2. Optionally add instructions such as “Cite the contract clause for each deadline. Say when a date is missing.” Leave this blank to add no project instructions. Each request captures the instructions when queued. Later edits apply to future requests.
+3. Open **Members**, enter an existing organization member’s email, choose a role and select **Grant access**. This includes earlier conversations. Ask an [administrator to create an account](guide:team/) first if needed.
+4. Start a chat from the project’s conversations tab or its group in the sidebar. Check the project name before sending.
 
-Search applies to the selected message. To send a file directly, choose **+ → Attachments**. Scanned PDFs require a text layer for indexing. If indexing is unavailable, check the project document search setting with the organization administrator.
+| Role | Access |
+| --- | --- |
+| Viewer | Read conversations, view and download material |
+| Editor | Also participate in chats and edit instructions, files, indexing and collections |
+| Owner | Also manage access and delete the entire project |
 
-[Technical reference on GitHub](https://github.com/liderman/runoza/blob/main/docs/files-and-projects.md)
+An administrator needs project membership to see private material. Use **Remove access** in the member list to revoke access. Copies already downloaded remain with the recipient. Before editors run commands, review [project trust](guide:permissions/) and [whose account runs the shell](guide:workspace/).
+
+## Choose how to share a file
+
+| Goal | Action |
+| --- | --- |
+| Store a file or share a download | Choose **Files → Upload files**. A library upload alone does not include the contents in a prompt. |
+| Send a specific text or image | Open **+ → Attachments**. Choose project files in a project chat or personal files in a private chat. Check the attachments beside your message. |
+| Ask about a long document | Make it searchable and ask in the project chat. The model receives matching passages. |
+| Process data with a script | Upload to the [workspace](guide:workspace/), which has separate storage. |
+
+Library files must be nonempty and at most 64 MiB each. Each uploader has a quota of 1 GiB and 1,000 files including project files and unfinished uploads. If you hit the quota, delete unused files and allow time for storage cleanup.
+
+For text preview and direct attachment, use UTF-8 without null characters, up to 1 MiB and 60,000 characters. Supported extensions are TXT, MD, CSV, JSON, JSONL, YAML, YML, XML, LOG, TS, TSX, JS, JSX, PY, GO, RS, JAVA, C, H, CPP, CSS, HTML, SQL and SH. A message accepts up to ten files. Combined text, filenames and metadata must fit within 60,000 characters. Split larger inputs across messages. [Image limits](guide:images/)
+
+## Verify a citation
+
+1. An organization administrator enables **Available features → Project document search**. Upload TXT, MD or a PDF with selectable text to the project. Run OCR on scans first.
+2. Choose **Make searchable** from the file menu. For a PDF, wait for **Searchable in project**. If processing fails, choose **Retry indexing**. Split documents over 1,000 pages or one million extracted characters.
+3. To narrow the scope, choose **Create collection**, enter a unique name, select files and save. Open a collection by name to edit membership. Only indexed files appear in results.
+4. In a project conversation, choose **+ → Search project files** and select all files or a collection. Ask “How much notice must we give the supplier before renewal? Cite the source.” Search applies to this message. Remove the search chip to cancel it before sending.
+5. Open a citation number. Verify the filename, PDF page and surrounding paragraphs. If nothing matches, check the collection and indexing status, then try the document’s exact wording.
+
+Retrying uses the current index and current members of the selected collection. **Remove from project search** keeps the document. Deleting a collection keeps its files. Choose a valid scope again before searching.
+
+## Before deletion
+
+Deleting a conversation preserves independent library files. Deleting a file removes access to the original and may break citations. Existing replies can retain quotations. Deleting a project removes all its conversations and files for every member. Stop active responses and download what you need first. The [account export](guide:team/) lists files. Download their contents separately.

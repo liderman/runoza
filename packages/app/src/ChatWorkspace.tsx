@@ -23,7 +23,7 @@ import {
   useDraftPatch,
 } from "./conversation-drafts.tsx";
 import { useCapabilities } from "./capabilities.tsx";
-import { LoadingPanel } from "@runoza/ui";
+import { LoadingPanel, FieldHelp, FieldLabel } from "@runoza/ui";
 import { ChatHistory } from "./ChatHistory.tsx";
 import { useEventCallback } from "./useEventCallback.ts";
 import { useQuery } from "@tanstack/react-query";
@@ -1579,29 +1579,41 @@ export function ChatWorkspace({
                       <Icon data={Xmark} />
                     </Button>
                     {Boolean(collectionQuery.data?.length || collectionId) && (
-                      <Select
-                        size="s"
-                        aria-label={
-                          locale === "ru" ? "Область поиска" : "Search scope"
-                        }
-                        value={[collectionId || "all"]}
-                        onUpdate={(v) =>
-                          setCollection(v[0] === "all" ? "" : (v[0] ?? ""))
-                        }
-                        options={[
-                          {
-                            value: "all",
-                            content:
-                              locale === "ru"
-                                ? "Все файлы проекта"
-                                : "All project files",
-                          },
-                          ...(collectionQuery.data ?? []).map((c) => ({
-                            value: c.id,
-                            content: c.name,
-                          })),
-                        ]}
-                      />
+                      <>
+                        <Select
+                          size="s"
+                          aria-label={
+                            locale === "ru" ? "Область поиска" : "Search scope"
+                          }
+                          value={[collectionId || "all"]}
+                          onUpdate={(v) =>
+                            setCollection(v[0] === "all" ? "" : (v[0] ?? ""))
+                          }
+                          options={[
+                            {
+                              value: "all",
+                              content:
+                                locale === "ru"
+                                  ? "Все файлы проекта"
+                                  : "All project files",
+                            },
+                            ...(collectionQuery.data ?? []).map((c) => ({
+                              value: c.id,
+                              content: c.name,
+                            })),
+                          ]}
+                        />
+                        <FieldHelp
+                          label={
+                            locale === "ru" ? "Область поиска" : "Search scope"
+                          }
+                          help={
+                            locale === "ru"
+                              ? "По умолчанию поиск охватит все проиндексированные файлы проекта. Выбор коллекции ограничит поиск для этого сообщения. Подходящие фрагменты получит модель."
+                              : "By default, search covers all indexed project files. A collection narrows this message’s search. Matching excerpts go to the model."
+                          }
+                        />
+                      </>
                     )}
                     {attachmentQuery.data &&
                       attachmentQuery.data.length < 200 &&
@@ -1861,35 +1873,47 @@ export function ChatWorkspace({
                   {(executionEnabled ||
                     codeEnabled ||
                     capabilities.flags.mcp === true) && (
-                    <ComposerModeMenu
-                      locale={locale}
-                      approval={active?.approval_mode ?? effectiveApprovalMode}
-                      arbiterEnabled={
-                        permissionOptions.data?.arbiterEnabled === true
-                      }
-                      planAvailable={executionEnabled}
-                      planning={executionEnabled && planning}
-                      canSetApproval={
-                        !active && (!id || snapshot?.conversation.id === id)
-                      }
-                      disabled={
-                        busy ||
-                        readOnly ||
-                        (!executionEnabled &&
-                          (Boolean(active) ||
-                            Boolean(id && snapshot?.conversation.id !== id)))
-                      }
-                      onPlanToggle={() => setPlanning(!planning)}
-                      onApproval={(value) => {
-                        if (
-                          value === effectiveApprovalMode &&
-                          value === approvalMode
-                        )
-                          setPlanning(false);
-                        else if (value === "full") setConfirmFullAccess(true);
-                        else chooseApproval(value);
-                      }}
-                    />
+                    <>
+                      <ComposerModeMenu
+                        locale={locale}
+                        approval={
+                          active?.approval_mode ?? effectiveApprovalMode
+                        }
+                        arbiterEnabled={
+                          permissionOptions.data?.arbiterEnabled === true
+                        }
+                        planAvailable={executionEnabled}
+                        planning={executionEnabled && planning}
+                        canSetApproval={
+                          !active && (!id || snapshot?.conversation.id === id)
+                        }
+                        disabled={
+                          busy ||
+                          readOnly ||
+                          (!executionEnabled &&
+                            (Boolean(active) ||
+                              Boolean(id && snapshot?.conversation.id !== id)))
+                        }
+                        onPlanToggle={() => setPlanning(!planning)}
+                        onApproval={(value) => {
+                          if (
+                            value === effectiveApprovalMode &&
+                            value === approvalMode
+                          )
+                            setPlanning(false);
+                          else if (value === "full") setConfirmFullAccess(true);
+                          else chooseApproval(value);
+                        }}
+                      />
+                      <FieldHelp
+                        label={locale === "ru" ? "Режим агента" : "Agent mode"}
+                        help={
+                          locale === "ru"
+                            ? "«Спрашивать» оставляет решение за вами. Арбитр проверяет действия за вас, а полный доступ снимает обычные запросы согласия в беседе. В режиме плана агент изучает задачу без записи файлов и запуска команд."
+                            : "Ask me leaves approvals to you. A reviewer can decide for you, while Full access skips routine prompts in this chat. Plan mode explores the task without writing files or running commands."
+                        }
+                      />
+                    </>
                   )}
                   <div className="agent-composer-actions">
                     <ComposerModelPicker
@@ -1978,7 +2002,7 @@ export function ChatWorkspace({
             >
               {" "}
               {codeEnabled && (
-                <Flex>
+                <Flex alignItems="center">
                   <Menu
                     trigger={
                       <Button
@@ -2041,6 +2065,14 @@ export function ChatWorkspace({
                         : "Open workspace"}
                     </Menu.Item>
                   </Menu>
+                  <FieldHelp
+                    label={locale === "ru" ? "Работать в" : "Work in"}
+                    help={
+                      locale === "ru"
+                        ? "Выберите место выполнения команд до первого запуска. Для локальной папки нужно настольное приложение. В ней команды выполняются с вашими правами. Чтобы сменить место позже, начните новую беседу."
+                        : "Choose where commands run before the first run. A local folder requires the desktop app and uses your OS permissions. Start a new chat to change location later."
+                    }
+                  />
                 </Flex>
               )}
               <Flex gap="spacing-1" wrap="wrap" alignItems="center">
@@ -2218,12 +2250,22 @@ export function ChatWorkspace({
                   />
                 </div>
               ) : (
-                <TextInput
-                  aria-label={t("title")}
-                  value={draft}
-                  onUpdate={setDraft}
-                  controlProps={{ maxLength: 200 }}
-                />
+                <>
+                  <FieldLabel
+                    label={t("title")}
+                    help={
+                      locale === "ru"
+                        ? "Укажите название для списка бесед. В проекте его увидят все участники. Текст сообщений останется прежним."
+                        : "Choose a name for the chat list. Project members can see it. Messages stay unchanged."
+                    }
+                  />
+                  <TextInput
+                    aria-label={t("title")}
+                    value={draft}
+                    onUpdate={setDraft}
+                    controlProps={{ maxLength: 200 }}
+                  />
+                </>
               )}
             </Dialog.Body>
             <Dialog.Footer

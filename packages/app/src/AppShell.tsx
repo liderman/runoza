@@ -1,3 +1,4 @@
+import { FieldHelp } from "@runoza/ui";
 import { HistoryControls } from "./HistoryControls.tsx";
 import { brandMark } from "./BrandLogo.tsx";
 import { ConversationHeader } from "./ConversationHeader.tsx";
@@ -302,7 +303,7 @@ export function AppShell({
     onItemClick: () => onNavigate("schedules"),
   });
   const search = (
-    <Box padding="spacing-3">
+    <Flex padding="spacing-3" alignItems="center" gap="spacing-2">
       <TextInput
         value={query}
         onUpdate={setQuery}
@@ -310,7 +311,15 @@ export function AppShell({
         controlProps={{ "aria-label": ru ? "Поиск бесед" : "Search chats" }}
         hasClear
       />
-    </Box>
+      <FieldHelp
+        label={ru ? "Поиск бесед" : "Search chats"}
+        help={
+          ru
+            ? "Введите часть названия беседы или проекта. Поиск проверяет заголовки в этом списке. Очистите поле, чтобы вернуть все беседы."
+            : "Enter part of a chat or project name. Search matches titles in this list. Clear it to show all chats again."
+        }
+      />
+    </Flex>
   );
   const [mobileMenuEpoch, setMobileMenuEpoch] = useState(0);
   const footer = (small = false) => (
@@ -350,7 +359,12 @@ export function AppShell({
           {email}
         </Text>
       )}
-      <Flex gap="spacing-2" direction={small ? "column" : "row"} wrap="wrap">
+      <Flex
+        gap="spacing-1"
+        direction={small ? "column" : "row"}
+        wrap="wrap"
+        alignItems="center"
+      >
         <Tooltip content="English / Русский">
           <Button
             view="flat"
@@ -361,11 +375,13 @@ export function AppShell({
             {locale.toUpperCase()}
           </Button>
         </Tooltip>
+        <FieldHelp label="English / Русский" help={u("languageHelp")} />
         <Tooltip content={t("theme")}>
           <Button view="flat" aria-label={t("theme")} onClick={onTheme}>
             <Icon data={theme === "light" ? Moon : Sun} />
           </Button>
         </Tooltip>
+        <FieldHelp label={t("theme")} help={u("themeHelp")} />
         <Tooltip content={t("logout")}>
           <Button
             view="flat"

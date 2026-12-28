@@ -5,8 +5,18 @@ import starlight from "@astrojs/starlight";
 import { locales, repo } from "./src/locales.ts";
 const groups = {
   start: ["", "pilot", "models", "desktop"],
-  use: ["chat", "projects", "workspace", "browser", "extensions", "schedules"],
-  admin: ["team", "review", "upgrades"],
+  use: [
+    "chat",
+    "agents",
+    "projects",
+    "images",
+    "workspace",
+    "browser",
+    "skills",
+    "extensions",
+    "schedules",
+  ],
+  admin: ["team", "assistant", "permissions", "review", "server", "upgrades"],
 };
 export default defineConfig({
   site: "https://runoza.app",

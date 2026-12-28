@@ -1,3 +1,5 @@
+import { modelHelp } from "./model-help.ts";
+import { FieldHelp, FieldLabel } from "@runoza/ui";
 import { useEffect, useState } from "react";
 import { Alert, Button, Checkbox, Flex, Select, Text } from "@gravity-ui/uikit";
 import type { IdentityClient } from "@runoza/api-client";
@@ -105,22 +107,31 @@ export function BrowserSettingsPanel({
         <Text color="secondary">{s("Загрузка…", "Loading…")}</Text>
       ) : (
         <>
-          <Checkbox
-            checked={draft.captchaBypassEnabled}
-            disabled={busy}
-            onUpdate={(value) => {
-              setDraft({ ...draft, captchaBypassEnabled: value });
-              setStatus(undefined);
-            }}
-          >
-            {s("Обход CAPTCHA", "CAPTCHA bypass")}
-          </Checkbox>
+          <Flex alignItems="center" gap="spacing-2">
+            <Checkbox
+              checked={draft.captchaBypassEnabled}
+              disabled={busy}
+              onUpdate={(value) => {
+                setDraft({ ...draft, captchaBypassEnabled: value });
+                setStatus(undefined);
+              }}
+            >
+              {s("Обход CAPTCHA", "CAPTCHA bypass")}
+            </Checkbox>
+            <FieldHelp
+              label={s("Обход CAPTCHA", "CAPTCHA bypass")}
+              help={modelHelp("captchaDefault", locale === "ru")}
+            />
+          </Flex>
           <Flex
             direction="column"
             gap="spacing-2"
             style={{ width: "100%", maxWidth: 480 }}
           >
-            <Text variant="subheader-2">{label}</Text>
+            <FieldLabel
+              label={label}
+              help={modelHelp("captchaModel", locale === "ru")}
+            />
             <Select
               aria-label={label}
               filterable
@@ -165,8 +176,8 @@ export function BrowserSettingsPanel({
             />
             <Text color="secondary">
               {s(
-                "Когда сайт требует CAPTCHA, субагент попросит вас пройти проверку во вкладке. Он использует выбранную здесь модель независимо от модели чата. Содержимое страницы ей не передаётся.",
-                "When a site requires a CAPTCHA, a subagent asks you to complete it in the tab. It uses this model independently of the chat model and receives no page content.",
+                "Субагент получит описание задачи и проверки. Ему могут быть доступны данные вкладки и результаты анализа изображений. Основную задачу продолжит модель чата.",
+                "The helper receives a description of the task and check. It may also access tab details and image analysis results. The chat model continues the main task.",
               )}
             </Text>
             {missing && (

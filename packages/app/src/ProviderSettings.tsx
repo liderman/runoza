@@ -1,3 +1,4 @@
+import { modelHelp } from "./model-help.ts";
 import { LoadingPanel } from "@runoza/ui";
 import { useForm, useStore } from "@tanstack/react-form";
 import { useQuery, useQueryClient, useMutation } from "@tanstack/react-query";
@@ -16,7 +17,7 @@ import {
   Loader,
   Box,
 } from "@gravity-ui/uikit";
-import { Field, Panel, FieldLabel } from "@runoza/ui";
+import { Field, FieldHelp, FieldLabel } from "@runoza/ui";
 import { IdentityApiError, type IdentityClient } from "@runoza/api-client";
 import type { ProviderView } from "@runoza/contracts";
 import { ModelLogo } from "./ModelFacts.tsx";
@@ -53,7 +54,8 @@ export function ProviderSettings({
   api: IdentityClient;
   locale: "en" | "ru";
 }) {
-  const t = chatText(locale),
+  const ru = locale === "ru",
+    t = chatText(locale),
     u = uxText(locale),
     [id, setId] = useState(""),
     [editing, setEditing] = useState(false),
@@ -106,6 +108,15 @@ export function ProviderSettings({
   const original = providers.find((p) => p.id === id),
     dirty = editing && !atBaseline;
   const changed = providerForm(draft, original).changed;
+  const keyDescription = draft.noAuth
+    ? modelHelp("noAuth", ru)
+    : id && !changed
+      ? u("keyKeep")
+      : draft.kind === "openrouter"
+        ? u("keyNew")
+        : changed
+          ? u("keyChanged")
+          : u("keyLocal");
   const update = (patch: Partial<ProviderDraft>) => {
     for (const key of Object.keys(patch) as (keyof ProviderDraft)[]) {
       form.setFieldValue(key, patch[key]!);
@@ -286,11 +297,7 @@ export function ProviderSettings({
                                 ? "Шаблон провайдера"
                                 : "Provider preset"
                             }
-                            help={
-                              locale === "ru"
-                                ? "Адрес из models.dev. Совместимость конкретного endpoint проверяется при подключении. Секреты не загружаются из справочника."
-                                : "Endpoint from models.dev. Test the connection before use. Credentials are never loaded from the catalog."
-                            }
+                            help={modelHelp("preset", ru)}
                           />
                           <Select
                             aria-label={
@@ -325,6 +332,7 @@ export function ProviderSettings({
                       )}
                       <Field
                         label={t("providerName")}
+                        help={modelHelp("providerName", ru)}
                         value={draft.name}
                         onChange={(name) => update({ name })}
                         maxLength={120}
@@ -332,7 +340,10 @@ export function ProviderSettings({
                         disabled={busy}
                       />
                       <Flex direction="column" gap="spacing-2">
-                        <FieldLabel label={u("providerType")} />
+                        <FieldLabel
+                          label={u("providerType")}
+                          help={modelHelp("providerType", ru)}
+                        />
                         <Select
                           aria-label={u("providerType")}
                           size="l"
@@ -365,7 +376,11 @@ export function ProviderSettings({
                         onChange={(baseUrl) => update({ baseUrl })}
                         maxLength={2048}
                         type="url"
-                        help={u("endpointHelp")}
+                        help={
+                          draft.kind === "openrouter"
+                            ? u("openrouterUrl")
+                            : u("endpointHelp")
+                        }
                         error={errors.baseUrl ? u(errors.baseUrl) : undefined}
                         disabled={busy}
                       />
@@ -378,37 +393,46 @@ export function ProviderSettings({
                         maxLength={4096}
                         required={false}
                         disabled={busy || draft.noAuth}
-                        help={u("keyNew")}
-                        description={
-                          changed
-                            ? u("keyChanged")
-                            : id
-                              ? u("keyKeep")
-                              : draft.kind === "compatible"
-                                ? u("keyLocal")
-                                : u("keyNew")
-                        }
+                        help={modelHelp(
+                          draft.kind === "openrouter"
+                            ? "routerKey"
+                            : "providerKey",
+                          ru,
+                        )}
+                        description={keyDescription}
                         error={errors.key ? u(errors.key) : undefined}
                       />
                       {draft.kind === "compatible" && (
-                        <Checkbox
-                          checked={draft.noAuth}
-                          disabled={busy}
-                          onUpdate={(noAuth) => update({ noAuth, key: "" })}
-                          content={u("noAuth")}
-                        />
+                        <Flex alignItems="center" gap="spacing-2">
+                          <Checkbox
+                            checked={draft.noAuth}
+                            disabled={busy}
+                            onUpdate={(noAuth) => update({ noAuth, key: "" })}
+                            content={u("noAuth")}
+                          />
+                          <FieldHelp
+                            label={u("noAuth")}
+                            help={modelHelp("noAuth", ru)}
+                          />
+                        </Flex>
                       )}
                       <Text color="secondary">
                         {locale === "ru"
                           ? "Каталог загрузится после сохранения. Включите нужные модели в разделе «Модели»."
                           : "The catalog loads after saving. Enable models in the Models section."}
                       </Text>
-                      <Checkbox
-                        checked={draft.enabled}
-                        onUpdate={(enabled) => update({ enabled })}
-                        content={t("enabled")}
-                        disabled={busy}
-                      />
+                      <Flex alignItems="center" gap="spacing-2">
+                        <Checkbox
+                          checked={draft.enabled}
+                          onUpdate={(enabled) => update({ enabled })}
+                          content={t("enabled")}
+                          disabled={busy}
+                        />
+                        <FieldHelp
+                          label={t("enabled")}
+                          help={modelHelp("providerEnabled", ru)}
+                        />
+                      </Flex>
                       <Flex gap="spacing-3" wrap="wrap">
                         <Button
                           type="submit"

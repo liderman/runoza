@@ -1,8 +1,9 @@
+import { modelHelp } from "./model-help.ts";
 import { imageFacts } from "./ImageModelSettings.tsx";
 import type { ImageProfile } from "@runoza/contracts";
 import { useEffect, useState } from "react";
 import { Alert, Button, Flex, Select, Text } from "@gravity-ui/uikit";
-import { NumericField, LoadingPanel } from "@runoza/ui";
+import { FieldLabel, NumericField, LoadingPanel } from "@runoza/ui";
 import { useDirtyGuard } from "./NavigationGuard.tsx";
 import type { IdentityClient } from "@runoza/api-client";
 import {
@@ -202,7 +203,10 @@ export function AssistantSettings({
       missing,
       control: (
         <Flex key={key} direction="column" gap="spacing-2">
-          <Text>{label}</Text>
+          <FieldLabel
+            label={label}
+            help={modelHelp(editing ? "editModel" : "generationModel", ru)}
+          />
           <Select
             width="max"
             aria-label={label}
@@ -268,9 +272,10 @@ export function AssistantSettings({
         <Alert theme="danger" message={error} onClose={() => setError("")} />
       )}
       <Flex direction="column" gap="spacing-2">
-        <Text variant="subheader-2">
-          {s("Названия бесед", "Conversation titles")}
-        </Text>
+        <FieldLabel
+          label={s("Названия бесед", "Conversation titles")}
+          help={modelHelp("title", ru)}
+        />
         <Select
           aria-label={s("Модель для названий", "Title model")}
           value={[titleKey]}
@@ -322,15 +327,16 @@ export function AssistantSettings({
         )}
         <Text color="secondary">
           {s(
-            "Используются только включённые модели. Авто предпочитает Flash Lite, Nano, Haiku, Mini и Flash, затем первую доступную модель. Один короткий запрос по первому вопросу; при ошибке остаётся начало вопроса. Ручное переименование не заменяется.",
-            "Only enabled models are used. Auto prefers Flash Lite, Nano, Haiku, Mini and Flash, then the first available model. One short request uses the first question; failures fall back to its excerpt. Manual renames are preserved.",
+            "При ошибке генерации в названии остаётся начало вопроса. Ручное переименование сохраняется.",
+            "If generation fails, the title uses the start of the question. Manual names are preserved.",
           )}
         </Text>
       </Flex>
       <Flex direction="column" gap="spacing-2">
-        <Text variant="subheader-2">
-          {s("Распознавание изображений", "Image analysis")}
-        </Text>
+        <FieldLabel
+          label={s("Распознавание изображений", "Image analysis")}
+          help={modelHelp("vision", ru)}
+        />
         <Select
           aria-label={s(
             "Модель для распознавания изображений",
@@ -426,12 +432,12 @@ export function AssistantSettings({
             : undefined
         }
         help={s(
-          "Один шаг — один ход агента. Последний шаг отведён для ответа. Ноль отключает ограничение шагов.",
-          "One step is one agent turn. The last step is reserved for the answer. Zero disables the step limit.",
+          "Один шаг — один ход модели, в том числе с вызовами инструментов. Последний шаг отведён для ответа. Ноль снимает лимит шагов.",
+          "One step is one model turn, including any tool calls. The last step is reserved for the answer. Zero removes the step limit.",
         )}
       />
       {limitKeys.map((k) => {
-        const [, min, max] = limitRanges[k];
+        const [baseline, min, max] = limitRanges[k];
         return (
           <NumericField
             key={k}
@@ -447,27 +453,12 @@ export function AssistantSettings({
                 : undefined
             }
             help={
-              k === "imageAttempts"
-                ? s(
-                    "Общий лимит для агента и субагентов. Провайдер может тарифицировать каждый черновик. Маски и анализ не расходуют этот лимит.",
-                    "Shared by the agent and its children. Each draft may be billed. Masks and analysis do not count toward this limit.",
-                  )
-                : k === "codeMinutes"
-                  ? s(
-                      "Ожидание согласия не учитывается. Время общее для всей команды.",
-                      "The team shares active time. Approval waits are excluded.",
-                    )
-                  : k === "depth" || k === "children"
-                    ? s(
-                        "Ноль отключает запуск субагентов.",
-                        "Zero disables child launches.",
-                      )
-                    : min === 0
-                      ? s(
-                          "Ноль отключает ограничение.",
-                          "Zero disables this limit.",
-                        )
-                      : undefined
+              modelHelp(k, ru) +
+              " " +
+              s(
+                `От ${min} до ${max}. По умолчанию ${baseline}.`,
+                `Range ${min}–${max}. Default ${baseline}.`,
+              )
             }
           />
         );

@@ -1,3 +1,4 @@
+import { FieldLabel, FieldHelp } from "@runoza/ui";
 import { AgentActivity, agentInfo, isAgent } from "./AgentActivity.tsx";
 import { reviewReason } from "./reviewReason.ts";
 import { skippedCheck } from "@runoza/contracts";
@@ -687,22 +688,32 @@ export function CodeActivity({
                                 : "You have approved similar actions in this chat."}
                             </Text>
                           )}
-                          <Checkbox
-                            disabled={busy}
-                            checked={scope === recommended}
-                            onUpdate={(on) =>
-                              setScope(on ? recommended : "once")
-                            }
-                            content={
-                              description +
-                              (ru ? " · в этом чате" : " · this chat") +
-                              (scope === "once" && duration === "month"
-                                ? ru
-                                  ? " · на 30 дней"
-                                  : " · for 30 days"
-                                : "")
-                            }
-                          />
+                          <Flex gap="spacing-2" alignItems="center">
+                            <Checkbox
+                              disabled={busy}
+                              checked={scope === recommended}
+                              onUpdate={(on) =>
+                                setScope(on ? recommended : "once")
+                              }
+                              content={
+                                description +
+                                (ru ? " · в этом чате" : " · this chat") +
+                                (scope === "once" && duration === "month"
+                                  ? ru
+                                    ? " · на 30 дней"
+                                    : " · for 30 days"
+                                  : "")
+                              }
+                            />
+                            <FieldHelp
+                              label={description}
+                              help={
+                                ru
+                                  ? "При подтверждении Runóza запомнит это разрешение в чате. Срок по умолчанию — 30 дней. Для разового доступа выберите «Только один раз» в других вариантах."
+                                  : "Approving saves this permission in the chat for 30 days by default. Choose Only once under More options to allow just this action."
+                              }
+                            />
+                          </Flex>
                           {repeated && scope === "once" && (
                             <Flex gap="spacing-1" wrap="wrap">
                               <Button
@@ -735,92 +746,120 @@ export function CodeActivity({
                             paddingBlockStart="spacing-2"
                           >
                             {canSave && (
-                              <Select
-                                aria-label={
-                                  locale === "ru"
-                                    ? "Область разрешения"
-                                    : "Approval scope"
-                                }
-                                disabled={busy}
-                                width="max"
-                                className="agent-approval-scope"
-                                value={[scope]}
-                                options={[
-                                  {
-                                    value: "once",
-                                    content:
-                                      locale === "ru"
-                                        ? "Только один раз"
-                                        : "Only once",
-                                  },
-                                  ...(!browser
-                                    ? [
-                                        {
-                                          value: "conversation",
-                                          content:
-                                            locale === "ru"
-                                              ? patternLabel
-                                                ? `${patternLabel} · в этой беседе`
-                                                : "Это же действие в беседе"
-                                              : patternLabel
-                                                ? `${patternLabel} · this conversation`
-                                                : "Same action in this conversation",
-                                        },
-                                        ...(data.localWorkspace
-                                          ? [
-                                              {
-                                                value: "workspace",
-                                                content:
-                                                  locale === "ru"
-                                                    ? patternLabel
-                                                      ? `${patternLabel} · в этой папке`
-                                                      : "Это же действие в папке"
-                                                    : patternLabel
-                                                      ? `${patternLabel} · this folder`
-                                                      : "Same action in this folder",
-                                              },
-                                            ]
-                                          : []),
-                                      ]
-                                    : []),
-                                  ...groupOptions,
-                                ]}
-                                onUpdate={(v) => setScope(v[0] ?? "once")}
-                              />
+                              <>
+                                <FieldLabel
+                                  label={
+                                    ru ? "Область разрешения" : "Approval scope"
+                                  }
+                                  help={
+                                    ru
+                                      ? "Разовое согласие относится к текущему действию. Для повторов выберите, какие действия разрешить в этой беседе или в локальной папке. Разрешение на папку может действовать и в других беседах."
+                                      : "Only once covers this action. To allow repeats, choose which actions to permit in this chat or local folder. Folder permissions can apply across chats."
+                                  }
+                                />
+                                <Select
+                                  aria-label={
+                                    locale === "ru"
+                                      ? "Область разрешения"
+                                      : "Approval scope"
+                                  }
+                                  disabled={busy}
+                                  width="max"
+                                  className="agent-approval-scope"
+                                  value={[scope]}
+                                  options={[
+                                    {
+                                      value: "once",
+                                      content:
+                                        locale === "ru"
+                                          ? "Только один раз"
+                                          : "Only once",
+                                    },
+                                    ...(!browser
+                                      ? [
+                                          {
+                                            value: "conversation",
+                                            content:
+                                              locale === "ru"
+                                                ? patternLabel
+                                                  ? `${patternLabel} · в этой беседе`
+                                                  : "Это же действие в беседе"
+                                                : patternLabel
+                                                  ? `${patternLabel} · this conversation`
+                                                  : "Same action in this conversation",
+                                          },
+                                          ...(data.localWorkspace
+                                            ? [
+                                                {
+                                                  value: "workspace",
+                                                  content:
+                                                    locale === "ru"
+                                                      ? patternLabel
+                                                        ? `${patternLabel} · в этой папке`
+                                                        : "Это же действие в папке"
+                                                      : patternLabel
+                                                        ? `${patternLabel} · this folder`
+                                                        : "Same action in this folder",
+                                                },
+                                              ]
+                                            : []),
+                                        ]
+                                      : []),
+                                    ...groupOptions,
+                                  ]}
+                                  onUpdate={(v) => setScope(v[0] ?? "once")}
+                                />
+                              </>
                             )}
 
                             {scope !== "once" && (
-                              <Select
-                                width="max"
-                                aria-label={
-                                  ru ? "Срок разрешения" : "Permission duration"
-                                }
-                                value={[duration]}
-                                disabled={busy}
-                                onUpdate={(v) => update({ duration: v[0] })}
-                                options={["run", "session", "month", "always"]
-                                  .map((value, i) => ({
-                                    value,
-                                    content: (ru
-                                      ? [
-                                          "До конца запуска",
-                                          "До закрытия окна",
-                                          "30 дней",
-                                          "До отзыва",
-                                        ]
-                                      : [
-                                          "This run",
-                                          "Until this window closes",
-                                          "30 days",
-                                          "Until revoked",
-                                        ])[i],
-                                  }))
-                                  .filter(
-                                    (item) =>
-                                      approvalClient ||
-                                      item.value !== "session",
-                                  )}
-                              />
+                              <>
+                                <FieldLabel
+                                  label={
+                                    ru
+                                      ? "Срок разрешения"
+                                      : "Permission duration"
+                                  }
+                                  help={
+                                    ru
+                                      ? "Выберите, когда снова спрашивать согласие. «До отзыва» сохраняет правило, пока вы не удалите его в настройках разрешений."
+                                      : "Choose when to ask again. Until revoked keeps the rule until you remove it in permission settings."
+                                  }
+                                />
+                                <Select
+                                  width="max"
+                                  aria-label={
+                                    ru
+                                      ? "Срок разрешения"
+                                      : "Permission duration"
+                                  }
+                                  value={[duration]}
+                                  disabled={busy}
+                                  onUpdate={(v) => update({ duration: v[0] })}
+                                  options={["run", "session", "month", "always"]
+                                    .map((value, i) => ({
+                                      value,
+                                      content: (ru
+                                        ? [
+                                            "До конца запуска",
+                                            "До закрытия окна",
+                                            "30 дней",
+                                            "До отзыва",
+                                          ]
+                                        : [
+                                            "This run",
+                                            "Until this window closes",
+                                            "30 days",
+                                            "Until revoked",
+                                          ])[i],
+                                    }))
+                                    .filter(
+                                      (item) =>
+                                        approvalClient ||
+                                        item.value !== "session",
+                                    )}
+                                />
+                              </>
                             )}
                             <Button
                               view="flat-danger"
@@ -886,7 +925,18 @@ export function CodeActivity({
                       <Disclosure
                         summary={ru ? "Объяснить отказ" : "Explain a refusal"}
                       >
+                        <FieldLabel
+                          label={ru ? "Комментарий" : "Comment"}
+                          help={
+                            ru
+                              ? "Можно оставить пустым. При отказе агент получит до 320 символов пояснения. Подскажите, что сделать вместо этого."
+                              : "Optional. If you decline, the agent receives up to 320 characters of feedback. Suggest what to do instead."
+                          }
+                        />
                         <TextInput
+                          controlProps={{
+                            "aria-label": ru ? "Комментарий" : "Comment",
+                          }}
                           value={current?.feedback ?? ""}
                           onUpdate={(feedback) =>
                             update({ feedback: feedback.slice(0, 320) })

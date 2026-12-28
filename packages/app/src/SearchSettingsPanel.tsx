@@ -1,3 +1,4 @@
+import { modelHelp } from "./model-help.ts";
 import { useEffect, useState } from "react";
 import {
   Alert,
@@ -9,7 +10,7 @@ import {
   Select,
   Text,
 } from "@gravity-ui/uikit";
-import { Field, LoadingPanel } from "@runoza/ui";
+import { Field, FieldHelp, FieldLabel, LoadingPanel } from "@runoza/ui";
 import { IdentityApiError, type IdentityClient } from "@runoza/api-client";
 import type { SearchProviderView, SearchSettings } from "@runoza/contracts";
 import { useDirtyGuard } from "./NavigationGuard.tsx";
@@ -23,6 +24,7 @@ export function SearchSettingsPanel({
   api: IdentityClient;
   locale: "ru" | "en";
 }) {
+  const ru = locale === "ru";
   const s = (ru: string, en: string) => (locale === "ru" ? ru : en);
   const [settings, setSettings] = useState<SearchSettings>();
   const [draft, setDraft] = useState<Draft>();
@@ -200,7 +202,10 @@ export function SearchSettingsPanel({
             ) : (
               <>
                 <Flex direction="column" gap="spacing-1">
-                  <Text>{s("Провайдер", "Provider")}</Text>
+                  <FieldLabel
+                    label={s("Провайдер", "Provider")}
+                    help={modelHelp("searchKind", ru)}
+                  />
                   <Select
                     aria-label={s("Провайдер", "Provider")}
                     disabled={disabled || !!draft.id}
@@ -216,6 +221,7 @@ export function SearchSettingsPanel({
                 </Flex>
                 <Field
                   label={s("Название", "Name")}
+                  help={modelHelp("searchName", ru)}
                   value={draft.name}
                   onChange={(name) => update({ name })}
                   maxLength={60}
@@ -223,6 +229,7 @@ export function SearchSettingsPanel({
                 />
                 <Field
                   label={s("API-ключ", "API key")}
+                  help={modelHelp("searchKey", ru)}
                   type="password"
                   autoComplete="new-password"
                   value={draft.apiKey}
@@ -239,22 +246,36 @@ export function SearchSettingsPanel({
                       : undefined
                   }
                 />
-                <Checkbox
-                  checked={draft.enabled}
-                  disabled={disabled}
-                  onUpdate={(enabled) =>
-                    update({ enabled, preferred: enabled && draft.preferred })
-                  }
-                >
-                  {s("Доступен агенту", "Available to agent")}
-                </Checkbox>
-                <Checkbox
-                  checked={draft.preferred}
-                  disabled={disabled || !draft.enabled || !!initial?.preferred}
-                  onUpdate={(preferred) => update({ preferred })}
-                >
-                  {s("Использовать по умолчанию", "Use by default")}
-                </Checkbox>
+                <Flex alignItems="center" gap="spacing-2">
+                  <Checkbox
+                    checked={draft.enabled}
+                    disabled={disabled}
+                    onUpdate={(enabled) =>
+                      update({ enabled, preferred: enabled && draft.preferred })
+                    }
+                  >
+                    {s("Доступен агенту", "Available to agent")}
+                  </Checkbox>
+                  <FieldHelp
+                    label={s("Доступен агенту", "Available to agent")}
+                    help={modelHelp("searchEnabled", ru)}
+                  />
+                </Flex>
+                <Flex alignItems="center" gap="spacing-2">
+                  <Checkbox
+                    checked={draft.preferred}
+                    disabled={
+                      disabled || !draft.enabled || !!initial?.preferred
+                    }
+                    onUpdate={(preferred) => update({ preferred })}
+                  >
+                    {s("Использовать по умолчанию", "Use by default")}
+                  </Checkbox>
+                  <FieldHelp
+                    label={s("Использовать по умолчанию", "Use by default")}
+                    help={modelHelp("searchDefault", ru)}
+                  />
+                </Flex>
                 <Text color="secondary">
                   {s(
                     "Проверка отправит один пробный поисковый запрос. Провайдер может списать кредиты.",

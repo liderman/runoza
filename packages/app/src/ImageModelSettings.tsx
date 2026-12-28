@@ -1,3 +1,5 @@
+import { modelHelp } from "./model-help.ts";
+import { FieldHelp, FieldLabel } from "@runoza/ui";
 import {
   Button,
   Disclosure,
@@ -101,7 +103,7 @@ export function ImageModelSettings({
   ) {
     return (
       <Flex direction="column" gap="spacing-1">
-        <Text>{label}</Text>
+        <FieldLabel label={label} help={modelHelp(k, ru)} />
         <Select
           width="max"
           aria-label={label}
@@ -176,12 +178,18 @@ export function ImageModelSettings({
               )}
             {p.edit && (
               <Flex direction="column" gap="spacing-1">
-                <Switch
-                  checked={p.useMasks}
-                  onUpdate={(checked) => update("useMasks", String(checked))}
-                >
-                  {s("Использовать маски", "Use masks")}
-                </Switch>
+                <Flex alignItems="center" gap="spacing-2">
+                  <Switch
+                    checked={p.useMasks}
+                    onUpdate={(checked) => update("useMasks", String(checked))}
+                  >
+                    {s("Использовать маски", "Use masks")}
+                  </Switch>
+                  <FieldHelp
+                    label={s("Использовать маски", "Use masks")}
+                    help={modelHelp("useMasks", ru)}
+                  />
+                </Flex>
                 <Text color="secondary">
                   {s(
                     "Для моделей с нативным редактированием начните без масок. Включите их, если модель не умеет менять только нужную часть изображения по описанию или вы хотите точно ограничить область правки.",

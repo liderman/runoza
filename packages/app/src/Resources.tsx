@@ -486,6 +486,7 @@ function NewProject({
           {error && <Alert theme="danger" message={error} />}
           <Field
             label={t("name")}
+            help={t("projectNameHelp")}
             value={name}
             onChange={(v) => {
               setName(v);
@@ -754,6 +755,7 @@ export function Resources(
                     >
                       <Field
                         label={t("name")}
+                        help={t("projectNameHelp")}
                         value={name}
                         onChange={(v) => {
                           editProject({ name: v });
@@ -856,6 +858,7 @@ export function Resources(
                     >
                       <Field
                         label={t("email")}
+                        help={t("memberEmailHelp")}
                         type="email"
                         value={email}
                         onChange={(value) => editProject({ email: value })}

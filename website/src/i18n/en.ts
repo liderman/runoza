@@ -10,10 +10,13 @@ export default {
   sub: "Host Runóza on your own server. Use models on your GPUs for internal documents and connect cloud APIs for public work. Access the same chats and projects on web and desktop.",
   filters: {
     all: "All features",
+    chat: "Chats and tasks",
     research: "Documents and research",
     development: "Agent tools",
     team: "Administration and access",
   },
+  featureSearch: "Search features",
+  noFeatures: "No matches. Change the search or choose another category.",
   menu: "Menu",
   language: "Language",
   skip: "Skip to content",
@@ -125,7 +128,7 @@ export default {
     },
     review: {
       title: "Action review",
-      text: "In “Approve for me” mode, saved rules apply first. A separate model evaluates eligible actions against your request and can get a second opinion. High risk or a failed review requires your decision.",
+      text: "In “Approve for me” mode, saved rules apply first. A separate model checks eligible actions against your request. A backup can step in if the primary check fails. You decide if review does not grant permission.",
       detail:
         "When an agent runs a test, the reviewer sees the entire command, including pipelines and inline scripts. Both reviewers count toward the same budget. Once it’s spent, Runóza asks the user.",
     },
@@ -149,7 +152,7 @@ export default {
     },
     schedules: {
       title: "Scheduled tasks",
-      text: "Schedule a Monday briefing. Server jobs run with the browser closed. A local job needs its paired computer online with access to the original folder.",
+      text: "Choose manual runs or a schedule, time zone and missed-run rules. Review history or retry a task. Server jobs run with the browser closed. Local jobs need a paired computer online.",
     },
     browser: {
       title: "Browser Use",
@@ -168,8 +171,116 @@ export default {
       text: "Each user gets a home directory in a shared Linux terminal intended for trusted teams. In a local workspace, commands run with the user’s operating system permissions.",
     },
     extensions: {
-      title: "Skills and MCP",
-      text: "Package a review checklist in SKILL.md and call it with a slash command. Compare skill versions and connect remote MCP tools or a local server in a desktop workspace.",
+      title: "MCP tools",
+      text: "Connect a remote HTTP service or a local stdio process. Configure credentials, select tools and respond to questions in chat. Administrators control access to internal addresses.",
+    },
+    messages: {
+      title: "Chats and drafts",
+      text: "Find a chat by its title or project. Choose a model and reasoning effort, attach files and send your request. Switch chats without losing the text of your draft.",
+    },
+    queue: {
+      title: "Follow-ups and queue",
+      text: "Send a clarification while the agent works. Requests with different settings wait for a separate run. Pause the queue, edit pending requests or remove them.",
+    },
+    context: {
+      title: "Context and token usage",
+      text: "See how much space history, instructions and tools take. Inspect provider usage and cache information. Use /compaction to summarize a long conversation while keeping its full history.",
+    },
+    activity: {
+      title: "Run history",
+      text: "Expand a run to see steps, tool results and reasoning when the provider supplies it. Answer a question, stop work or continue an interrupted task.",
+    },
+    plans: {
+      title: "Plan before acting",
+      text: "Let the agent investigate without writing files or executing commands. Edit steps, identify blockers and approve the plan to begin work. Track progress in the conversation.",
+    },
+    delegation: {
+      title: "Subagents and research",
+      text: "Split a project review among helpers and inspect their tasks and results in chat. Administrators can enable a dedicated read-only research tool.",
+    },
+    collaboration: {
+      title: "Shared projects",
+      text: "Keep team conversations and files together. Set instructions for new replies, add members by email and decide who can edit materials.",
+    },
+    library: {
+      title: "File library and attachments",
+      text: "Keep files in a personal library or project. Drag in uploads, preview text and choose up to ten attachments for a message.",
+    },
+    results: {
+      title: "Results and versions",
+      text: "Download files from replies. Runóza shows the latest result for each path and groups distinct earlier versions. Download workspace files directly without publishing them to chat.",
+    },
+    vision: {
+      title: "Image analysis",
+      text: "Ask the assistant to read small text in a screenshot, zoom in on a diagram or compare a result with references. A separately configured vision model handles the images.",
+    },
+    generation: {
+      title: "Image generation",
+      text: "Describe a scene, format and background. Administrators select the generator and cap attempts. Download results from the reply or refine them in the same conversation.",
+    },
+    editing: {
+      title: "References and masks",
+      text: "Combine photos or replace an object. A mask confines edits to a selected area. With vision enabled, the agent can compare drafts with the original and refine the result.",
+    },
+    web: {
+      title: "Web search",
+      text: "Search and read pages through Exa from chat. Administrators choose the default connection and set limits. Ask for links and compare the answer against the original publications.",
+    },
+    scratch: {
+      title: "Agent files without a terminal",
+      text: "The agent can take notes, keep large tool results and read them in parts even when code is disabled. Ask it to export a file to a workspace for further processing.",
+    },
+    terminal: {
+      title: "File editor and terminals",
+      text: "Create folders, upload files, edit text and run several terminals beside the chat. Stopping the environment ends commands and preserves files.",
+    },
+    changes: {
+      title: "Discuss changes",
+      text: "Compare saved versions before and after a write. Select lines in the diff and attach them to a follow-up. Check the status to distinguish a confirmed write from an attempt.",
+    },
+    rollback: {
+      title: "File rollback",
+      text: "When enabled, preview a run’s changes and check for conflicts. Restoring supported text files requires separate confirmation. The journal tracks the outcome for each path.",
+    },
+    skills: {
+      title: "Skill and set catalog",
+      text: "Browse by category or author, like a skill, install it and pin instructions. Publish sets for colleagues. Administrators choose defaults and connect server directories.",
+    },
+    builtins: {
+      title: "Built-in skills",
+      text: "Choose from 21 skills in six sets covering documents, development, research, images, browser and computer use, and data analysis. Use a slash command or let the agent choose.",
+    },
+    versions: {
+      title: "Skill imports and versions",
+      text: "Add a SKILL.md file or a package with resources. Compare instructions before updating and choose where they apply. Use the desktop app or CLI for local sources.",
+    },
+    rules: {
+      title: "Permissions and blocks",
+      text: "Allow a single action or save a rule for a conversation, folder or site. Set an expiry, explain a refusal, block a repeat or revoke permissions.",
+    },
+    trust: {
+      title: "Workspace trust",
+      text: "Decide what the agent may do in a local folder or server project. Allow file reads and decide separately whether it may run builds and tests.",
+    },
+    diagnostics: {
+      title: "Reviewer diagnostics",
+      text: "Try sample cases or recent actions from your own chats without executing commands. Examine seven days of decisions before changing reviewer settings.",
+    },
+    assistant: {
+      title: "Assistant behavior",
+      text: "Choose a chat title model, configure image tools and limit time, steps, subagent depth and file storage. Check the hints beside each limit in settings.",
+    },
+    accounts: {
+      title: "Personal account",
+      text: "Choose English or Russian and a light or dark theme. Manage passwords, SSO, sessions and paired devices. Export conversations and file metadata as NDJSON.",
+    },
+    administration: {
+      title: "Organization controls",
+      text: "Create, disable or delete accounts and reset local passwords. Toggle chat, code, project search, tasks, skills, MCP and interactive forms separately. Review changes in the activity log.",
+    },
+    deployment: {
+      title: "Self-hosting",
+      text: "Deploy with Docker Compose, set the public address and use bundled or external PostgreSQL and S3. Configure terminal resources, backups and upgrades.",
     },
   },
 };

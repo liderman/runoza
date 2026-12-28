@@ -1,3 +1,4 @@
+import { FieldHelp } from "@runoza/ui";
 import { useEffect, useId, useRef, useState, type CSSProperties } from "react";
 import { Button, Flex, Text } from "@gravity-ui/uikit";
 import { reasoningLevels, type ReasoningProfile } from "@runoza/contracts";
@@ -107,6 +108,14 @@ export function ReasoningControl({
             {label}
           </Text>
         </Text>
+        <FieldHelp
+          label={title}
+          help={
+            ru
+              ? "Чем выше уровень, тем больше времени и токенов модель может потратить на обдумывание. «По умолчанию» возвращает настройку модели."
+              : "Higher effort may use more time and tokens for reasoning. Default restores the model’s own setting."
+          }
+        />
         {value !== "default" && (
           <Button
             size="xs"
