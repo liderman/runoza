@@ -1,3 +1,5 @@
+import type { IdentityClient } from "@runoza/api-client";
+import { GenerationActivity } from "./GenerationActivity.tsx";
 import {
   Flex,
   Text,
@@ -11,11 +13,13 @@ import type { ChatSnapshot, ModelChoice } from "@runoza/contracts";
 import { ModelFacts, ModelLogo } from "./ModelFacts.tsx";
 import { ContextMeter } from "./ContextMeter.tsx";
 export function ConversationInfo({
+  api,
   snapshot,
   selectedModel,
   locale,
   onClose,
 }: {
+  api?: IdentityClient;
   snapshot: ChatSnapshot | null;
   selectedModel?: ModelChoice;
   locale: "en" | "ru";
@@ -137,6 +141,9 @@ export function ConversationInfo({
             </DefinitionList.Item>
           ))}
         </DefinitionList>
+        {last && api && (last.generation_calls ?? 0) > 0 && (
+          <GenerationActivity api={api} run={last} locale={locale} />
+        )}
         <Divider />
         <Text color="secondary">
           {s(

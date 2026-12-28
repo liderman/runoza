@@ -68,6 +68,13 @@ function RuleEditor({
           ? "Сохранённые права действуют до отзыва во всех ваших чатах этой области. Без отметки применяются остальные правила и режим беседы. Команды выполняются с правами пользователя среды и могут переходить по символическим ссылкам."
           : "Saved permissions apply to your runs across all chats in this workspace until revoked. Unchecked actions follow other rules and the conversation mode. Commands have the environment user’s access and can follow symbolic links."}
       </Text>
+      {item.target.startsWith("desktop:") && !item.version && (
+        <Text variant="caption-2" color="secondary">
+          {ru
+            ? "Чтобы отключить автоматическую запись в проектах этой папки, сохраните права без отметок создания и изменения."
+            : "To disable automatic writes in project chats for this folder, save permissions with create and edit unchecked."}
+        </Text>
+      )}
       {trustCapabilities.map((c) => (
         <Flex key={c} alignItems="center" gap="spacing-2">
           <Checkbox
@@ -129,7 +136,9 @@ function RuleEditor({
       <Flex gap="spacing-2" wrap="wrap">
         <Button
           view="action"
-          disabled={!dirty}
+          disabled={
+            !dirty && !(item.target.startsWith("desktop:") && !item.version)
+          }
           loading={save.isPending}
           onClick={() => save.mutate()}
         >
@@ -178,6 +187,11 @@ export function TrustSettings({ api, locale, project }: Props) {
           : ru
             ? "Доверенные области"
             : "Trusted workspaces"}
+      </Text>
+      <Text color="secondary">
+        {ru
+          ? "По умолчанию в проектах агент может создавать и изменять обычные файлы. Сохранённые настройки проекта или выбранной локальной папки заменяют это правило."
+          : "By default, the agent can create and edit ordinary files in projects. Saved settings for the project or selected local folder override this rule."}
       </Text>
       {targets.map((item) => (
         <Disclosure

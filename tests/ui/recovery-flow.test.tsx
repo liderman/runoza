@@ -167,6 +167,13 @@ test(
       { timeout: 15000 },
     );
 
+    if (screen.queryByRole("button", { name: "Open navigation" }))
+      await u.click(screen.getByRole("button", { name: "Open navigation" }));
+    await u.click(await screen.findByText("New conversation", { exact: true }));
+    await waitFor(() => expect(window.location.pathname).not.toContain(chat));
+    expect(
+      await screen.findByRole("button", { name: "Model: Model B" }),
+    ).toBeTruthy();
     view.unmount();
   },
 );
@@ -199,4 +206,54 @@ test("sending the first message navigates to its saved conversation without an u
   await waitFor(() => expect(window.location.pathname).toBe("/chats/" + chat));
   expect(screen.queryByText("Unsaved changes", { exact: true })).toBeNull();
   view.unmount();
+});
+
+test("a fresh chat restores the selected model, effort and approval mode", async () => {
+  window.history.replaceState(null, "", "/");
+  const client = createIdentityClient(
+    "http://prefs.test",
+    async (url, options) => {
+      const path = new URL(String(url)).pathname;
+      if (path.endsWith("/chat/preferences"))
+        return Response.json({
+          preferences: {
+            providerId: provider,
+            model: "model-b",
+            reasoning: "high",
+            approvalMode: "arbiter",
+          },
+        });
+      if (path.endsWith("/permissions/options"))
+        return Response.json({ arbiterEnabled: true });
+      if (path.endsWith("/features"))
+        return Response.json({ flags: { ...flags, code: true } });
+      if (path.endsWith("/models")) {
+        const data = await (await transport(url, options)).json();
+        data.models[1].reasoning = {
+          levels: ["low", "high"],
+          defaultLevel: "low",
+        };
+        return Response.json(data);
+      }
+      return transport(url, options);
+    },
+  );
+  render(
+    <RunozaApp
+      api={client}
+      platform={{
+        readPreference: () => null,
+        writePreference: () => {},
+        navigate: () => {},
+        setLanguage: () => {},
+        preferredLanguage: "en",
+      }}
+    />,
+  );
+  expect(
+    await screen.findByRole("button", { name: "Model: Model B, high" }),
+  ).toBeTruthy();
+  expect(
+    await screen.findByRole("button", { name: "Agent mode: Approve for me" }),
+  ).toBeTruthy();
 });

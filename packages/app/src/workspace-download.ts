@@ -5,6 +5,7 @@ export type Location = {
   api: IdentityClient;
   conversationId: string;
   desktopId: string | null;
+  readOnly?: boolean;
 };
 
 export async function workspaceBlob(

@@ -66,6 +66,8 @@ contextBridge.exposeInMainWorld(
           argument,
           tabId,
         ),
+      previewHtml: (id, html, external) =>
+        ipcRenderer.invoke("desktop:browser:previewHtml", id, html, external),
       openExternal: (id, url) =>
         ipcRenderer.invoke("desktop:browser:openExternal", id, url),
       onState: (callback) => {

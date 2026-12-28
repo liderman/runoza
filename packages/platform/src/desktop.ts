@@ -47,6 +47,11 @@ export interface DesktopBrowser {
     argument?: string,
     tabId?: string,
   ): Promise<void>;
+  previewHtml?(
+    conversationId: string,
+    html: string,
+    external: boolean,
+  ): Promise<void>;
   openExternal?(id: string, url: string): Promise<void>;
   setCaptcha?(id: string, tabId: string, enabled: boolean): Promise<void>;
   onState(listener: (state: DesktopBrowserState) => void): () => void;

@@ -1,9 +1,10 @@
-import { FieldLabel, FieldHelp } from "@runoza/ui";
+import { FieldLabel } from "@runoza/ui";
 import { AgentActivity, agentInfo, isAgent } from "./AgentActivity.tsx";
 import { reviewReason } from "./reviewReason.ts";
 import { skippedCheck } from "@runoza/contracts";
 import { approvalClient, renewSession } from "./approval-session.ts";
 import {
+  ChevronDown,
   FileText,
   Gear,
   PencilToLine,
@@ -34,13 +35,14 @@ import {
   Button,
   Card,
   Disclosure,
-  Checkbox,
+  Menu,
+  MenuItem,
+  MenuDivider,
   TextInput,
   Flex,
   Loader,
   Icon,
   Text,
-  Select,
 } from "@gravity-ui/uikit";
 import type { ChatRun, CodeAction } from "@runoza/contracts";
 import type { IdentityClient } from "@runoza/api-client";
@@ -437,32 +439,49 @@ export function CodeActivity({
     !current?.skip &&
     !muted &&
     !suggestion?.muted &&
-    (repeated ||
-      group?.kind === "site" ||
-      (group?.kind === "folder" && group.access === "read"));
-  const recommended = siteGroup
-    ? "browse-conversation"
-    : group && group.kind !== "inspect"
-      ? "group-conversation"
-      : "conversation";
-  const description = siteGroup
-    ? groupLabel(
-        { kind: "browse", origin: siteGroup.origin, controls: false },
-        locale,
-      )
-    : group && group.kind !== "inspect"
-      ? groupLabel(group, locale)
-      : pattern?.kind === "command"
-        ? pattern.prefix.join(" ") + " …"
-        : ru
-          ? "Это же действие"
-          : "Same action";
+    repeated;
   const patternLabel =
     pattern?.kind === "command"
       ? pattern.prefix.join(" ") + " …"
       : pattern?.kind === "file"
         ? pattern.path
         : null;
+  const scopes = [
+    ...(!browser
+      ? [
+          {
+            value: "conversation",
+            content:
+              (patternLabel ?? (ru ? "Это же действие" : "Same action")) +
+              (ru ? " · в этой беседе" : " · this conversation"),
+          },
+          ...(data?.localWorkspace
+            ? [
+                {
+                  value: "workspace",
+                  content:
+                    (patternLabel ?? (ru ? "Это же действие" : "Same action")) +
+                    (ru ? " · в этой папке" : " · this folder"),
+                },
+              ]
+            : []),
+        ]
+      : []),
+    ...groupOptions,
+  ];
+  const durations = [
+    { value: "run", label: ru ? "До конца запуска" : "This run" },
+    ...(approvalClient
+      ? [
+          {
+            value: "session",
+            label: ru ? "До закрытия окна" : "Until this window closes",
+          },
+        ]
+      : []),
+    { value: "month", label: ru ? "30 дней" : "30 days" },
+    { value: "always", label: ru ? "До отзыва" : "Until revoked" },
+  ];
   const detail = (a: CodeAction) => (
     <Flex direction="column" gap="spacing-2" paddingBlockStart="spacing-2">
       {isAgent(a.tool) ? (
@@ -679,201 +698,27 @@ export function CodeActivity({
                     </Flex>
                   ) : data?.canApprove ? (
                     <Flex direction="column" gap="spacing-3">
-                      {recommend && (
-                        <Flex direction="column" gap="spacing-1">
-                          {repeated && (
-                            <Text color="secondary">
-                              {ru
-                                ? "Вы уже разрешали похожие действия в этой беседе."
-                                : "You have approved similar actions in this chat."}
-                            </Text>
-                          )}
-                          <Flex gap="spacing-2" alignItems="center">
-                            <Checkbox
-                              disabled={busy}
-                              checked={scope === recommended}
-                              onUpdate={(on) =>
-                                setScope(on ? recommended : "once")
-                              }
-                              content={
-                                description +
-                                (ru ? " · в этом чате" : " · this chat") +
-                                (scope === "once" && duration === "month"
-                                  ? ru
-                                    ? " · на 30 дней"
-                                    : " · for 30 days"
-                                  : "")
-                              }
-                            />
-                            <FieldHelp
-                              label={description}
-                              help={
-                                ru
-                                  ? "Отметьте этот вариант и нажмите «Разрешить и запомнить», чтобы сохранить правило в чате на 30 дней. Срок можно изменить в разделе «Другие варианты». Для разового согласия выберите «Только один раз»."
-                                  : "Select this option and choose Allow and remember to save the rule in this chat for 30 days. Change the duration under More options. Choose Only once for a single action."
-                              }
-                            />
-                          </Flex>
-                          {repeated && scope === "once" && (
-                            <Flex gap="spacing-1" wrap="wrap">
-                              <Button
-                                view="flat"
-                                onClick={() => update({ skip: true })}
-                              >
-                                {ru ? "Не сейчас" : "Not now"}
-                              </Button>
-                              <Button
-                                view="flat"
-                                onClick={() => update({ mute: true })}
-                              >
-                                {ru
-                                  ? "Больше не предлагать"
-                                  : "Don’t suggest again"}
-                              </Button>
-                            </Flex>
-                          )}
+                      {recommend && scope === "once" && (
+                        <Flex wrap="wrap" alignItems="center" gap="spacing-1">
+                          <Text color="secondary">
+                            {ru
+                              ? "Для повторов можно сохранить разрешение в меню кнопки."
+                              : "Use the button menu to remember this permission."}
+                          </Text>
+                          <Button
+                            view="flat"
+                            onClick={() => update({ mute: true })}
+                          >
+                            {ru
+                              ? "Больше не предлагать"
+                              : "Don’t suggest again"}
+                          </Button>
                         </Flex>
                       )}
-                      {remember && (
-                        <Disclosure
-                          key={pending.id}
-                          keepMounted={false}
-                          summary={ru ? "Другие варианты" : "More options"}
-                        >
-                          <Flex
-                            direction="column"
-                            gap="spacing-2"
-                            paddingBlockStart="spacing-2"
-                          >
-                            {canSave && (
-                              <>
-                                <FieldLabel
-                                  label={
-                                    ru ? "Область разрешения" : "Approval scope"
-                                  }
-                                  help={
-                                    ru
-                                      ? "Разовое согласие относится к текущему действию. Для повторов выберите, какие действия разрешить в этой беседе или в локальной папке. Разрешение на папку может действовать и в других беседах."
-                                      : "Only once covers this action. To allow repeats, choose which actions to permit in this chat or local folder. Folder permissions can apply across chats."
-                                  }
-                                />
-                                <Select
-                                  aria-label={
-                                    locale === "ru"
-                                      ? "Область разрешения"
-                                      : "Approval scope"
-                                  }
-                                  disabled={busy}
-                                  width="max"
-                                  className="agent-approval-scope"
-                                  value={[scope]}
-                                  options={[
-                                    {
-                                      value: "once",
-                                      content:
-                                        locale === "ru"
-                                          ? "Только один раз"
-                                          : "Only once",
-                                    },
-                                    ...(!browser
-                                      ? [
-                                          {
-                                            value: "conversation",
-                                            content:
-                                              locale === "ru"
-                                                ? patternLabel
-                                                  ? `${patternLabel} · в этой беседе`
-                                                  : "Это же действие в беседе"
-                                                : patternLabel
-                                                  ? `${patternLabel} · this conversation`
-                                                  : "Same action in this conversation",
-                                          },
-                                          ...(data.localWorkspace
-                                            ? [
-                                                {
-                                                  value: "workspace",
-                                                  content:
-                                                    locale === "ru"
-                                                      ? patternLabel
-                                                        ? `${patternLabel} · в этой папке`
-                                                        : "Это же действие в папке"
-                                                      : patternLabel
-                                                        ? `${patternLabel} · this folder`
-                                                        : "Same action in this folder",
-                                                },
-                                              ]
-                                            : []),
-                                        ]
-                                      : []),
-                                    ...groupOptions,
-                                  ]}
-                                  onUpdate={(v) => setScope(v[0] ?? "once")}
-                                />
-                              </>
-                            )}
-
-                            {scope !== "once" && (
-                              <>
-                                <FieldLabel
-                                  label={
-                                    ru
-                                      ? "Срок разрешения"
-                                      : "Permission duration"
-                                  }
-                                  help={
-                                    ru
-                                      ? "Выберите, когда снова спрашивать согласие. «До отзыва» сохраняет правило, пока вы не удалите его в настройках разрешений."
-                                      : "Choose when to ask again. Until revoked keeps the rule until you remove it in permission settings."
-                                  }
-                                />
-                                <Select
-                                  width="max"
-                                  aria-label={
-                                    ru
-                                      ? "Срок разрешения"
-                                      : "Permission duration"
-                                  }
-                                  value={[duration]}
-                                  disabled={busy}
-                                  onUpdate={(v) => update({ duration: v[0] })}
-                                  options={["run", "session", "month", "always"]
-                                    .map((value, i) => ({
-                                      value,
-                                      content: (ru
-                                        ? [
-                                            "До конца запуска",
-                                            "До закрытия окна",
-                                            "30 дней",
-                                            "До отзыва",
-                                          ]
-                                        : [
-                                            "This run",
-                                            "Until this window closes",
-                                            "30 days",
-                                            "Until revoked",
-                                          ])[i],
-                                    }))
-                                    .filter(
-                                      (item) =>
-                                        approvalClient ||
-                                        item.value !== "session",
-                                    )}
-                                />
-                              </>
-                            )}
-                            <Button
-                              view="flat-danger"
-                              disabled={busy}
-                              onClick={() =>
-                                update({ skip: true, block: true })
-                              }
-                            >
-                              {ru
-                                ? "Запретить это действие в чате…"
-                                : "Block this action in chat…"}
-                            </Button>
-                          </Flex>
-                        </Disclosure>
+                      {scope !== "once" && (
+                        <Text variant="subheader-1" className="agent-wrap">
+                          {scopes.find((item) => item.value === scope)?.content}
+                        </Text>
                       )}
                       <Text variant="caption-2" color="secondary">
                         {computer && suggestion?.navigation
@@ -973,17 +818,98 @@ export function CodeActivity({
                         </Flex>
                       ) : (
                         <Flex gap="spacing-2" wrap="wrap">
-                          <Button
-                            view="action"
-                            disabled={busy}
-                            onClick={() => void decide(pending, true)}
-                          >
-                            {scope === "once"
-                              ? t("allow")
-                              : locale === "ru"
-                                ? "Разрешить и запомнить"
-                                : "Allow and remember"}
-                          </Button>
+                          <Flex>
+                            <Button
+                              view="action"
+                              pin={remember ? "round-brick" : undefined}
+                              disabled={
+                                busy ||
+                                (scope !== "once" &&
+                                  (!canSave ||
+                                    !scopes.some(
+                                      (item) => item.value === scope,
+                                    )))
+                              }
+                              onClick={() => void decide(pending, true)}
+                            >
+                              {scope === "once"
+                                ? t("allow")
+                                : locale === "ru"
+                                  ? "Разрешить и запомнить"
+                                  : "Allow and remember"}
+                            </Button>
+                            {remember && (
+                              <Menu
+                                key={pending.id}
+                                placement="top-end"
+                                trigger={
+                                  <Button
+                                    pin="brick-round"
+                                    view="action"
+                                    disabled={busy}
+                                    aria-label={
+                                      ru
+                                        ? "Варианты разрешения"
+                                        : "Approval options"
+                                    }
+                                  >
+                                    <Icon data={ChevronDown} size={14} />
+                                  </Button>
+                                }
+                              >
+                                {canSave && (
+                                  <>
+                                    <MenuItem
+                                      selected={scope === "once"}
+                                      onClick={() => setScope("once")}
+                                    >
+                                      {t("allow")}
+                                    </MenuItem>
+                                    <MenuDivider />
+                                    {durations.map((item) => (
+                                      <MenuItem
+                                        key={item.value}
+                                        selected={
+                                          scope !== "once" &&
+                                          duration === item.value
+                                        }
+                                        onClick={() => {
+                                          if (scope === "once")
+                                            setScope(scopes[0]!.value);
+                                          update({ duration: item.value });
+                                        }}
+                                      >
+                                        {item.label}
+                                      </MenuItem>
+                                    ))}
+                                    <MenuDivider />
+                                    {scopes.map((item) => (
+                                      <MenuItem
+                                        key={item.value}
+                                        selected={scope === item.value}
+                                        onClick={() => setScope(item.value)}
+                                      >
+                                        <span className="approval-option">
+                                          {item.content}
+                                        </span>
+                                      </MenuItem>
+                                    ))}
+                                    <MenuDivider />
+                                  </>
+                                )}
+                                <MenuItem
+                                  theme="danger"
+                                  onClick={() =>
+                                    update({ skip: true, block: true })
+                                  }
+                                >
+                                  {ru
+                                    ? "Запретить это действие в чате…"
+                                    : "Block this action in chat…"}
+                                </MenuItem>
+                              </Menu>
+                            )}
+                          </Flex>
                           {computer && suggestion?.navigation && (
                             <Button
                               disabled={busy}

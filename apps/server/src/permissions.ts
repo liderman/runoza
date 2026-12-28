@@ -10,6 +10,7 @@ import {
   reasoningLevels,
   reasoningPayload,
   trustCapabilities,
+  defaultProjectTrust,
   type TrustTarget,
   type TrustCapability,
   type PermissionSettingsInput,
@@ -51,7 +52,7 @@ export async function registerPermissions(
  SELECT 'desktop:'||w.id,d.name||' / '||w.name FROM desktop_workspaces w JOIN desktop_devices d ON d.id=w.device_id
  WHERE d.owner_id=${user.id}::uuid AND d.revoked_at IS NULL
  )
- SELECT t.*,coalesce(p.capabilities,ARRAY[]::text[]) capabilities,p.version FROM targets t LEFT JOIN permission_trust p ON p.target=t.target AND p.organization_id=${user.organization_id}::uuid AND p.owner_id=${user.id}::uuid ORDER BY t.name`.execute(
+ SELECT t.*,coalesce(p.capabilities,CASE WHEN t.target LIKE 'project:%' THEN ${defaultProjectTrust}::text[] ELSE ARRAY[]::text[] END) capabilities,p.version FROM targets t LEFT JOIN permission_trust p ON p.target=t.target AND p.organization_id=${user.organization_id}::uuid AND p.owner_id=${user.id}::uuid ORDER BY t.name`.execute(
         db,
       )
     ).rows;

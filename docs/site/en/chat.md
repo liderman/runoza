@@ -9,7 +9,11 @@ title: Chats, queue and context
 3. If **Reasoning effort** is available, start with the default. Increase it for demanding tasks, allowing for more time and tokens. Changing models resets effort. For commands, choose the [workspace](guide:workspace/) and [approval mode](guide:permissions/) first.
 4. Type a question and press **Enter** or the send button. **Shift + Enter** adds a line. Messages can contain up to 32,000 characters. If the chat does not exist yet, the first message creates it. You can switch between chats and return to each draft in the same window until you reload or close it.
 
-On wide screens, expand the sidebar to see search. Search covers the loaded list of up to 200 most recently updated chats and 200 most recently created projects. Use the arrow beside a group to collapse its chats. Selecting a project name opens the project. The sidebar’s compact state is remembered on this device. On macOS desktop, use **Back** and **Forward** in the title bar or `⌘ + [` and `⌘ + ]` to revisit recent pages.
+New chats remember your last model, reasoning effort and approval mode. Existing conversations keep their own settings.
+
+Select an image in a reply to enlarge or save it. HTML opens in the embedded desktop browser or a new web tab. Right-click to download or choose a browser on desktop. Preview supports standalone HTML files up to 16 MiB. It excludes neighboring files and external resources. Web previews also disable scripts.
+
+On wide screens, expand the sidebar to see search. Search covers the loaded list of up to 200 most recently updated chats and 200 most recently created projects. Select a project folder to expand or collapse its chats. Use the new chat icon beside its name to start a conversation. Each folder lists five chats. Choose **Show all** for the rest. **Recent chats** includes personal and project conversations in order of last update. The sidebar’s compact state is remembered on this device. On macOS desktop, use **Back** and **Forward** in the title bar or `⌘ + [` and `⌘ + ]` to revisit recent pages.
 
 The **+** menu also offers [attachments and project search](guide:projects/), [skills](guide:skills/) and [MCP](guide:extensions/). Remove unwanted chips before sending. Type `/` and choose an available skill to start with saved instructions.
 

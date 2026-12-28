@@ -1,3 +1,4 @@
+import { isHtml, useHtmlPreview } from "./HtmlPreview.tsx";
 import { FieldHelp, FieldLabel } from "@runoza/ui";
 import { workspaceBlob, saveDownload } from "./workspace-download.ts";
 import { RunChangesButton } from "./RunChanges.tsx";
@@ -201,6 +202,11 @@ export function CodeWorkspace({
     [creating, setCreating] = useState<"file" | "directory" | null>(null),
     [name, setName] = useState(""),
     [confirmClose, setConfirmClose] = useState(false);
+  const htmlPreview = useHtmlPreview(
+    { api, conversationId, desktopId: desktopId ?? null },
+    ru,
+    setError,
+  );
   const dirty =
     file?.content !== null && file !== null && draft !== file.content;
   const dirtyKey = useDirtyGuard(dirty, () => setDraft(file?.content ?? ""));
@@ -628,6 +634,7 @@ export function CodeWorkspace({
                       }
                     />
                     <div className="workspace-files">
+                      {htmlPreview.menu}
                       {entries.length === 0 ? (
                         <Text color="secondary">
                           {busy
@@ -648,6 +655,32 @@ export function CodeWorkspace({
                             const path = [directory, e.name]
                               .filter(Boolean)
                               .join("/");
+                            const edit = () =>
+                              navigateFiles(
+                                () =>
+                                  void perform(() =>
+                                    e.kind === "directory"
+                                      ? list(path)
+                                      : read(path),
+                                  ),
+                              );
+                            const html =
+                              e.kind === "file" && isHtml(path)
+                                ? {
+                                    path,
+                                    edit,
+                                    load: () =>
+                                      workspaceBlob(
+                                        {
+                                          api,
+                                          conversationId,
+                                          desktopId: desktopId ?? null,
+                                        },
+                                        path,
+                                      ),
+                                    download: () => void download(path),
+                                  }
+                                : null;
                             return (
                               <Flex
                                 gap="spacing-1"
@@ -665,15 +698,16 @@ export function CodeWorkspace({
                                       !["file", "directory"].includes(e.kind)
                                     }
                                     title={e.name}
-                                    onClick={() =>
-                                      navigateFiles(
-                                        () =>
-                                          void perform(() =>
-                                            e.kind === "directory"
-                                              ? list(path)
-                                              : read(path),
-                                          ),
-                                      )
+                                    onContextMenu={
+                                      html
+                                        ? (event) =>
+                                            htmlPreview.show(event, html)
+                                        : undefined
+                                    }
+                                    onClick={
+                                      html
+                                        ? () => void htmlPreview.open(html)
+                                        : edit
                                     }
                                   >
                                     <Icon

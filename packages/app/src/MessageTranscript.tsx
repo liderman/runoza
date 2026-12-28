@@ -8,7 +8,6 @@ import {
 import { Gear } from "@gravity-ui/icons";
 import { useRunActivity } from "./useRunActivity.ts";
 import { RunErrorNotice } from "./RunActivity.tsx";
-import { GenerationActivity } from "./GenerationActivity.tsx";
 import { ReadBatchActivity } from "./ReadBatchActivity.tsx";
 import {
   createContext,
@@ -358,7 +357,7 @@ function LiveToolGroup({
           Date.parse(run.created_at),
       )
     : 0;
-  if (!parts.length && !hasAttempts && state === "completed") return null;
+  if (!parts.length && state === "completed") return null;
   return (
     <div
       id={runAnchor(run.id)}
@@ -373,7 +372,7 @@ function LiveToolGroup({
       <Activity
         id={run.id}
         steps={
-          parts.length || hasAttempts
+          parts.length
             ? [
                 {
                   id: "work",
@@ -386,13 +385,6 @@ function LiveToolGroup({
                         actions={actions}
                         actionId={disclosure?.actionId}
                       />
-                      {hasAttempts && expanded && (
-                        <GenerationActivity
-                          api={api}
-                          run={run}
-                          locale={locale}
-                        />
-                      )}
                     </>
                   ),
                 },
@@ -656,7 +648,6 @@ export function transcriptContent(
       (!active &&
         !run.error_code &&
         run.status !== "cancelled" &&
-        !(run.mode === "code" && (run.generation_calls ?? 0) > 0) &&
         !run.recovery_count))
   )
     return parts;

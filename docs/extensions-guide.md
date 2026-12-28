@@ -285,8 +285,8 @@ The initial form supports text, dates, numbers, integers, booleans and simple si
 
 ## Action approvals
 
-New conversations start in **Ask me**. **Full access** applies to your account in the selected
-conversation until you switch modes. Eligible actions proceed automatically and the activity log
+New conversations use your last selected approval mode, initially **Ask me**.
+Confirming **Full access** also makes it the default for new chats until you switch modes. Eligible actions proceed automatically and the activity log
 records the approval source. Project permissions, feature flags, allowed MCP tools, server
 workspace isolation, and local folder consent still apply. Protected file operations, stdio MCP
 with secrets, and actions after an unconfirmed command outcome require manual approval.

@@ -18,6 +18,7 @@ import {
 } from "./risk.ts";
 import {
   toolAllowedInIntent,
+  defaultProjectTrust,
   type TrustCapability,
   type ReviewSummary,
 } from "@runoza/contracts";
@@ -720,8 +721,15 @@ export async function attemptAutomaticApproval(
               )
             ).rows[0]
           : undefined;
-      const trusted =
-        trust && operations?.every((op) => trust.capabilities.includes(op));
+      // An explicit choice (including an empty list) overrides project defaults.
+      // Only managed file writes get implicit trust, never shell commands.
+      const capabilities =
+        trust?.capabilities ??
+        (live.project_id &&
+        (live.tool === "write_file" || live.tool === "edit_file")
+          ? defaultProjectTrust
+          : []);
+      const trusted = operations?.every((op) => capabilities.includes(op));
       const grant = trusted
         ? undefined
         : (

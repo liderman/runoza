@@ -77,6 +77,7 @@ import {
   FilePreview,
 } from "@gravity-ui/uikit";
 import type {
+  ConversationPreferences,
   ChatSnapshot,
   ChatRun,
   Conversation,
@@ -176,10 +177,16 @@ export function ChatWorkspace({
     draftKey + ":files",
     [],
   );
-  const choiceChanged = useRef(hasChoice);
+  // New chats share the last explicit choices, even when a project draft
+  // already exists or a preference write is still in flight.
+  const [choices, remember] = useConversationDraft<ConversationPreferences>(
+    "chat:choices",
+    {},
+  );
+  const choiceChanged = useRef(Boolean(initialChat && hasChoice));
   const hydrated = useRef<string | null>(null);
   const choiceWrites = useRef(Promise.resolve());
-  const persistChoice = (value: Record<string, unknown>) => {
+  const persistChoice = (value: ConversationPreferences) => {
     choiceChanged.current = true;
     const tuple = selected
       ? (() => {
@@ -187,12 +194,17 @@ export function ChatWorkspace({
           return { providerId, model };
         })()
       : {};
-    const path = initialChat
-      ? "/conversations/" + initialChat + "/preferences"
-      : "/chat/preferences";
+    const next = { ...tuple, reasoning, ...value };
+    remember((previous) => ({ ...previous, ...next }));
     choiceWrites.current = choiceWrites.current.then(async () => {
       try {
-        await api.request(path, "PATCH", { ...tuple, ...value });
+        if (initialChat)
+          await api.request(
+            "/conversations/" + initialChat + "/preferences",
+            "PATCH",
+            next,
+          );
+        await api.request("/chat/preferences", "PATCH", next);
       } catch (error) {
         report(error);
       }
@@ -217,7 +229,7 @@ export function ChatWorkspace({
     onChoose: (id) => setSkillVersionIds((ids) => [...new Set([...ids, id])]),
   });
   const [approvalMode, setApprovalMode] = useState<"ask" | "arbiter" | "full">(
-    "ask",
+    (!initialChat && choices.approvalMode) || "ask",
   );
   const [confirmFullAccess, setConfirmFullAccess] = useState(false);
   const permissionOptions = useQuery({
@@ -240,10 +252,6 @@ export function ChatWorkspace({
   const approvalUnavailable =
     approvalMode === "arbiter" && !permissionOptions.data;
   const fullAccessLabel = locale === "ru" ? "Полный доступ" : "Full access";
-  useEffect(() => {
-    setApprovalMode("ask");
-    setConfirmFullAccess(false);
-  }, [initialChat, initialProject]);
   const approvalConversation = useRef<string | null>(null);
   const u = uxText(locale);
   const t = chatText(locale),
@@ -268,23 +276,24 @@ export function ChatWorkspace({
     queryKey: ["chat", "preferences"],
     queryFn: ({ signal }) =>
       api.request<{
-        preferences: import("@runoza/contracts").ConversationPreferences;
+        preferences: ConversationPreferences;
       }>("/chat/preferences", "GET", undefined, { signal }),
     enabled: !initialChat,
     staleTime: 0,
   });
+  const defaultProvider =
+    choices.providerId ?? defaultsQuery.data?.preferences?.providerId;
+  const defaultModel = choices.model ?? defaultsQuery.data?.preferences?.model;
+  const hasDefaultModel = Boolean(defaultProvider && defaultModel);
   useEffect(() => {
-    const prefs = defaultsQuery.data?.preferences;
-    if (
-      !initialChat &&
-      !choiceChanged.current &&
-      prefs?.providerId &&
-      prefs.model
-    ) {
+    if (initialChat) return;
+    const prefs = { ...defaultsQuery.data?.preferences, ...choices };
+    if (!choiceChanged.current && prefs.providerId && prefs.model) {
       setSelected(JSON.stringify([prefs.providerId, prefs.model]));
       setReasoning(prefs.reasoning ?? "default");
     }
-  }, [defaultsQuery.data]);
+    if (prefs.approvalMode) setApprovalMode(prefs.approvalMode);
+  }, [defaultsQuery.data, choices, initialChat]);
   const modelsQuery = useQuery({
     queryKey: ["models", "enabled"],
     queryFn: ({ signal }) =>
@@ -305,11 +314,18 @@ export function ChatWorkspace({
   useEffect(() => {
     if (
       !selected &&
+      (initialChat || !hasDefaultModel) &&
       models[0] &&
       ((!initialChat && defaultsQuery.isSuccess) || (initialChat && snapshot))
     )
       setSelected(JSON.stringify([models[0].providerId, models[0].id]));
-  }, [modelsQuery.data, selected, Boolean(snapshot), defaultsQuery.isSuccess]);
+  }, [
+    modelsQuery.data,
+    selected,
+    Boolean(snapshot),
+    defaultsQuery.isSuccess,
+    hasDefaultModel,
+  ]);
   const [dialog, setDialog] = useState<"rename" | "delete" | "edit" | null>(
       null,
     ),
@@ -352,16 +368,28 @@ export function ChatWorkspace({
     : locale === "ru"
       ? "Сервер Runóza"
       : "Runóza server";
+  async function createWorkspaceChat() {
+    await choiceWrites.current;
+    const chat = await api.request<Conversation>("/conversations", "POST", {
+      title: t("newChat"),
+      ...(projectId ? { projectId } : {}),
+    });
+    const [providerId, model] = selected ? JSON.parse(selected) : [];
+    await api.request("/conversations/" + chat.id + "/preferences", "PATCH", {
+      providerId,
+      model,
+      reasoning,
+      approvalMode: effectiveApprovalMode,
+    });
+    return chat;
+  }
   async function chooseTarget(local: boolean) {
     await action(async () => {
       const folder = local ? await window.runozaDesktop?.chooseFolder() : null;
       if (local && !folder) return;
       let conversationId = id;
       if (!conversationId) {
-        const c = await api.request<Conversation>("/conversations", "POST", {
-          title: t("newChat"),
-          ...(projectId ? { projectId } : {}),
-        });
+        const c = await createWorkspaceChat();
         conversationId = c.id;
         current.current = c.id;
         setId(c.id);
@@ -630,9 +658,11 @@ export function ChatWorkspace({
         await api.request("/conversations/" + id + "/preferences", "PATCH", {
           approvalMode: value,
         });
+      remember((previous) => ({ ...previous, approvalMode: value }));
       setApprovalMode(value);
       setPlanning(false);
       setConfirmFullAccess(false);
+      await api.request("/chat/preferences", "PATCH", { approvalMode: value });
     });
   }
   useEffect(() => {
@@ -1091,10 +1121,7 @@ export function ChatWorkspace({
   async function openWorkspace() {
     await action(async () => {
       if (!id) {
-        const c = await api.request<Conversation>("/conversations", "POST", {
-          title: t("newChat"),
-          ...(projectId ? { projectId } : {}),
-        });
+        const c = await createWorkspaceChat();
         current.current = c.id;
         setId(c.id);
         await list();
@@ -1109,10 +1136,7 @@ export function ChatWorkspace({
     await action(async () => {
       let conversationId = id;
       if (!conversationId) {
-        const c = await api.request<Conversation>("/conversations", "POST", {
-          title: t("newChat"),
-          ...(projectId ? { projectId } : {}),
-        });
+        const c = await createWorkspaceChat();
         conversationId = c.id;
         current.current = c.id;
         setId(c.id);
@@ -2170,8 +2194,8 @@ export function ChatWorkspace({
                 theme="warning"
                 message={
                   locale === "ru"
-                    ? "Режим сохранится для этой беседы, пока вы его не переключите. Агент сможет выполнять команды и вызывать доступные инструменты без подтверждения. В локальной рабочей области команды выполняются на вашем компьютере."
-                    : "This mode stays on for this conversation until you change it. The agent can execute commands and invoke available tools without confirmation. In a local workspace, commands run on your computer."
+                    ? "Полный доступ включится в этой и новых беседах, пока вы не смените режим. Агент сможет выполнять команды и вызывать доступные инструменты без подтверждения. В локальной рабочей области команды выполняются на вашем компьютере."
+                    : "Full access will apply to this and new chats until you change the mode. The agent can execute commands and invoke available tools without confirmation. In a local workspace, commands run on your computer."
                 }
               />
             </Dialog.Body>
@@ -2179,8 +2203,8 @@ export function ChatWorkspace({
               textButtonCancel={locale === "ru" ? "Отмена" : "Cancel"}
               textButtonApply={
                 locale === "ru"
-                  ? "Включить для беседы"
-                  : "Enable for this conversation"
+                  ? "Включить полный доступ"
+                  : "Enable full access"
               }
               propsButtonApply={{ disabled: busy }}
               onClickButtonCancel={() => setConfirmFullAccess(false)}
@@ -2306,6 +2330,7 @@ export function ChatWorkspace({
         </div>
         {infoOpen && (
           <ConversationInfo
+            api={api}
             snapshot={snapshot}
             selectedModel={selectedModel}
             locale={locale}

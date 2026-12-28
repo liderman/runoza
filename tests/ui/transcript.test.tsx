@@ -374,7 +374,7 @@ for (const locale of ["ru", "en"] as const)
 for (const locale of ["ru", "en"] as const)
   test(
     locale +
-      " text-only runs expose recovery progress and attempts after failure",
+      " text-only runs show recovery progress without a nested request log",
     async () => {
       const ru = locale === "ru";
       const run: ChatRun = {
@@ -393,26 +393,8 @@ for (const locale of ["ru", "en"] as const)
         error_code: null,
         usage: null,
       };
-      const api = createIdentityClient("http://fixture.test", async (url) =>
-        Response.json(
-          String(url).includes("/attempts")
-            ? {
-                attempts: [
-                  {
-                    id: "attempt",
-                    ordinal: 3,
-                    kind: "continuation",
-                    status: "failed",
-                    error_code: "OUTPUT_LIMIT",
-                    output_limit: 8192,
-                  },
-                ],
-                used: 3,
-                limit: 64,
-                nextOffset: null,
-              }
-            : { actions: [], canApprove: false },
-        ),
+      const api = createIdentityClient("http://fixture.test", async () =>
+        Response.json({ actions: [], canApprove: false }),
       );
       function tree(current: ChatRun) {
         const content = transcriptContent(
@@ -450,18 +432,12 @@ for (const locale of ["ru", "en"] as const)
       view.rerender(
         tree({ ...run, status: "failed", error_code: "RECOVERY_LIMIT" }),
       );
-      const user = userEvent.setup();
-      await user.click(
-        screen.getByRole("button", {
-          name: ru ? /Ошибка выполнения/ : /Run error/,
-        }),
-      );
-      await user.click(
-        await screen.findByRole("button", {
-          name: ru ? /Попытки модели: 3/ : /Model attempts: 3/,
-        }),
-      );
-      expect(await screen.findByText(/8192/)).toBeTruthy();
+      expect(
+        screen.queryByText(
+          /Попытки модели|Model attempts|Last run requests|Запросы последнего запуска/,
+        ),
+      ).toBeNull();
+
       expect(screen.getByText("Saved answer")).toBeTruthy();
       view.rerender(
         tree({
@@ -472,9 +448,9 @@ for (const locale of ["ru", "en"] as const)
         }),
       );
       expect(
-        screen.getByRole("button", {
+        screen.queryByRole("button", {
           name: ru ? /Ответ без инструментов/ : /Response without tools/,
         }),
-      ).toBeTruthy();
+      ).toBeNull();
     },
   );

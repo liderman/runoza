@@ -470,6 +470,7 @@ app.whenReady().then(async () => {
     "setCaptcha",
     "userAction",
     "openExternal",
+    "previewHtml",
   ])
     ipcMain.handle("desktop:browser:" + method, (e, ...args) => {
       trusted(e);

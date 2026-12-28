@@ -72,3 +72,61 @@ for (const theme of ["light", "dark"] as const)
       expect(onOpenChat).not.toHaveBeenCalled();
     });
   }
+test("projects show five rows, expand separately and keep the full recent list", async () => {
+  localStorage.removeItem("runoza:sidebar-groups");
+  const user = userEvent.setup(),
+    onOpenChat = vi.fn();
+  const chats = Array.from({ length: 7 }, (_, i) => ({
+    id: String(i),
+    title: "Dialog " + i,
+    project_id: i ? "p" : null,
+    head_id: null,
+    created_at: "",
+    updated_at: new Date(1000 * i).toISOString(),
+  }));
+  render(
+    <Provider theme="dark" lang="ru">
+      <AppShell
+        page="chat"
+        chats={chats}
+        projects={[
+          {
+            id: "p",
+            name: "Design",
+            role: "owner",
+            owner_id: "me",
+            instructions: "",
+          },
+        ]}
+        activeChat={null}
+        onOpenChat={onOpenChat}
+        onOpenProject={vi.fn()}
+        onNavigate={vi.fn()}
+        locale="ru"
+        email="test@example.test"
+        admin={false}
+        systemAdmin={false}
+        onLanguage={vi.fn()}
+        onTheme={vi.fn()}
+        onLogout={vi.fn()}
+        theme="dark"
+        busy={false}
+      >
+        Content
+      </AppShell>
+    </Provider>,
+  );
+  await user.click(await screen.findByRole("button", { name: "Открыть меню" }));
+  expect(await screen.findByText("Недавние диалоги")).toBeTruthy();
+  expect(screen.getAllByText("Dialog 1")).toHaveLength(1);
+  expect(screen.getAllByText("Dialog 6")).toHaveLength(2);
+  await user.click(screen.getByText("Показать все"));
+  expect(screen.getAllByText("Dialog 1")).toHaveLength(2);
+  await user.click(screen.getByText("Design"));
+  expect(screen.getAllByText("Dialog 6")).toHaveLength(1);
+  expect(screen.getByText("Dialog 0")).toBeTruthy();
+  await user.click(
+    screen.getByRole("button", { name: "Новая беседа · Design" }),
+  );
+  expect(onOpenChat).toHaveBeenCalledWith(null, "p");
+});

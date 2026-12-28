@@ -68,7 +68,7 @@ export function GenerationActivity({
   return (
     <Disclosure
       summary={
-        (ru ? "Попытки модели: " : "Model attempts: ") +
+        (ru ? "Запросы последнего запуска: " : "Last run requests: ") +
         (page?.used ?? run.generation_calls)
       }
     >

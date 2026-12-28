@@ -348,7 +348,7 @@ test("composer start sends only accepted version and preserves draft, file and r
     screen.getByRole("menuitemcheckbox", { name: /Full access/ }),
   );
   expect(
-    await screen.findByText(/This mode stays on for this conversation/),
+    await screen.findByText(/Full access will apply to this and new chats/),
   ).toBeTruthy();
   await user.click(screen.getByRole("button", { name: "Cancel" }));
   expect(

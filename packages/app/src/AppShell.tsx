@@ -12,8 +12,6 @@ import {
 } from "@gravity-ui/navigation";
 import {
   Comments,
-  ChevronDown,
-  ChevronRight,
   Clock,
   PencilToSquare,
   Folder,
@@ -148,11 +146,12 @@ export function AppShell({
       id: p.id,
       title: p.name,
       icon: Folder,
-      onItemClick: () => onOpenProject(p.id),
+      project: p,
     })),
     {
-      id: "personal",
-      title: ru ? "Личные беседы" : "Your chats",
+      id: "recent",
+      project: undefined,
+      title: ru ? "Недавние диалоги" : "Recent chats",
       icon: Comments,
     },
   ];
@@ -172,96 +171,143 @@ export function AppShell({
         />
       </Tooltip>
     ) : undefined;
-  const items: NavigationItem[] = [
-    ...matchingProjects.flatMap((p) => [
-      {
-        id: "new:" + p.id,
-        title: ru ? "Новая беседа" : "New chat",
-        groupId: p.id,
+  const desktop = isMediaActive("m");
+  const [showAll, setShowAll] = useState<Record<string, boolean>>({});
+  const recent = [...chats].sort(
+    (a, b) => Date.parse(b.updated_at) - Date.parse(a.updated_at),
+  );
+  const newLabel = ru ? "Новая беседа" : "New chat";
+  const items: NavigationItem[] = groups.flatMap(({ id, project }) => {
+    const matchesGroup = recent.filter((c) =>
+      project
+        ? c.project_id === id && (matches(c.title) || matches(project.name))
+        : matches(c.title),
+    );
+    const limited = project && !query && matchesGroup.length > 5;
+    const visible =
+      limited && !showAll[id] ? matchesGroup.slice(0, 5) : matchesGroup;
+    const rows: NavigationItem[] = visible.map((c) => ({
+      id: id + ":" + c.id,
+      title: (
+        <span
+          className={
+            project ? "sidebar-chat sidebar-chat--nested" : "sidebar-chat"
+          }
+        >
+          {c.title}
+        </span>
+      ),
+      tooltipText: c.title,
+      rightAdornment: activity(c),
+      groupId: id,
+      current: page === "chat" && activeChat === c.id,
+      onItemClick: () => onOpenChat(c.id, c.project_id ?? ""),
+    }));
+    if (limited)
+      rows.push({
+        id: "more:" + id,
+        groupId: id,
+        title: (
+          <Text color="secondary" className="sidebar-chat sidebar-chat--nested">
+            {showAll[id]
+              ? ru
+                ? "Свернуть список"
+                : "Show less"
+              : ru
+                ? "Показать все"
+                : "Show all"}
+          </Text>
+        ),
+        onItemClick: () => setShowAll((v) => ({ ...v, [id]: !v[id] })),
+      });
+    if (compact && desktop && project && project.role !== "viewer")
+      rows.unshift({
+        id: "new:" + id,
+        title: newLabel,
         icon: PencilToSquare,
-        onItemClick: () => onOpenChat(null, p.id),
-      },
-      ...chats
-        .filter(
-          (c) => c.project_id === p.id && (matches(c.title) || matches(p.name)),
-        )
-        .map((c) => ({
-          id: c.id,
-          title: <span className="sidebar-chat">{c.title}</span>,
-          tooltipText: c.title,
-          rightAdornment: activity(c),
-          groupId: p.id,
-          current: page === "chat" && activeChat === c.id,
-          onItemClick: () => onOpenChat(c.id, p.id),
-        })),
-    ]),
-    ...chats
-      .filter((c) => !c.project_id && matches(c.title))
-      .map((c) => ({
-        id: c.id,
-        title: <span className="sidebar-chat">{c.title}</span>,
-        tooltipText: c.title,
-        rightAdornment: activity(c),
-        groupId: "personal",
-        current: page === "chat" && activeChat === c.id,
-        onItemClick: () => onOpenChat(c.id),
-      })),
-  ];
+        groupId: id,
+        onItemClick: () => onOpenChat(null, id),
+      });
+    return rows;
+  });
   const toggleGroup = (id: string) =>
     setCollapsed((v) => {
       const next = { ...v, [id]: !v[id] };
       localStorage.setItem("runoza:sidebar-groups", JSON.stringify(next));
       return next;
     });
+  function groupHeader(group: (typeof groups)[number]) {
+    const { id, title, project } = group;
+    return (
+      <Flex
+        alignItems="center"
+        minWidth="0"
+        className="sidebar-group"
+        width="100%"
+      >
+        <Button
+          view="flat-secondary"
+          width="max"
+          className="sidebar-group-link"
+          title={title}
+          aria-expanded={Boolean(query) || !collapsed[id]}
+          onClick={() => toggleGroup(id)}
+        >
+          {project && <Icon data={Folder} size={16} />}
+          <span className="sidebar-group-title">{title}</span>
+        </Button>
+        {project && project.role !== "viewer" && (
+          <Tooltip content={newLabel}>
+            <Button
+              className="sidebar-new-chat"
+              view="flat-secondary"
+              size="s"
+              aria-label={newLabel + " · " + title}
+              onClick={() => {
+                setMobileMenuEpoch((v) => v + 1);
+                onOpenChat(null, id);
+              }}
+            >
+              <Icon data={PencilToSquare} size={16} />
+            </Button>
+          </Tooltip>
+        )}
+      </Flex>
+    );
+  }
   const flatItems: NavigationItem[] = groups.flatMap((group) => {
-    const expanded = Boolean(query) || !collapsed[group.id];
     const rows = items
       .filter((item) => item.groupId === group.id)
-      .map(({ groupId: _groupId, ...item }) => item);
+      .map(({ groupId, ...item }) => {
+        if (groupId !== "recent") return item;
+        // A flat recent list doesn't need Navigation's leading icon column.
+        return {
+          ...item,
+          itemWrapper: () => (
+            <Button
+              view="flat"
+              width="max"
+              className="sidebar-recent"
+              title={String(item.tooltipText)}
+              selected={item.current}
+              aria-current={item.current ? "page" : undefined}
+              onClick={item.onItemClick}
+            >
+              {item.title}
+              {item.rightAdornment}
+            </Button>
+          ),
+        };
+      });
     return [
       {
         id: "group:" + group.id,
         title: group.title,
         icon: group.icon,
-        onItemClick: () =>
-          "onItemClick" in group
-            ? group.onItemClick?.()
-            : toggleGroup(group.id),
-        itemWrapper: () => (
-          <Flex
-            alignItems="center"
-            minWidth="0"
-            className="sidebar-group"
-            width="100%"
-          >
-            <Button
-              view="flat-secondary"
-              width="max"
-              className="sidebar-group-link"
-              title={group.title}
-              onClick={() =>
-                "onItemClick" in group
-                  ? group.onItemClick?.()
-                  : toggleGroup(group.id)
-              }
-            >
-              <span className="sidebar-group-title">{group.title}</span>
-            </Button>
-            <Button
-              view="flat-secondary"
-              size="s"
-              aria-label={
-                (expanded ? u("collapse") : u("expand")) + " · " + group.title
-              }
-              aria-expanded={expanded}
-              onClick={() => toggleGroup(group.id)}
-            >
-              <Icon data={expanded ? ChevronDown : ChevronRight} size={16} />
-            </Button>
-          </Flex>
-        ),
+        onItemClick: () => toggleGroup(group.id),
+        itemWrapper: () => groupHeader(group),
       },
-      ...(expanded ? rows : []),
+      ...(query || !collapsed[group.id] ? rows : []),
     ];
   });
   const primary: NavigationItem[] = [
@@ -323,16 +369,23 @@ export function AppShell({
   );
   const [mobileMenuEpoch, setMobileMenuEpoch] = useState(0);
   const footer = (small = false) => (
-    <Flex direction="column" gap="spacing-2" padding="spacing-2" minWidth="0">
+    <Flex
+      direction="column"
+      gap="spacing-2"
+      paddingBlock="spacing-2"
+      minWidth="0"
+      alignItems={small ? "center" : "stretch"}
+    >
       <Menu
         trigger={
           <Button
             view="flat"
-            width="max"
+            width={small ? "auto" : "max"}
+            title={small ? u("settings") : undefined}
             className={small ? undefined : "settings-trigger"}
             aria-label={u("settings")}
           >
-            <Icon data={Gear} />
+            <Icon data={Gear} size={16} />
             {!small && u("settings")}
           </Button>
         }
@@ -355,14 +408,21 @@ export function AppShell({
           ))}
       </Menu>
       {!small && (
-        <Text variant="caption-2" color="secondary" ellipsis title={email}>
+        <Text
+          className="sidebar-email"
+          variant="caption-2"
+          color="secondary"
+          ellipsis
+          title={email}
+        >
           {email}
         </Text>
       )}
       <Flex
         gap="spacing-1"
         direction={small ? "column" : "row"}
-        wrap="wrap"
+        paddingInline={small ? "0" : "spacing-2"}
+        wrap="nowrap"
         alignItems="center"
       >
         <Tooltip content="English / Русский">
@@ -375,13 +435,13 @@ export function AppShell({
             {locale.toUpperCase()}
           </Button>
         </Tooltip>
-        <FieldHelp label="English / Русский" help={u("languageHelp")} />
+
         <Tooltip content={t("theme")}>
           <Button view="flat" aria-label={t("theme")} onClick={onTheme}>
             <Icon data={theme === "light" ? Moon : Sun} />
           </Button>
         </Tooltip>
-        <FieldHelp label={t("theme")} help={u("themeHelp")} />
+
         <Tooltip content={t("logout")}>
           <Button
             view="flat"
@@ -438,7 +498,6 @@ export function AppShell({
         </Flex>
       </Box>
     );
-  const desktop = isMediaActive("m");
   return (
     <ConversationHeader.Provider value={headerHost}>
       <PageLayout
@@ -535,19 +594,18 @@ export function AppShell({
               burgerOpenTitle={u("openMenu")}
               burgerCloseTitle={u("closeMenu")}
               burgerMenu={{
-                items: [...primary, ...items].map((item) => ({
-                  id: item.id,
-                  title:
-                    item.groupId && item.groupId !== "personal"
-                      ? projects.find((p) => p.id === item.groupId)?.name +
-                        " · " +
-                        (chats.find((c) => c.id === item.id)?.title ??
-                          item.title)
-                      : item.title,
-                  current: item.current,
-                  onItemClick: item.onItemClick,
-                  closeMenuOnClick: true,
-                })),
+                items: [...primary, ...flatItems].map((item) => {
+                  const group = groups.find((g) => item.id === "group:" + g.id);
+                  return {
+                    id: item.id,
+                    title: item.title,
+                    icon: item.icon,
+                    current: item.current,
+                    onItemClick: item.onItemClick,
+                    closeMenuOnClick: !group && !item.id.startsWith("more:"),
+                    ...(group ? { itemWrapper: () => groupHeader(group) } : {}),
+                  };
+                }),
                 renderFooter: () => footer(),
               }}
             />

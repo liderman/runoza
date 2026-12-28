@@ -365,6 +365,12 @@ test(
         { model: "no" },
         404,
       );
+      await call(alice, "/chat/preferences", "PATCH", { approvalMode: "full" });
+      assert.equal(
+        (await call(alice, "/chat/preferences")).json().preferences
+          .approvalMode,
+        "full",
+      );
       await call(alice, "/chat/preferences", "PATCH", {
         providerId: provider,
         model: "fixture",

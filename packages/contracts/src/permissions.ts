@@ -68,6 +68,7 @@ export const trustCapabilities = [
   "install",
 ] as const;
 export type TrustCapability = (typeof trustCapabilities)[number];
+export const defaultProjectTrust: TrustCapability[] = ["create", "edit"];
 export type TrustTarget = {
   target: string;
   name: string;

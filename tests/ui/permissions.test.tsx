@@ -212,9 +212,6 @@ for (const theme of ["light", "dark"] as const)
         }),
       );
       await user.click(
-        screen.getByText(locale === "ru" ? "Другие варианты" : "More options"),
-      );
-      await user.click(
         screen.getByText(
           locale === "ru" ? "Объяснить отказ" : "Explain a refusal",
         ),
@@ -228,12 +225,12 @@ for (const theme of ["light", "dark"] as const)
         "skip",
       );
       await user.click(
-        screen.getByRole("combobox", {
-          name: locale === "ru" ? "Область разрешения" : "Approval scope",
+        screen.getByRole("button", {
+          name: locale === "ru" ? "Варианты разрешения" : "Approval options",
         }),
       );
       await user.click(
-        await screen.findByRole("option", {
+        await screen.findByRole("menuitemcheckbox", {
           name:
             locale === "ru"
               ? "git diff … · в этой беседе"
@@ -305,13 +302,15 @@ for (const theme of ["light", "dark"] as const)
       );
       const user = userEvent.setup();
       await user.click(
-        await screen.findByText(
-          locale === "ru" ? "Другие варианты" : "More options",
-        ),
+        await screen.findByRole("button", {
+          name: locale === "ru" ? "Варианты разрешения" : "Approval options",
+        }),
       );
-      await user.click(await screen.findByRole("combobox"));
+
       await user.click(
-        await screen.findByRole("option", { name: /https:\/\/shop\.example/ }),
+        await screen.findByRole("menuitemcheckbox", {
+          name: /https:\/\/shop\.example/,
+        }),
       );
       await screen.findByText(
         locale === "ru" ? /Для кликов/ : /Clicks, typing/,
@@ -453,20 +452,14 @@ for (const locale of ["en", "ru"] as const) {
           </AppDataProvider>
         </ThemeProvider>,
       );
-      const box = await screen.findByRole("checkbox");
-      expect((box as HTMLInputElement).checked).toBe(false);
       expect(screen.queryByRole("combobox")).toBeNull();
-      await user.click(box);
       await user.click(
-        screen.getByText(ru ? "Другие варианты" : "More options"),
-      );
-      await user.click(
-        screen.getByRole("combobox", {
-          name: ru ? "Срок разрешения" : "Permission duration",
+        await screen.findByRole("button", {
+          name: ru ? "Варианты разрешения" : "Approval options",
         }),
       );
       await user.click(
-        await screen.findByRole("option", {
+        await screen.findByRole("menuitemcheckbox", {
           name: ru ? "До конца запуска" : "This run",
         }),
       );

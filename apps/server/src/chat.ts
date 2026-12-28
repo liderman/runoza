@@ -626,7 +626,7 @@ edit_model=CASE WHEN ${edit} THEN EXCLUDED.edit_model ELSE assistant_settings.ed
       providerId?: string;
       model?: string;
       reasoning?: string;
-      approvalMode?: "ask" | "arbiter";
+      approvalMode?: "ask" | "arbiter" | "full";
     };
   }>(
     "/api/v1/chat/preferences",
@@ -637,7 +637,7 @@ edit_model=CASE WHEN ${edit} THEN EXCLUDED.edit_model ELSE assistant_settings.ed
             providerId: uuid,
             model: str(300),
             reasoning: str(40),
-            approvalMode: { enum: ["ask", "arbiter"] },
+            approvalMode: { enum: ["ask", "arbiter", "full"] },
           },
           [],
         ),

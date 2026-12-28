@@ -1,5 +1,6 @@
 import {
   AnswerFiles,
+  ChatAttachment,
   AnswerText,
   resultGroups,
   type AnswerPart,
@@ -130,9 +131,15 @@ export const ChatHistory = memo(function ChatHistory({
     () => ({
       api,
       conversationId: snapshot.conversation.id,
+      readOnly,
       desktopId: snapshot.conversation.desktop_workspace_id ?? null,
     }),
-    [api, snapshot.conversation.id, snapshot.conversation.desktop_workspace_id],
+    [
+      api,
+      readOnly,
+      snapshot.conversation.id,
+      snapshot.conversation.desktop_workspace_id,
+    ],
   );
   const environment = useMemo(
     () => ({}),
@@ -359,13 +366,12 @@ export const ChatHistory = memo(function ChatHistory({
               ]
             : []),
           ...(m.role === "user" ? (m.attachments ?? []) : []).map((f) => (
-            <Button
+            <ChatAttachment
               key={f.id}
-              size="s"
-              href={api.url("/files/" + f.id + "/content")}
-            >
-              {f.name}
-            </Button>
+              location={location}
+              file={f}
+              ru={locale === "ru"}
+            />
           )),
           ...(m.role === "user"
             ? [

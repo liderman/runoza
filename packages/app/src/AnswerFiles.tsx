@@ -1,3 +1,4 @@
+import { isHtml, useHtmlPreview } from "./HtmlPreview.tsx";
 import {
   useEffect,
   useLayoutEffect,
@@ -11,6 +12,7 @@ import {
   Alert,
   Button,
   Disclosure,
+  Dialog,
   Flex,
   Portal,
   Text,
@@ -99,6 +101,64 @@ async function download(location: Location, path: string, file?: Result) {
     ),
   );
 }
+function htmlSource(
+  location: Location,
+  path: string,
+  file: Result | undefined,
+  downloadFile: () => void,
+) {
+  return {
+    path,
+    download: downloadFile,
+    async load() {
+      const url = savedLink(location, path, file);
+      if (!url)
+        return workspaceBlob(
+          location,
+          file ? keyOf(file) : path,
+          file && "desktopId" in file ? file : undefined,
+        );
+      const response = await fetch(url, { credentials: "include" });
+      if (!response.ok) throw Error("FILE_UNAVAILABLE");
+      return response.blob();
+    },
+  };
+}
+export function ChatAttachment({
+  location,
+  file,
+  ru,
+}: {
+  location: Location;
+  file: FileView;
+  ru: boolean;
+}) {
+  const [error, setError] = useState("");
+  const preview = useHtmlPreview(location, ru, setError);
+  const source = htmlSource(
+    location,
+    file.name,
+    file,
+    () => void download(location, file.name, file),
+  );
+  return isHtml(file.name) ? (
+    <>
+      <Button
+        size="s"
+        onClick={() => void preview.open(source)}
+        onContextMenu={(event) => preview.show(event, source)}
+      >
+        {file.name}
+      </Button>
+      {preview.menu}
+      {error && <Alert theme="warning" message={error} />}
+    </>
+  ) : (
+    <Button size="s" href={savedLink(location, file.name, file)}>
+      {file.name}
+    </Button>
+  );
+}
 function errorMessage(ru: boolean, e: unknown) {
   if (e instanceof Error && e.message === "FILE_CONFLICT")
     return ru
@@ -113,13 +173,17 @@ function Preview({
   location,
   file,
   alt,
+  inline = false,
   ru,
 }: {
   location: Location;
   file: Result;
   alt: string;
+  inline?: boolean;
   ru: boolean;
 }) {
+  const [open, setOpen] = useState(false);
+  const [saveError, setSaveError] = useState("");
   const [src, setSrc] = useState<string>();
   const [failed, setFailed] = useState(false);
   const ref = useRef<HTMLSpanElement>(null);
@@ -170,6 +234,15 @@ function Preview({
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
   }, [url, api, conversationId, desktopId, path, hash]);
+  const source = url ? url + "?inline=1" : src;
+  const image = source && (
+    <img
+      loading="lazy"
+      src={source}
+      alt={alt}
+      onError={() => setFailed(true)}
+    />
+  );
   return (
     <span ref={ref} className="answer-image">
       {failed ? (
@@ -178,15 +251,46 @@ function Preview({
         ) : (
           "Preview unavailable"
         )
-      ) : url || src ? (
-        <img
-          loading="lazy"
-          src={url ? url + "?inline=1" : src}
-          alt={alt}
-          onError={() => setFailed(true)}
-        />
+      ) : image ? (
+        inline ? (
+          <span onClick={() => setOpen(true)}>{image}</span>
+        ) : (
+          <Button
+            className="answer-image-button"
+            view="flat"
+            onClick={() => setOpen(true)}
+            aria-label={(ru ? "Увеличить · " : "Enlarge · ") + alt}
+          >
+            {image}
+          </Button>
+        )
       ) : (
         alt
+      )}
+      {open && source && (
+        <Dialog
+          open
+          onOpenChange={setOpen}
+          className="answer-preview"
+          aria-label={alt}
+          contentOverflow="auto"
+        >
+          <Dialog.Body>
+            <img className="answer-preview-full" src={source} alt={alt} />
+            {saveError && <Alert theme="warning" message={saveError} />}
+          </Dialog.Body>
+          <Dialog.Footer
+            textButtonCancel={ru ? "Закрыть" : "Close"}
+            textButtonApply={ru ? "Сохранить изображение" : "Save image"}
+            onClickButtonCancel={() => setOpen(false)}
+            onClickButtonApply={() => {
+              setSaveError("");
+              void download(location, path, file).catch((e) =>
+                setSaveError(errorMessage(ru, e)),
+              );
+            }}
+          />
+        </Dialog>
       )}
     </span>
   );
@@ -246,30 +350,53 @@ export function AnswerText({ part }: { part: TMessageContent }) {
     );
     setImages(anchors);
   }, [text]);
+  const htmlPreview = useHtmlPreview(location, ru, setError);
   const handle = (event: MouseEvent<HTMLElement>) => {
-    const a =
-      event.target instanceof Element ? event.target.closest("a") : null;
+    if (
+      !(event.target instanceof Element) ||
+      !wrapper.current?.contains(event.target)
+    )
+      return;
+    const context = event.type === "contextmenu";
+    const a = event.target.closest("a");
     const href = a?.getAttribute("href") ?? "";
     const path = localPath(
       href.startsWith(marker) ? href.slice(marker.length) : href,
     );
     if (!path) {
-      onCitation(event);
+      if (!context) onCitation(event);
+      return;
+    }
+    const file = match(message, path);
+    const save = () =>
+      void download(location, path, file).catch((e) =>
+        setError(errorMessage(ru, e)),
+      );
+    if (context) {
+      if (isHtml(path))
+        htmlPreview.show(event, htmlSource(location, path, file, save));
       return;
     }
     event.preventDefault();
+    if (href.startsWith(marker) && a?.querySelector(".answer-image img")) {
+      // Keyboard activation targets the Markdown anchor, pointer activation the image.
+      if (event.target === a) a.querySelector("img")?.click();
+      return;
+    }
     event.stopPropagation();
     setError("");
-    void download(location, path, match(message, path)).catch((e) =>
-      setError(errorMessage(ru, e)),
-    );
+    if (isHtml(path))
+      void htmlPreview.open(htmlSource(location, path, file, save));
+    else save();
   };
   return (
     <div
       ref={wrapper}
       data-citation-message={message.id}
       onClickCapture={handle}
+      onContextMenuCapture={handle}
     >
+      {htmlPreview.menu}
       <MarkdownRenderer
         content={text}
         transformOptions={transform}
@@ -286,6 +413,7 @@ export function AnswerText({ part }: { part: TMessageContent }) {
           <Portal container={anchor} key={i}>
             <Preview
               key={file.sha256}
+              inline
               location={location}
               file={file}
               alt={anchor.firstElementChild?.textContent || keyOf(file)}
@@ -306,6 +434,7 @@ export function AnswerFiles({
 }: View & { latest: Map<string, string> }) {
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
+  const htmlPreview = useHtmlPreview(location, ru, setError);
   const groups = resultGroups(message);
   if (!groups.size) return null;
   // A reply may embed just one of several results. Keep every other preview.
@@ -328,8 +457,19 @@ export function AnswerFiles({
       setBusy("");
     }
   };
+  function fileActions(file: Result) {
+    const path = keyOf(file);
+    const save = () => void get(file);
+    if (!isHtml(path)) return { onClick: save };
+    const source = htmlSource(location, path, file, save);
+    return {
+      onClick: () => void htmlPreview.open(source),
+      onContextMenu: (event: MouseEvent) => htmlPreview.show(event, source),
+    };
+  }
   return (
     <Flex className="answer-files" direction="column" gap="spacing-2">
+      {htmlPreview.menu}
       {[...groups].map(([path, versions]) => {
         const file = versions[0]!;
         const old = latest.get(path) !== message.id;
@@ -360,9 +500,16 @@ export function AnswerFiles({
                 loading={busy === path}
                 disabled={Boolean(busy)}
                 title={path}
-                onClick={() => void get(file)}
+                {...fileActions(file)}
               >
-                {ru ? "Скачать" : "Download"} · {path}
+                {isHtml(path)
+                  ? ru
+                    ? "Открыть"
+                    : "Open"
+                  : ru
+                    ? "Скачать"
+                    : "Download"}{" "}
+                · {path}
               </Button>
               <Text variant="caption-2" color="secondary">
                 {version} · {Math.ceil(file.size / 1024)} {ru ? "КиБ" : "KiB"}
@@ -382,7 +529,7 @@ export function AnswerFiles({
                       key={"id" in v ? v.id : i}
                       disabled={Boolean(busy)}
                       size="s"
-                      onClick={() => void get(v)}
+                      {...fileActions(v)}
                     >
                       {(ru ? "Версия " : "Version ") +
                         (versions.length - i - 1)}{" "}

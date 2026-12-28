@@ -1031,6 +1031,42 @@ test("scoped permissions and independent reviewer preserve human control, ACL, b
         await sql`INSERT INTO projects(id,organization_id,owner_id,name) VALUES (${id},${org},${alice.id},'Trust')`.execute(
           db,
         );
+        const defaults = (await call("/permissions/trust")).targets.find(
+          (item: { target: string }) => item.target === target,
+        );
+        assert.deepEqual(defaults.capabilities, ["create", "edit"]);
+        const r = await makeRun("ask", alice, "Create and update report.html");
+        await sql`UPDATE conversations SET project_id=${id} WHERE id=${r.conversation_id}`.execute(
+          db,
+        );
+        const write = (path: string) =>
+          action(
+            r.id,
+            JSON.stringify({ path, expectedHash: null, content: "report" }),
+            "write_file",
+          );
+        const create = await write("report.html");
+        const edit = await action(
+          r.id,
+          JSON.stringify({
+            path: "report.html",
+            expectedHash: "a".repeat(64),
+            oldText: "report",
+            newText: "updated",
+          }),
+          "edit_file",
+        );
+        for (const entry of [create, edit]) {
+          await review(entry);
+          assert.equal(await status(entry), "approved");
+        }
+        for (const entry of [
+          await write(".env"),
+          await action(r.id, "echo report > report.html"),
+        ]) {
+          await review(entry);
+          assert.equal(await status(entry), "pending");
+        }
         const grant = {
           target,
           capabilities: ["inspect", "read"],
@@ -1038,13 +1074,13 @@ test("scoped permissions and independent reviewer preserve human control, ACL, b
         };
         await call("/permissions/trust", "PUT", grant, bob, 404);
         await call("/permissions/trust", "PUT", grant);
+        assert.equal(await status(create), "pending");
+        const restricted = await write("another.html");
+        await review(restricted);
+        assert.equal(await status(restricted), "pending");
         await call("/permissions/trust", "PUT", grant, alice, 409);
         const { version } = (await call("/permissions/trust")).targets.find(
           (item: { target: string }) => item.target === target,
-        );
-        const r = await makeRun();
-        await sql`UPDATE conversations SET project_id=${id} WHERE id=${r.conversation_id}`.execute(
-          db,
         );
         const trusted = await action(r.id, "ls | head");
         await review(trusted);

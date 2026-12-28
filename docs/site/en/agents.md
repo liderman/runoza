@@ -23,7 +23,7 @@ Check the conversation status in the sidebar. Expand details below a message for
 | Waiting for device | Reconnect the same computer and check the folder grant. For local tasks check the offline policy too. |
 | Action completed | Read the output. Check a command’s exit code or inspect [file changes](guide:workspace/). Ask the agent to verify the result if needed. |
 
-When the details include **Model attempts**, check which request failed. You can see its status, stop reason, output limit and any token counts reported by the provider. Retries and history compaction count as model calls. They do not consume agent steps, but providers may charge for them. For more than 100 entries, choose **More attempts** to load the next page.
+Open **Last run requests** in conversation information to see which request failed. You can see its status, stop reason, output limit and any token counts reported by the provider. Retries and history compaction count as model calls. They do not consume agent steps, but providers may charge for them. For more than 100 entries, choose **More attempts** to load the next page.
 
 ## Check command results
 

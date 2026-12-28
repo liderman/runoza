@@ -6,13 +6,13 @@ For a first task, select a [test folder](guide:workspace/) and **Ask me**. Try �
 
 ## Choose a conversation mode
 
-Open **Agent mode** next to the message box before sending a request. Wait for the current run to finish before changing approval modes. In a project you need owner or editor access. The selection applies to your own runs in that conversation. If the menu is missing, ask an administrator to check **Code** or **MCP connections**. Plan mode also requires a configured server workspace or a selected local folder.
+Open **Agent mode** next to the message box before sending a request. Wait for the current run to finish before changing approval modes. In a project you need owner or editor access. The approval mode applies to your own runs in that conversation and becomes the default for new chats. If the menu is missing, ask an administrator to check **Code** or **MCP connections**. Plan mode also requires a configured server workspace or a selected local folder.
 
 | Mode | When to use it |
 | --- | --- |
 | **Ask me** | Decide yourself. Actions requiring consent wait for you unless an existing rule covers them. |
 | **Approve for me** | A [reviewer model](guide:review/) checks eligible actions. You decide if the check does not grant approval. An administrator must enable this mode first. |
-| **Full access** | The agent can run available commands and use tools without routine confirmation. Choose **Enable for this conversation**. The mode stays active until you switch it. |
+| **Full access** | The agent can run available commands and use tools without routine confirmation. Choose **Enable full access**. The mode stays active until you switch it. |
 | **Plan mode** | In a workspace, explore the task and agree on a [plan](guide:agents/) first. Choose an approval mode for execution. |
 
 **Full access** still respects explicit blocks, project access and device permissions. Interactive MCP forms are unavailable. A tool may return an error if it needs additional access. [Tasks](guide:schedules/) have their own approval settings. Changing the chat mode leaves existing task settings intact.
@@ -23,16 +23,16 @@ When an action card appears, review the execution location, file, command or URL
 
 - **Allow once** covers only this action with the proposed parameters.
 - **Decline** skips the action. Under **Explain a refusal**, you can add brief guidance, such as “Open the file for reading. Don’t run the script.”
-- **More options → Block this action in chat… → Block** stores a block for these exact parameters in this conversation. It lasts until revoked, even with full access. Changed arguments are assessed separately.
+- **Approval options → Block this action in chat… → Block** stores a block for these exact parameters in this conversation. It lasts until revoked, even with full access. Changed arguments are assessed separately.
 
 ### Allow repeats
 
-If the card offers **More options**, open **Approval scope** and read the explanation below the selection. Options depend on the operation. Sensitive actions may be ineligible for saved permissions.
+Select the arrow beside **Allow once** to choose a scope and duration. Options depend on the operation. Sensitive actions may be ineligible for saved permissions.
 
-1. Choose this conversation or, for a local folder, all chats using it. Keep **Only once** for a single action.
+1. Choose this conversation or, for a local folder, all chats using it. Keep **Allow once** for a single action.
 2. Check the match. A file rule may allow the same operation on later versions of the file. A command ending in an ellipsis allows different arguments after the listed prefix. Such a rule excludes shell chains, substitutions and redirects.
-3. Choose **Permission duration**. The default is 30 days. Other choices are **This run**, **Until revoked** and, where supported, **Until this window closes**. The last option also expires after a minute offline.
-4. Choose **Allow and remember**. Runóza can suggest a rule on the first file read or site visit. The checkbox starts unchecked. For repeated requests, **Not now** hides the suggestion for this action. **Don’t suggest again** mutes similar suggestions after you submit your decision.
+3. Reopen the menu to change the duration if needed. The default is 30 days. Other choices are **This run**, **Until revoked** and, where supported, **Until this window closes**. The last option also expires after a minute offline.
+4. Review the scope and duration in the card. Choose **Allow and remember**.
 
 ### Check what a group rule covers
 
@@ -46,6 +46,8 @@ In **Ask me**, for a [Mac window](guide:desktop/) you may allow navigation until
 ## Trust a project or folder
 
 Go to **Settings → Account → Agent permissions → Trusted workspaces**. The list includes server projects you own or edit and workspace folders on your linked devices. You can also use **Server project trust** inside a project. The section appears when there is at least one eligible workspace. For local execution, set trust on the folder even if the chat belongs to a project.
+
+By default, in project chats the agent can create and edit ordinary workspace files. Saved permissions for the server project or selected local folder override this rule. Protected paths and commands receive separate checks.
 
 Expand a workspace, select operations and choose **Save permissions**. The permissions apply to your runs across all chats in this workspace until revoked. Explicit blocks still apply. A sensitive action or one outside your request can still need review.
 

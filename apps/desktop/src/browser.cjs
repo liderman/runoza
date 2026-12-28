@@ -1,6 +1,7 @@
 const { randomUUID } = require("node:crypto");
 const { setTimeout: delay } = require("node:timers/promises");
 const { WebContentsView, session, shell } = require("electron");
+const { servePreview } = require("./html-preview.cjs");
 const { browserPage } = require("./browser-page.cjs");
 const {
   browserInput,
@@ -179,6 +180,37 @@ function browserSession() {
 function createBrowserPanel(window) {
   let panel;
   const tasks = new Map();
+  const previews = new Set();
+  window.webContents.on("destroyed", () => {
+    for (const entry of previews) entry.close();
+    previews.clear();
+  });
+  async function previewHtml(conversationId, html, external) {
+    if (
+      typeof external !== "boolean" ||
+      typeof conversationId !== "string" ||
+      !/^[a-f0-9-]{36}$/.test(conversationId) ||
+      new URL(window.webContents.getURL()).hash.split("?")[0] !==
+        "#/chats/" + conversationId
+    )
+      throw Error("BROWSER_INPUT_INVALID");
+    const entry = await servePreview(html, (closed) => previews.delete(closed));
+    previews.add(entry);
+    if (previews.size > 12) {
+      const oldest = previews.values().next().value;
+      oldest.close();
+    }
+    try {
+      if (external) return await shell.openExternal(entry.url);
+      const scope = prepare(conversationId);
+      const target = addTab(scope);
+      window.webContents.send("desktop:browser:reveal", conversationId);
+      await navigate(target, entry.url, AbortSignal.timeout(15000));
+    } catch (error) {
+      entry.close();
+      throw error;
+    }
+  }
   const live = (id) => (panel?.id === id ? panel : null);
   const pageState = (target) => ({
     url: target?.contents.getURL().replace(/^about:blank$/, "") ?? "",
@@ -872,6 +904,7 @@ function createBrowserPanel(window) {
     shared,
     userAction,
     openExternal,
+    previewHtml,
     action,
     cancel: (id) => tasks.get(id)?.abort(),
   };

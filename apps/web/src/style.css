@@ -141,7 +141,22 @@ body {
   max-width: 100%;
   margin-block: var(--g-spacing-2);
 }
+.answer-image-button {
+  max-width: 100%;
+  --g-button-height: auto;
+  --g-button-padding: 0;
+}
+.answer-preview {
+  --g-dialog-width: min(94vw, 96rem);
+}
+.answer-preview-full {
+  display: block;
+  width: 100%;
+  height: min(74dvh, 64rem);
+  object-fit: contain;
+}
 .answer-image img {
+  cursor: zoom-in;
   display: block;
   max-height: 65dvh;
   object-fit: contain;
@@ -170,7 +185,10 @@ a[href^="#runoza-image-"]:has(.answer-image) > span:first-child {
 }
 
 /* Button has no alignment prop/CSS token. Style only our root, never UIKit internals. */
-.settings-trigger {
+.settings-trigger,
+.sidebar-group-link {
+  --g-button-padding: var(--g-spacing-2);
+  --g-button-icon-offset: var(--g-spacing-3);
   justify-content: flex-start;
 }
 .code-activity {
@@ -457,13 +475,35 @@ body:has([role="listbox"], [role="menu"], [role="dialog"]) .desktop-titlebar {
   margin-bottom: var(--g-spacing-2);
 }
 
+.sidebar-email {
+  padding-inline: var(--g-spacing-3);
+}
+.sidebar-recent {
+  min-width: 0;
+  justify-content: flex-start;
+  --g-button-height: var(--g-spacing-8);
+}
+.sidebar-recent .sidebar-chat {
+  flex: 1;
+  text-align: start;
+}
+@media (max-width: 767px) {
+  .sidebar-chat--nested {
+    padding-inline-start: var(--g-spacing-5);
+  }
+}
+@media (hover: hover) {
+  .sidebar-group:not(:hover):not(:focus-within) .sidebar-new-chat {
+    opacity: 0;
+  }
+}
 .sidebar-group {
-  margin-inline: var(--g-spacing-2);
+  box-sizing: border-box;
+  padding-inline-end: var(--g-spacing-2);
   margin-block-start: var(--g-spacing-3);
   gap: var(--g-spacing-1);
 }
 .sidebar-group-link {
-  justify-content: flex-start;
   min-width: 0;
 }
 .sidebar-group-title {
@@ -637,4 +677,11 @@ body:has([role="listbox"], [role="menu"], [role="dialog"]) .desktop-titlebar {
 .skill-document summary {
   cursor: pointer;
   color: var(--g-color-text-link);
+}
+
+.approval-option {
+  display: block;
+  max-width: min(24rem, 75vw);
+  overflow-wrap: anywhere;
+  white-space: normal;
 }

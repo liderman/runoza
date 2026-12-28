@@ -136,3 +136,120 @@ test("file pages cannot mix revisions or workspace targets", async () => {
   ).rejects.toThrow("WORKSPACE_UNAVAILABLE");
   expect(request).toHaveBeenCalledTimes(2);
 });
+
+test("inline previews enlarge without downloading and can be saved and closed", async () => {
+  const click = vi
+    .spyOn(HTMLAnchorElement.prototype, "click")
+    .mockImplementation(() => {});
+  render(
+    <ThemeProvider theme="dark">
+      <AnswerText
+        part={{
+          type: "runoza-answer",
+          data: {
+            text: message.content,
+            location,
+            message,
+            ru: true,
+            onCitation: vi.fn(),
+          },
+        }}
+      />
+    </ThemeProvider>,
+  );
+  const image = await screen.findByRole("img", { name: "Map" });
+  fireEvent.click(image);
+  expect(await screen.findByRole("dialog", { name: "Map" })).toBeTruthy();
+  expect(click).not.toHaveBeenCalled();
+  fireEvent.click(
+    screen.getByRole("button", { name: "Сохранить изображение" }),
+  );
+  expect(click).toHaveBeenCalledOnce();
+  fireEvent.click(screen.getByRole("button", { name: "Закрыть" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+});
+
+const htmlMessage = {
+  ...message,
+  content: "[View](site.html)",
+  attachments: [{ ...file("html"), name: "site.html" }],
+};
+test("HTML links use the embedded browser and offer external viewing and download", async () => {
+  const previewHtml = vi.fn();
+  const click = vi
+    .spyOn(HTMLAnchorElement.prototype, "click")
+    .mockImplementation(() => {});
+  vi.stubGlobal("runozaDesktop", { browser: { previewHtml } });
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => new Response("<h1>Test</h1>")),
+  );
+  try {
+    render(
+      <ThemeProvider theme="light">
+        <AnswerText
+          part={{
+            type: "runoza-answer",
+            data: {
+              text: htmlMessage.content,
+              location,
+              message: htmlMessage,
+              ru: false,
+              onCitation: vi.fn(),
+            },
+          }}
+        />
+      </ThemeProvider>,
+    );
+    const link = await screen.findByText("View");
+    fireEvent.click(link);
+    await waitFor(() =>
+      expect(previewHtml).toHaveBeenCalledWith("chat", "<h1>Test</h1>", false),
+    );
+    fireEvent.contextMenu(link);
+    expect(
+      await screen.findByRole("menuitem", { name: "Open in embedded browser" }),
+    ).toBeTruthy();
+    fireEvent.click(
+      screen.getByRole("menuitem", { name: "Open in system browser" }),
+    );
+    await waitFor(() =>
+      expect(previewHtml).toHaveBeenCalledWith("chat", "<h1>Test</h1>", true),
+    );
+    expect(click).not.toHaveBeenCalled();
+    fireEvent.contextMenu(link);
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Download" }));
+    expect(click).toHaveBeenCalledOnce();
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+test("web opens HTML in a sandbox in a separate tab", async () => {
+  const doc = document.implementation.createHTMLDocument();
+  const tab = { document: doc, opener: window };
+  vi.spyOn(window, "open").mockReturnValue(tab as unknown as Window);
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => new Response("<h1>Test</h1>")),
+  );
+  try {
+    render(
+      <ThemeProvider theme="dark">
+        <AnswerFiles
+          location={location}
+          message={htmlMessage}
+          latest={new Map()}
+          ru={false}
+        />
+      </ThemeProvider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Open · site.html" }));
+    await waitFor(() =>
+      expect(doc.querySelector("iframe")?.srcdoc).toContain("<h1>Test</h1>"),
+    );
+    expect(doc.querySelector("iframe")?.getAttribute("sandbox")).toBe("");
+    expect(tab.opener).toBeNull();
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
