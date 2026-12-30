@@ -23,6 +23,22 @@ Use strict TypeScript, two spaces, double quotes, and semicolons. Use PascalCase
 
 Follow the [Gravity UI guide](.agents/skills/gravity-ui/SKILL.md) and [design plan](docs/design/visual-refresh-plan.md). Verify installed versions. Prefer documented components and semantic tokens. Add English and Russian strings together. Display **Runóza**, retain `runoza` identifiers, and use `assets/branding/`. Default to dark and respect saved preferences.
 
+## Documentation
+
+For every change, check whether it affects users or administrators. In the same change,
+add or update the affected guides in `docs/site/<locale>/` for **every language registered
+in [website/src/locales.ts](website/src/locales.ts)**. Update related technical references,
+examples, navigation and localized screenshots as needed. Edit the [guide sources](website/README.md#content)
+and keep all translations consistent in meaning.
+
+Verify instructions, UI labels, defaults, limits and permissions against the implementation,
+tests and shipped configuration. Check external requirements against official sources.
+Describe the capabilities a feature needs. Label specific models as examples unless the
+implementation requires them. Ask the user if the available evidence leaves a question open.
+
+Before tagging or publishing any release, complete the [documentation review](docs/release-checklist.md#verify-documentation-in-every-supported-language).
+Missing, outdated or unverified translations block release.
+
 ## Testing
 
 - `npm test` runs `node:test` via tsx in `tests/unit/*.test.ts`.
