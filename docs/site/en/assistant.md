@@ -14,9 +14,14 @@ Automatic and manual model selection can send up to 4,000 characters of the firs
 
 ## Dictation
 
-Select an enabled connection under **Dictation** and check its model ID. Use `TinyASR` for a local model served through LiteLLM or `openai/whisper-large-v3-turbo` for OpenRouter. You can enter any model ID supported by the provider's `/audio/transcriptions` endpoint. Speech recognition models may be missing from the chat catalog. Click **Save** and try dictation in a chat.
+Dictation is off by default. A system administrator selects a transcription service for the organization. When you select **Done**, the service receives the complete recording. Review the provider's audio processing terms and prices before choosing an external service.
 
-Dictation is off by default. When you select **Done**, the provider receives the complete recording. Review the provider's audio processing terms and prices before choosing an external service.
+1. Under **Settings → Model providers**, [add or enable a connection](guide:models/#add-a-connection). For a local TinyASR model, choose **OpenAI-compatible / LiteLLM** and enter the LiteLLM base URL reachable from the Runóza server. Runóza appends `/audio/transcriptions` automatically.
+2. Open **Settings → Administration → Assistant → Dictation** and select the connection. Switching providers resets the **Model ID** field. Check it before saving.
+3. For [LiteLLM](https://docs.litellm.ai/docs/audio_transcription), enter `TinyASR` if the model is served under that name. If you configured another alias, enter it instead. For [OpenRouter](https://openrouter.ai/docs/guides/overview/multimodal/stt), you can use `openai/whisper-large-v3-turbo`. For [OpenAI](https://developers.openai.com/api/docs/guides/speech-to-text/) or another compatible API, enter a transcription model ID. You can skip adding it to the chat catalog.
+4. Select **Save**. In chat, select **[Dictate](guide:chat/#dictate-a-message)**, allow microphone access, say a short phrase and select **Done**. The text should appear in your draft without sending a message.
+
+If recording fails to start, check system and browser microphone permissions. The web client requires HTTPS or localhost. If the error occurs after **Done**, verify the ID and the key's access to `/audio/transcriptions`. The server must accept a file via `multipart/form-data` and return JSON with a `text` string. [Compare connection capabilities](guide:models/#model-capability-matrix)
 
 ## Images
 

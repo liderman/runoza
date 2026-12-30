@@ -28,3 +28,11 @@ h2,
 starlight-lang-select select {
   width: 9em;
 }
+@media (max-width: 48rem) {
+  .model-capabilities :is(th, td):first-child {
+    position: sticky;
+    inset-inline-start: 0;
+    background: var(--sl-color-bg);
+    border-inline-end: 1px solid var(--sl-color-gray-5);
+  }
+}

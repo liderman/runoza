@@ -4,6 +4,34 @@ title: Connect a model
 
 A system administrator connects an API and selects the models available to the organization. For the first reply, enable both a connection and at least one chat model. Open **Settings** in the sidebar.
 
+## Model capability matrix
+
+Choose **OpenAI-compatible / LiteLLM** for LiteLLM, direct OpenAI access and other compatible servers. Choose **OpenRouter** for a direct OpenRouter connection. If you reach OpenRouter through LiteLLM, use the LiteLLM column.
+
+The table lists API requirements and model examples for Runóza. Each feature depends on the selected model ID, server configuration and API key permissions.
+
+<div class="model-capabilities">
+
+| Capability | LiteLLM | OpenAI and compatible APIs | OpenRouter |
+| --- | --- | --- | --- |
+| Chat | Streaming | Streaming | Streaming |
+| Agent tool calls | `tools` | `tools` | `tools` |
+| [Reasoning effort](#configure-reasoning) | For example, `reasoning_effort` | For example, `reasoning_effort` | `reasoning.effort` |
+| Photo and screenshot analysis | Vision | Vision | Vision |
+| Image generation | `/images/generations` | `/images/generations` | `/images` |
+| Editing a source image | `/images/edits` | `/images/edits` | `/images` with references |
+| PNG mask | Via `mask` if supported | Via `mask` if supported | Local masking only |
+| [Dictation](guide:assistant/#dictation) | TinyASR | Transcription model | Whisper Large V3 Turbo |
+| Image catalog | `/model/info` | `/model/info` if available | `/images/models` |
+
+</div>
+
+- **Chat and agents.** Chat requires streaming `/chat/completions`. A model available only via the Responses API needs a compatible gateway. For files, MCP and window control, choose a model that can call tools. Configure [action permissions](guide:permissions/) separately.
+- **Images.** Analysis requires a model that accepts images and returns text. To compare photos, it must accept multiple images per request. For a generator or editor that uses chat, select **Chat Completions · modalities** instead of the endpoint in the table. When the API cannot accept a mask, Runóza can protect pixels outside the selection locally. [Configure and test images](guide:images/)
+- **Dictation.** All three options require `/audio/transcriptions`. A separate model handles transcription. For example, you can chat through OpenRouter and dictate through a local TinyASR model on LiteLLM. Only the selected transcription service receives the audio. The chat model receives the text when you send the message.
+
+To check a specific ID, open **Settings → Models**, click the model name and review input types, output types and tool support. The connection test queries the catalog. To verify a feature, try a sample task such as asking the agent to read the labels in a test image.
+
 ## Add a connection
 
 1. Select **Model providers → Add provider**. If available, a models.dev preset fills in the name, type and URL. You can also enter them manually. Give the connection a recognizable name of up to 120 characters, such as Local GPU. Your team sees it when selecting a model.

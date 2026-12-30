@@ -19,7 +19,7 @@ The **+** menu also offers [attachments and project search](guide:projects/), [s
 
 ## Dictate a message
 
-Click **Dictate** beside Send and allow microphone access. In a browser, use HTTPS or localhost. If dictation is off, ask a system administrator to [choose a model](guide:assistant/).
+Click **Dictate** beside Send and allow microphone access. In a browser, use HTTPS or localhost. If dictation is off, ask a system administrator to [choose a model](guide:assistant/#dictation).
 
 Start speaking when the timer and audio level bars appear. Click **Done** to append the transcript to your draft. Review and send it when ready. Click the cross to cancel recording. Switching chats also stops dictation.
 
