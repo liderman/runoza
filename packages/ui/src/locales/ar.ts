@@ -2334,8 +2334,8 @@ export default {
     "لم يفحص النموذج مساحة العمل الحالية. لم يمكن التحقق من تدقيق المصدر.",
   "The model did not verify the Mac window. Check its current state before retrying.":
     "لم يفحص النموذج نافذة Mac. تحقق من حالتها الحالية قبل إعادة المحاولة.",
-  "The model receives action parameters, recent user requests on this branch, recent operations and the local folder name. The review may include script contents and details of a page or window control. Both models must support strict JSON Schema output. Response and exception text are excluded from audit and traces.":
-    "يُستلم النموذج معاملات الفعل، وطلبات المستخدم الأخيرة في هذا الفرع، والعمليات الأخيرة واسم المجلد المحلي. قد تتضمن المراجعة محتوى السكريبت وتفاصيل صفحة أو عنصر تحكم في نافذة. يجب أن يدعم كلا النموذجين مخرجات صارمة لـ JSON Schema. يتم استبعاد نصوص الاستجابة ونصوص الاستثناء من التدقيق والتتبع.",
+  "The model receives action parameters, recent user requests on this branch, recent operations and the local folder name. The review may include script contents and details of a page or window control. Runóza checks both models’ decisions against a strict JSON schema. Response and exception text are excluded from audit and traces.":
+    "يُستلم النموذج معاملات الفعل، وطلبات المستخدم الأخيرة في هذا الفرع، والعمليات الأخيرة واسم المجلد المحلي. قد تتضمن المراجعة محتوى السكريبت وتفاصيل صفحة أو عنصر تحكم في نافذة. يتحقق Runóza من قرارات النموذجين وفق مخطط JSON صارم. يتم استبعاد نصوص الاستجابة ونصوص الاستثناء من التدقيق والتتبع.",
   "The model repeated earlier activity until it reached the output limit. Automatic continuation stopped. Check the actions recorded for this turn.":
     "تكرار النموذج للنشاط السابق حتى وصل إلى حد الإخراج. تم إيقاف الاستمرار التلقائي. تحقق من الإجراءات المسجلة لهذا الدور.",
   "The model returned an invalid tool batch.":
@@ -2602,8 +2602,8 @@ export default {
     "لإنشاء مهمة، تحتاج إلى نموذج متاح. اطلب من المسؤول تفعيل واحد تحت قسم النماذج.",
   "To disable automatic writes in project chats for this folder, save permissions with create and edit unchecked.":
     "لتعطيل الكتابة التلقائية في محادثات المشروع لهذه المجلد، احفظ الصلاحيات مع إلغاء تحديد إنشاء وتعديل.",
-  "To enable this mode, choose an active model with strict JSON Schema output. Each review uses a separate request. Test the model with the examples first.":
-    "لتفعيل هذا الوضع، اختر نموذجًا نشطًا يدعم مخرجات صارمة لملف JSON. كل مراجعة تستخدم طلبًا منفصلًا. جرب النموذج مع الأمثلة أولاً.",
+  "To enable this mode, choose an active model that can return JSON matching the requested schema. Each review uses a separate request. Test the model with the examples first.":
+    "لتفعيل هذا الوضع، اختر نموذجًا نشطًا يعيد JSON وفق المخطط المطلوب. كل مراجعة تستخدم طلبًا منفصلًا. جرب النموذج مع الأمثلة أولاً.",
   "Token usage not reported": "لم يتم الإبلاغ عن استهلاك الرموز",
   "Tokens come from provider usage, including agent tool calls. Missing usage is shown as “—”. Totals include all conversation branches.":
     "تأتي الرموز من استخدام المزود، بما في ذلك استدعاءات أدوات الوكيل. يُعرض الاستخدام الناقص على أنه",

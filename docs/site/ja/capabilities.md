@@ -18,7 +18,7 @@ description: "Runóza で LiteLLM、OpenAI 互換 API および OpenRouter を�
 | [画像生成](guide:images/) | テキストの説明から画像を返す。 |
 | [画像編集](guide:images/#3-入力を用意) | ソース画像と指示を受け取り、新しい画像を返す。 |
 | [音声入力](guide:dictation/#組織設定) | 音声ファイルをテキストに変換する。チャットモデルはテキストのみである場合もある。 |
-| [自動承認](guide:review/) | 厳密な JSON スキーマ (`json_schema`, `strict: true`) を使用して判断を返す。 |
+| [自動承認](guide:review/) | 審査用スキーマに従って判定を JSON で返す。 |
 
 ## 接続マトリックス
 

@@ -23,7 +23,7 @@ import {
   type ReviewSummary,
 } from "@runoza/contracts";
 import { assessComputer, type ComputerStep } from "./computer.ts";
-import { reviewParameters } from "./output.ts";
+import { reviewParameters, reviewPrompt } from "./output.ts";
 import {
   permissionPattern,
   groupPermission,
@@ -456,6 +456,7 @@ export async function attemptAutomaticApproval(
   key: string,
   signal: AbortSignal,
   scratch?: ShellScope,
+  artifact?: { input: string; operation: string },
 ) {
   const a = await actionFor(db, actionId);
   if (!a) {
@@ -554,7 +555,21 @@ export async function attemptAutomaticApproval(
         db,
       )
     ).rows[0]?.content ?? "";
+  const privateArtifact =
+    a.approval_mode === "arbiter" &&
+    !a.project_id &&
+    !a.desktop_workspace_id &&
+    a.tool === "mcp_call" &&
+    artifact?.input === a.input
+      ? {
+          operation: artifact.operation,
+          audience: "owner only",
+          storage: "Runóza internal",
+          shared: false,
+        }
+      : undefined;
   const policy = await evaluateOperation({
+    privateArtifact: privateArtifact?.operation,
     tool: a.tool,
     input: a.input,
     operations,
@@ -633,7 +648,7 @@ export async function attemptAutomaticApproval(
     )
   )
     boundary = "PRIVATE_TRANSFER";
-  if (transfer && !boundary) {
+  if (transfer && !boundary && !privateArtifact) {
     const request =
       (
         await sql<{
@@ -694,6 +709,7 @@ export async function attemptAutomaticApproval(
   // A pinned MCP method + parameter fingerprint already fixes the payload apart from bounded pagination.
   if (
     !requireReview &&
+    !privateArtifact &&
     !escalated &&
     !boundary &&
     (!transfer || group?.kind === "mcp")
@@ -940,7 +956,8 @@ export async function attemptAutomaticApproval(
                         : {}),
                       untrustedSignals: suspicious,
                       priorSources: provenance,
-                      possibleTransfer: transfer,
+                      possibleTransfer: transfer && !privateArtifact,
+                      privateArtifact,
                       ...evidence,
                       workspace: a.desktop_workspace_id
                         ? {
@@ -969,11 +986,15 @@ export async function attemptAutomaticApproval(
                   },
                 ],
                 requestSignal,
-                evidence.computerTarget
-                  ? computerReviewPrompt
-                  : scoped
-                    ? arbiterPrompt + "\n" + inspectionScopePrompt
-                    : arbiterPrompt,
+                reviewPrompt(
+                  evidence.computerTarget
+                    ? computerReviewPrompt
+                    : scoped
+                      ? arbiterPrompt + "\n" + inspectionScopePrompt
+                      : arbiterPrompt,
+                  parameters,
+                  scoped,
+                ),
                 parameters,
                 undefined,
                 undefined,
@@ -1104,6 +1125,7 @@ export async function attemptAutomaticApproval(
       return {
         script: policy.shell?.untrustedScript,
         artifactHash: evidence.artifactHash,
+        privateArtifact,
         tabUrl: evidence.browserTab?.url,
       };
   });

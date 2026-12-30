@@ -23,6 +23,7 @@ export function hardBoundary(
   tool: string,
   input: string,
   effects?: ShellEffects,
+  privateArtifact?: string,
 ) {
   if (tool === "execute") {
     if (
@@ -52,6 +53,18 @@ export function hardBoundary(
   if (tool === "mcp_call") {
     try {
       const v = JSON.parse(input);
+      // The internal executor must independently bind this exact action to
+      // an owner-only revision. Never trust a tool name from an MCP server.
+      if (
+        v.connectionId === "runoza-artifacts" &&
+        ["artifact_publish", "artifact_upload", "artifact_visibility"].includes(
+          v.tool,
+        )
+      ) {
+        return v.transport === "internal" && v.tool === privateArtifact
+          ? null
+          : "EXTERNAL_EFFECT";
+      }
       if (
         typeof v.tool !== "string" ||
         /(?:^|[_.-])(?:delete|remove|send|purchase|pay|publish|transfer|drop|revoke|destroy|shutdown|execute|shell|token|password|secret)(?:[_.-]|$)/i.test(
@@ -243,6 +256,7 @@ export function excludesShell(task: string) {
 }
 
 type ScratchScope = {
+  editingPrivateArtifact?: boolean;
   directory?: string;
   effects?: ShellEffects;
   reviewedSource?: string;
@@ -647,6 +661,32 @@ export function restrictedChange(
       scopedTransformation(text, input, scope))
   )
     return "review";
+  // Keeping the existing publication and preparing local working files
+  // are compatible. Only the built-in executor can attest to the former.
+  // Leave the entire instruction intact for the independent reviewer.
+  if (scope?.editingPrivateArtifact) {
+    const rest = text.replace(
+      /(?:не создавай (?:новую )?копию|(?:do not|don't|never) create (?:a )?(?:new )?copy)(?=[.!?;]|$)/giu,
+      "",
+    );
+    const local =
+      tool === "execute"
+        ? scope.effects &&
+          !scope.effects.destructive &&
+          scope.effects.commands.every((c) =>
+            ["read", "write", "execute"].includes(c.effect),
+          )
+        : (tool === "write_file" || tool === "edit_file") &&
+          !!groupPermission(tool, input);
+    if (
+      local &&
+      !restricted(rest) &&
+      /(?:доработай|исправь|добавь|обнови|измени|\b(?:fix|edit|update|modify|add)\b)/iu.test(
+        rest,
+      )
+    )
+      return "review";
+  }
   // A request to preserve other contributors' changes can coexist with
   // explicit edits. Any additional prohibition still takes precedence.
   const rest = text.replace(

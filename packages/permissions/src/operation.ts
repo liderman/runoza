@@ -8,6 +8,7 @@ import {
 } from "./risk.ts";
 
 export type ShellScope = {
+  editingPrivateArtifact?: boolean;
   directory?: string;
   // Supplied only in the conversation's private server workspace.
   reviewSource?: (
@@ -25,6 +26,7 @@ type Operation = {
   scratch?: ShellScope;
   unresolvedControl?: boolean;
   control?: string;
+  privateArtifact?: string;
 };
 
 // This plan can only narrow access. Grants and policy versions are read
@@ -35,7 +37,7 @@ export async function evaluateOperation(op: Operation) {
   let local: readonly string[] = [];
   let boundary: string | null = op.unresolvedControl
     ? "POLICY_REQUIRES_HUMAN"
-    : hardBoundary(tool, input, effects);
+    : hardBoundary(tool, input, effects, op.privateArtifact);
   let requireReview = !!effects?.uncertain;
   let script: Awaited<ReturnType<NonNullable<ShellScope["reviewSource"]>>>;
   if (!boundary) {

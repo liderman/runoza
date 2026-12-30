@@ -1,4 +1,6 @@
+import { privateArtifacts } from "./artifact-review.ts";
 import {
+  artifactOrigin,
   artifactSchema,
   artifactTool,
   artifactTools,
@@ -843,7 +845,18 @@ export class PiAgentRuntime implements AgentRuntime {
     // Let sibling reads see the first review before they ask the arbiter.
     // Wait for that review alone, never for a person or for tool execution.
     let reviewingRead: Promise<unknown> | undefined;
-    const reviewAction = async (id: string, name: string) => {
+    let editingPrivateArtifact = false;
+    const reviewArtifact = privateArtifacts(
+      db,
+      input.id,
+      initialScope,
+      currentRequest,
+    );
+    const reviewAction = async (
+      id: string,
+      name: string,
+      artifact?: { input: string; operation: string },
+    ) => {
       const review = () =>
         attemptAutomaticApproval(
           db,
@@ -853,6 +866,7 @@ export class PiAgentRuntime implements AgentRuntime {
           name === "execute"
             ? {
                 directory: temp?.directory,
+                editingPrivateArtifact,
                 reviewSource:
                   initialScope.approval_mode === "arbiter" &&
                   !initialScope.desktop_workspace_id &&
@@ -872,7 +886,11 @@ export class PiAgentRuntime implements AgentRuntime {
                   }
                 },
               }
-            : undefined,
+            : editingPrivateArtifact &&
+                (name === "write_file" || name === "edit_file")
+              ? { editingPrivateArtifact }
+              : undefined,
+          artifact,
         ).catch(() => undefined);
       if (
         initialScope.approval_mode !== "arbiter" ||
@@ -1646,7 +1664,18 @@ export class PiAgentRuntime implements AgentRuntime {
             ).rows[0]!;
             const actionId = a.id;
             if (!computer) await input.onTool?.(a.id);
-            const reviewed = await reviewAction(a.id, actionTool);
+            const privateSite = builtin
+              ? await reviewArtifact(
+                  name,
+                  args as Record<string, unknown>,
+                  artifactOrigin(),
+                ).catch(() => undefined)
+              : undefined;
+            const reviewed = await reviewAction(
+              a.id,
+              actionTool,
+              privateSite ? { input: value, operation: name } : undefined,
+            );
             if (computer) await input.onTool?.(a.id);
             let waiting = false;
             const capability = actionTool.startsWith("mcp_")
@@ -1907,8 +1936,14 @@ export class PiAgentRuntime implements AgentRuntime {
                   signal,
                   acquire,
                   check,
+                  reviewed?.privateArtifact ? privateSite : undefined,
                 );
                 await check();
+                if (reviewed?.privateArtifact) {
+                  privateSite?.record(result);
+                  if (name === "artifact_read" && privateSite?.existing)
+                    editingPrivateArtifact = true;
+                }
                 const block = dataBlock(result);
                 await sql`UPDATE code_actions SET status='completed',output=${block.text} WHERE id=${a.id}::uuid`.execute(
                   db,

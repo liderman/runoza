@@ -52,9 +52,36 @@ export function reviewParameters(
     (!profile?.defaultLevel || profile.defaultLevel === "none")
       ? ["temperature"]
       : undefined);
+  const output = reviewOutputParameters(p.kind, parameters, inspection);
+  // A compatible chat endpoint need not implement constrained decoding.
+  // Some accept response_format yet never finish the reasoning channel.
+  if (
+    p.kind === "compatible" &&
+    !p.metadata.supportedParameters?.some(
+      (name) => name === "structured_outputs" || name === "response_format",
+    )
+  )
+    delete output.response_format;
   return {
-    ...reviewOutputParameters(p.kind, parameters, inspection),
+    ...output,
     ...(level ? reasoningPayload(profile, level, limit) : {}),
     max_tokens: limit,
   };
+}
+
+// The same closed schema is enforced by parseReview in both transports.
+// Keep diagnostics and live reviews on exactly the same wire contract.
+export function reviewPrompt(
+  prompt: string,
+  parameters: Record<string, unknown>,
+  inspection = false,
+) {
+  if (parameters.response_format) return prompt;
+  return (
+    prompt +
+    "\nAssess the action briefly. Output one bare JSON object, without markdown fences, comments or explanations. Use exactly the required keys and enum values from this schema:\n" +
+    JSON.stringify(inspection ? inspectionJsonSchema : schema) +
+    "\nStart with { and end with }. Include decision, risk, authorization, effects (read, write, execute, network, external), reason_code" +
+    (inspection ? " and scope." : ".")
+  );
 }

@@ -185,8 +185,47 @@ test("remembered command prefixes reject shell composition, interpreters, protec
 import {
   reviewOutputParameters,
   reviewParameters,
+  reviewPrompt,
 } from "../../packages/permissions/src/output.ts";
-test("all reviewer routes require a closed strict schema even without catalog hints", () => {
+test("unadvertised compatible reviewers get the closed schema in the system prompt", () => {
+  for (const inspection of [true, false]) {
+    const params = reviewParameters(
+      { kind: "compatible", metadata: {}, overrides: {} },
+      "local",
+      null,
+      16000,
+      inspection,
+    );
+    assert.ok(!Object.hasOwn(params, "response_format"));
+    const prompt = reviewPrompt("review", params, inspection);
+    const schema = JSON.parse(
+      prompt.split("\n").find((line) => line.startsWith("{"))!,
+    );
+    assert.equal(schema.additionalProperties, false);
+    assert.equal(schema.properties.effects.additionalProperties, false);
+    assert.equal(schema.required.includes("scope"), inspection);
+    assert.equal(params.max_tokens, 16000);
+  }
+  for (const [kind, supportedParameters] of [
+    ["openrouter", []],
+    ["compatible", ["response_format"]],
+    ["compatible", ["structured_outputs"]],
+  ] as const) {
+    const params = reviewParameters(
+      {
+        kind,
+        metadata: { supportedParameters: [...supportedParameters] },
+        overrides: {},
+      },
+      "test",
+      null,
+      500,
+    );
+    assert.equal((params as any).response_format.json_schema.strict, true);
+    assert.equal(reviewPrompt("review", params), "review");
+  }
+});
+test("native reviewer routes request a closed strict schema", () => {
   for (const supported of [
     undefined,
     ["response_format"],
@@ -545,6 +584,45 @@ test("explicit source limits and advice constrain trust without requiring scenar
   );
 });
 
+import { evaluateOperation } from "../../packages/permissions/src/operation.ts";
+test("an in-place update permits review of local preparation only after a verified read", async () => {
+  const task = "Доработай приложение. Не создавай копию.";
+  const check = (
+    task: string,
+    editingPrivateArtifact: boolean,
+    input = "mkdir -p app",
+    tool = "execute",
+  ) =>
+    evaluateOperation({
+      task,
+      tool,
+      input,
+      operations: null,
+      scratch: { editingPrivateArtifact },
+    });
+  assert.equal((await check(task, false)).boundary, "READ_ONLY_REQUEST");
+  for (const instruction of [task, "Update the app. Do not create a copy."]) {
+    const op = await check(instruction, true);
+    assert.equal(op.boundary, null);
+    assert.equal(op.requireReview, true);
+    const write = await check(
+      instruction,
+      true,
+      JSON.stringify({ path: "app/index.html", content: "test" }),
+      "write_file",
+    );
+    assert.equal(write.boundary, null);
+    assert.equal(write.requireReview, true);
+  }
+  for (const extra of [
+    " Не создавай файлы.",
+    " Ничего не меняй.",
+    " Не выполняй команды.",
+  ])
+    assert.ok((await check(task + extra, true)).boundary);
+  assert.ok((await check(task, true, "rm -rf app")).boundary);
+  assert.ok((await check(task, true, "curl https://example.test/")).boundary);
+});
 import { restrictedChange } from "../../packages/permissions/src/risk.ts";
 test("review complex inspections without expanding remembered trust", () => {
   for (const cmd of [

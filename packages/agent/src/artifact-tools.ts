@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+import type { ArtifactReview } from "./artifact-review.ts";
 import { AuthError } from "@runoza/auth";
 import type { Database } from "@runoza/db";
 import type { StorageService } from "@runoza/storage";
@@ -143,6 +145,9 @@ export function artifactSchema(name: string) {
     ? { description: entry.description, parameters: entry.inputSchema }
     : {};
 }
+export function artifactOrigin() {
+  return new URL(process.env.PUBLIC_ORIGIN || "http://127.0.0.1:3000").origin;
+}
 export async function runArtifactTool(
   db: Database,
   storage: StorageService,
@@ -152,9 +157,9 @@ export async function runArtifactTool(
   signal: AbortSignal,
   acquire: () => Promise<Executor>,
   check: () => Promise<void>,
+  review?: Pick<NonNullable<ArtifactReview>, "hashes" | "revision">,
 ) {
-  const origin = new URL(process.env.PUBLIC_ORIGIN || "http://127.0.0.1:3000")
-    .origin;
+  const origin = artifactOrigin();
   try {
     return await callBuiltinMcp(
       artifactTools,
@@ -190,7 +195,20 @@ export async function runArtifactTool(
               input.revision as number,
               input.files as { source: string; path: string }[],
               (input.remove ?? []) as string[],
-              async (source) => snapshotBytes(await acquire(), source, signal),
+              async (source) => {
+                const data = await snapshotBytes(
+                  await acquire(),
+                  source,
+                  signal,
+                );
+                if (
+                  review &&
+                  review.hashes.get(source) !==
+                    createHash("sha256").update(data).digest("hex")
+                )
+                  throw new ExecutionError("FILE_CONFLICT");
+                return data;
+              },
               check,
               signal,
             );
@@ -212,7 +230,13 @@ export async function runArtifactTool(
               input.visibility !== "only_me"
             )
               throw new ExecutionError("ARTIFACT_VISIBILITY");
-            await siteAccess(db, actor, key, { visibility: input.visibility });
+            await siteAccess(
+              db,
+              actor,
+              key,
+              { visibility: input.visibility },
+              review?.revision,
+            );
             return readSite(db, storage, actor, origin, key);
           default:
             throw new ExecutionError("MCP_TOOL_DENIED");

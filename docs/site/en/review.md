@@ -10,9 +10,9 @@ To select the mode in chat, open the [menu beside the message box](guide:permiss
 
 ## Set up the organization’s reviewer
 
-1. Enable a model that supports strict JSON Schema output in the [model catalog](guide:models/). The reviewer receives the proposed action, a limited history of user requests on the current branch, recent operations and the local workspace name. The review can include script contents, URLs and details of a page or application control. Check which provider may receive this data.
+1. Enable a model that can return JSON matching a schema in the [model catalog](guide:models/). The reviewer receives the proposed action, a limited history of user requests on the current branch, recent operations and the local workspace name. The review can include script contents, URLs and details of a page or application control. Check which provider may receive this data.
 2. Open **Settings → Administration → Agent permissions** and select **Enable “Approve for me”**. Choose a primary **Reviewer model**. Each reviewer call uses additional tokens.
-3. Keep **Ask me immediately** under **Backup reviewer** or choose another model that supports strict JSON Schema. The backup receives data when the primary fails, times out or returns an incomplete or invalid response. A denial or request for a human decision gets no second review.
+3. Keep **Ask me immediately** under **Backup reviewer** or choose another model with the same JSON capabilities. The backup receives data when the primary fails, times out or returns an incomplete or invalid response. A denial or request for a human decision gets no second review.
 4. Choose reasoning effort separately for each model. **Provider default** leaves the choice to the provider. If the list is unavailable, check the levels in model settings. Changing models resets the effort selection.
 5. Set the limits, test each reviewer and select **Save**. Users can now choose the mode per conversation. Enabling it in administration does not switch every chat automatically.
 
@@ -21,6 +21,8 @@ To select the mode in chat, open the [menu beside the message box](guide:permiss
 | Reviewer calls per run | Leave blank or enter 0 for unlimited calls. Both models share one limit. Setting it to 1 leaves no backup call after the first attempt. |
 | Review timeout, seconds | Set 5–120 seconds, default 30 per attempt. If both models are slow, the wait can approach two timeouts. |
 | Output tokens per review | Set 256–2,147,483,647, initially 16,000 per attempt including reasoning. Check the model’s own limits. A low cap can truncate the answer or fall below the required reasoning budget. |
+
+For OpenAI-compatible connections (including LiteLLM), if the catalog lists neither `response_format` nor `structured_outputs`, Runóza sends the schema in the system prompt. Otherwise it requests native structured output, as it does for OpenRouter. In both cases an incomplete or invalid decision cannot authorize the action. The time limit applies separately to each model.
 
 ## Check quality and usage
 
@@ -41,3 +43,5 @@ If you see `EXECUTION_TIMEOUT`, the tool itself timed out. Check whether it chan
 Saving reviewer settings returns actions that the reviewer approved but that have not yet started to pending review. Check these action cards before proceeding.
 
 To disable this mode, clear the checkbox in administration and save. In conversations, actions that need review will ask the user. Check [scheduled tasks](guide:schedules/) separately. Change **Approve for me** to **Ask me** on each affected task before its next run.
+
+In a personal server chat the reviewer can assess creation and updates of an owner-only artifact. To update an existing app, give its full link and ask to publish the changes. Runóza verifies the audience, revision and files created in this run. Sharing, uploading to a shared app or publishing it requires your confirmation.

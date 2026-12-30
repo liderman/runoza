@@ -18,7 +18,7 @@ Comece com a tarefa e verifique as capacidades do modelo. Em seguida, [compare a
 | [Geração de imagem](guide:images/) | Retorne uma imagem a partir de uma descrição de texto. |
 | [Edição de imagem](guide:images/#3-prepare-as-entradas) | Aceite uma imagem de origem e instruções, e retorne uma nova imagem. |
 | [Ditado](guide:dictation/#configuração-da-organização) | Transcreva um arquivo de áudio para texto. O modelo de chat pode ser apenas texto. |
-| [Aprovação automática](guide:review/) | Retorne uma decisão usando um esquema JSON estrito (`json_schema`, `strict: true`). |
+| [Aprovação automática](guide:review/) | Retornar a decisão em JSON conforme o esquema do revisor. |
 
 ## Matriz de conexão
 

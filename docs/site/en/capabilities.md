@@ -18,7 +18,7 @@ Start with the task and check the model's capabilities. Then [compare the APIs](
 | [Image generation](guide:images/) | Return an image from a text description. |
 | [Image editing](guide:images/#3-prepare-the-inputs) | Accept a source image and instructions, then return a new image. |
 | [Dictation](guide:dictation/#organization-setup) | Transcribe an audio file to text. The chat model can be text-only. |
-| [Auto-approval](guide:review/) | Return a decision using a strict JSON schema (`json_schema`, `strict: true`). |
+| [Auto-approval](guide:review/) | Return a JSON decision matching the reviewer schema. |
 
 ## Connection matrix
 

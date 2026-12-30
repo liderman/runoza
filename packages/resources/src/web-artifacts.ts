@@ -213,9 +213,12 @@ export async function siteAccess(
   change:
     | { visibility: Visibility | "only_me" }
     | { email: string; role: "viewer" | "editor" | "remove" },
+  expectedRevision?: number,
 ) {
   await db.transaction().execute(async (tx) => {
     const s = await site(tx, u, key, "owner", true);
+    if (expectedRevision !== undefined && s.revision !== expectedRevision)
+      fail(409, "ARTIFACT_CHANGED");
     if ("visibility" in change) {
       if (
         !["private", "organization", "public", "only_me"].includes(

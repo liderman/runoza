@@ -8,6 +8,8 @@ En modo **Código**, pide «Usa la habilidad artifacts para publicar un panel pr
 
 En **Artefactos**, busca por nombre, descripción o autor y consulta las fechas de creación y actualización. Pega el enlace o `/a/nombre-hash/` en el chat y describe los cambios. La versión publicada sigue disponible mientras se edita el borrador. Al volver a publicar se conserva el enlace.
 
+En un chat personal del servidor, el [revisor](guide:review/) puede aprobar la publicación de una aplicación de uso exclusivo tuyo. Incluye el enlace para pedir cambios. Las aplicaciones compartidas, los cambios de acceso y los borradores con cambios de otra sesión requieren tu confirmación.
+
 ## Elegir quién puede abrir el enlace
 
 El propietario pulsa **Compartir**, elige el acceso y guarda. La opción inicial es **Solo yo**. **Mi organización** permite leer a miembros que hayan iniciado sesión. **Cualquiera con el enlace** permite el acceso sin iniciar sesión. Para enlaces restringidos, inicia sesión en el mismo servidor desde el navegador que abre el enlace.

@@ -8,6 +8,8 @@ In **Code** mode, ask “Use the artifacts skill to publish a private dashboard 
 
 Open **Artifacts** to search by title, description or author and see creation and update times. To update an app, paste its link or `/a/name-hash/` in the chat and describe the changes. The live version stays available while you edit. Publishing again keeps the URL.
 
+In a personal server chat the [reviewer](guide:review/) can approve publishing an app that only you can access. Include the link when asking for an update. Shared apps, changes to access and drafts with edits from another session need your confirmation.
+
 ## Decide who can open the link
 
 Owners choose **Share**, select an audience and save. **Only me** is the default. **My organization** gives signed-in members read access. **Anyone with the link** requires no sign-in. For restricted links, sign in to the same server in the browser opening the link.

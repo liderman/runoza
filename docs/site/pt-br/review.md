@@ -10,9 +10,9 @@ Para selecionar o modo no chat, abra o [menu ao lado da caixa de mensagem](guide
 
 ## Configurar o revisor da organização
 
-1. Ativar um modelo que suporta saída de JSON Schema estrito no [catálogo de modelos](guide:models/). O revisor recebe a ação proposta, um histórico limitado de solicitações do usuário no ramo atual, operações recentes e o nome do workspace local. A revisão pode incluir o conteúdo de scripts, URLs e detalhes de uma página ou controle de aplicativo. Verifique qual provedor pode receber esses dados.
+1. No [catálogo de modelos](guide:models/), habilite um modelo que retorne JSON conforme o esquema solicitado. O revisor recebe a ação proposta, um histórico limitado de solicitações do usuário no ramo atual, operações recentes e o nome do workspace local. A revisão pode incluir o conteúdo de scripts, URLs e detalhes de uma página ou controle de aplicativo. Verifique qual provedor pode receber esses dados.
 2. Abra **Configurações → Administração → Permissões do agente** e selecione **Ativar “Aprovar por mim”**. Escolha um modelo **Revisor primário**. Cada chamada de revisor usa tokens adicionais.
-3. Mantenha **Pergunte-me imediatamente** sob **Revisor de backup** ou escolha outro modelo que suporte JSON Schema estrito. O backup recebe dados quando o primário falha, expira ou retorna uma resposta incompleta ou inválida. Uma negação ou solicitação de decisão humana não recebe uma segunda revisão.:
+3. Mantenha **Pergunte-me imediatamente** sob **Revisor de backup** ou escolha outro modelo que siga o mesmo esquema JSON. O backup recebe dados quando o primário falha, expira ou retorna uma resposta incompleta ou inválida. Uma negação ou solicitação de decisão humana não recebe uma segunda revisão.
 4. Escolha o esforço de raciocínio separadamente para cada modelo. **Padrão do provedor** deixa a escolha para o provedor. Se a lista não estiver disponível, verifique os níveis nas configurações do modelo. Alterar os modelos reinicia a seleção de esforço.:
 5. Defina os limites, teste cada revisor e selecione **Salvar**. Os usuários agora podem escolher o modo por conversa. Habilitá-lo na administração não altera automaticamente cada chat.:
 
@@ -21,6 +21,8 @@ Para selecionar o modo no chat, abra o [menu ao lado da caixa de mensagem](guide
 | Chamadas do revisor por execução | Deixe em branco ou digite 0 para chamadas ilimitadas. Ambos os modelos compartilham um limite. Definir para 1 não deixa uma chamada de backup após a primeira tentativa. |
 | Tempo limite de revisão, segundos | Defina de 5 a 120 segundos, padrão 30 por tentativa. Se ambos os modelos forem lentos, o tempo de espera pode se aproximar de dois timeouts. |
 | Tokens de saída por revisão | Defina de 256 a 2.147.483.647, inicialmente 16.000 por tentativa, incluindo raciocínio. Verifique os limites próprios do modelo. Um limite baixo pode truncar a resposta ou ficar abaixo do orçamento de raciocínio necessário. |
+
+Se o catálogo de uma conexão compatível com OpenAI, incluindo LiteLLM, não indicar `response_format` nem `structured_outputs`, o Runóza inclui o esquema nas instruções do sistema. Nos demais casos, inclusive no OpenRouter, solicita uma saída estruturada ao provedor. Uma resposta incompleta ou inválida nunca autoriza a ação. O limite de tempo vale para cada modelo separadamente.
 
 ## Verificar qualidade e uso
 
@@ -41,3 +43,5 @@ Se você vir `EXECUTION_TIMEOUT`, a própria ferramenta expirou. Verifique se el
 Salvar as configurações do revisor retorna ações que o revisor aprovou, mas que ainda não começaram, para revisão pendente. Verifique esses cartões de ação antes de prosseguir.
 
 Para desativar este modo, limpe a caixa de seleção na administração e salve. Nas conversas, as ações que precisam de revisão perguntarão ao usuário. Verifique [tarefas agendadas](guide:schedules/) separadamente. Altere **Aprovar por mim** para **Perguntar a mim** em cada tarefa afetada antes da próxima execução.
+
+Em uma conversa pessoal no servidor, o revisor pode avaliar a criação e a atualização de um artefato privado sem convidados. Para atualizar, informe o link completo e peça a publicação das alterações. O Runóza confere o acesso, a versão e os arquivos criados nessa execução. Compartilhar, enviar arquivos a uma aplicação compartilhada ou publicá-la requer sua confirmação.

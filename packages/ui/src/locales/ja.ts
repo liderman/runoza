@@ -2365,8 +2365,8 @@ export default {
     "モデルは現在のワークスペースを確認しませんでした。ソースの監査が確認できませんでした。",
   "The model did not verify the Mac window. Check its current state before retrying.":
     "モデルは Mac ウィンドウを確認しませんでした。再試行前に現在の状態を確認してください。",
-  "The model receives action parameters, recent user requests on this branch, recent operations and the local folder name. The review may include script contents and details of a page or window control. Both models must support strict JSON Schema output. Response and exception text are excluded from audit and traces.":
-    "モデルは、アクションパラメータ、このブランチでの最近のユーザーリクエスト、最近の操作、およびローカルフォルダ名を受信します。レビューにはスクリプトの内容やページ/ウィンドウ制御の詳細が含まれる可能性があります。両方のモデルは厳格な JSON Schema 出力をサポートする必要があります。レスポンスと例外テキストは監査とトレースから除外されます。",
+  "The model receives action parameters, recent user requests on this branch, recent operations and the local folder name. The review may include script contents and details of a page or window control. Runóza checks both models’ decisions against a strict JSON schema. Response and exception text are excluded from audit and traces.":
+    "モデルは、アクションパラメータ、このブランチでの最近のユーザーリクエスト、最近の操作、およびローカルフォルダ名を受信します。レビューにはスクリプトの内容やページ/ウィンドウ制御の詳細が含まれる可能性があります。Runóza は両モデルの判定を厳密な JSON スキーマで検証します。レスポンスと例外テキストは監査とトレースから除外されます。",
   "The model repeated earlier activity until it reached the output limit. Automatic continuation stopped. Check the actions recorded for this turn.":
     "モデルは出力制限に達するまで以前の活動を繰り返しました。自動継続が停止しました。このターンに記録されたアクションを確認してください。",
   "The model returned an invalid tool batch.":
@@ -2649,8 +2649,8 @@ export default {
     "タスクを作成するには利用可能なモデルが必要です。Models で有効にするよう管理者に依頼してください。",
   "To disable automatic writes in project chats for this folder, save permissions with create and edit unchecked.":
     "このフォルダのプロジェクトチャットで自動書き込みを無効にするには、作成と編集を未チェックにして権限を保存してください。",
-  "To enable this mode, choose an active model with strict JSON Schema output. Each review uses a separate request. Test the model with the examples first.":
-    "このモードを有効にするには、厳格な JSON スキーマ出力を持つアクティブなモデルを選択してください。各レビューは独立したリクエストを使用します。モデルは例を使って最初にテストしてください。",
+  "To enable this mode, choose an active model that can return JSON matching the requested schema. Each review uses a separate request. Test the model with the examples first.":
+    "このモードを有効にするには、指定したスキーマに従って JSON を返せるアクティブなモデルを選択してください。各レビューは独立したリクエストを使用します。モデルは例を使って最初にテストしてください。",
   "Token usage not reported": "トークン使用量は報告されていません",
   "Tokens come from provider usage, including agent tool calls. Missing usage is shown as “—”. Totals include all conversation branches.":
     "トークンはプロバイダーの使用量から取得されます（エージェントのツール呼び出しも含まれます）。使用量が欠如している場合は「—」が表示されます。合計はすべての会話ブランチを含みます。",

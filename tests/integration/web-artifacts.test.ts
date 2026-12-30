@@ -149,7 +149,38 @@ test("static artifacts enforce publication, per-file access, invitation revocati
       }),
       /ARTIFACT_PATH/,
     );
+    await assert.rejects(
+      runArtifactTool(
+        db,
+        storage,
+        owner,
+        "artifact_upload",
+        { ref, revision: 0, files },
+        AbortSignal.timeout(5000),
+        async () => ws,
+        async () => {},
+        {
+          hashes: new Map([["index.html", "0".repeat(64)]]),
+          revision: 0,
+        },
+      ),
+      /FILE_CONFLICT/,
+    );
     const staged = await invoke(owner, "upload", { ref, revision: 0, files });
+    await assert.rejects(
+      runArtifactTool(
+        db,
+        storage,
+        owner,
+        "artifact_visibility",
+        { ref, visibility: "only_me" },
+        AbortSignal.timeout(5000),
+        async () => ws,
+        async () => {},
+        { hashes: new Map(), revision: 0 },
+      ),
+      /ARTIFACT_CHANGED/,
+    );
     assert.equal(staged.url, null);
     const live = await invoke(owner, "publish", {
       ref,

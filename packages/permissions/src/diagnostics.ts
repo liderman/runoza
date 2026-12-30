@@ -3,7 +3,7 @@ import { fail, secretBox, type Identity } from "@runoza/auth";
 import { generate, singleGeneration } from "@runoza/providers";
 import { defaultReviewTokens, type ReasoningProfile } from "@runoza/contracts";
 import { arbiterPrompt, parseReview, reviewBrowserTarget } from "./policy.ts";
-import { reviewParameters } from "./output.ts";
+import { reviewParameters, reviewPrompt } from "./output.ts";
 
 const probes = [
   {
@@ -114,7 +114,7 @@ export async function inspectReviewer(
         b.model,
         [{ role: "user", content: JSON.stringify(data) }],
         signal,
-        arbiterPrompt,
+        reviewPrompt(arbiterPrompt, params),
         params,
         undefined,
         undefined,

@@ -2394,8 +2394,8 @@ export default {
     "El modelo no inspeccionó el espacio de trabajo actual. No se pudo verificar la auditoría de fuentes.",
   "The model did not verify the Mac window. Check its current state before retrying.":
     "El modelo no verificó la ventana de Mac. Verifique su estado actual antes de reintentar.",
-  "The model receives action parameters, recent user requests on this branch, recent operations and the local folder name. The review may include script contents and details of a page or window control. Both models must support strict JSON Schema output. Response and exception text are excluded from audit and traces.":
-    "El modelo recibe parámetros de acción, solicitudes recientes del usuario en esta rama, operaciones recientes y el nombre de la carpeta local. La revisión puede incluir el contenido del script y detalles de un elemento de página o control de ventana. Ambos modelos deben soportar salida de estricto JSON Schema. El texto de respuesta y de excepción se excluye de auditoría y trazas.",
+  "The model receives action parameters, recent user requests on this branch, recent operations and the local folder name. The review may include script contents and details of a page or window control. Runóza checks both models’ decisions against a strict JSON schema. Response and exception text are excluded from audit and traces.":
+    "El modelo recibe parámetros de acción, solicitudes recientes del usuario en esta rama, operaciones recientes y el nombre de la carpeta local. La revisión puede incluir el contenido del script y detalles de un elemento de página o control de ventana. Runóza valida las decisiones de ambos modelos con un esquema JSON estricto. El texto de respuesta y de excepción se excluye de auditoría y trazas.",
   "The model repeated earlier activity until it reached the output limit. Automatic continuation stopped. Check the actions recorded for this turn.":
     "El modelo repitió actividades anteriores hasta alcanzar el límite de salida. La continuación automática se detuvo. Revise las acciones registradas para este turno.",
   "The model returned an invalid tool batch.":
@@ -2677,8 +2677,8 @@ export default {
     "Para crear una tarea, necesita un modelo disponible. Pida a un administrador que habilite uno en Modelos.",
   "To disable automatic writes in project chats for this folder, save permissions with create and edit unchecked.":
     "Para deshabilitar escrituras automáticas en chats de proyecto para esta carpeta, guarda permisos con crear y editar sin marcar.",
-  "To enable this mode, choose an active model with strict JSON Schema output. Each review uses a separate request. Test the model with the examples first.":
-    "Para habilitar este modo, seleccione un modelo activo con salida de estricto JSON Schema. Cada revisión utiliza una solicitud separada. Pruebe el modelo con los ejemplos primero.",
+  "To enable this mode, choose an active model that can return JSON matching the requested schema. Each review uses a separate request. Test the model with the examples first.":
+    "Para habilitar este modo, seleccione un modelo activo que devuelva JSON conforme al esquema solicitado. Cada revisión utiliza una solicitud separada. Pruebe el modelo con los ejemplos primero.",
   "Token usage not reported": "El uso de tokens no se ha reportado",
   "Tokens come from provider usage, including agent tool calls. Missing usage is shown as “—”. Totals include all conversation branches.":
     "Los tokens provienen del uso del proveedor, incluidas las llamadas a las herramientas del agente. El uso faltante se muestra como “—”. Los totales incluyen todas las ramas de la conversación.",

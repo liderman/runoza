@@ -252,8 +252,8 @@ export function PermissionSettings({
             </Text>
             <Text color="secondary">
               {s(
-                "Модель получает параметры действия, часть запросов пользователя в текущей ветке, недавние операции и имя локальной папки. В проверку могут войти текст скрипта и сведения об элементе страницы или окна. Обе модели должны поддерживать строгий вывод по JSON Schema. Журнал и трассировки не содержат тексты ответов и ошибок арбитра.",
-                "The model receives action parameters, recent user requests on this branch, recent operations and the local folder name. The review may include script contents and details of a page or window control. Both models must support strict JSON Schema output. Response and exception text are excluded from audit and traces.",
+                "Модель получает параметры действия, часть запросов пользователя в текущей ветке, недавние операции и имя локальной папки. В проверку могут войти текст скрипта и сведения об элементе страницы или окна. Runóza проверяет решения обеих моделей по строгой схеме JSON. Журнал и трассировки не содержат тексты ответов и ошибок арбитра.",
+                "The model receives action parameters, recent user requests on this branch, recent operations and the local folder name. The review may include script contents and details of a page or window control. Runóza checks both models’ decisions against a strict JSON schema. Response and exception text are excluded from audit and traces.",
               )}
             </Text>
           </Flex>
@@ -263,8 +263,8 @@ export function PermissionSettings({
         <FieldLabel
           label={s("Модель-арбитр", "Reviewer model")}
           help={s(
-            "Для включения режима выберите активную модель со строгим выводом по JSON Schema. На проверку уходит отдельный запрос. Сначала протестируйте модель на примерах.",
-            "To enable this mode, choose an active model with strict JSON Schema output. Each review uses a separate request. Test the model with the examples first.",
+            "Для включения режима выберите активную модель с выдачей JSON по заданной схеме. На проверку уходит отдельный запрос. Сначала протестируйте модель на примерах.",
+            "To enable this mode, choose an active model that can return JSON matching the requested schema. Each review uses a separate request. Test the model with the examples first.",
           )}
         />
         <Select

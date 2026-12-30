@@ -8,6 +8,8 @@ No modo **Código**, peça “Use a habilidade artifacts para publicar um painel
 
 Em **Artefatos**, pesquise por nome, descrição ou autor e confira as datas de criação e atualização. Cole o link ou `/a/nome-hash/` no chat e descreva as alterações. A versão publicada continua disponível enquanto o agente edita o rascunho. O link permanece o mesmo ao publicar novamente.
 
+Em uma conversa pessoal no servidor, o [revisor](guide:review/) pode aprovar a publicação de um aplicativo que só você pode acessar. Inclua o link ao pedir alterações. Aplicativos compartilhados, mudanças de acesso e rascunhos com alterações de outra sessão exigem sua confirmação.
+
 ## Escolher quem pode abrir o link
 
 O proprietário seleciona **Compartilhar**, escolhe o público e salva. O padrão é **Só eu**. **Minha organização** permite a leitura por membros autenticados. **Qualquer pessoa com o link** dispensa login. Para links restritos, entre no mesmo servidor pelo navegador que abre o link.

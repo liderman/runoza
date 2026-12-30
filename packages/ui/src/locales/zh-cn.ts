@@ -2277,8 +2277,8 @@ export default {
     "模型未检查当前工作区，无法验证来源审计。",
   "The model did not verify the Mac window. Check its current state before retrying.":
     "模型未验证 Mac 窗口。重试前请检查其当前状态。",
-  "The model receives action parameters, recent user requests on this branch, recent operations and the local folder name. The review may include script contents and details of a page or window control. Both models must support strict JSON Schema output. Response and exception text are excluded from audit and traces.":
-    "模型接收操作参数、该分支下的最近用户请求、最近操作以及本地文件夹名称。审查可能包含脚本内容或页面或窗口控件的详细信息。两个模型都必须支持严格的 JSON Schema 输出。响应和异常文本不包含在审计和追踪中。",
+  "The model receives action parameters, recent user requests on this branch, recent operations and the local folder name. The review may include script contents and details of a page or window control. Runóza checks both models’ decisions against a strict JSON schema. Response and exception text are excluded from audit and traces.":
+    "模型接收操作参数、该分支下的最近用户请求、最近操作以及本地文件夹名称。审查可能包含脚本内容或页面或窗口控件的详细信息。Runóza 会按严格的 JSON 架构验证两个模型的判定。响应和异常文本不包含在审计和追踪中。",
   "The model repeated earlier activity until it reached the output limit. Automatic continuation stopped. Check the actions recorded for this turn.":
     "模型重复了之前的活动直到达到输出限制。自动续写已停止。请检查本回合记录的行动。",
   "The model returned an invalid tool batch.": "模型返回了无效的工具批次。",
@@ -2526,8 +2526,8 @@ export default {
     "创建任务需要可用模型。请向管理员申请在 Models 下启用一个模型。",
   "To disable automatic writes in project chats for this folder, save permissions with create and edit unchecked.":
     "若要禁用此文件夹中项目聊天的自动写入，请保存权限时将“创建”和“编辑”未勾选。",
-  "To enable this mode, choose an active model with strict JSON Schema output. Each review uses a separate request. Test the model with the examples first.":
-    "要启用此模式，请选择具有严格 JSON Schema 输出的活跃模型。每次审查使用单独的请求。请先使用示例测试模型。",
+  "To enable this mode, choose an active model that can return JSON matching the requested schema. Each review uses a separate request. Test the model with the examples first.":
+    "要启用此模式，请选择能够按指定架构返回 JSON 的活跃模型。每次审查使用单独的请求。请先使用示例测试模型。",
   "Token usage not reported": "未报告 Token 使用情况",
   "Tokens come from provider usage, including agent tool calls. Missing usage is shown as “—”. Totals include all conversation branches.":
     "令牌来自提供商的使用情况，包括代理工具调用。缺失的使用情况显示为“—”。总计包含所有对话分支。",

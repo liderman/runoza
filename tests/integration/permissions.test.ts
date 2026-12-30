@@ -1,3 +1,4 @@
+import { privateArtifacts } from "../../packages/agent/src/artifact-review.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -621,7 +622,7 @@ test("scoped permissions and independent reviewer preserve human control, ACL, b
       "reviewer evaluates compound commands and can escalate risky commands to the user",
       async () => {
         await call("/admin/permission-settings", "PUT", settings);
-        await sql`UPDATE provider_models SET metadata=metadata || '{"reasoning":{"levels":["none","high"],"transport":"reasoning_effort","defaultLevel":"high"}}'::jsonb WHERE provider_id=${provider}::uuid`.execute(
+        await sql`UPDATE provider_models SET metadata=metadata || '{"supportedParameters":["structured_outputs"],"reasoning":{"levels":["none","high"],"transport":"reasoning_effort","defaultLevel":"high"}}'::jsonb WHERE provider_id=${provider}::uuid`.execute(
           db,
         );
         const r = await makeRun("arbiter"),
@@ -1339,6 +1340,33 @@ test("scoped permissions and independent reviewer preserve human control, ACL, b
       },
     );
     await t.test(
+      "unadvertised compatible reviewer keeps strict validation without native decoding",
+      async () => {
+        await call("/admin/permission-settings", "PUT", settings);
+        await sql`UPDATE provider_models SET metadata=metadata - 'supportedParameters' WHERE provider_id=${provider}::uuid`.execute(
+          db,
+        );
+        try {
+          const r = await makeRun("arbiter", bob);
+          verdict = "malformed";
+          const broken = await action(r.id);
+          await review(broken);
+          assert.equal(await status(broken), "pending");
+          assert.equal(requests.at(-1)?.response_format, undefined);
+          assert.match(JSON.stringify(reviewerRequest), /additionalProperties/);
+          verdict = "allow";
+          const ok = await action(r.id);
+          await review(ok);
+          assert.equal(await status(ok), "approved");
+        } finally {
+          verdict = "allow";
+          await sql`UPDATE provider_models SET metadata=metadata || '{"supportedParameters":["structured_outputs"]}'::jsonb WHERE provider_id=${provider}::uuid`.execute(
+            db,
+          );
+        }
+      },
+    );
+    await t.test(
       "MCP lookups reuse identifiers only on the same connection and still require review",
       async () => {
         await sql`UPDATE feature_flags SET flags=flags || '{"mcp":true}'::jsonb WHERE organization_id=${org}`.execute(
@@ -1395,6 +1423,148 @@ test("scoped permissions and independent reviewer preserve human control, ACL, b
           assert.equal(await status(id), "pending");
         }
         assert.equal(calls, before + 2);
+      },
+    );
+    await t.test(
+      "only a verified private draft and managed files from this request can reach the publisher without a person",
+      async () => {
+        const slug = "demo-1234567890abcdef1234",
+          origin = "https://example.test",
+          link = origin + "/a/" + slug + "/",
+          task = "Update and publish " + link;
+        const r = await makeRun("arbiter", bob, task);
+        const scope = {
+          owner_id: bob.id,
+          organization_id: org,
+          approval_mode: "arbiter",
+        };
+        const ref = randomUUID();
+        await sql`INSERT INTO web_artifacts(id,owner_id,organization_id,name,slug,revision,published_revision) VALUES (${ref},${bob.id},${org},'Demo',${slug},2,2)`.execute(
+          db,
+        );
+        const bind = privateArtifacts(db, r.id, scope, task);
+        const read = { ref: link };
+        assert.equal(
+          await privateArtifacts(
+            db,
+            r.id,
+            scope,
+            "List apps",
+          )("artifact_read", read, origin),
+          undefined,
+        );
+        assert.equal(
+          await privateArtifacts(
+            db,
+            r.id,
+            { ...scope, project_id: randomUUID() },
+            task,
+          )("artifact_read", read, origin),
+          undefined,
+        );
+        assert.equal(
+          await privateArtifacts(
+            db,
+            r.id,
+            scope,
+            task.replace(origin, "https://other.example"),
+          )("artifact_read", read, origin),
+          undefined,
+        );
+        assert.equal((await bind("artifact_read", read, origin))?.revision, 2);
+        const upload = {
+          ref,
+          revision: 2,
+          files: [{ source: "app.js", path: "app.js" }],
+        };
+        assert.equal(await bind("artifact_upload", upload, origin), undefined);
+        const write = await action(
+          r.id,
+          JSON.stringify({ path: "app.js", content: "x" }),
+          "write_file",
+        );
+        await sql`UPDATE code_actions SET status='completed' WHERE id=${write}`.execute(
+          db,
+        );
+        const hash = "a".repeat(64);
+        await sql`INSERT INTO workspace_changes(action_id,run_id,path,after_hash,coverage,status) VALUES (${write},${r.id},'app.js',${hash},'managed_write','completed')`.execute(
+          db,
+        );
+        assert.equal(
+          await bind(
+            "artifact_upload",
+            { ...upload, remove: ["data.js"] },
+            origin,
+          ),
+          undefined,
+        );
+        assert.equal(
+          await bind(
+            "artifact_visibility",
+            { ref, visibility: "organization" },
+            origin,
+          ),
+          undefined,
+        );
+        assert.equal(
+          await bind("artifact_publish", { ref, revision: 2 }, origin),
+          undefined,
+        );
+        const stage = await bind("artifact_upload", upload, origin);
+        assert.equal(stage?.hashes.get("app.js"), hash);
+        await sql`UPDATE web_artifacts SET revision=3 WHERE id=${ref}`.execute(
+          db,
+        );
+        stage?.record({ id: ref, revision: 3 });
+        const publish = { ref, revision: 3 },
+          operation = "artifact_publish";
+        assert.equal(
+          await privateArtifacts(
+            db,
+            r.id,
+            scope,
+            task,
+          )(operation, publish, origin),
+          undefined,
+        );
+        assert.equal((await bind(operation, publish, origin))?.revision, 3);
+        const input = JSON.stringify({
+          connectionId: "runoza-artifacts",
+          transport: "internal",
+          tool: operation,
+          arguments: publish,
+        });
+        const unverified = await action(r.id, input, "mcp_call");
+        const before = calls;
+        await review(unverified);
+        assert.equal(await status(unverified), "pending");
+        assert.equal(calls, before);
+        const verified = await action(r.id, input, "mcp_call");
+        const result = await attemptAutomaticApproval(
+          db,
+          verified,
+          key,
+          AbortSignal.timeout(15000),
+          undefined,
+          { input, operation },
+        );
+        assert.equal(await status(verified), "approved");
+        assert.equal(result?.privateArtifact?.operation, operation);
+        assert.equal(calls, before + 1);
+        await sql`INSERT INTO web_artifact_members VALUES (${ref},${alice.id},'viewer')`.execute(
+          db,
+        );
+        assert.equal(await bind(operation, publish, origin), undefined);
+        await sql`DELETE FROM web_artifact_members WHERE artifact_id=${ref}`.execute(
+          db,
+        );
+        await sql`UPDATE web_artifacts SET revision=4 WHERE id=${ref}`.execute(
+          db,
+        );
+        assert.equal(
+          await bind(operation, { ref, revision: 4 }, origin),
+          undefined,
+        );
       },
     );
     await t.test(
