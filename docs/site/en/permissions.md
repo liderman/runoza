@@ -49,7 +49,7 @@ In **Ask me**, for a [Mac window](guide:desktop/) you may allow navigation until
 
 Go to **Settings → Account → Agent permissions → Trusted workspaces**. The list includes server projects you own or edit and workspace folders on your linked devices. You can also use **Server project trust** inside a project. The section appears when there is at least one eligible workspace. For local execution, set trust on the folder even if the chat belongs to a project.
 
-By default, in project chats the agent can create and edit ordinary workspace files. Saved permissions for the server project or selected local folder override this rule. Protected paths and commands receive separate checks.
+In a project chat, the default trust rule covers creating and editing ordinary workspace files with `write_file` and `edit_file`. A shell command that changes the same file gets a separate check, as do protected paths. Saving your own selection for the server project or local folder replaces the default, even if you clear every option.
 
 Expand a workspace, select operations and choose **Save permissions**. The permissions apply to your runs across all chats in this workspace until revoked. Explicit blocks still apply. A sensitive action or one outside your request can still need review.
 

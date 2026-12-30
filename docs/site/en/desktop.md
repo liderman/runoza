@@ -55,7 +55,7 @@ If you had to enable Screen Recording during a run and restart the app, return t
 ## Revoke access
 
 - **Runóza → Revoke Workspace Folder Access** removes all workspace folder grants in the app. Future access requires another approval. This leaves [saved permissions and workspace trust](guide:permissions/) on the server. Review them before allowing the folder again.
-- In **Account → Desktop devices**, select **Revoke** next to the computer. Device sessions end and pending jobs for that computer are cancelled. Files stay on the computer. Revoking only an active session leaves the device paired. After pairing again with a new code, start a new conversation and choose the folder again. Earlier local chats stay tied to the old device.
+- In **Account → Desktop devices**, select **Revoke** next to the computer. Runóza ends device sessions and cancels queued and dispatched requests on the server. Check the computer for any commands that had already started. Revocation cannot undo their effects. Files stay on the computer. Revoking only an active session leaves the device paired. After pairing again with a new code, start a new conversation and choose the folder again. Earlier local chats stay tied to the old device.
 - Change macOS permissions separately under **Privacy & Security**.
 
 [Technical reference on GitHub](https://github.com/liderman/runoza/blob/main/docs/desktop.md)

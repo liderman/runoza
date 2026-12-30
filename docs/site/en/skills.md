@@ -34,7 +34,7 @@ If a skill needs browser access, image generation or commands, enable the releva
 
 Go to **Extensions → Versions → Create skill**. Enter a name of up to 100 characters, such as `weekly-review`. For a matching command, use lowercase English letters and digits, separating words with hyphens. A description of up to 500 characters is optional and helps the agent select the skill. The default audience is just you. To share, choose project members and a project where you can write, or the whole organization.
 
-In **Instructions**, describe the steps, checks and output. For example, “Check the reporting period and totals against the source spreadsheet. List discrepancies with row numbers. If the spreadsheet is missing, ask for it.” Select **Publish**. The chosen audience can read the content.
+In **Instructions**, describe the steps, checks and output in up to 32,000 characters. For example, “Check the reporting period and totals against the source spreadsheet. List discrepancies with row numbers. If the spreadsheet is missing, ask for it.” Select **Publish**. The chosen audience can read the content.
 
 Owners can select **New version**, edit the instructions and publish to the same audience. Under **Versions**, choose a version and select **Compare with previous version**. Previewing changes nothing. **Pin this version for me** enables that version for your account. A run already in progress keeps its own version snapshot.
 
@@ -72,7 +72,7 @@ List discrepancies and the row numbers where you found them.
 
 The main agent and a delegated skill receive the package file paths. They can read nested text using `skills_resource`. In Code mode the agent can use `skills_copy` to copy a script and its inputs into the workspace, then invoke its interpreter in a separate command. This requires the interpreter and appropriate permissions. Importing never runs code.
 
-**If import fails**, check the header between the `---` lines. Include `name` (up to 64 lowercase letters and digits, with optional hyphens between words) and a nonempty `description` (up to 1,024 characters). Limits are 128,000 bytes for `SKILL.md`, 128 files, 10 MiB per file and 20 MiB per package. Remove hidden files, unsafe paths and case-insensitive duplicate names.
+**If import fails**, check the header between the `---` lines. Include `name` (up to 64 lowercase letters and digits, with optional hyphens between words) and a nonempty `description` (up to 1,024 characters). Add nonempty instructions after the closing `---`. In `metadata`, use a flat mapping with text, number or boolean values. Limits are 128,000 bytes for `SKILL.md`, 128 files, 10 MiB per file and 20 MiB per package. Remove hidden files, unsafe paths and case-insensitive duplicate names.
 
 Set `disable-model-invocation: true` for manual invocation only. This also prevents pinning. Set `user-invocable: false` to hide the skill from the `/` menu and disable **Try**. Disabling both automatic and manual invocation prevents use from the chat interface. In `allowed-tools`, provide up to 128 names of up to 256 characters each as a list or a string separated by spaces or commas. This suggests tools without granting access. Runóza does not execute `hooks`, `context` or `agent` fields.
 
@@ -114,4 +114,4 @@ Save the file from “Import a package” in `team/weekly/SKILL.md`. To add a se
 }
 ```
 
-Apply the API configuration. The files are shared with all organizations on the installation. Place supporting files in `scripts/`, `references/` and `assets/` beside `SKILL.md`. A refresh snapshots those directories with each skill version. Keep links and sensitive data out of them. After edits, choose **Administration → Skills and sets → Refresh catalog** and check the **Server** filter. Changes create new versions. Removed entries disappear after a successful scan. An unreadable directory or invalid manifest keeps the last successful snapshot.
+Apply the API configuration. The files are shared with all organizations on the installation. Place supporting files in `scripts/`, `references/` and `assets/` beside `SKILL.md`. A refresh snapshots those directories with each skill version. Keep links and sensitive data out of them. After edits, choose **Administration → Skills and sets → Refresh catalog** and check the **Server** filter. Changes create new versions. Removed entries disappear after a successful scan. If any configured directory is unreadable or has an invalid manifest, Runóza keeps the last successful snapshot of all server directories. Fix the problem and refresh again to publish changes from any of them.

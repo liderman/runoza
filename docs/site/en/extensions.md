@@ -26,14 +26,14 @@ Clearing **Available in chat** and saving disables the connection for everyone u
 
 ## Allow an internal address
 
-Public HTTPS on port 443 is available by default. For HTTP, an internal network or a different port, a system administrator opens **Administration → MCP**. Under **Allowed internal MCP origins**, enter up to 100 trusted origins, one per line. Include only the scheme, host and port.
+By default Runóza connects to public HTTPS services on port 443. The server must be able to resolve the host to IPv4 and reach it. In Compose, `localhost` refers to the calling container. Use an address reachable from both the API and worker. For HTTP, an internal network or a different port, a system administrator opens **Administration → MCP**. Under **Allowed internal MCP origins**, enter up to 100 trusted origins, one per line. Include only the scheme, host and port.
 
 | Where to enter it | Example |
 | --- | --- |
 | Administration allowlist | `http://192.168.1.100:9584` |
 | Connection endpoint | `http://192.168.1.100:9584/mcp` |
 
-Omit wildcards, paths and secrets from the allowlist. Select **Save**. Changes apply without a restart, including subsequent requests in open sessions. Clearing the list removes organization exceptions. Additional entries from `MCP_ALLOWED_INTERNAL_ORIGINS` appear as read-only. Change them in the server environment. Use `MCP_OAUTH_ALLOWED_ORIGINS` for separate OAuth authorization origins.
+Omit wildcards, paths and secrets from the allowlist. Select **Save**. Changes apply without a restart, including subsequent requests in open sessions. Clearing the list removes organization exceptions. Additional entries from `MCP_ALLOWED_INTERNAL_ORIGINS` appear as read-only. In the server environment, separate origins with commas. If OAuth uses a separate host, add its exact origin to `MCP_OAUTH_ALLOWED_ORIGINS` as well. This list does not grant network access on its own.
 
 ## Run a program over stdio
 
@@ -58,9 +58,9 @@ allowed_tools = ["search"]
 env = { TOKEN = "env:MY_MCP_TOKEN" }
 ```
 
-For stdio, set `cwd` to a workspace subdirectory using a relative path without `..`. In `env`, use references such as `env:MY_MCP_TOKEN` only. For HTTP, replace `command`, `args`, `env` and `cwd` with `url = "https://example.org/mcp"`. The Runóza server connects without a device binding. For either transport, `enabled = false` disables the connection and an empty `allowed_tools` blocks calls.
+For stdio, set `cwd` to a workspace subdirectory using a relative path without `..`. In `env`, use references such as `env:MY_MCP_TOKEN` only. Both variable names must start with an ASCII letter or underscore and may also contain digits after the first character. For HTTP, replace `command`, `args`, `env` and `cwd` with `url = "https://example.org/mcp"`. The Runóza server connects without a device binding. For either transport, `enabled = false` disables the connection and an empty `allowed_tools` blocks calls.
 
-In the desktop app, open **Extensions → Manage → Local sources → Refresh**. Choose **Connect** on the entry. Review the command, arguments, working directory, variable references and installation scope, then confirm. Environment values stay on the device. Update the registration after configuration changes. A device-bound connection requires a workspace on that device.
+In the desktop app, open **Extensions → Manage → Local sources → Refresh**. Choose **Connect** on the entry. Review the command, arguments, working directory, variable references and installation scope, then confirm. Runóza registers variable references and resolves the values on the device. The local program receives the values and can include them in its output. Connect only programs you trust. Update the registration after configuration changes. A device-bound stdio connection can be personal or shared with a project. It requires a workspace on that device.
 
 In the [CLI](https://github.com/liderman/runoza/blob/main/docs/extensions-guide.md#cli-and-local-sources), `mcp list --local` shows local entries and `mcp test docs --local` starts the saved program in the current folder to check the connection and tool list. Preview compatible TOML or JSON imports with `mcp import ./mcp.json`. Add `--apply` to save entries to the user’s `config.toml` or include `--scope project` to write to `.runoza/config.toml` in the current folder. Review name conflicts before replacing entries with `--replace`. Connect the entries under Local sources.
 

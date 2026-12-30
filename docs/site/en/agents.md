@@ -39,7 +39,7 @@ If an administrator enabled [`RUNOZA_READ_BATCH`](guide:server/), the agent can 
 
 Identify independent tasks and the result you need. Try “Ask one subagent to inspect error handling and another to check tests. Combine their findings into a list of gaps.” Expand a helper’s activity to see its assignment, model calls and answer. For a repeatable procedure specify a [skill](guide:skills/). With `run_skill`, the helper receives instructions and file paths from the selected version. It can read references and, in Code mode, copy a script into the workspace. Running it requires the usual permissions.
 
-Delegation depends on [subagent count and depth](guide:assistant/). Additional calls may incur charges. If [read-only research](guide:server/) is enabled, ask a helper to investigate a specific question and cite file paths. The helper can only read and report back to the main agent. Stopping work cancels the entire run. Verify writes and test results separately.
+Delegation depends on [subagent count and depth](guide:assistant/). When the agent works exclusively in native windows or restricts a source review to `read_file`, delegation and parallel reads are unavailable. Additional calls may incur charges. If [read-only research](guide:server/) is enabled, ask a helper to investigate a specific question and cite file paths. The helper can only read and report back to the main agent. Stopping work cancels the entire run. Verify writes and test results separately.
 
 ## Revisit large results
 
@@ -51,4 +51,4 @@ Paths under `runoza-files/` refer to notes and results for this user in this con
 
 Check the final activity entry first. Dismissing an error preserves the record. After losing connectivity, open the same conversation and let the status refresh. Use the stop button beside the composer to interrupt work intentionally. Completed actions remain in effect.
 
-With the [model journal](guide:server/) enabled, Runóza can automatically resume with saved results without replaying actions. For incomplete or unknown results, check files, commands and external services before retrying. If the latest reply in this branch hit a time or step limit, **Continue task** sends a fresh request to reuse existing results and complete remaining work. **Generate another answer** requests a new response and may trigger more tool calls.
+With the [model journal](guide:server/) enabled, Runóza can resume some interrupted runs from saved results without replaying completed actions. Automatic recovery can be blocked if a partial reply was already shown or the tool schema changed. For incomplete or unknown results, check files, commands and external services before retrying. If the latest reply in this branch hit a time or step limit, **Continue task** sends a fresh request to reuse existing results and complete remaining work. **Generate another answer** requests a new response and may trigger more tool calls.

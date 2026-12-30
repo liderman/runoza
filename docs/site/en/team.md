@@ -32,7 +32,7 @@ Select **Manage access** next to the user. To appoint a system administrator, cr
 - **Role** and **System administrator** take effect when saved. Saving ends the user’s active sessions.
 - **Disabled** blocks sign-in while retaining data. Pairings remain on file. Clear the switch and save to restore access, including for previously paired computers.
 - **Reset password** replaces a local password. Enter it twice. Confirming ends sessions and revokes devices. For SSO-only users, manage passwords with the identity provider.
-- **Delete user** requires the exact email shown. This permanently removes sign-in methods and memberships, revokes devices and disables schedules. Shared data and audit history keep an anonymous author. Check who will need access to the user’s projects beforehand.
+- **Delete user** requires the exact email shown. This permanently removes sign-in methods and memberships, revokes devices and disables schedules. Shared data and audit history keep an anonymous author. Before deleting a project owner, have them grant access to colleagues. Deletion does not transfer ownership. Editors cannot manage members or delete the project. If someone else needs those rights, have that person create a project and copy the required files before deletion.
 
 If reset or deletion is unavailable, save or discard any role or status changes first. The user list shows up to 500 records.
 
@@ -75,7 +75,7 @@ Keep a local administrator session open while testing. SSO-only users cannot sig
 4. Save changes. Restart any SSO sign-ins that were in progress. Back up `SECRETS_KEY` separately from the database to recover encrypted settings.
 5. Test in another window. Sign in locally and select **Account → Profile and data → Link SSO identity** within 10 minutes. Confirm your organization account. Sign out and choose **Continue with SSO**. Check that you see the same conversations.
 
-Matching email addresses do not automatically merge accounts. If prompted to link SSO, repeat step 5. If sign-in fails, compare the callback, issuer and secret with the provider’s settings. For signup, check that the ID token includes an `email` address and that `email_verified` is `true`. A link uses the issuer and subject. Changing the issuer can prevent previously linked users from signing in.
+Matching email addresses do not automatically merge accounts. If prompted to link SSO, repeat step 5. If sign-in fails, compare the callback, issuer and secret with the provider’s settings. For signup, the `email` claim in the ID token must match the email returned in the provider profile, ignoring case. The token must contain `email_verified` set to the boolean `true`. A link uses the issuer and subject. Changing the issuer can prevent previously linked users from signing in.
 
 ## Manage your account
 

@@ -40,4 +40,4 @@ If you see `EXECUTION_TIMEOUT`, the tool itself timed out. Check whether it chan
 
 Saving reviewer settings returns actions that the reviewer approved but that have not yet started to pending review. Check these action cards before proceeding.
 
-To disable this mode, clear the checkbox in administration and save. Conversations that used the reviewer revert to asking the user for actions that require review.
+To disable this mode, clear the checkbox in administration and save. In conversations, actions that need review will ask the user. Check [scheduled tasks](guide:schedules/) separately. Change **Approve for me** to **Ask me** on each affected task before its next run.

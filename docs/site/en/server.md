@@ -7,7 +7,7 @@ Start with [installation](guide:install/). A standard deployment requires the si
 ## Address and connectivity
 
 - `BIND_ADDRESS` and `PORT` set the host binding. Use `127.0.0.1` and `3000` for local work or a proxy on the same host. If the port is taken, change it and check the proxy configuration.
-- Set `PUBLIC_ORIGIN` to the exact browser origin, including scheme and any nonstandard port, without a path or trailing slash. Use HTTPS for a team, for example `https://ai.example.org`. Forward requests to the Runóza port. Check a streamed reply and terminal connection. Disable proxy buffering for HTTP event streams so replies appear as they are generated.
+- Set `PUBLIC_ORIGIN` to the exact browser origin, including scheme and any nonstandard port, without a path or trailing slash. HTTP is accepted only for `localhost`, `127.0.0.1` and `[::1]`. For other hosts use HTTPS, for example `https://ai.example.org`. Forward requests to the Runóza port. Check a streamed reply and terminal connection. Disable proxy buffering for HTTP event streams so replies appear as they are generated.
 - For an origin error, compare the address bar with `PUBLIC_ORIGIN`. After changing it, check the [OIDC callback](guide:team/) too. Keep `OIDC_ALLOW_INSECURE_HTTP=false` in production.
 
 ## Database and files
@@ -24,7 +24,7 @@ Dedicate storage to each installation. Cleanup removes objects missing from the 
 
 ## Shared terminal
 
-`TERMINAL_MEMORY=2g` and `TERMINAL_CPUS=2` limit the entire container. For the bundled service leave `SHARED_TERMINAL_URL` and `SHARED_TERMINAL_API_KEY` unset. The `terminal-init` job creates a key. For external Open Terminal use an HTTP or HTTPS origin without credentials, path, query or fragment. Supply a single-line API key at least 32 characters long. Use a dedicated instance with `OPEN_TERMINAL_MULTI_USER=true` and an empty `OPEN_TERMINAL_USER_PREFIX`. A proxy between the worker and Open Terminal must support WebSocket connections. Check [execution and file persistence](guide:workspace/) in a test chat.
+`TERMINAL_MEMORY=2g` and `TERMINAL_CPUS=2` limit the entire container. For the bundled service leave `SHARED_TERMINAL_URL` and `SHARED_TERMINAL_API_KEY` unset. The `terminal-init` job creates a key. To point the worker at an external Open Terminal, set both variables. The bundled terminal and its initialization job still start in the standard Compose project. For `SHARED_TERMINAL_URL` use an HTTP or HTTPS origin without credentials, path, query or fragment. Supply a single-line API key at least 32 characters long. Use a dedicated instance with `OPEN_TERMINAL_MULTI_USER=true` and an empty `OPEN_TERMINAL_USER_PREFIX`. A proxy between the worker and Open Terminal must support WebSocket connections. Check [execution and file persistence](guide:workspace/) in a test chat.
 
 ## Optional features
 
@@ -50,7 +50,7 @@ RUNOZA_ROLLBACK_APPLY=false
 
 ## Container versions
 
-The release file supplies images for Runóza, PostgreSQL and Open Terminal. Leave `RUNOZA_IMAGE`, `POSTGRES_IMAGE` and `SHARED_TERMINAL_IMAGE` unset for a standard installation. For a private registry, specify verified copies with matching versions and digests. Review all overrides on upgrade. An old `RUNOZA_IMAGE` in the environment takes precedence over the new release file.
+The release file supplies images for Runóza, PostgreSQL, RustFS and Open Terminal. The RustFS digest is set directly in the Compose file. Leave `RUNOZA_IMAGE`, `POSTGRES_IMAGE` and `SHARED_TERMINAL_IMAGE` unset for a standard installation. For a private registry, specify verified copies with matching versions and digests. Review all overrides on upgrade. An old `RUNOZA_IMAGE` in the environment takes precedence over the new release file.
 
 ## Apply changes
 
@@ -62,4 +62,4 @@ docker compose config --quiet &&
 docker compose ps -a
 ```
 
-Check `/health/ready` on your server and try a fresh chat request. For startup failures inspect `docker compose logs --tail 100 migrate api worker` locally. For terminal issues check `terminal-init terminal worker`. `LOG_LEVEL` accepts `info` by default, plus `debug`, `warn` and `error`. Keep raw logs and `.env` private. Follow [upgrade instructions](guide:upgrades/) when changing versions.
+`/health/live` checks the API process. `/health/ready` checks the database schema, object storage and worker heartbeat. If it returns 503, check those three dependencies. Once ready, try a chat request. For startup failures inspect `docker compose logs --tail 100 migrate api worker` locally. For terminal issues check `terminal-init terminal worker`. `LOG_LEVEL` accepts `info` by default, plus `debug`, `warn` and `error`. Keep raw logs and `.env` private. Follow [upgrade instructions](guide:upgrades/) when changing versions.

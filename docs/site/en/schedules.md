@@ -29,7 +29,7 @@ For commands, choose the [action approval mode](guide:permissions/). Changing th
 | Mode | Behavior |
 | --- | --- |
 | Ask me | The task waits for you in the chat when a decision is needed. Saved rules apply. |
-| Approve for me | Available with a configured [reviewer](guide:review/). You decide when the reviewer cannot. |
+| Approve for me | Available with a configured [reviewer](guide:review/). If the reviewer asks for a decision, you respond in the chat. If an administrator disables the reviewer, switch the task to **Ask me** before its next run. Otherwise the task fails validation. |
 | Full access | Once explicitly selected, eligible actions can run automatically on every task run. Project, tool and device restrictions still apply. |
 
 **Mark new results in Runóza** is on by default. Only you see the count of new successes and failures. Opening the history clears it. Turning it off keeps the results in history.
@@ -57,10 +57,12 @@ Under **If a run is delayed**, choose a policy for each situation.
 | Situation | Default | Alternative |
 | --- | --- | --- |
 | A run is over two minutes late, for example after server downtime | Run once on recovery | Skip until the next occurrence |
-| Previous run still active or chat busy | Keep one pending run and skip further overlaps | Skip the new run |
+| A previous run of this task or a run in the target chat is active | Keep one pending run and skip further overlaps | Skip the new run |
 | Device offline | Wait for reconnection | Skip this run. Commands never switch to the server |
 
 **Maximum wait** accepts 1–1,440 minutes and defaults to 60. This limits the wait before work begins when a chat is busy, request capacity is exhausted or a device is offline. The run fails when the wait expires. [Assistant limits](guide:assistant/) govern execution time.
+
+The [message queue](guide:chat/) is separate. If the chat has no active run but still has messages waiting in an unpaused queue, the task can fail with `QUEUE_PENDING`. Resolve any messages that need attention and let the queue finish before retrying.
 
 Review the **Work plan** and select **Save**.
 

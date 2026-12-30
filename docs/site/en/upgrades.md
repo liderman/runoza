@@ -6,7 +6,12 @@ Read the [release notes](https://github.com/liderman/runoza/releases) and plan a
 
 ## Make a consistent backup
 
-Stop writers and follow the [recovery procedure](https://github.com/liderman/runoza/blob/main/docs/operations.md#backup-copy). Save the database, object storage, terminal home and key volumes, the previous Compose file and `.env` including both encryption keys. Check that you can restore the backup in isolation.
+Prevent new requests and pause scheduled tasks. Save the previous `compose.yaml`, overlays and `.env` with both encryption keys. Take a consistent snapshot of the database, objects and terminal volumes (`terminal-home` and `terminal-key`) with writers stopped.
+
+- **Bundled PostgreSQL and RustFS.** The [backup script in the source repository](https://github.com/liderman/runoza/blob/main/docs/operations.md#backup-copy) requires a running PostgreSQL container and a named RustFS volume. Run it from the installation directory with the correct `BACKUP_PROJECT`. It stops writers and normally restarts them. Set `BACKUP_KEEP_STOPPED=true` to keep them stopped after a successful backup. Save Compose files separately.
+- **External services.** Coordinate backups of external databases, buckets and terminal files with their operators. The local script cannot capture an external installation.
+
+Back up local desktop folders separately. Verify restoration in isolation before upgrading.
 
 ## Upgrade the stack
 
@@ -14,7 +19,7 @@ Verify the new `compose.yaml` against the release checksums and replace the old 
 
 <!-- upgrade -->
 
-Confirm both initialization jobs exited with code 0. Check `/health/ready`, sign in, open a file and run a test chat. Update the desktop client to the same tag. If migration fails, inspect the logs and schema before rollback. Older images may require a full restore.
+Confirm both initialization jobs exited with code 0. Check `/health/ready`, sign in, open a file and run a test chat. Check terminal access, update the desktop client to the same tag and resume the schedules you paused. If migration fails, inspect the logs and schema before rollback. Older images may require a full restore.
 
 ## If the upgrade fails
 

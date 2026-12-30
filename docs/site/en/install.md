@@ -22,13 +22,13 @@ For a new installation, choose a tag from [GitHub Releases](https://github.com/l
 
 ## Configure the server
 
-After both checks say `OK`, run `cd runoza` and open `.env`. Generate six independent secrets using `openssl rand -hex 32` once for **each** empty field.
+After both checks say `OK`, run `cd runoza` and open `.env`. Generate six independent secrets using `openssl rand -hex 32` once for **each of the six fields below**. Leave optional empty fields such as the MCP allowlists unchanged.
 
 - `POSTGRES_PASSWORD`, `S3_ACCESS_KEY`, `S3_SECRET_KEY` protect the database and storage.
 - `SECRETS_KEY` and `PROVIDER_SECRETS_KEY` must each be 64 hex characters. Back them up with the data.
-- `BOOTSTRAP_TOKEN` lets you create the first administrator.
+- `BOOTSTRAP_TOKEN` must be at least 32 characters long. Use it to create the first administrator and keep it configured for subsequent server starts.
 
-Keep the local address `http://127.0.0.1:3000` for a test on the same host. For remote use, put an HTTPS reverse proxy in front of the service and set `PUBLIC_ORIGIN` to the exact browser origin, without a trailing slash. If the proxy is on another machine, bind to the server’s LAN address and restrict access to that proxy.
+Keep the local address `http://127.0.0.1:3000` for a test on the same host. For remote use, put an HTTPS reverse proxy in front of the service and set `PUBLIC_ORIGIN` to the exact browser origin, without a trailing slash. If the proxy is on another machine, set `BIND_ADDRESS` to the server’s LAN address and restrict access to that proxy.
 
 ## Start and verify
 
@@ -41,6 +41,6 @@ docker compose ps -a
 
 In a standard installation look for five healthy services. The one-time jobs `migrate` and `terminal-init` should exit with code 0. Open the configured address, enter `BOOTSTRAP_TOKEN` and create an administrator. [Connect a model](guide:models/) to start your first conversation.
 
-To shut down and keep the named volumes, run `docker compose down`. The shared terminal is intended for a trusted organization. [Check how execution works](guide:workspace/) before enabling it.
+To shut down and keep the named volumes, run `docker compose down`. The shared terminal is intended for a trusted organization. [Check how execution works](guide:workspace/) before giving the team access.
 
 [Technical reference on GitHub](https://github.com/liderman/runoza/blob/main/README.md#quick-start)

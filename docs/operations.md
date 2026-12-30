@@ -1,17 +1,21 @@
-# Local operation of Runoza
+# Operating Runóza
 
-## Supported contour
+## Deployment options
 
-Docker Compose local server: API, worker, PostgreSQL, RustFS, and shared Open Terminal. The earlier isolated pool and egress proxy remain optional. Proven desktop - macOS x64. Web - Chrome. EN/RU interface, light/dark theme. Windows, Linux desktop, macOS ARM, external S3/OIDC and individual local models require verification on the target installation. OpenAI-compatible API does not guarantee, reasoning or accurate tools for each model.
+The standard Compose stack includes the API, worker, PostgreSQL, RustFS and a shared
+Open Terminal. The legacy isolated pool and egress proxy are optional. Users can
+connect through the web or a [desktop client](desktop.md). Test external storage,
+sign-in and model capabilities with the actual connections you intend to use.
 
-Default access via loopback only: An organization requires HTTPS, network access, and separate reverse proxy verification; do not publish local PostgreSQL/S3/terminal test ports.
+The default binding is loopback. For team access, configure HTTPS and verify the
+reverse proxy. Keep PostgreSQL, storage and terminal test ports private.
 
 ## Standard shared-terminal installation
 
 Use the two release files and `docker compose up -d --wait` as in the [quick start](../README.md).
-There is no host pool manager or Node.js installation. Include the `terminal-home` and
+The standard deployment needs neither a host pool manager nor Node.js on the host. Include the `terminal-home` and
 `terminal-key` volumes with PostgreSQL, object storage and `.env` in backups. Stop writers
-before taking a consistent snapshot; preserve the database mapping together with user homes.
+before taking a consistent snapshot. Preserve the database mapping together with user homes.
 The local backup helper includes the shared terminal volumes. See [server workspaces](server-code.md)
 for limits, lifecycle and diagnosis.
 
@@ -43,30 +47,66 @@ Logs: `work/pool-service/`. For Linux, there's a `deploy/systemd/runoza-pool.ser
 
 ## Backup copy
 
-Wait for active jobs and approvals to finish. Stop the optional pool operator if in use.
-The backup helper defaults to the `runoza` project and reads environment files from the
-working directory. Verify that these are the actual installation files before running it.
-For a different project set `BACKUP_PROJECT` explicitly.
+Use the helper in a source checkout of the installed release. It requires the Compose
+project’s running PostgreSQL container and a RustFS container with a named volume
+mounted at `/data`. Arrange separate snapshots for external services and desktop folders.
+
+Pause schedules, block new work, wait for active jobs and approvals to finish and stop
+the optional pool operator. Run from the installation directory containing the actual
+`.env` and any `.env.code`. Replace the paths below and set `BACKUP_PROJECT` to the
+[Compose project name](https://docs.docker.com/compose/how-tos/project-name/) of
+that installation (the helper defaults to `runoza`). Save Compose files and overlays separately.
 
 ```sh
-node scripts/local-backup.mjs work/backups/my-backup
+BACKUP_PROJECT=runoza node /path/to/checkout/scripts/local-backup.mjs /path/to/new-backup
 ```
 
-The script will reject active responses or a working operator, stop writing containers, save pg_dump, RustFS, working volumes and .env/.env.code. Then return previously working containers. Once executed, run the pool operator again. Do not close the process during copying; after interruption, manually check services. A successful copy contains manifest.json and SHA-256. An incomplete directory without manifest is not a backup.
+The helper checks for active runs, stops other running project containers and leaves
+PostgreSQL running. It saves a database dump, the RustFS and workspace volumes,
+terminal volumes and the environment files it finds. Check that the copy includes
+`.env` and `manifest.json` with SHA-256 checksums. Missing environment files are
+skipped. A directory without a completed manifest is unusable.
 
-The copy contains personal data and keys, the directory is created with 0700 rights, the files are 0600. This is not encryption: use encrypted storage to copy outside the computer. Copies of local desktop work folders are not included in the server backup. External cloud S3 requires its own consistent snapshot/version policy.
+By default the helper tries to restart the containers it stopped. To leave them stopped
+after a successful copy for an upgrade, also set `BACKUP_KEEP_STOPPED=true`.
+Check service status even on failure or interruption. Restart the optional operator,
+resume schedules and allow requests once the installation is ready.
+
+The copy includes credentials and personal data. The helper creates the directory
+with mode `0700` and files with mode `0600`. Use encrypted storage for backups.
 
 ## Verification of recovery
 
-Raise a separate PostgreSQL test by deploy/compose/test.yaml (runoza-stage7-tests project), then:
+Use an isolated test environment with the source checkout and its dependencies.
+Start a disposable test PostgreSQL using the base Compose file and the
+`deploy/compose/test.yaml` override in the `runoza-stage7-tests` project.
+The verifier expects `runoza-stage7-tests-postgres-1` on port 55449 by default.
+If you override `RESTORE_TEST_POSTGRES` and `TEST_DATABASE_URL`, point both at
+that same isolated instance. The container name must include `-tests-`.
+By default the database client uses the password from the backed-up `.env`. Set
+`TEST_DATABASE_URL` to the isolated database URL with test credentials if it differs.
+Use a writable working copy of the backup with its `.env` and the PostgreSQL and
+RustFS image IDs from the manifest available in Docker. Create the `work` directory
+for the report or set `RESTORE_REPORT` to a new file in an existing directory.
+From the checkout, run
 
 ```sh
-node scripts/verify-local-backup.mjs work/backups/my-backup
+node scripts/verify-local-backup.mjs /path/to/new-backup
 ```
 
-Verification checksums, restores to a new random database and new volumes, runs a separate RustFS at 127.0.0.1:59029, reads objects, checks the current scheme and decryption provider credentials. After completion, only deletes the created disposable resources. Workset is not overwritten. Report - work/stage9-restore.json.
+The verifier checks file hashes, restores a new database and temporary volumes,
+checks the schema and tests decryption of saved provider credentials. It starts
+RustFS on `127.0.0.1:59029` and checks that it can read the objects in the configured
+bucket. The default report is `work/stage9-restore.json`. The verifier cleans up its
+temporary resources. The test PostgreSQL instance remains running.
 
-For disaster recovery, first check the copy this way. Deploy a new Compose project with manifest versions of PostgreSQL/RustFS, restore pg_dump to an empty database, object/workspace archives to new volumes, return the original keys. Do not run the API/worker until all parts are restored. Workspace volumes names contain Compose project and conversation ID: when transferring a project, you must keep the compliance and labels. Replacing only a database without files/keys is not a complete recovery.
+For disaster recovery, use a separate Compose project and matching image versions.
+Restore `database.dump` to an empty database, extract the object and terminal
+archives to the corresponding new volumes and restore the original keys.
+The standard terminal keeps user homes in `terminal-home` and its key in
+`terminal-key`. Keep the account and conversation mappings in the database with
+those volumes. For a legacy pool, also preserve workspace volume mappings and labels.
+Start the API and worker only after restoring all components.
 
 ## Update and rollback
 
@@ -86,12 +126,12 @@ and queue processing before switching traffic.
 
 ## Limits and diagnosis
 
-- Parallel responses: 10 per user by default, configured by the administrator; one active generation per conversation.
-- Pool: two environments, each 1 CPU / 512 MiB / 128 processes; when exhausted, waiting. This is not a promise of performance for ten parallel compilations.
-- File: up to 64 MiB, user quotas are valid. Large uploads go through the server.
-- Schedules: up to 100 assignments per owner, the last 100 launches; rules and confirmations - schedules.md.
-- A hung run after a worker falls ends in error, unknown external actions do not automatically repeat. Open the story and explicitly repeat if it is safe for your task.
-- Local Device Offline: Open the desktop, check the working folder and confirmations; there is no hidden transfer of commands to the server.
+- The default is ten concurrent responses per user across conversations. Administrators can adjust it. A conversation runs one generation at a time.
+- The bundled terminal shares its resource limits across users. An isolated pool has separate limits from its deployment configuration.
+- Personal and project library uploads go through the server and allow up to 64 MiB per file within quota. A workspace upload allows up to 10 MiB.
+- Each owner can have up to 100 [scheduled tasks](schedules.md). The history shows the latest 100 runs per task.
+- After an interruption the model journal can resume eligible runs if enabled. Check external effects and the conversation history before retrying.
+- For an offline device, reconnect the desktop app and check the folder grant and pending approvals. Local commands stay on that device.
 - Runóza compacts long conversations automatically. Use [context compaction](compaction.md) to request a checkpoint.
 
 ## Local delivery

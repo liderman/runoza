@@ -49,6 +49,6 @@ The Runóza interface has no rollback button. Older entries with stored revision
 
 1. Keep the environment active, wait for work to finish and close terminals. Workspace write access is required. Local folders require the owner’s connected device.
 2. Request a check with `POST /api/v1/runs/{id}/rollback-preview` and a unique UUID in `requestId`. Read the result with `GET` at the same path with `/{requestId}` appended. Preview leaves files unchanged. Limits are 25 files, 50 changes and 8 MiB. Verify the workspace, paths and checksums. Confirmation expires after 60 seconds.
-3. Only after all checks pass and the restore has been approved can an integration submit `POST /api/v1/runs/{id}/rollbacks` with a new `requestId`, the preview ID in `previewId` and the returned `confirmation`. Check individual file outcomes with `GET` on this path. For partial results compare current files before taking further action.
+3. Only after all checks pass and the restore has been approved can an integration submit `POST /api/v1/runs/{id}/rollbacks` with a new `requestId`, the preview ID in `previewId` and the returned `confirmation`. Send `GET` to the same path. It returns your last 50 operations for this run. Find the `id` returned by `POST` in `operations` and check each file in `items`. For partial results compare current files before taking further action.
 
 [Backups and upgrades](guide:upgrades/)

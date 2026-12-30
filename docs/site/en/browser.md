@@ -10,7 +10,7 @@ The chat’s web search and page reader require a search provider. You can use t
 
 As a system administrator, open **Settings → Administration → Web search**. New runs use the updated list of connections for the organization. Each call checks that the connection is still enabled and uses the current key.
 
-1. Choose **Add provider**. Select the available service, Exa, and enter a unique name up to 60 characters. Names are case-insensitive. The agent distinguishes connections by name. Switching services requires a separate connection.
+1. Choose **Add provider**. The current release supports Exa for web search. Select it and enter a unique name of up to 60 characters. The agent distinguishes connections by name. Names are case-insensitive.
 2. Paste the search service API key. Select **Test connection**. This searches for “Open source software” and may consume credits. Testing leaves changes unsaved.
 3. Keep **Available to agent** checked. Select **Use by default** to route queries here when no provider is specified. Choose **Save**.
 4. In a new chat, ask “Find the official PostgreSQL documentation on backups, read the page and link to it.” Check the source and open the link. Search queries are limited to 400 characters. The reader can open only results found during the current run, through the connection that found them. To open another URL, use the embedded browser. The provider receives search terms and page URLs. Keep private details out of both.

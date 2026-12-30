@@ -25,7 +25,7 @@ An administrator needs project membership to see private material. To change a r
 | --- | --- |
 | Store a file or share a download | Choose **Files → Upload files**. A library upload alone does not include the contents in a prompt. |
 | Send a specific text or image | Open **+ → Attachments**. Choose project files in a project chat or personal files in a private chat. Check the attachments beside your message. |
-| Ask about a long document | Make it searchable and ask in the project chat. The model receives matching passages. |
+| Ask about a long document | For a PDF, use [project search](#verify-a-citation). A regular attachment does not extract the PDF text. The model receives the passages that match your search. |
 | Process data with a script | Upload to the [workspace](guide:workspace/), which has separate storage. |
 
 Personal files and each project list up to 200 recent uploads. Older files still count toward quotas. Library files must be nonempty and at most 64 MiB each. Each uploader has a quota of 1 GiB and 1,000 files including project files, stored revisions and unfinished uploads. When an agent stores a result file, the same thresholds are checked across the organization. Saving can therefore fail even with room left in your personal quota. If you hit the quota, delete unused files and allow time for storage cleanup.
@@ -36,7 +36,7 @@ For text preview and direct attachment, use UTF-8 without null characters, up to
 
 1. An organization administrator enables **Available features → Project document search**. Upload TXT, MD or a PDF with selectable text to the project. TXT and MD use the 1 MiB and 60,000-character preview limits. Run OCR on scans first.
 2. Choose **Make searchable** from the file menu. For a PDF, wait for **Searchable in project**. If processing fails, choose **Retry indexing**. Split documents over 1,000 pages, one million extracted characters or 10,000 passages.
-3. To narrow the scope, choose **Create collection**, enter a name up to 120 characters long and choose files. The picker shows ready TXT, MD and PDF files from the latest 200 project uploads. A collection can contain up to 1,000 files. Names must be unique within the project regardless of case. You can save an empty collection and fill it later. Open a collection by name to edit membership. Only indexed files appear in results.
+3. To narrow the scope, choose **Create collection**, enter a name up to 120 characters long and choose files. The picker shows ready TXT, MD and PDF files from the latest 200 project uploads. A collection can contain up to 1,000 files. Names must be unique within the project regardless of case. You can save an empty collection and fill it later. Open a collection by name to edit membership. Only indexed files appear in results. Collections narrow the search. All project members can still download files outside the selected collection.
 4. In a project conversation, choose **+ → Search project files** and select all files or a collection. Ask “How much notice must we give the supplier before renewal? Cite the source.” Search applies to this message. Remove the search chip to cancel it before sending.
 5. Search uses the first 64 words in your question, matches English and Russian terms and sends up to five matching passages to the model. Open a citation number. Verify the filename, PDF page and surrounding paragraphs. If nothing matches, check the collection and indexing status, then try the document’s exact wording.
 

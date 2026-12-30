@@ -4,7 +4,7 @@ sidebar:
   label: Pilot deployment
 ---
 
-Start with one task, such as finding a renewal date in a contract. Create a test project and upload a document with fictional details. Use the same release, `{{release}}`, for the server and desktop app.
+Start with one task, such as finding a renewal date in a contract. Prepare a sample contract with fictional details as a TXT, Markdown or text-based PDF file. Use the same release, `{{release}}`, for the server and desktop app.
 
 ## Trace each data path
 
@@ -23,9 +23,9 @@ Runóza connects to an existing inference API. For local use, serve a model on y
 ## Test access with separate accounts
 
 1. [Start the server](guide:install/) and configure HTTPS with the exact URL in `PUBLIC_ORIGIN`. A browser is sufficient for the first sign-in.
-2. Create separate accounts for an editor and a viewer. Configure [OIDC sign-in](guide:team/) and project membership separately.
-3. Invite both users to the [test project](guide:projects/). Check that a viewer can download the contract and read the shared conversation, while an editor can change project content. Verify that a nonmember cannot see project materials.
-4. Ask for the renewal deadline with a citation. Compare the passage and its surrounding text with the original.
+2. [Connect a chat model](guide:models/) and enable project document search in **Administration → Available features**. Create separate accounts for an editor and a viewer. [OIDC sign-in](guide:team/) is optional and does not grant project access.
+3. Create a [test project](guide:projects/), upload the contract and send a first message in a project chat. Grant both accounts their respective project roles. Check that a viewer can download the contract and read the shared conversation, while an editor can change project content. Verify that a nonmember cannot see project materials.
+4. As the editor, choose **Make searchable** on the contract and wait for indexing. In the project chat, choose **+ → Search project files** and ask for the renewal deadline with a citation. Compare the passage and its surrounding text with the original.
 
 ## Before introducing real data
 
