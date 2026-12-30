@@ -74,7 +74,7 @@ export interface DesktopBridge {
     permissions?(): Promise<{ accessibility: boolean; screen: boolean }>;
     openSettings?(
       kind: "accessibility" | "screen",
-      locale: "ru" | "en",
+      locale: string,
     ): Promise<void>;
     prepare?(
       id: string,

@@ -44,6 +44,12 @@ export function eligibleForFullAccess(tool: string, input: string) {
       } catch {
         return false;
       }
+    case "transcribe_audio":
+      try {
+        return safeRelativePath(JSON.parse(input).path);
+      } catch {
+        return false;
+      }
     case "publish_file":
       return safeRelativePath(input);
     default:

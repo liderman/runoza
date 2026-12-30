@@ -1,3 +1,5 @@
+import type { Language } from "@runoza/ui/language";
+import { translate } from "@runoza/ui/language";
 import { Disclosure, Flex, Label, Text } from "@gravity-ui/uikit";
 import type { CodeAction } from "@runoza/contracts";
 export function isAgent(tool: string) {
@@ -60,7 +62,7 @@ export function AgentActivity({
   locale,
 }: {
   action: CodeAction;
-  locale: "ru" | "en";
+  locale: Language;
 }) {
   const ru = locale === "ru";
   let details: { calls?: number; reasoning?: string; answer?: string } = {};
@@ -73,11 +75,14 @@ export function AgentActivity({
       {info && <Text variant="body-1">{info.task}</Text>}
       {typeof details.calls === "number" && (
         <Text variant="caption-2" color="secondary">
-          {ru ? "Запросы к модели" : "Model calls"} · {details.calls}
+          {ru ? "Запросы к модели" : translate(locale, "Model calls")} ·{" "}
+          {details.calls}
         </Text>
       )}
       {typeof details.reasoning === "string" && details.reasoning.trim() && (
-        <Disclosure summary={ru ? "Рассуждения" : "Reasoning"}>
+        <Disclosure
+          summary={ru ? "Рассуждения" : translate(locale, "Reasoning")}
+        >
           <pre className="code-output" tabIndex={0}>
             {details.reasoning}
           </pre>

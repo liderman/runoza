@@ -1,0 +1,117 @@
+---
+title: "Habilidades e conjuntos"
+---
+
+Uma habilidade é um conjunto de instruções que você pode reutilizar em conversas. Por exemplo, uma habilidade de revisão de relatório poderia verificar o período, unidades e totais sempre. Um conjunto instala várias habilidades juntas. Para conectar sistemas externos, configure [ferramentas MCP](guide:extensions/) separadamente.
+
+## Encontre e teste uma habilidade
+
+1. Abra **Extensões → Habilidades** ou **Extensões → Conjuntos de habilidades**. Pesquise por tarefa, autor ou título. A pesquisa também corresponde a nomes de membros. Filtre por categoria, fonte ou status de instalação.
+2. Selecione um cartão para ler a descrição e as instruções Markdown, inspecionar o autor, versão, metadados e ferramentas, ou baixar arquivos. Abra um membro de um conjunto ou veja quais conjuntos incluem uma habilidade. Use o coração em um cartão ou no diálogo de detalhes para adicioná-lo a **Curtido**. Habilidades e conjuntos têm classificações independentes. Selecione o coração novamente para remover sua preferência. Você também pode ordenar por nome.
+3. Escolha **Instalar** para que o agente possa encontrar a habilidade. Para tarefas frequentes, selecione **Fixar**. O agente vê o nome, descrição e ID de versão no início de um pedido e carrega as instruções completas quando necessário. Desfixar mantém a habilidade instalada.
+4. Em uma conversa, abra o menu de adicionar → **Habilidades** e selecione **Testar**. Edite o prompt sugerido antes de enviar. Para fornecer instruções explicitamente para uma única rodada, digite `/` no início de uma mensagem, escolha uma habilidade com as setas e Enter, depois adicione argumentos. Escape cancela a lista. Se os nomes coincidirem, escolha o comando com o prefixo correto. Para nomes inadequados como comandos, Runóza gera um comando a partir do ID de versão.
+
+Você pode incluir explicitamente até 10 versões de habilidade em uma única solicitação. As instruções delas podem totalizar até 64.000 caracteres após a substituição de argumentos. O pinning é tratado separadamente.
+
+Você pode pedir ao agente para encontrar e instalar uma habilidade ou conjunto e usá-lo na mesma execução. A instalação não concede permissões de comando ou dispositivo. O agente não pode instalar ou publicar habilidades no modo de planejamento.
+
+## Explore o catálogo incorporado
+
+As novas instalações vêm com seis conjuntos instalados e pinados contendo 21 habilidades. Um administrador pode ajustar esses padrões.
+
+| Conjunto | Exemplos |
+| --- | --- |
+| Documentos do Office | Crie ou inspecione arquivos XLSX, PPTX, DOCX e PDF. As bibliotecas relevantes devem estar disponíveis no workspace. |
+| Engenharia de software | Explore code, fix bugs, review changes, write tests, reproduce behavior, prepare test environments or plan an architecture. |
+| Pesquisa | Encontre fontes na web, compare evidências e teste hipóteses. |
+| Imagens | Gere, analise ou processe imagens. |
+| Navegador e computador | Trabalhe com uma aba do navegador ou uma janela Mac compartilhada. |
+| Análise de dados | Processe arquivos grandes, concilie registros e crie gráficos. |
+
+Se uma habilidade exigir acesso ao navegador, geração de imagens ou comandos, ative a função relevante e verifique o acesso no chat alvo primeiro.
+
+## Escreva instruções pessoais ou de projeto
+
+Vá para **Extensions → Versões → Criar habilidade**. Digite um nome de até 100 caracteres, como `weekly-review`. Para um comando correspondente, use letras minúsculas em inglês e dígitos, separando palavras com hífen. Uma descrição de até 500 caracteres é opcional e ajuda o agente a selecionar a habilidade. O público padrão é apenas você. Para compartilhar, escolha membros do projeto e um projeto onde você pode escrever, ou toda a organização.
+
+Em **Instruções**, descreva os passos, verificações e saída em até 32.000 caracteres. Por exemplo, “Verifique o período de relatório e os totais contra a planilha de origem. Liste as discrepâncias com os números das linhas. Se a planilha estiver faltando, peça-a.” Selecione **Publicar**. O público escolhido poderá ler o conteúdo.
+
+Proprietários podem selecionar **Nova versão**, editar as instruções e publicar para o mesmo público. Sob **Versões**, escolha uma versão e selecione **Comparar com a versão anterior**. A prévia não altera nada. **Fixar esta versão para mim** habilita essa versão para sua conta. Uma execução já em andamento mantém sua própria snapshot de versão.
+
+Para uma habilidade de texto, **Nova versão** abre o editor de instruções com um limite de 32.000 caracteres. Para uma habilidade empacotada, faça o upload do pacote completo revisado, incluindo arquivos de suporte. O público e as versões anteriores são preservados. Para uma fonte local, você também pode usar **Importar/atualizar** com o mesmo escopo. Uma publicação separada cria uma nova entrada.
+
+## Publicar uma habilidade ou conjunto para todos na organização
+
+1. Vá para **Extensions → Skills → Publicar habilidade**. Escolha um ZIP, uma pasta ou vários arquivos. Inclua exatamente um `SKILL.md`, no nível superior ou dentro de uma pasta comum. Escolha uma pasta ou ZIP para preservar caminhos como `scripts/check.py`. Selecionar arquivos individuais preserva apenas seus nomes.
+2. Verifique a pré-visualização do nome, descrição, instruções, metadados e `allowed-tools` extraídos de `SKILL.md`. Escolha uma categoria da lista fixa. Uma categoria desconhecida padrão é **Geral**. Verifique os arquivos, incluindo scripts, e remova informações privadas e credenciais. Apenas **Publicar** os carrega e compartilha com a organização.
+3. Para agrupar habilidades, abra **Conjuntos de habilidades → Criar conjunto**. Digite um nome de até 100 caracteres, uma descrição Markdown de várias linhas de até 4.000 caracteres e uma categoria. Pré-visualize a descrição. Selecione 1–256 habilidades compartilhadas na lista. A pesquisa preserva as seleções anteriores. Os conjuntos não podem incluir outros conjuntos.
+
+Você pode pedir ao agente para publicar uma habilidade de texto ou um conjunto. Use o formulário de publicação para incluir arquivos. [As regras de aprovação de ação](guide:permissions/) se aplicam. Acesso completo permite publicação sem um prompt adicional.
+
+## Importar um pacote
+
+Crie uma pasta `weekly-review` com um arquivo UTF-8 chamado `SKILL.md` em sua raiz.
+
+```markdown
+---
+name: weekly-review
+description: Check a weekly report against the source data.
+category: Business
+metadata:
+  author: Operations team
+  version: "1.0"
+allowed-tools: read_file
+---
+Review the report for $ARGUMENTS. Compare dates and totals with the source.
+List discrepancies and the row numbers where you found them.
+```
+
+1. Abra **Extensões → Gerenciar → Catálogo**. Escolha **Importar pasta** ou **Importar ZIP**. Um folder envolvente dentro do ZIP é suportado. Você pode organizar arquivos de suporte em `references/`, `assets/` e `scripts/`.
+2. Revise os nomes dos arquivos e o tamanho. Mantenha-o pessoal ou selecione um projeto. **Importar e habilitar** carrega o pacote para seu servidor e o habilita sem fixar. Importar nunca executa scripts.
+3. Em um chat com acesso aos arquivos relevantes, tente `/weekly-review April 1–7`. O texto do argumento substitui `$ARGUMENTS`.
+
+O agente principal e uma habilidade delegada recebem os caminhos dos arquivos do pacote. Eles podem ler texto aninhado usando `skills_resource`. No modo Código, o agente pode usar `skills_copy` para copiar um script e seus inputs para o workspace, depois invocar seu interpretador em um comando separado. Isso requer o interpretador e as permissões apropriadas. Importar nunca executa código.
+
+**Se a importação falhar**, verifique o cabeçalho entre as linhas `---`. Inclua `name` (até 64 letras minúsculas e dígitos, com hífen opcional entre palavras) e um `description` não vazio (até 1.024 caracteres). Adicione instruções não vazias após o fechamento `---`. Em `metadata`, use um mapeamento plano com valores de texto, número ou booleano. Os limites são 128.000 bytes para `SKILL.md`, 128 arquivos, 10 MiB por arquivo e 20 MiB por pacote. Remova arquivos ocultos, caminhos inseguros e nomes duplicados insensíveis a maiúsculas/minúsculas.
+
+Defina `disable-model-invocation: true` apenas para invocação manual. Isso também impede o pinning. Defina `user-invocable: false` para ocultar a habilidade do menu `/` e desabilitar **Tentar**. Desativar tanto a invocação automática quanto a manual impede o uso na interface de chat. Em `allowed-tools`, forneça até 128 nomes de até 256 caracteres cada como uma lista ou uma string separada por espaços ou vírgulas. Isso sugere ferramentas sem conceder acesso. Runóza não executa os campos `hooks`, `context` ou `agent`.
+
+No aplicativo desktop, abra **Extensions → Gerenciar → Fontes locais** e selecione **Atualizar**. Runóza verifica `skills` no diretório de configuração e `.agents/skills` nos espaços de trabalho selecionados. Escolha **Importar/atualizar** para transferir alterações para o servidor. Para instalação de pasta, ZIP ou Git via terminal, veja o [guia CLI](https://github.com/liderman/runoza/blob/main/docs/extensions-guide.md#cli-and-local-sources).
+
+### Importar catálogo de plugins
+
+Para um catálogo de plugins compatível, execute `marketplace inspect ./marketplace.json` no CLI e revise as fontes. O comando `marketplace import ./marketplace.json --apply` processa diretórios locais e repositórios Git HTTPS, importa pacotes de habilidades e salva `.mcp.json` entradas na configuração local. Revise e conecte essas entradas em [MCP local sources](guide:extensions/) antes de usar.
+
+## Configure padrões de instalação
+
+Administradores do sistema podem abrir **Administração → Habilidades e conjuntos**. Preferências de instalação e travamento têm efeito imediato para usuários existentes e novos. Desativar a instalação automática deixa o item no catálogo.
+
+- No mesmo nível, uma preferência individual de habilidade tem precedência sobre um conjunto. Desativar um conjunto mantém as habilidades compartilhadas disponíveis através de outros conjuntos instalados.
+- **Usar conjunto padrão** limpa uma configuração de administrador individual. **Redefinir** no catálogo pessoal limpa sua própria escolha.
+- Em **Extensões → Gerenciar**, verifique o escopo do projeto e das configurações. Preferências de chat prevalecem sobre as pessoais, que por sua vez prevalecem sobre as do projeto. Restrições da organização sempre se aplicam. Se todas as habilidades estiverem indisponíveis, verifique **Administração → Funcionalidades disponíveis → Habilidades**.
+
+## Adicionar diretórios do servidor
+
+Defina `RUNOZA_SKILL_DIRECTORIES` para caminhos absolutos acessíveis ao processo da API. Separe os caminhos com uma vírgula no Linux ou um ponto e vírgula no Windows. Para Docker Compose, adicione uma seção como esta em um arquivo de override.
+
+```yaml
+services:
+  api:
+    environment:
+      RUNOZA_SKILL_DIRECTORIES: /catalog/team
+    volumes:
+      - ./team:/catalog/team:ro
+```
+
+Salve o arquivo de “Importar um pacote” em `team/weekly/SKILL.md`. Para adicionar um conjunto, crie `team/SKILLSET.json`. Os nomes das habilidades devem ser únicos dentro da raiz. Referencie membros da mesma raiz.
+
+```json
+{
+  "name": "Report checks",
+  "description": "Reconcile reports with source files",
+  "category": "Business",
+  "skills": ["weekly-review"]
+}
+```
+
+Aplicar a configuração da API. Os arquivos são compartilhados com todas as organizações na instalação. Coloque arquivos de suporte em `scripts/`, `references/` e `assets/` ao lado de `SKILL.md`. Uma atualização faz um snapshot desses diretórios com cada versão de habilidade. Mantenha links e dados sensíveis fora deles. Após as edições, escolha **Administração → Habilidades e conjuntos → Atualizar catálogo** e verifique o filtro **Servidor**. As alterações criam novas versões. As entradas removidas desaparecem após uma varredura bem-sucedida. Se algum diretório configurado for ilegível ou tiver um manifesto inválido, Runóza mantém o último snapshot bem-sucedido de todos os diretórios do servidor. Corrija o problema e atualize novamente para publicar alterações de qualquer um deles.

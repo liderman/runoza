@@ -147,7 +147,7 @@ const russianDescriptions: Record<string, string> = {
 };
 export function localizedSkillDescription(
   entry: { source: string; name: string; description: string },
-  locale: "ru" | "en",
+  locale: import("./auth.ts").UserLanguage,
 ) {
   return locale === "ru" &&
     entry.source === "builtin" &&

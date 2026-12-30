@@ -10,6 +10,9 @@ export default defineConfig({
           import.meta.url,
         ),
       ),
+      "@runoza/ui/language": fileURLToPath(
+        new URL("../../packages/ui/src/language.ts", import.meta.url),
+      ),
       "@runoza/ui": fileURLToPath(
         new URL("../../packages/ui/src/index.ts", import.meta.url),
       ),

@@ -302,3 +302,19 @@
   --gn-aside-header-collapsed-background-color: var(--runoza-color-sidebar);
   --g-aikit-message-balloon-background: var(--g-color-base-generic);
 }
+
+/* Preserve source order for code and terminal content in RTL workspaces. */
+[dir="rtl"]
+  :is(pre, code, kbd, .xterm, input[type="email"], input[type="url"]) {
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+[dir="rtl"] :is(pre, .xterm) {
+  text-align: left;
+}
+[dir="rtl"] textarea {
+  unicode-bidi: plaintext;
+}
+[dir="rtl"] .conversation-messages :is(p, li, th, td) {
+  unicode-bidi: plaintext;
+}

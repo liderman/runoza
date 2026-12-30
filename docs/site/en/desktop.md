@@ -18,9 +18,11 @@ Before extracting, replace the example archive name in the command below and com
 
 If the checksums differ, do not launch the file. The bundles lack production signing, macOS notarization and automatic updates. Use the web version if your OS blocks the client. Close the app before replacing files during an [upgrade](guide:upgrades/).
 
+**Why might macOS ask for a password?** Runóza encrypts the connection and folder permissions in a local profile. Electron uses the [macOS Keychain](https://www.electronjs.org/docs/latest/api/safe-storage) to open it. Current builds lack a persistent developer signature, so macOS may ask again after you replace the app. Check the source of the build and the app name in the system dialog. Never send your Mac password in a chat or enter it on a website.
+
 ## Pair the device
 
-Use **EN / RU** to change the connection screen language. **Switch theme** saves the theme for this screen on the computer. After sign-in the workspace has its own language and theme settings.
+Select the current language to change it on the connection screen. This computer remembers the selection. **Switch theme** saves the theme for this screen on the computer. After sign-in the workspace has its own language and theme settings.
 
 1. Enter your server’s exact `PUBLIC_ORIGIN` without a path. Standard local Compose uses `http://127.0.0.1:3000`. Check the port even if the address is prefilled. Remote servers require HTTPS.
 2. Choose **Sign in through browser**. Sign in to the intended account in the browser and compare its code with the desktop window. Only approve a connection you initiated when both codes match. Select **Connect device** and return to the app. A code lasts five minutes. Start again if it expires.

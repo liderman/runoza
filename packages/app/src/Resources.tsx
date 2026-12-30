@@ -1,3 +1,5 @@
+import type { Language } from "@runoza/ui/language";
+import { translate } from "@runoza/ui/language";
 import { isImageAttachment } from "@runoza/contracts";
 import { TrustSettings } from "./TrustSettings.tsx";
 import { ProjectCollections } from "./ProjectCollections.tsx";
@@ -35,7 +37,7 @@ import type { FileView, ProjectView, Conversation } from "@runoza/contracts";
 import { resourceText } from "./resource-locales.ts";
 type Props = {
   api: IdentityClient;
-  locale: "en" | "ru";
+  locale: Language;
   onExpired: () => void;
 };
 export async function uploadFile(
@@ -233,7 +235,9 @@ export function FilesPanel({
         />
       )}
       {loading ? (
-        <LoadingPanel label={locale === "ru" ? "Загрузка" : "Loading"} />
+        <LoadingPanel
+          label={locale === "ru" ? "Загрузка" : translate(locale, "Loading")}
+        />
       ) : (
         !files.length && <Text color="secondary">{t("empty")}</Text>
       )}
@@ -287,27 +291,38 @@ export function FilesPanel({
             <Text color="secondary">
               {
                 {
-                  queued: locale === "ru" ? "В очереди" : "Queued",
-                  indexing: locale === "ru" ? "Индексируется" : "Indexing",
+                  queued:
+                    locale === "ru" ? "В очереди" : translate(locale, "Queued"),
+                  indexing:
+                    locale === "ru"
+                      ? "Индексируется"
+                      : translate(locale, "Indexing"),
                   unavailable:
-                    locale === "ru" ? "Текст не найден" : "No searchable text",
+                    locale === "ru"
+                      ? "Текст не найден"
+                      : translate(locale, "No searchable text"),
                   failed:
-                    locale === "ru" ? "Ошибка индексации" : "Indexing failed",
+                    locale === "ru"
+                      ? "Ошибка индексации"
+                      : translate(locale, "Indexing failed"),
                 }[f.pdfState]
               }
             </Text>
           )}
           {f.searchable && (
             <Text color="secondary">
-              {locale === "ru" ? "В поиске проекта" : "Searchable in project"}
+              {locale === "ru"
+                ? "В поиске проекта"
+                : translate(locale, "Searchable in project")}
             </Text>
           )}
           <Menu
             trigger={
               <MenuTrigger
                 aria-label={
-                  (locale === "ru" ? "Действия с файлом " : "File actions ") +
-                  f.name
+                  (locale === "ru"
+                    ? "Действия с файлом "
+                    : translate(locale, "File actions ")) + f.name
                 }
               />
             }
@@ -358,16 +373,16 @@ export function FilesPanel({
                   {f.pdfState === "failed" || f.pdfState === "unavailable"
                     ? locale === "ru"
                       ? "Повторить индексацию"
-                      : "Retry indexing"
+                      : translate(locale, "Retry indexing")
                     : f.searchable ||
                         f.pdfState === "queued" ||
                         f.pdfState === "indexing"
                       ? locale === "ru"
                         ? "Исключить из поиска"
-                        : "Remove from project search"
+                        : translate(locale, "Remove from project search")
                       : locale === "ru"
                         ? "Включить в поиск проекта"
-                        : "Make searchable"}
+                        : translate(locale, "Make searchable")}
                 </MenuItem>
               )}
             {!readOnly && (
@@ -631,7 +646,9 @@ export function Resources(
       <Flex gap="spacing-3" wrap="wrap" alignItems="flex-end">
         {id && (
           <Button view="flat" onClick={() => guard.navigate(() => setId(""))}>
-            {locale === "ru" ? "← Все проекты" : "← All projects"}
+            {locale === "ru"
+              ? "← Все проекты"
+              : translate(locale, "← All projects")}
           </Button>
         )}
         <Button
@@ -655,7 +672,9 @@ export function Resources(
       )}{" "}
       {notice && <Alert theme="success" message={notice} />}
       {loading ? (
-        <LoadingPanel label={locale === "ru" ? "Загрузка" : "Loading"} />
+        <LoadingPanel
+          label={locale === "ru" ? "Загрузка" : translate(locale, "Loading")}
+        />
       ) : p ? (
         <>
           <Flex alignItems="center" gap="spacing-3">
@@ -667,7 +686,9 @@ export function Resources(
             onUpdate={(value) => guard.navigate(() => setSection(value))}
           >
             <TabList>
-              <Tab value="chats">{locale === "ru" ? "Беседы" : "Chats"}</Tab>
+              <Tab value="chats">
+                {locale === "ru" ? "Беседы" : translate(locale, "Chats")}
+              </Tab>
               <Tab value="instructions">{u("settingsTab")}</Tab>
               <Tab value="files">{u("filesTab")}</Tab>
               {p.role === "owner" && (
@@ -684,14 +705,16 @@ export function Resources(
                   <Text color="secondary">
                     {locale === "ru"
                       ? "Беседы этого проекта"
-                      : "Conversations in this project"}
+                      : translate(locale, "Conversations in this project")}
                   </Text>
                   <Button
                     view="action"
                     disabled={p.role === "viewer"}
                     onClick={() => props.onOpenChat?.(null, p.id)}
                   >
-                    {locale === "ru" ? "Новая беседа" : "New chat"}
+                    {locale === "ru"
+                      ? "Новая беседа"
+                      : translate(locale, "New chat")}
                   </Button>
                 </Flex>
                 {(props.conversations ?? [])
@@ -712,7 +735,10 @@ export function Resources(
                   <Text color="secondary">
                     {locale === "ru"
                       ? "Пока нет бесед. Начните первую — инструкции проекта будут применены к ответам."
-                      : "No chats yet. Start one to use this project's instructions."}
+                      : translate(
+                          locale,
+                          "No chats yet. Start one to use this project's instructions.",
+                        )}
                   </Text>
                 )}
               </Flex>
@@ -944,7 +970,7 @@ export function Resources(
                       (c) => c.project_id === project.id,
                     ).length;
                     const plural = new Intl.PluralRules(locale).select(n);
-                    return `${n} ${locale === "ru" ? (plural === "one" ? "беседа" : plural === "few" ? "беседы" : "бесед") : plural === "one" ? "chat" : "chats"}`;
+                    return `${n} ${locale === "ru" ? (plural === "one" ? "беседа" : plural === "few" ? "беседы" : "бесед") : plural === "one" ? translate(locale, "chat") : translate(locale, "chats")}`;
                   })()}
                 </Text>
                 <Button
@@ -953,7 +979,9 @@ export function Resources(
                     setSection("chats");
                   }}
                 >
-                  {locale === "ru" ? "Открыть проект" : "Open project"}
+                  {locale === "ru"
+                    ? "Открыть проект"
+                    : translate(locale, "Open project")}
                 </Button>
               </Panel>
             ))}
@@ -962,7 +990,10 @@ export function Resources(
             <Text color="secondary">
               {locale === "ru"
                 ? "Создайте проект, чтобы объединить беседы, файлы и инструкции."
-                : "Create a project to keep chats, files and instructions together."}
+                : translate(
+                    locale,
+                    "Create a project to keep chats, files and instructions together.",
+                  )}
             </Text>
           )}
           <Flex>

@@ -110,7 +110,7 @@ nav a[aria-current] {
   text-underline-offset: 5px;
 }
 .actions {
-  margin-left: auto;
+  margin-inline-start: auto;
   gap: 24px;
 }
 .github {
@@ -130,8 +130,10 @@ summary::-webkit-details-marker {
 .lang div {
   position: absolute;
   top: calc(100% + 15px);
-  right: 0;
-  min-width: 145px;
+  inset-inline-end: 0;
+  min-width: max-content;
+  max-height: min(72vh, 420px);
+  overflow-y: auto;
   border: 1px solid var(--line);
   border-radius: 14px;
   background: var(--paper);
@@ -466,7 +468,7 @@ body:has(dialog[open]) {
   padding: 30px;
   background: var(--paper);
   font-size: 15px;
-  text-align: left;
+  text-align: start;
 }
 #platform h2 {
   font-size: 28px;
@@ -507,7 +509,7 @@ body:has(dialog[open]) {
   background: white;
 }
 .downloads span {
-  margin-left: auto;
+  margin-inline-start: auto;
   font-size: 13px;
 }
 .downloads a:not(.recommended) .match {
@@ -545,7 +547,7 @@ h2 {
   margin: auto;
 }
 .grid {
-  text-align: left;
+  text-align: start;
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   column-gap: 4%;
@@ -719,7 +721,7 @@ footer {
   gap: 30px;
 }
 footer .brand {
-  margin-right: auto;
+  margin-inline-end: auto;
   font-size: 22px;
 }
 @media (min-width: 1650px) {
@@ -957,5 +959,35 @@ footer .brand {
   }
   * {
     transition: none !important;
+  }
+}
+
+.lang a {
+  display: block;
+  white-space: nowrap;
+}
+html:lang(ar) :is(h1, h2, h3, .eyebrow, .lang, .install, button, a),
+html:lang(ja) :is(h1, h2, h3),
+html:lang(zh) :is(h1, h2, h3) {
+  letter-spacing: normal;
+  line-height: 1.32;
+}
+html:lang(ar) :is(pre, code, .build) {
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+html:lang(ar) :is(a, button) {
+  unicode-bidi: isolate;
+}
+html:lang(ar) h1,
+html:lang(pt-br) h1,
+html:lang(es) h1 {
+  font-size: clamp(38px, 4.2vw, 64px);
+}
+@media (max-width: 500px) {
+  html:lang(ar) h1,
+  html:lang(pt-br) h1,
+  html:lang(es) h1 {
+    font-size: clamp(29px, 8.5vw, 39px);
   }
 }

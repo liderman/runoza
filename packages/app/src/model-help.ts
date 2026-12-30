@@ -1,3 +1,5 @@
+import type { Language } from "@runoza/ui/language";
+import { localizedPair } from "@runoza/ui/language";
 import type { AgentLimits, ImageOverride } from "@runoza/contracts";
 
 type Copy = readonly [ru: string, en: string];
@@ -220,6 +222,6 @@ const hints = {
   ],
 } satisfies Record<string, Copy>;
 
-export function modelHelp(key: keyof typeof hints, ru: boolean) {
-  return hints[key][ru ? 0 : 1];
+export function modelHelp(key: keyof typeof hints, locale: Language) {
+  return localizedPair(locale, hints[key]);
 }

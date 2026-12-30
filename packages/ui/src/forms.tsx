@@ -1,3 +1,4 @@
+import { translate } from "./language.ts";
 import {
   createContext,
   useContext,
@@ -17,7 +18,8 @@ import {
   HelpMark,
   Box,
 } from "@gravity-ui/uikit";
-export const FormLocaleContext = createContext<"en" | "ru">("en");
+export const FormLocaleContext =
+  createContext<import("./language.ts").Language>("en");
 export function Panel({
   title,
   children,
@@ -46,7 +48,9 @@ export function Panel({
 export function FieldHelp({ label, help }: { label: string; help: string }) {
   const locale = useContext(FormLocaleContext);
   const title =
-    locale === "ru" ? `Подсказка для «${label}»` : `Help for ${label}`;
+    locale === "ru"
+      ? `Подсказка для «${label}»`
+      : translate(locale, "Help for {0}", label);
   return (
     <HelpMark aria-label={title}>
       <Box
@@ -126,19 +130,19 @@ export function Field({
     return v.valueMissing
       ? locale === "ru"
         ? "Заполните это поле."
-        : "Fill in this field."
+        : translate(locale, "Fill in this field.")
       : v.typeMismatch
         ? locale === "ru"
           ? type === "email"
             ? "Введите корректный email."
             : "Введите полный адрес, включая https://."
           : type === "email"
-            ? "Enter a valid email."
-            : "Enter a complete URL, including https://."
+            ? translate(locale, "Enter a valid email.")
+            : translate(locale, "Enter a complete URL, including https://.")
         : v.tooShort
           ? locale === "ru"
             ? `Минимум ${minLength} символов.`
-            : `Use at least ${minLength} characters.`
+            : translate(locale, "Use at least {0} characters.", minLength)
           : input.validationMessage;
   }
   return (

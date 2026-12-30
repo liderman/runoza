@@ -1,3 +1,5 @@
+import type { Language } from "@runoza/ui/language";
+import { localizedPair } from "@runoza/ui/language";
 const reasons: Record<string, [string, string]> = {
   authorized_low_risk: [
     "Разрешённое действие с низким риском.",
@@ -25,7 +27,7 @@ const reasons: Record<string, [string, string]> = {
   ],
   other: ["Требуется ваше решение.", "Your decision is required."],
 };
-export function reviewReason(reason: string | undefined, locale: "ru" | "en") {
+export function reviewReason(reason: string | undefined, locale: Language) {
   if (!reason || !Object.hasOwn(reasons, reason)) return reason;
-  return reasons[reason]![locale === "ru" ? 0 : 1];
+  return localizedPair(locale, reasons[reason]!);
 }

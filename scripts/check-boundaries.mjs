@@ -3,7 +3,7 @@ const client = new Set(["contracts", "api-client", "app", "ui", "platform"]);
 const allowed = {
   contracts: [],
   "api-client": ["contracts"],
-  app: ["contracts", "api-client", "ui", "platform"],
+  app: ["contracts", "api-client", "ui", "ui/language", "platform"],
   ui: [],
   platform: [],
   desktop: ["platform", "ui", "ui/theme.css"],
@@ -107,6 +107,7 @@ async function walk(dir) {
           // Shared, browser-compatible ZIP and SKILL.md parsers for preview and API validation.
           !(owner === "contracts" && ["fflate", "yaml"].includes(spec)) &&
           !(owner === "app" && spec === "@gravity-ui/aikit/experimental") &&
+          !(owner === "ui" && spec === "@gravity-ui/uikit/i18n") &&
           ![
             "@tanstack/react-router",
             "@tanstack/react-hotkeys",

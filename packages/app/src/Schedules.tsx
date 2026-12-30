@@ -1,3 +1,5 @@
+import type { Language } from "@runoza/ui/language";
+import { translate } from "@runoza/ui/language";
 import { ComposerModeMenu } from "./ComposerModeMenu.tsx";
 import { WorkComposerSteps } from "./WorkComposer.tsx";
 import { scheduleConfigSchema } from "@runoza/contracts";
@@ -46,13 +48,13 @@ export function Schedules({
   onOpenChat,
 }: {
   api: IdentityClient;
-  locale: "ru" | "en";
+  locale: Language;
   chats: Conversation[];
   projects?: ProjectView[];
   onOpenChat: (id: string) => void;
 }) {
   const ru = locale === "ru",
-    s = (a: string, b: string) => (ru ? a : b),
+    s = (a: string, b: string) => (ru ? a : translate(locale, b)),
     guard = useNavigationGuard();
   const [step, setStep] = useState(0);
   const [confirmFullAccess, setConfirmFullAccess] = useState(false);

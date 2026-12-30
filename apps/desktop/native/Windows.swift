@@ -87,11 +87,11 @@ func choose(_ ru: Bool, entries: [Choice]) -> DesktopSession? {
   let ui = NSApplication.shared
   ui.setActivationPolicy(.accessory)
   let alert = NSAlert()
-  alert.messageText = ru ? "Доступ к приложениям Mac" : "Share Mac apps"
+  alert.messageText = ru ? "Доступ к приложениям Mac" : windowText("Share Mac apps")
   alert.informativeText =
     ru
     ? "По умолчанию доступен только просмотр. Для кликов и ввода включите «Управление». Выберите окна или разрешите запуск приложений. Агент получит доступ к первому окну запущенного приложения. Данные будут видны модели и участникам чата. Доступ на 15 минут. Остановить — ⌘⇧."
-    : "View only by default. Enable Control for clicks and typing. Choose windows or allow apps to launch and share their first window. Data goes to the model and chat participants. Sharing lasts 15 minutes. Press ⌘⇧. to stop."
+    : windowText("View only by default. Enable Control for clicks and typing. Choose windows or allow apps to launch and share their first window. Data goes to the model and chat participants. Sharing lasts 15 minutes. Press ⌘⇧. to stop.")
   let box = NSView(frame: NSRect(x: 0, y: 0, width: 440, height: 326))
   let scroll = NSScrollView(frame: NSRect(x: 0, y: 78, width: 440, height: 248))
   scroll.hasVerticalScroller = true
@@ -99,7 +99,7 @@ func choose(_ ru: Bool, entries: [Choice]) -> DesktopSession? {
   let height = max(248, entries.count * 30)
   let list = NSView(frame: NSRect(x: 0, y: 0, width: 418, height: height))
   let items = entries.enumerated().map { index, item -> NSButton in
-    let label = (item.launchURL == nil ? "" : (ru ? "Запустить · " : "Launch · ")) + item.label
+    let label = (item.launchURL == nil ? "" : (ru ? "Запустить · " : windowText("Launch · "))) + item.label
     let button = NSButton(checkboxWithTitle: label, target: nil, action: nil)
     button.frame = NSRect(x: 8, y: height - (index + 1) * 30, width: 405, height: 28)
     button.cell?.lineBreakMode = .byTruncatingTail
@@ -113,11 +113,11 @@ func choose(_ ru: Bool, entries: [Choice]) -> DesktopSession? {
   let control = NSButton(
     checkboxWithTitle: ru
       ? "Управление · ввод, клики и запуск приложений"
-      : "Control · typing, clicks and app launches", target: nil, action: nil)
+      : windowText("Control · typing, clicks and app launches"), target: nil, action: nil)
   let visual = NSButton(
     checkboxWithTitle: ru
       ? "Визуальный доступ · снимки окон для модели"
-      : "Visual access · send window images to the model", target: nil, action: nil)
+      : windowText("Visual access · send window images to the model"), target: nil, action: nil)
   func addOption(_ option: NSButton, y: CGFloat, detail: String) {
     option.frame = NSRect(x: 0, y: y, width: 410, height: 24)
     let help = SharingHelpButton(frame: NSRect(x: 412, y: y, width: 24, height: 24))
@@ -125,7 +125,7 @@ func choose(_ ru: Bool, entries: [Choice]) -> DesktopSession? {
     help.title = ""
     help.heading = option.title
     help.toolTip = detail
-    help.setAccessibilityLabel((ru ? "Подсказка · " : "Help · ") + option.title)
+    help.setAccessibilityLabel((ru ? "Подсказка · " : windowText("Help · ")) + option.title)
     help.target = help
     help.action = #selector(SharingHelpButton.showDetails(_:))
     box.addSubview(option)
@@ -134,22 +134,22 @@ func choose(_ ru: Bool, entries: [Choice]) -> DesktopSession? {
   addOption(control, y: 48, detail:
     ru
     ? "Оставьте выключенным для просмотра открытых окон. Включите, чтобы агент мог нажимать кнопки, вводить текст и запускать выбранные приложения. Подтверждения зависят от режима чата."
-    : "Leave off to view open windows only. Turn on to allow clicks, typing and launching selected apps. The chat mode determines which actions require approval.")
+    : windowText("Leave off to view open windows only. Turn on to allow clicks, typing and launching selected apps. The chat mode determines which actions require approval."))
   addOption(visual, y: 24, detail:
     ru
     ? "Разрешает передавать снимки выбранных окон и распознанный текст модели и участникам чата. Нужна запись экрана в macOS. Оставьте выключенным, если достаточно описаний элементов."
-    : "Shares window images and recognized text with the model and chat participants. Requires Screen Recording in macOS. Leave off if control descriptions are sufficient.")
+    : windowText("Shares window images and recognized text with the model and chat participants. Requires Screen Recording in macOS. Leave off if control descriptions are sufficient."))
   let note = NSTextField(
     labelWithString: ru
       ? "В режиме «Полный доступ» действия выполняются без запроса."
-      : "Full access allows actions without further prompts.")
+      : windowText("Full access allows actions without further prompts."))
   note.textColor = .secondaryLabelColor
   note.font = .systemFont(ofSize: 11)
   note.frame = NSRect(x: 0, y: 0, width: 440, height: 20)
   box.addSubview(note)
   alert.accessoryView = box
-  alert.addButton(withTitle: ru ? "Поделиться" : "Share")
-  alert.addButton(withTitle: ru ? "Отмена" : "Cancel")
+  alert.addButton(withTitle: ru ? "Поделиться" : windowText("Share"))
+  alert.addButton(withTitle: ru ? "Отмена" : windowText("Cancel"))
   alert.buttons[0].keyEquivalent = ""
   alert.buttons[1].keyEquivalent = "\r"
   ui.activate(ignoringOtherApps: true)
@@ -162,10 +162,10 @@ func choose(_ ru: Bool, entries: [Choice]) -> DesktopSession? {
     let choices = entries.indices.filter { items[$0].state == .on }.map { entries[$0] }
     if choices.isEmpty || choices.count > 12 {
       alert.messageText =
-        ru ? "Выберите от 1 до 12 окон или приложений" : "Select 1–12 windows or apps"
+        ru ? "Выберите от 1 до 12 окон или приложений" : windowText("Select 1–12 windows or apps")
     } else if control.state != .on && choices.contains(where: { $0.launchURL != nil }) {
       alert.messageText =
-        ru ? "Для запуска включите управление" : "Enable control to allow launching"
+        ru ? "Для запуска включите управление" : windowText("Enable control to allow launching")
     } else if visual.state == .on && !CGPreflightScreenCaptureAccess() {
       // Only request system permission after an explicit visual opt-in. If the
       // OS needs a restart, the user can still continue with text alone.
@@ -173,11 +173,11 @@ func choose(_ ru: Bool, entries: [Choice]) -> DesktopSession? {
       if CGPreflightScreenCaptureAccess() {
         return DesktopSession(choices, control.state == .on, true)
       }
-      alert.messageText = ru ? "Нет доступа к записи экрана" : "Screen Recording is unavailable"
+      alert.messageText = ru ? "Нет доступа к записи экрана" : windowText("Screen Recording is unavailable")
       alert.informativeText =
         ru
         ? "Разрешите запись экрана в настройках macOS и перезапустите Runóza, если потребуется. Можно продолжить без снимков, оставив визуальный доступ выключенным."
-        : "Allow Screen Recording in macOS settings and restart Runóza if required. To continue without images, leave visual access off."
+        : windowText("Allow Screen Recording in macOS settings and restart Runóza if required. To continue without images, leave visual access off.")
       visual.state = .off
     } else {
       return DesktopSession(choices, control.state == .on, visual.state == .on)
@@ -281,19 +281,19 @@ final class DesktopSession: Requests {
       ru
       ? (launch
         ? "Запустить «\(title)» и разрешить управление?" : "Разрешить управление «\(title)»?")
-      : (launch ? "Launch and control \(title)?" : "Allow control of \(title)?")
+      : (launch ? windowText("Launch and control {0}?").replacingOccurrences(of: "{0}", with: String(title)) : windowText("Allow control of {0}?").replacingOccurrences(of: "{0}", with: String(title)))
     let images =
       visual
-      ? (ru ? " Включены снимки окон." : " Window images included.") : ""
+      ? (ru ? " Включены снимки окон." : windowText(" Window images included.")) : ""
     let scope =
       ru
       ? "Окон: \(items.count). Чтение, клики и ввод в этом чате до конца сеанса (до 15 минут). Данные увидят модель и участники чата.\(images) Остановить — ⌘⇧."
-      : "\(items.count) window(s). Read, click and type in this chat for the remaining session (up to 15 minutes). Data goes to the model and chat participants.\(images) Press ⌘⇧. to stop."
+      : windowText("{0} window(s). Read, click and type in this chat for the remaining session (up to 15 minutes). Data goes to the model and chat participants.{1} Press ⌘⇧. to stop.").replacingOccurrences(of: "{0}", with: String(items.count)).replacingOccurrences(of: "{1}", with: String(images))
     alert.informativeText =
       first.bundle + "\n\n" + scope + "\n\n"
-      + (ru ? "Цель агента — " : "Agent request — ") + reason
-    alert.addButton(withTitle: ru ? "Разрешить" : "Allow")
-    alert.addButton(withTitle: ru ? "Отказать" : "Decline")
+      + (ru ? "Цель агента — " : windowText("Agent request — ")) + reason
+    alert.addButton(withTitle: ru ? "Разрешить" : windowText("Allow"))
+    alert.addButton(withTitle: ru ? "Отказать" : windowText("Decline"))
     alert.buttons[0].keyEquivalent = ""
     alert.buttons[1].keyEquivalent = "\r"
     ui.activate(ignoringOtherApps: true)
@@ -319,13 +319,13 @@ final class DesktopSession: Requests {
         ui.setActivationPolicy(.accessory)
         let alert = NSAlert()
         alert.messageText =
-          ru ? "Разрешить снимки подключённых окон?" : "Allow images of shared windows?"
+          ru ? "Разрешить снимки подключённых окон?" : windowText("Allow images of shared windows?")
         alert.informativeText =
           ru
           ? "До конца сеанса Runóza сможет передавать снимки подключённых окон и распознанный текст модели и участникам чата. Проверьте, нет ли в окнах личных данных. Остановить доступ — ⌘⇧."
-          : "For the remainder of this session, Runóza can share window images and recognized text with the model and chat participants. Check for private data first. Press ⌘⇧. to stop."
-        alert.addButton(withTitle: ru ? "Разрешить" : "Allow")
-        alert.addButton(withTitle: ru ? "Отказать" : "Decline")
+          : windowText("For the remainder of this session, Runóza can share window images and recognized text with the model and chat participants. Check for private data first. Press ⌘⇧. to stop.")
+        alert.addButton(withTitle: ru ? "Разрешить" : windowText("Allow"))
+        alert.addButton(withTitle: ru ? "Отказать" : windowText("Decline"))
         alert.buttons[0].keyEquivalent = ""
         alert.buttons[1].keyEquivalent = "\r"
         ui.activate(ignoringOtherApps: true)

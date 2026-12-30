@@ -38,13 +38,15 @@ export async function snapshotBytes(
   executor: Executor,
   path: string,
   signal: AbortSignal,
+  maxBytes = 67108864,
 ) {
   const blocks: Buffer[] = [];
   let offset = 0,
     stamp: string | undefined;
   for (;;) {
     const part = await downloadPart(executor, path, offset, signal);
-    if (part.size > 67108864) throw new ExecutionError("ARTIFACT_SIZE");
+    if (part.size > Math.min(maxBytes, 67108864))
+      throw new ExecutionError("ARTIFACT_SIZE");
     if (stamp !== undefined && stamp !== part.version)
       throw new ExecutionError("FILE_CONFLICT");
     stamp = part.version;

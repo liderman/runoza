@@ -1,3 +1,5 @@
+import type { Language } from "@runoza/ui/language";
+import { translate } from "@runoza/ui/language";
 import { ProviderChecks } from "./ProviderChecks.tsx";
 import {
   addressFields,
@@ -59,7 +61,7 @@ export function ProviderSettings({
 }: {
   onModels: () => void;
   api: IdentityClient;
-  locale: "en" | "ru";
+  locale: Language;
 }) {
   const ru = locale === "ru",
     t = chatText(locale),
@@ -122,7 +124,7 @@ export function ProviderSettings({
   const service = changed ? undefined : preset;
   const parameter =
     !id && preset?.parameter ? addressFields[preset.parameter] : undefined;
-  const hint = service && presetHint(service.id, ru);
+  const hint = service && presetHint(service.id, locale);
   const presetOptions = (known: boolean) =>
     presets
       .filter((p) => Boolean(p.docs) === known)
@@ -131,9 +133,9 @@ export function ProviderSettings({
     service?.id === "google-vertex" && (!id || changed)
       ? ru
         ? "Введите токен без префикса Bearer."
-        : "Paste the token without the Bearer prefix."
+        : translate(locale, "Paste the token without the Bearer prefix.")
       : draft.noAuth
-        ? modelHelp("noAuth", ru)
+        ? modelHelp("noAuth", locale)
         : id && !changed
           ? u("keyKeep")
           : draft.kind === "openrouter" || service?.docs
@@ -214,7 +216,7 @@ export function ProviderSettings({
                 "PROVIDER_TRANSIENT",
               ].includes(code)
                 ? u("providerSaved") + " " + t(code)
-                : modelHelp("catalogFailed", ru),
+                : modelHelp("catalogFailed", locale),
             }
           : {
               theme: result.catalog?.count === 0 ? "warning" : "success",
@@ -224,10 +226,13 @@ export function ProviderSettings({
                 (result.catalog?.manual || result.catalog?.count === 0
                   ? ru
                     ? "Добавьте модель по ID в разделе «Модели»."
-                    : "Add a model by ID under Models."
+                    : translate(locale, "Add a model by ID under Models.")
                   : ru
                     ? "Включите нужные модели в разделе «Модели»."
-                    : "Enable the models you need under Models."),
+                    : translate(
+                        locale,
+                        "Enable the models you need under Models.",
+                      )),
             },
       );
     });
@@ -245,7 +250,9 @@ export function ProviderSettings({
         </Text>
         <Flex gap="spacing-2" wrap="wrap">
           <Button size="l" onClick={onModels}>
-            {locale === "ru" ? "Управлять моделями" : "Manage models"}
+            {locale === "ru"
+              ? "Управлять моделями"
+              : translate(locale, "Manage models")}
           </Button>
           <Button
             view="action"
@@ -259,7 +266,9 @@ export function ProviderSettings({
       </Flex>
       {query.isError && <Alert theme="danger" message={t("error")} />}
       {loading ? (
-        <LoadingPanel label={locale === "ru" ? "Загрузка" : "Loading"} />
+        <LoadingPanel
+          label={locale === "ru" ? "Загрузка" : translate(locale, "Loading")}
+        />
       ) : (
         <Flex direction="column" gap="spacing-4" alignItems="stretch">
           <Flex direction="column" gap="spacing-3" width="100%" flexShrink={0}>
@@ -283,7 +292,9 @@ export function ProviderSettings({
                       {p.enabled ? t("enabled") : t("disabled")}
                     </Label>
                     <Text color="secondary">
-                      {locale === "ru" ? "Модели: " : "Models: "}
+                      {locale === "ru"
+                        ? "Модели: "
+                        : translate(locale, "Models: ")}
                       {p.models.length}
                     </Text>
                   </Flex>
@@ -295,7 +306,7 @@ export function ProviderSettings({
                         setChecking(true);
                       }}
                     >
-                      {ru ? "Проверить" : "Test"}
+                      {ru ? "Проверить" : translate(locale, "Test")}
                     </Button>
                     <Button
                       view={
@@ -382,7 +393,7 @@ export function ProviderSettings({
                             disabled={busy}
                             onClick={() => choose(undefined, true)}
                           >
-                            {ru ? "Готово" : "Done"}
+                            {ru ? "Готово" : translate(locale, "Done")}
                           </Button>
                         </Flex>
                       </>
@@ -403,7 +414,10 @@ export function ProviderSettings({
                             message={
                               ru
                                 ? "Список шаблонов не загрузился. Введите адрес вручную."
-                                : "Could not load presets. Enter the endpoint manually."
+                                : translate(
+                                    locale,
+                                    "Could not load presets. Enter the endpoint manually.",
+                                  )
                             }
                           />
                         )}
@@ -413,15 +427,15 @@ export function ProviderSettings({
                               label={
                                 locale === "ru"
                                   ? "Шаблон провайдера"
-                                  : "Provider preset"
+                                  : translate(locale, "Provider preset")
                               }
-                              help={modelHelp("preset", ru)}
+                              help={modelHelp("preset", locale)}
                             />
                             <Select
                               aria-label={
                                 locale === "ru"
                                   ? "Шаблон провайдера"
-                                  : "Provider preset"
+                                  : translate(locale, "Provider preset")
                               }
                               size="l"
                               width="max"
@@ -431,7 +445,7 @@ export function ProviderSettings({
                               filterPlaceholder={
                                 ru
                                   ? "Найти по названию или адресу"
-                                  : "Search by name or URL"
+                                  : translate(locale, "Search by name or URL")
                               }
                               value={[presetId]}
                               filterOption={(option, filter) =>
@@ -450,10 +464,15 @@ export function ProviderSettings({
                                   value: "custom",
                                   content: ru
                                     ? "Свой сервер / LiteLLM"
-                                    : "Custom server / LiteLLM",
+                                    : translate(
+                                        locale,
+                                        "Custom server / LiteLLM",
+                                      ),
                                 },
                                 {
-                                  label: ru ? "Облачные API" : "Cloud APIs",
+                                  label: ru
+                                    ? "Облачные API"
+                                    : translate(locale, "Cloud APIs"),
                                   options: presetOptions(true),
                                 },
                                 {
@@ -488,13 +507,13 @@ export function ProviderSettings({
                             >
                               {ru
                                 ? "Документация провайдера"
-                                : "Provider documentation"}
+                                : translate(locale, "Provider documentation")}
                             </Link>
                           </Flex>
                         )}
                         <Field
                           label={t("providerName")}
-                          help={modelHelp("providerName", ru)}
+                          help={modelHelp("providerName", locale)}
                           value={draft.name}
                           onChange={(name) => update({ name })}
                           maxLength={120}
@@ -505,7 +524,7 @@ export function ProviderSettings({
                           <Flex direction="column" gap="spacing-2">
                             <FieldLabel
                               label={u("providerType")}
-                              help={modelHelp("providerType", ru)}
+                              help={modelHelp("providerType", locale)}
                             />
                             <Select
                               aria-label={u("providerType")}
@@ -536,7 +555,11 @@ export function ProviderSettings({
                         )}
                         {parameter && preset && (
                           <Field
-                            label={parameter[locale]}
+                            label={
+                              locale === "ru"
+                                ? parameter.ru
+                                : translate(locale, parameter.en)
+                            }
                             value={part}
                             onChange={(v) => {
                               setPart(v);
@@ -548,15 +571,19 @@ export function ProviderSettings({
                             disabled={busy}
                             placeholder={parameter.placeholder}
                             help={
-                              (ru ? "Пример — " : "Example — ") +
+                              (ru
+                                ? "Пример — "
+                                : translate(locale, "Example — ")) +
                               parameter.placeholder
                             }
                             error={
                               errors.baseUrl
                                 ? (ru
                                     ? "Проверьте значение. Пример — "
-                                    : "Check this value. Example — ") +
-                                  parameter.placeholder
+                                    : translate(
+                                        locale,
+                                        "Check this value. Example — ",
+                                      )) + parameter.placeholder
                                 : undefined
                             }
                           />
@@ -594,7 +621,7 @@ export function ProviderSettings({
                             service?.id === "google-vertex"
                               ? ru
                                 ? "Токен доступа OAuth"
-                                : "OAuth access token"
+                                : translate(locale, "OAuth access token")
                               : u("providerKey")
                           }
                           value={draft.key}
@@ -612,7 +639,7 @@ export function ProviderSettings({
                             draft.kind === "openrouter"
                               ? "routerKey"
                               : "providerKey",
-                            ru,
+                            locale,
                           )}
                           description={keyDescription}
                           error={errors.key ? u(errors.key) : undefined}
@@ -627,7 +654,7 @@ export function ProviderSettings({
                             />
                             <FieldHelp
                               label={u("noAuth")}
-                              help={modelHelp("noAuth", ru)}
+                              help={modelHelp("noAuth", locale)}
                             />
                           </Flex>
                         )}
@@ -636,10 +663,16 @@ export function ProviderSettings({
                             {preset?.manual
                               ? ru
                                 ? "После сохранения добавьте модель по ID."
-                                : "After saving, add a model by ID."
+                                : translate(
+                                    locale,
+                                    "After saving, add a model by ID.",
+                                  )
                               : ru
                                 ? "При сохранении Runóza запросит каталог. Новые модели нужно включить отдельно."
-                                : "Saving requests the catalog. New models start disabled."}
+                                : translate(
+                                    locale,
+                                    "Saving requests the catalog. New models start disabled.",
+                                  )}
                           </Text>
                         )}
                         <Flex alignItems="center" gap="spacing-2">
@@ -651,7 +684,7 @@ export function ProviderSettings({
                           />
                           <FieldHelp
                             label={t("enabled")}
-                            help={modelHelp("providerEnabled", ru)}
+                            help={modelHelp("providerEnabled", locale)}
                           />
                         </Flex>
                         <Flex gap="spacing-3" wrap="wrap">

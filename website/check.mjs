@@ -34,6 +34,18 @@ try {
   for (const file of paths) {
     const path = "/" + file.replaceAll("\\", "/").slice(0, -10);
     await page.goto(origin + path);
+    if (path.includes("/docs/")) {
+      const content = await page.locator("main").textContent();
+      assert.doesNotMatch(
+        content,
+        /\*\*|\{\{release\}\}/,
+        path + " has unrendered Markdown or release variables",
+      );
+      assert.equal(
+        await page.locator("html").getAttribute("dir"),
+        path.startsWith("/ar/") ? "rtl" : "ltr",
+      );
+    }
     targets.set(
       path,
       new Set(
@@ -117,12 +129,13 @@ try {
       file + " links to missing section " + url.href,
     );
   }
-  for (const [base, query] of [
-    ["/", "model"],
-    ["/ru/", "модель"],
-  ]) {
+  for (const [lang, copy] of Object.entries(locales)) {
+    const base = copy.prefix;
     await page.goto(origin + base);
-    const lang = base === "/" ? "en" : "ru";
+    assert.equal(
+      await page.locator("html").getAttribute("dir"),
+      lang === "ar" ? "rtl" : "ltr",
+    );
     for (const [i, name] of ["chat", "models", "review", "browser"].entries()) {
       await page.locator("[data-screen]").nth(i).click();
       const shot = page.locator("figure:visible .shot");
@@ -135,44 +148,80 @@ try {
       await page.locator("#zoom img").evaluate((img) => img.decode());
       await page.keyboard.press("Escape");
     }
-    const roo = page.locator("#roo");
-    assert.equal(await roo.locator("svg.ray").count(), 1);
-    const panel = page.locator("#roo-help");
-    await page.locator(".docker").focus();
-    assert.ok(await page.locator("[data-tip=server]").isVisible());
-    await roo.focus();
+    const ray = page.locator(".swim");
+    const panel = page.locator("#prompt-preview");
+    const quickCopy = page.locator(".prompt-actions .copy-prompt");
+    const motion = page.locator(".motion");
+    const wing = page.locator("#blade path").first();
+    const pose = () => wing.getAttribute("d");
+    assert.ok(await motion.isHidden());
+    assert.equal(await page.locator(".float").getAttribute("transform"), null);
+    const prompt = await panel.locator(".prompt-text").textContent();
+    for (const part of [repo, "https://runoza.app" + base + "docs/"])
+      assert.ok(prompt.includes(part), "Prompt missing " + part);
+    assert.doesNotMatch(
+      prompt,
+      /\bv?\d+\.\d+\.\d+\b|releases\/tag|SHA256SUMS|BOOTSTRAP_TOKEN|docker compose|\/health\//i,
+    );
+    assert.ok(!prompt.includes("{"));
+    await page.evaluate(() => {
+      Object.defineProperty(navigator, "clipboard", {
+        value: {
+          writeText: async (value) => {
+            if (window.denyCopy) throw new Error("Permission denied");
+            window.copied = value;
+          },
+        },
+      });
+    });
+    await quickCopy.click();
+    assert.equal(await page.evaluate(() => window.copied), prompt);
+    assert.ok(await panel.isHidden());
+    await ray.focus();
     await page.keyboard.press("Enter");
     assert.ok(await panel.isVisible());
+    await page.evaluate(() => (window.copied = ""));
     await page.keyboard.press("Enter");
-    assert.ok(await panel.locator("[data-answer=server]").isVisible());
-    await panel.locator(".go:visible").click();
-    await page.waitForURL(origin + base + "#docker");
-    await roo.click();
-    await panel.locator("[data-question=models]").click();
-    assert.equal(
-      await panel.locator(".go:visible").getAttribute("href"),
-      base + "docs/models/",
-    );
-    await panel.locator(".again:visible").click();
+    assert.equal(await page.evaluate(() => window.copied), prompt);
     await page.keyboard.press("Escape");
-    assert.equal(await roo.getAttribute("aria-expanded"), "false");
+    assert.ok(await ray.evaluate((el) => el === document.activeElement));
+    await page.evaluate(() => (window.denyCopy = true));
+    await quickCopy.click();
+    await panel.locator("[role=status]").waitFor({ state: "visible" });
+    assert.equal(await page.evaluate(() => getSelection().toString()), prompt);
+    await panel.locator(".dismiss").click();
+    await page.evaluate(() => (window.denyCopy = false));
     for (const width of [320, 390, 780, 1080, 1440]) {
       await page.setViewportSize({ width, height: 900 });
-      await roo.click();
-      await panel.locator("[data-question=desktop]").click();
+      await page.locator("[data-preview]").click();
       const bounds = await panel.boundingBox();
-      const next = await page.locator("#demo").boundingBox();
       assert.ok(
         bounds.x >= 0 &&
           bounds.x + bounds.width <= width &&
-          bounds.y + bounds.height < next.y,
-        "Help overlaps at " + width + " on " + base,
+          bounds.y >= 0 &&
+          bounds.y + bounds.height <= 900,
+        "Prompt dialog overflows at " + width + " on " + base,
       );
-      await panel.locator("[data-guide-download]").click();
-      assert.ok(await page.locator("#platform").isVisible());
+      assert.ok(
+        await panel
+          .locator(".prompt-text")
+          .evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+      );
       await page.keyboard.press("Escape");
       assert.ok(await panel.isHidden());
     }
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await motion.click();
+    const still = await pose();
+    await page.waitForTimeout(120);
+    assert.equal(await pose(), still);
+    await motion.click();
+    await page.waitForFunction(
+      (old) => document.querySelector("#blade path").getAttribute("d") !== old,
+      still,
+    );
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await motion.waitFor({ state: "hidden" });
     await page.locator("[data-picker]").first().click();
     const archives = await page
       .locator("#platform a[data-archive]")
@@ -197,15 +246,6 @@ try {
           commands.includes(release.assets[file].sha256),
         ),
     );
-    await page.evaluate(() => {
-      Object.defineProperty(navigator, "clipboard", {
-        value: {
-          writeText: async (value) => {
-            window.copied = value;
-          },
-        },
-      });
-    });
     await page.locator("[data-copy]").click();
     await page.locator("[data-copy].done").waitFor({ timeout: 3000 });
     assert.equal(await page.evaluate(() => window.copied), commands);
@@ -226,7 +266,7 @@ try {
         id + " must link to the localized guide",
       );
     const featureQuery = page.getByRole("searchbox");
-    await featureQuery.fill(base === "/" ? "MASKS" : "МАСК");
+    await featureQuery.fill(copy.items.editing.title.toUpperCase());
     assert.ok(await page.locator("#editing").isVisible());
     assert.ok(await page.locator("#chat").isHidden());
     await page.locator('[data-topics="team"]').click();
@@ -259,7 +299,7 @@ try {
     assert.ok((await page.locator("main").innerText()).includes(release.tag));
     await page.goto(origin + base + "features/");
     await page.locator(".lang summary").click();
-    await page.locator(".lang a:not([aria-current])").click();
+    await page.locator(".lang a:not([aria-current])").first().click();
     await page.waitForURL(origin + (base === "/" ? "/ru/" : "/") + "features/");
     await page.goto(origin + base + "docs/");
     const docs = base + "docs/";
@@ -275,10 +315,10 @@ try {
     }
     await page.locator("site-search button[data-open-modal]").click();
     for (const [term, slug] of [
-      [query, "models"],
+      ["LiteLLM", "models"],
       ["Cloudflare", "providers"],
-      [lang === "ru" ? "диктовка" : "dictation", "dictation"],
-      [lang === "ru" ? "матрица" : "matrix", "capabilities"],
+      ["OpenRouter", "dictation"],
+      ["OpenRouter", "capabilities"],
     ]) {
       await page.locator("site-search input").fill(term);
       await page
@@ -332,7 +372,7 @@ try {
   console.log(
     "Verified " +
       paths.length +
-      " pages, links, screenshots, SVG setup assistant, downloads, platform detection, Compose copy, filters and search.",
+      " pages, links, screenshots, ray animation, agent prompt and manual copy, downloads, platform detection, Compose copy, filters and search.",
   );
 } finally {
   await browser.close();

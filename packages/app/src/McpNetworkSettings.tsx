@@ -1,3 +1,5 @@
+import type { Language } from "@runoza/ui/language";
+import { translate } from "@runoza/ui/language";
 import { extensionHelp } from "./extension-help.ts";
 import { useEffect, useState } from "react";
 import { Alert, Button, Flex, Text, TextArea } from "@gravity-ui/uikit";
@@ -10,10 +12,11 @@ export function McpNetworkSettings({
   locale,
 }: {
   api: IdentityClient;
-  locale: "ru" | "en";
+  locale: Language;
 }) {
   const h = extensionHelp(locale);
-  const s = (ru: string, en: string) => (locale === "ru" ? ru : en);
+  const s = (ru: string, en: string) =>
+    locale === "ru" ? ru : translate(locale, en);
   const [saved, setSaved] = useState<Settings | null>(null);
   const [draft, setDraft] = useState("");
   const [error, setError] = useState("");

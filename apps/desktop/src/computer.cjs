@@ -1,3 +1,4 @@
+const { desktopLanguage, nativeText } = require("./language.cjs");
 const { spawn } = require("node:child_process");
 const { createInterface } = require("node:readline");
 const { randomUUID } = require("node:crypto");
@@ -102,7 +103,7 @@ function createComputer(
   function prepare(id, locale) {
     if (!uuid.test(id) || active) return null;
     if (prepared?.id !== id)
-      prepared = { id, grant: randomUUID(), ru: locale === "ru" };
+      prepared = { id, grant: randomUUID(), locale: desktopLanguage(locale) };
     return { grant: prepared.grant, control: false, canRequest: true };
   }
   function close() {
@@ -150,19 +151,19 @@ function createComputer(
       await new Promise((resolve) => setTimeout(resolve, 30));
     if (!uuid.test(id) || !current(id) || active)
       throw Error("COMPUTER_UNAVAILABLE");
-    const ru = locale === "ru";
+    locale = desktopLanguage(locale);
     if (!systemPreferences.isTrustedAccessibilityClient(false)) {
       const { response } = await dialog.showMessageBox(win, {
         type: "info",
-        message: ru
-          ? "Разрешите универсальный доступ для Runóza"
-          : "Enable Accessibility for Runóza",
-        detail: ru
-          ? "В настройках macOS разрешите Runóza читать элементы окон. Затем нажмите кнопку компьютера ещё раз."
-          : "Allow Runóza to read window controls in macOS settings, then click the computer button again.",
-        buttons: ru
-          ? ["Открыть настройки", "Отмена"]
-          : ["Open Settings", "Cancel"],
+        message: nativeText(locale, "Enable Accessibility for Run\u00f3za"),
+        detail: nativeText(
+          locale,
+          "Allow Run\u00f3za to read window controls in macOS settings, then click the computer button again.",
+        ),
+        buttons: [
+          nativeText(locale, "Open Settings"),
+          nativeText(locale, "Cancel"),
+        ],
         cancelId: 1,
       });
       if (!response) {
@@ -175,7 +176,7 @@ function createComputer(
     const session = { id };
     active = session;
     try {
-      session.driver = launch(ru ? "ru" : "en", () => {
+      session.driver = launch(locale, () => {
         if (active === session) close();
       });
       const result = await session.driver.request();
@@ -189,7 +190,7 @@ function createComputer(
       session.shortcut = globalShortcut.register(shortcut, close);
       if (!session.shortcut) throw Error("COMPUTER_SHORTCUT_UNAVAILABLE");
       session.grant = randomUUID();
-      session.ru = ru;
+      session.locale = locale;
       session.control = result.control === true;
       session.visual = result.visual === true;
       session.count = result.count ?? 1;
@@ -222,20 +223,23 @@ function createComputer(
         route.job = job.id;
         try {
           const { response } = await dialog.showMessageBox(win, {
-            message: route.ru
-              ? "Для управления окном разрешите универсальный доступ в macOS"
-              : "Allow Accessibility in macOS to control the window",
-            detail: route.ru
-              ? "После выдачи доступа вернитесь в чат и напишите «Продолжи»."
-              : "Once enabled, return to this chat and say “Continue”.",
-            buttons: route.ru
-              ? ["Открыть настройки", "Отмена"]
-              : ["Open Settings", "Cancel"],
+            message: nativeText(
+              route.locale,
+              "Allow Accessibility in macOS to control the window",
+            ),
+            detail: nativeText(
+              route.locale,
+              "Once enabled, return to this chat and say \u201cContinue\u201d.",
+            ),
+            buttons: [
+              nativeText(route.locale, "Open Settings"),
+              nativeText(route.locale, "Cancel"),
+            ],
             defaultId: 1,
             cancelId: 1,
           });
           if (!response && (active ?? prepared) === route && current(route.id))
-            await settings.open("accessibility", route.ru ? "ru" : "en");
+            await settings.open("accessibility", route.locale);
         } finally {
           route.job = null;
         }
@@ -252,7 +256,7 @@ function createComputer(
         session.shortcut = globalShortcut.register(shortcut, close);
         if (!session.shortcut) throw Error("COMPUTER_SHORTCUT_UNAVAILABLE");
         session.driver = launch(
-          route.ru ? "ru" : "en",
+          route.locale,
           () => {
             if (active === session) close();
           },
@@ -442,15 +446,18 @@ function createComputer(
       ) {
         session.blockedRun = job.browser_run_id;
         const { response } = await dialog.showMessageBox(win, {
-          message: session.ru
-            ? "Разрешить Runóza запись экрана в macOS?"
-            : "Allow Screen Recording for Runóza in macOS?",
-          detail: session.ru
-            ? "Для снимка окна нужно системное разрешение. Задача остановится. Если macOS перезапустит Runóza, этот чат откроется снова. Для продолжения потребуется заново подключить окно."
-            : "Window images require system permission. The task will stop. If macOS restarts Runóza, this chat will reopen. Share the window again to continue.",
-          buttons: session.ru
-            ? ["Открыть настройки", "Отмена"]
-            : ["Open Settings", "Cancel"],
+          message: nativeText(
+            session.locale,
+            "Allow Screen Recording for Run\u00f3za in macOS?",
+          ),
+          detail: nativeText(
+            session.locale,
+            "Window images require system permission. The task will stop. If macOS restarts Run\u00f3za, this chat will reopen. Share the window again to continue.",
+          ),
+          buttons: [
+            nativeText(session.locale, "Open Settings"),
+            nativeText(session.locale, "Cancel"),
+          ],
           defaultId: 1,
           cancelId: 1,
         });
@@ -496,7 +503,7 @@ function createComputer(
       await settings?.beforeScreenRestart?.({ id, run });
       if (active !== session || !current(id)) return;
       close();
-      if (settings) await settings.open("screen", session.ru ? "ru" : "en");
+      if (settings) await settings.open("screen", session.locale);
       else
         await shell.openExternal(
           "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture",

@@ -1,3 +1,5 @@
+import type { Language } from "@runoza/ui/language";
+import { translate } from "@runoza/ui/language";
 import { useEffect, useRef, useState } from "react";
 import { Alert, Button, Icon, Spin, Text, Tooltip } from "@gravity-ui/uikit";
 import { Microphone, Xmark } from "@gravity-ui/icons";
@@ -59,12 +61,13 @@ function Level({ capture }: { capture: Capture }) {
 
 export function useDictation(
   api: IdentityClient,
-  locale: "ru" | "en",
+  locale: Language,
   draftKey: string,
   disabled: boolean,
   onText: (text: string) => void,
 ) {
-  const s = (ru: string, en: string) => (locale === "ru" ? ru : en);
+  const s = (ru: string, en: string) =>
+    locale === "ru" ? ru : translate(locale, en);
   const [phase, setPhase] = useState<Phase>("idle");
   const [seconds, setSeconds] = useState(0);
   const [error, setError] = useState("");

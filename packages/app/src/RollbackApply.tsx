@@ -1,3 +1,5 @@
+import type { Language } from "@runoza/ui/language";
+import { translate } from "@runoza/ui/language";
 import { useId, useState, useRef } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -30,9 +32,10 @@ export function RollbackApplyConfirmation({
   previewId: string;
   confirmation: string;
   preview: RollbackPreview;
-  locale: "ru" | "en";
+  locale: Language;
 }) {
-  const s = (r: string, e: string) => (locale === "ru" ? r : e),
+  const s = (r: string, e: string) =>
+      locale === "ru" ? r : translate(locale, e),
     titleId = useId(),
     client = useQueryClient();
   const cancelFocus = useRef<HTMLButtonElement>(null);
@@ -183,9 +186,10 @@ export function RollbackHistory({
 }: {
   api: IdentityClient;
   runId: string;
-  locale: "ru" | "en";
+  locale: Language;
 }) {
-  const s = (r: string, e: string) => (locale === "ru" ? r : e);
+  const s = (r: string, e: string) =>
+    locale === "ru" ? r : translate(locale, e);
   const query = useQuery({
     queryKey: ["rollback-history", runId],
     queryFn: ({ signal }) =>

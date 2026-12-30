@@ -310,10 +310,11 @@ async function poll() {
 }
 app.whenReady().then(async () => {
   try {
-    if (safeStorage.isEncryptionAvailable())
-      config = JSON.parse(
-        safeStorage.decryptString(await fs.readFile(store())),
-      );
+    // A fresh profile has nothing to decrypt. Probing safeStorage on macOS
+    // can prompt for Keychain access even before the user pairs the device.
+    const bytes = await fs.readFile(store());
+    if (bytes.length && safeStorage.isEncryptionAvailable())
+      config = JSON.parse(safeStorage.decryptString(bytes));
   } catch {}
   const icon = path.join(__dirname, "../assets/icon.png");
   if (process.platform === "darwin") app.dock.setIcon(icon);

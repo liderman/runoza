@@ -1,3 +1,4 @@
+import { localeMigration } from "./locale-migration.ts";
 import { dictationMigration } from "./dictation-migration.ts";
 import { skillAssetsMigration } from "./skill-assets-migration.ts";
 import { skillLibraryMigration } from "./skill-library-migration.ts";
@@ -62,7 +63,7 @@ import { agentTeamMigration } from "./agent-team-migration.ts";
 import { runLimitsMigration } from "./run-limits-migration.ts";
 import { deliveryMigration } from "./delivery-migration.ts";
 import { attachmentOrderMigration } from "./attachment-order-migration.ts";
-export const SCHEMA_VERSION = "064_dictation";
+export const SCHEMA_VERSION = "065_locales";
 export function createDatabase(connectionString: string) {
   const pool = new Pool({
     connectionString,
@@ -163,6 +164,7 @@ export const migrations: Record<string, Migration> = {
   "062_skill_library": skillLibraryMigration,
   "063_skill_assets": skillAssetsMigration,
   "064_dictation": dictationMigration,
+  "065_locales": localeMigration,
 };
 export function migrator(db: Database) {
   return new Migrator({
@@ -217,3 +219,20 @@ export async function removeHeartbeat(db: Database, id: string) {
   );
 }
 export { sql };
+
+export async function dictationConfig(db: Database, org: string) {
+  return (
+    await sql<{
+      id: string;
+      model: string;
+      kind: string;
+      base_url: string;
+      secret_ciphertext: string;
+    }>`
+      SELECT p.id,s.dictation_model AS model,p.kind,p.base_url,p.secret_ciphertext FROM assistant_settings s
+      JOIN provider_connections p ON p.id=s.dictation_provider_id AND p.organization_id=s.organization_id
+      WHERE s.organization_id=${org}::uuid AND p.enabled AND s.dictation_model IS NOT NULL`.execute(
+      db,
+    )
+  ).rows[0];
+}

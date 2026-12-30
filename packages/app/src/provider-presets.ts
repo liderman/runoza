@@ -1,3 +1,5 @@
+import type { Language } from "@runoza/ui/language";
+import { translate } from "@runoza/ui/language";
 export interface Preset {
   id: string;
   name: string;
@@ -42,48 +44,69 @@ export function presetAddress(preset: Preset, value: string) {
     ? preset.baseUrl.replace("{" + key + "}", part)
     : "";
 }
-export function presetHint(id: string, ru: boolean) {
+export function presetHint(id: string, locale: Language) {
   switch (id) {
     case "google-vertex":
-      return ru
+      return locale === "ru"
         ? "Нужен токен доступа OAuth Google Cloud. После истечения срока замените его. Начните ID модели с «google/»."
-        : "Use a Google Cloud OAuth access token. Replace it when it expires. Use the google/ prefix for your model ID.";
+        : translate(
+            locale,
+            "Use a Google Cloud OAuth access token. Replace it when it expires. Use the google/ prefix for your model ID.",
+          );
     case "azure":
-      return ru
+      return locale === "ru"
         ? "Укажите ключ ресурса Azure и используйте имя развёртывания как ID модели."
-        : "Use the Azure resource key and the deployment name as the model ID.";
+        : translate(
+            locale,
+            "Use the Azure resource key and the deployment name as the model ID.",
+          );
     case "cloudflare-workers-ai":
-      return ru
+      return locale === "ru"
         ? "Нужен API-токен с доступом к Workers AI этого аккаунта. Сохраните префикс @cf/ в ID модели, если он указан."
-        : "Use an API token with Workers AI access for this account. Keep the @cf/ prefix when present.";
+        : translate(
+            locale,
+            "Use an API token with Workers AI access for this account. Keep the @cf/ prefix when present.",
+          );
     case "amazon-bedrock":
-      return ru
+      return locale === "ru"
         ? "Используйте API-ключ Bedrock для этого региона и ID модели с поддержкой Chat Completions в Bedrock Runtime."
-        : "Use a regional Bedrock API key and a model ID supporting Chat Completions on Bedrock Runtime.";
+        : translate(
+            locale,
+            "Use a regional Bedrock API key and a model ID supporting Chat Completions on Bedrock Runtime.",
+          );
     case "anthropic":
-      return ru
+      return locale === "ru"
         ? "Для Claude используется режим совместимости OpenAI. Возможности нативного Messages API могут отличаться."
-        : "Claude uses OpenAI compatibility mode. Native Messages API features may differ.";
+        : translate(
+            locale,
+            "Claude uses OpenAI compatibility mode. Native Messages API features may differ.",
+          );
     case "wandb":
-      return ru
+      return locale === "ru"
         ? "Нужен ключ W&B с доступом к Serverless Inference."
-        : "Use a W&B key with Serverless Inference access.";
+        : translate(locale, "Use a W&B key with Serverless Inference access.");
     case "google":
-      return ru
+      return locale === "ru"
         ? "Используйте API-ключ Google AI Studio. Указывайте ID модели без префикса models/."
-        : "Use a Google AI Studio API key. Omit the models/ prefix from model IDs.";
+        : translate(
+            locale,
+            "Use a Google AI Studio API key. Omit the models/ prefix from model IDs.",
+          );
     case "alibaba":
     case "tencent-intl":
-      return ru
+      return locale === "ru"
         ? "Для этого адреса нужен ключ международного региона."
-        : "Use a key for the international endpoint.";
+        : translate(locale, "Use a key for the international endpoint.");
     case "mistral":
-      return ru
+      return locale === "ru"
         ? "Используется предварительная версия интерфейса совместимости OpenAI."
-        : "Uses the preview OpenAI compatibility endpoint.";
+        : translate(locale, "Uses the preview OpenAI compatibility endpoint.");
     case "xai":
-      return ru
+      return locale === "ru"
         ? "Выберите модель, которая ещё поддерживает устаревающий API Chat Completions."
-        : "Select a model that still supports the legacy Chat Completions API.";
+        : translate(
+            locale,
+            "Select a model that still supports the legacy Chat Completions API.",
+          );
   }
 }

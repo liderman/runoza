@@ -55,7 +55,7 @@ When registration is turned off, only associated identities can be included. Pra
 
 ## Interface and reuse
 
-apps/web — browser entrypoint; packages/app contains screens on React/Gravity, packages/ui — forms, packages/platform — narrow adapter for device settings and navigation. Server packages are not imported by the client. English and Russian dictionaries have the same keys, the locale is stored in the profile and on the device; component language specifies Gravity Provider. There are light/dark themes, load/er states and adaptive grid.
+apps/web — browser entrypoint; packages/app contains screens on React/Gravity, packages/ui — forms, packages/platform — narrow adapter for device settings and navigation. Server packages are not imported by the client. All seven languages share the same interface keys. The profile stores the signed-in language. The connection screen on desktop remembers its own selection. Gravity Provider uses the current locale and text direction. There are light/dark themes, load/er states and adaptive grid.
 
 The shared UI does not contain the Node/Electron API. Desktop enters through the browser, the issuance of the signed session is tied to the device; Device recall blocks the session and further execution. The client does not import the server Better Auth SDK: the existing v1 HTTP contract is saved.
 

@@ -1,14 +1,24 @@
+import type { Language } from "@runoza/ui/language";
+import { translate } from "@runoza/ui/language";
 import { Flex, Label, Text } from "@gravity-ui/uikit";
 import type { ExtensionEntry } from "./SkillCommands.tsx";
 
-export function extensionExample(item: ExtensionEntry, locale: "en" | "ru") {
+export function extensionExample(item: ExtensionEntry, locale: Language) {
   return item.kind === "skill"
     ? locale === "ru"
       ? `Примени навык «${item.name}» к моей задаче: опиши подход и необходимые проверки.`
-      : `Apply the “${item.name}” skill to my task: explain the approach and the checks needed.`
+      : translate(
+          locale,
+          "Apply the “{0}” skill to my task: explain the approach and the checks needed.",
+          item.name,
+        )
     : locale === "ru"
       ? `Найди через «${item.name}» информацию по моей задаче и укажи источники.`
-      : `Find information for my task through “${item.name}” and cite the sources.`;
+      : translate(
+          locale,
+          "Find information for my task through “{0}” and cite the sources.",
+          item.name,
+        );
 }
 export function extensionUnavailable(
   item: ExtensionEntry,
@@ -22,7 +32,7 @@ export function extensionUnavailable(
 }
 export function extensionReason(
   item: ExtensionEntry,
-  locale: "en" | "ru",
+  locale: Language,
   workspace?: boolean,
 ) {
   const ru = locale === "ru";
@@ -30,29 +40,39 @@ export function extensionReason(
     case "manual_in_chat":
       return ru
         ? "Скилл требует ручного вызова в беседе."
-        : "This skill requires manual invocation in a chat.";
+        : translate(locale, "This skill requires manual invocation in a chat.");
     case "disabled_by_administrator":
       return item.kind === "mcp"
         ? ru
           ? "Проверьте, включены ли подключение и функция MCP. Для stdio также нужен «Код». Учитываются запреты организации."
-          : "Check the connection and the MCP feature are enabled. Stdio also requires Code. Organization restrictions apply."
+          : translate(
+              locale,
+              "Check the connection and the MCP feature are enabled. Stdio also requires Code. Organization restrictions apply.",
+            )
         : ru
           ? "Запрещено администратором"
-          : "Disabled by administrator";
+          : translate(locale, "Disabled by administrator");
     case "device_workspace_required":
       return ru
         ? "Нужна рабочая область на подключённом устройстве"
-        : "Workspace on the connected device required";
+        : translate(locale, "Workspace on the connected device required");
     case "device_offline":
-      return ru ? "Устройство отключено" : "Device offline";
+      return ru ? "Устройство отключено" : translate(locale, "Device offline");
     case "version_unavailable":
-      return ru ? "Версия навыка недоступна" : "Skill version unavailable";
+      return ru
+        ? "Версия навыка недоступна"
+        : translate(locale, "Skill version unavailable");
   }
-  if (!item.enabled) return ru ? "Не включено" : "Not enabled";
+  if (!item.enabled)
+    return ru ? "Не включено" : translate(locale, "Not enabled");
   if (!item.available)
-    return ru ? "Недоступно в этом контексте" : "Unavailable in this context";
+    return ru
+      ? "Недоступно в этом контексте"
+      : translate(locale, "Unavailable in this context");
   if (workspace === false && item.transport === "stdio")
-    return ru ? "Нужна рабочая область" : "Workspace required";
+    return ru
+      ? "Нужна рабочая область"
+      : translate(locale, "Workspace required");
   return null;
 }
 /** Availability is distinct from authentication and permission to execute tools. */
@@ -62,7 +82,7 @@ export function ExtensionDetails({
   workspace,
 }: {
   item: ExtensionEntry;
-  locale: "en" | "ru";
+  locale: Language;
   workspace?: boolean;
 }) {
   const ru = locale === "ru",
@@ -77,29 +97,29 @@ export function ExtensionDetails({
                 ? "Установлено"
                 : "В каталоге"
               : item.enabled
-                ? "Installed"
-                : "In catalog"
+                ? translate(locale, "Installed")
+                : translate(locale, "In catalog")
             : ru
               ? "Подключение настроено"
-              : "Connection configured"}
+              : translate(locale, "Connection configured")}
         </Label>
         <Label size="s" theme={item.enabled ? "success" : "unknown"}>
           {item.enabled
             ? ru
               ? "Включено"
-              : "Enabled"
+              : translate(locale, "Enabled")
             : ru
               ? "Выключено"
-              : "Disabled"}
+              : translate(locale, "Disabled")}
         </Label>
         <Label size="s" theme={unavailable ? "unknown" : "info"}>
           {unavailable
             ? ru
               ? "Недоступно"
-              : "Unavailable"
+              : translate(locale, "Unavailable")
             : ru
               ? "Доступно в этом контексте"
-              : "Available in this context"}
+              : translate(locale, "Available in this context")}
         </Label>
       </Flex>
       {extensionReason(item, locale, workspace) && (
@@ -111,20 +131,26 @@ export function ExtensionDetails({
         <Text variant="caption-2" color="secondary">
           {ru
             ? "В этой версии отключён ручной вызов через / и «Попробовать»."
-            : "This version disables manual invocation with / and Try."}
+            : translate(
+                locale,
+                "This version disables manual invocation with / and Try.",
+              )}
         </Text>
       )}
       {item.kind === "mcp" && (
         <Text variant="caption-2" color="secondary">
           {ru
             ? "Авторизация проверяется при подключении. Выполнение инструментов подчиняется текущим разрешениям."
-            : "Authorization is checked when connecting. Tool execution follows current permissions."}
+            : translate(
+                locale,
+                "Authorization is checked when connecting. Tool execution follows current permissions.",
+              )}
         </Text>
       )}
       <Text variant="caption-2" color="secondary">
         {ru
           ? "Пример — уточните задачу перед отправкой:"
-          : "Example — specify your task before sending:"}
+          : translate(locale, "Example — specify your task before sending:")}
       </Text>
       <Text>{extensionExample(item, locale)}</Text>
     </Flex>

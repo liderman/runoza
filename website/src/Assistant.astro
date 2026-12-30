@@ -1,105 +1,142 @@
 ---
-import {
-  ArrowRight,
-  ArrowLeft,
-  X,
-  Server,
-  Monitor,
-  Boxes,
-  ChevronRight,
-  Compass,
-} from "@lucide/astro";
-import { locales, type Lang } from "./locales";
-import { screens } from "./features";
+import { Copy, Check, Eye, X, Pause, Play, Terminal } from "@lucide/astro";
+import { locales, repo, type Lang } from "./locales";
 import Ray from "./Ray.astro";
 import "./assistant.css";
+
 const { lang } = Astro.props as { lang: Lang };
-const t = locales[lang];
-const paths = [
-  { id: "server", icon: Server, link: "#docker", ...t.paths.server },
-  { id: "desktop", icon: Monitor, link: "", ...t.paths.desktop },
-  {
-    id: "models",
-    icon: Boxes,
-    link: t.prefix + "docs/models/",
-    ...t.paths.models,
-  },
-];
-const tips = {
-  ...t.tips,
-  ...Object.fromEntries(
-    Object.keys(screens).map((k) => [
-      k,
-      t.screens[k as keyof typeof screens].hint,
-    ]),
-  ),
-};
+const { agentInstall: t, install, prefix } = locales[lang];
+const prompt = t.prompt
+  .join("\n\n")
+  .replace("{repo}", repo)
+  .replace("{guide}", new URL(prefix + "docs/", Astro.site).href);
 ---
 
-<div class="habitat" data-state="idle">
+<div class="habitat" id="agent-install">
   <button
-    id="roo"
-    class="ask-roo"
-    aria-label={t.guideTitle}
-    aria-controls="roo-help"
-    aria-expanded="false"
+    class="swim"
+    aria-haspopup="dialog"
+    aria-controls="prompt-preview"
+    aria-label={t.preview}
   >
     <Ray />
-    <span class="speech" aria-hidden="true">
-      <span class="invite">
-        <Compass size={17} />
-        {t.guideTitle}
-        <ArrowRight size={15} />
-      </span>
-      {Object.entries(tips).map(([id, text]) => (
-        <span hidden data-tip={id}>
-          {text}
-        </span>
-      ))}
-    </span>
   </button>
-  <section id="roo-help" aria-label={t.guideTitle} hidden>
-    <div class="guide-head">
-      <strong>{t.choose}</strong>
-      <button class="dismiss" aria-label={t.install.close}>
-        <X size={19} />
+  <div class="prompt-actions">
+    <div class="prompt-buttons">
+      <button class="copy-prompt" aria-describedby="agent-hint">
+        <Copy size={17} />
+        <Check size={17} />
+        <span aria-live="polite" data-copied={t.copied}>
+          {t.copy}
+        </span>
+      </button>
+      <button
+        data-preview
+        aria-label={t.preview}
+        title={t.preview}
+        aria-haspopup="dialog"
+        aria-controls="prompt-preview"
+      >
+        <Eye size={19} />
       </button>
     </div>
-    <div class="questions">
-      {paths.map(({ id, icon: Icon, title }) => (
-        <button data-question={id}>
-          <Icon size={19} />
-          {title}
-          <ChevronRight size={16} />
+    <p id="agent-hint">{t.caption}</p>
+  </div>
+  <button
+    class="motion"
+    data-play={t.play}
+    data-pause={t.pause}
+    aria-label={t.pause}
+    title={t.pause}
+    hidden
+  >
+    <Pause size={15} />
+    <Play size={15} />
+  </button>
+  <dialog
+    id="prompt-preview"
+    aria-labelledby="prompt-title"
+    aria-describedby="prompt-instructions"
+  >
+    <div class="prompt-card">
+      <div class="prompt-head">
+        <span>
+          <Terminal size={18} />
+          {t.label}
+        </span>
+        <button class="dismiss" aria-label={install.close}>
+          <X size={20} />
         </button>
-      ))}
-    </div>
-    {paths.map(({ id, text, label, link, title }) => (
-      <div hidden data-answer={id}>
-        <button class="again">
-          <ArrowLeft size={16} />
-          {title}
-        </button>
-        <p id={"answer-" + id}>{text}</p>
-        {link ? (
-          <a class="go" aria-describedby={"answer-" + id} href={link}>
-            {label}
-            <ArrowRight size={16} />
-          </a>
-        ) : (
-          <button
-            class="go"
-            aria-describedby={"answer-" + id}
-            data-guide-download
-          >
-            {label}
-            <ArrowRight size={16} />
-          </button>
-        )}
       </div>
-    ))}
-  </section>
+      <h2 id="prompt-title">{t.title}</h2>
+      <p id="prompt-instructions">{t.instructions}</p>
+      <div class="prompt-text" tabindex="0">
+        {prompt}
+      </div>
+      <div class="prompt-footer">
+        <span role="status" hidden>
+          {t.manual}
+        </span>
+        <button class="copy-prompt" autofocus>
+          <Copy size={17} />
+          <Check size={17} />
+          <span aria-live="polite" data-copied={t.copied}>
+            {t.copy}
+          </span>
+        </button>
+      </div>
+    </div>
+  </dialog>
 </div>
 <script>
   import "./mascot";
+  const stage = document.querySelector<HTMLElement>(".habitat")!;
+  const panel = stage.querySelector<HTMLDialogElement>("#prompt-preview")!;
+  const content = panel.querySelector<HTMLElement>(".prompt-text")!;
+  const manual = panel.querySelector<HTMLElement>("[role=status]")!;
+  const openPrompt = () => {
+    panel.showModal();
+    content.scrollTop = 0;
+  };
+  stage
+    .querySelectorAll<HTMLButtonElement>(".swim, [data-preview]")
+    .forEach((button) => {
+      button.onclick = openPrompt;
+    });
+  panel.querySelector<HTMLButtonElement>(".dismiss")!.onclick = () =>
+    panel.close();
+  panel.onclick = (event) => {
+    if (event.target === panel) panel.close();
+  };
+  panel.onclose = () => {
+    manual.hidden = true;
+  };
+
+  stage
+    .querySelectorAll<HTMLButtonElement>(".copy-prompt")
+    .forEach((button) => {
+      const label = button.querySelector("span")!;
+      const original = label.textContent;
+      let timer = 0;
+      button.onclick = async () => {
+        manual.hidden = true;
+        clearTimeout(timer);
+        button.classList.remove("done");
+        label.textContent = original;
+        try {
+          await navigator.clipboard.writeText(content.textContent!);
+          button.classList.add("done");
+          label.textContent = label.dataset.copied!;
+        } catch {
+          if (!panel.open) openPrompt();
+          manual.hidden = false;
+          content.focus();
+          window.getSelection()?.selectAllChildren(content);
+        }
+        timer = window.setTimeout(() => {
+          button.classList.remove("done");
+          label.textContent = original;
+        }, 2500);
+      };
+    });
 </script>

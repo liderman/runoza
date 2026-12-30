@@ -1,6 +1,6 @@
 # Projects, files and attachments
 
-Step 4, local implementation 2026-11-11. EN/RU interface; `005_resources` migration complements existing data, does not recreate tables of previous steps.
+Step 4, local implementation 2026-11-11. `005_resources` migration complements existing data, does not recreate tables of previous steps.
 
 ## Chat and workspace uploads
 

@@ -1,4 +1,6 @@
-export const chatDictionaries = {
+import type { Language } from "@runoza/ui/language";
+import { localize } from "@runoza/ui/language";
+export const chatDictionaries = localize({
   en: {
     ROLLBACK_REVIEW_REQUIRED:
       "Inspect the partial or interrupted rollback before resuming queued requests.",
@@ -618,8 +620,8 @@ export const chatDictionaries = {
     INVALID_REQUEST: "Проверьте введённые значения.",
     IDEMPOTENCY_CONFLICT: "Ключ запроса уже использован. Перезагрузите беседу.",
   },
-};
-export function chatText(locale: "en" | "ru") {
+});
+export function chatText(locale: Language) {
   return (key: string) =>
     (chatDictionaries[locale] as Record<string, string>)[key] ??
     chatDictionaries[locale].error;

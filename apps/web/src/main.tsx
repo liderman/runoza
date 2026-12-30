@@ -15,6 +15,7 @@ const platform: PlatformAdapter = {
   navigate: (url) => location.assign(url),
   setLanguage: (lang) => {
     document.documentElement.lang = lang;
+    document.documentElement.dir = lang === "ar" ? "rtl" : "ltr";
   },
 };
 const initialError = new URL(location.href).searchParams.get("authError") ?? "";

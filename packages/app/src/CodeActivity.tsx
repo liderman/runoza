@@ -1,3 +1,5 @@
+import type { Language } from "@runoza/ui/language";
+import { translate, localizedPair, localize } from "@runoza/ui/language";
 import { FieldLabel } from "@runoza/ui";
 import { AgentActivity, agentInfo, isAgent } from "./AgentActivity.tsx";
 import { reviewReason } from "./reviewReason.ts";
@@ -46,7 +48,7 @@ import {
 } from "@gravity-ui/uikit";
 import type { ChatRun, CodeAction } from "@runoza/contracts";
 import type { IdentityClient } from "@runoza/api-client";
-const labels = {
+const labels = localize({
   ru: {
     title: "Выполнение кода",
     execute: "Команда",
@@ -59,6 +61,9 @@ const labels = {
     read_file: "Чтение файла",
     workspace_list: "Список файлов",
     plan_update: "Обновление плана",
+    transcribe_audio: "Расшифровать аудиозапись",
+    audioHelp:
+      "Запись будет отправлена провайдеру диктовки. Агент получит расшифровку.",
     publish_file: "Сохранить файл",
     pending: "Требуется подтверждение",
     approved: "Подтверждено",
@@ -155,6 +160,9 @@ const labels = {
     read_file: "Read file",
     workspace_list: "List files",
     plan_update: "Update plan",
+    transcribe_audio: "Transcribe recording",
+    audioHelp:
+      "The recording will be sent to the dictation provider. The agent will receive the transcript.",
     publish_file: "Save file",
     pending: "Approval required",
     approved: "Approved",
@@ -239,8 +247,8 @@ const labels = {
     exit: "Exit code",
     loading: "Loading activity",
   },
-};
-export function codeActionLabel(key: string, locale: "ru" | "en") {
+});
+export function codeActionLabel(key: string, locale: Language) {
   return (labels[locale] as Record<string, string>)[key] ?? key;
 }
 export function CodeActivity({
@@ -252,7 +260,7 @@ export function CodeActivity({
 }: {
   api: IdentityClient;
   run: ChatRun;
-  locale: "ru" | "en";
+  locale: Language;
   actionId?: string;
   targetLabel?: string;
 }) {
@@ -377,7 +385,7 @@ export function CodeActivity({
         {
           value: "group-conversation",
           content:
-            (locale === "ru" ? "В чате · " : "Chat · ") +
+            (locale === "ru" ? "В чате · " : translate(locale, "Chat · ")) +
             groupLabel(group, locale),
         },
         ...(siteGroup
@@ -396,7 +404,8 @@ export function CodeActivity({
                 content:
                   (locale === "ru"
                     ? "Во всех чатах папки · "
-                    : "All folder chats · ") + groupLabel(group, locale),
+                    : translate(locale, "All folder chats · ")) +
+                  groupLabel(group, locale),
               },
             ]
           : []),
@@ -452,16 +461,24 @@ export function CodeActivity({
           {
             value: "conversation",
             content:
-              (patternLabel ?? (ru ? "Это же действие" : "Same action")) +
-              (ru ? " · в этой беседе" : " · this conversation"),
+              (patternLabel ??
+                (ru ? "Это же действие" : translate(locale, "Same action"))) +
+              (ru
+                ? " · в этой беседе"
+                : translate(locale, " · this conversation")),
           },
           ...(data?.localWorkspace
             ? [
                 {
                   value: "workspace",
                   content:
-                    (patternLabel ?? (ru ? "Это же действие" : "Same action")) +
-                    (ru ? " · в этой папке" : " · this folder"),
+                    (patternLabel ??
+                      (ru
+                        ? "Это же действие"
+                        : translate(locale, "Same action"))) +
+                    (ru
+                      ? " · в этой папке"
+                      : translate(locale, " · this folder")),
                 },
               ]
             : []),
@@ -470,17 +487,25 @@ export function CodeActivity({
     ...groupOptions,
   ];
   const durations = [
-    { value: "run", label: ru ? "До конца запуска" : "This run" },
+    {
+      value: "run",
+      label: ru ? "До конца запуска" : translate(locale, "This run"),
+    },
     ...(approvalClient
       ? [
           {
             value: "session",
-            label: ru ? "До закрытия окна" : "Until this window closes",
+            label: ru
+              ? "До закрытия окна"
+              : translate(locale, "Until this window closes"),
           },
         ]
       : []),
-    { value: "month", label: ru ? "30 дней" : "30 days" },
-    { value: "always", label: ru ? "До отзыва" : "Until revoked" },
+    { value: "month", label: ru ? "30 дней" : translate(locale, "30 days") },
+    {
+      value: "always",
+      label: ru ? "До отзыва" : translate(locale, "Until revoked"),
+    },
   ];
   const detail = (a: CodeAction) => (
     <Flex direction="column" gap="spacing-2" paddingBlockStart="spacing-2">
@@ -509,30 +534,30 @@ export function CodeActivity({
           {a.approval_source === "full"
             ? locale === "ru"
               ? "Полный доступ для запуска"
-              : "Full access for this run"
+              : translate(locale, "Full access for this run")
             : a.approval_source === "rule"
               ? locale === "ru"
                 ? "По сохранённому разрешению"
-                : "Approved by a saved permission"
+                : translate(locale, "Approved by a saved permission")
               : a.approval_source === "arbiter"
                 ? locale === "ru"
                   ? "Проверено моделью-арбитром"
-                  : "Reviewed by the approval model"
+                  : translate(locale, "Reviewed by the approval model")
                 : locale === "ru"
                   ? "Решение пользователя"
-                  : "User decision"}
+                  : translate(locale, "User decision")}
           {a.status === "pending" && a.approval_source === "arbiter"
             ? locale === "ru"
               ? " · требуется ваше подтверждение"
-              : " · your approval is required"
+              : translate(locale, " · your approval is required")
             : ""}
         </Text>
       )}
       {a.reviewer_usage && (
         <Text color="secondary" variant="caption-2">
-          {locale === "ru" ? "Арбитр" : "Reviewer"}:{" "}
+          {locale === "ru" ? "Арбитр" : translate(locale, "Reviewer")}:{" "}
           {a.reviewer_usage.totalTokens}{" "}
-          {locale === "ru" ? "токенов" : "tokens"}
+          {locale === "ru" ? "токенов" : translate(locale, "tokens")}
           {a.reviewer_elapsed_ms != null
             ? " · " + (a.reviewer_elapsed_ms / 1000).toFixed(1) + " s"
             : ""}
@@ -615,25 +640,36 @@ export function CodeActivity({
                           ? pending.tool === "computer_screenshot"
                             ? ru
                               ? "Снимок выбранного окна Mac сохранится в чате и может быть передан модели"
-                              : "The shared Mac window image will be saved in chat and may be sent to the model"
+                              : translate(
+                                  locale,
+                                  "The shared Mac window image will be saved in chat and may be sent to the model",
+                                )
                             : ru
                               ? "Выбранное окно Mac"
-                              : "Shared Mac window"
+                              : translate(locale, "Shared Mac window")
                           : browser
                             ? ru
                               ? "Встроенный браузер · активная вкладка"
-                              : "Built-in browser · active tab"
+                              : translate(
+                                  locale,
+                                  "Built-in browser · active tab",
+                                )
                             : (targetLabel ??
                               (data?.localWorkspace
                                 ? locale === "ru"
                                   ? "Выбранная локальная папка"
-                                  : "Selected local folder"
+                                  : translate(locale, "Selected local folder")
                                 : locale === "ru"
                                   ? "Сервер Runóza"
-                                  : "Runóza server"))}
+                                  : translate(locale, "Runóza server")))}
                       </Text>
                     )}
                   </Flex>
+                  {pending.tool === "transcribe_audio" && (
+                    <Text color="secondary" variant="caption-2">
+                      {t("audioHelp")}
+                    </Text>
+                  )}
                   {pending.tool === "publish_file" && (
                     <Text color="secondary" variant="caption-2">
                       {t("fileHelp")}
@@ -645,7 +681,7 @@ export function CodeActivity({
                         <Text variant="subheader-1">
                           {locale === "ru"
                             ? "Почему нужно подтверждение"
-                            : "Why approval is needed"}
+                            : translate(locale, "Why approval is needed")}
                         </Text>
                         <Text className="agent-wrap">
                           {reviewReason(pending.review?.reason, locale) ??
@@ -660,11 +696,12 @@ export function CodeActivity({
                                   medium: "средний",
                                   high: "высокий",
                                 }[pending.review.risk]
-                              : "Risk · " + pending.review.risk}
+                              : translate(locale, "Risk · ") +
+                                pending.review.risk}
                             {pending.review.stage === 2
                               ? locale === "ru"
                                 ? " · резервный арбитр"
-                                : " · backup reviewer"
+                                : translate(locale, " · backup reviewer")
                               : ""}
                           </Text>
                         )}
@@ -674,7 +711,7 @@ export function CodeActivity({
                     summary={
                       locale === "ru"
                         ? "Параметры и детали действия"
-                        : "Action parameters and details"
+                        : translate(locale, "Action parameters and details")
                     }
                   >
                     {detail(pending)}
@@ -686,13 +723,16 @@ export function CodeActivity({
                       <Text>
                         {locale === "ru"
                           ? "Арбитр проверяет действие…"
-                          : "The reviewer is checking this action…"}
+                          : translate(
+                              locale,
+                              "The reviewer is checking this action…",
+                            )}
                       </Text>
                       {data?.canApprove && (
                         <Button onClick={() => setTakeover(pending.id)}>
                           {locale === "ru"
                             ? "Решить самостоятельно"
-                            : "Review myself"}
+                            : translate(locale, "Review myself")}
                         </Button>
                       )}
                     </Flex>
@@ -703,7 +743,10 @@ export function CodeActivity({
                           <Text color="secondary">
                             {ru
                               ? "Для повторов можно сохранить разрешение в меню кнопки."
-                              : "Use the button menu to remember this permission."}
+                              : translate(
+                                  locale,
+                                  "Use the button menu to remember this permission.",
+                                )}
                           </Text>
                           <Button
                             view="flat"
@@ -711,7 +754,7 @@ export function CodeActivity({
                           >
                             {ru
                               ? "Больше не предлагать"
-                              : "Don’t suggest again"}
+                              : translate(locale, "Don’t suggest again")}
                           </Button>
                         </Flex>
                       )}
@@ -724,11 +767,17 @@ export function CodeActivity({
                         {computer && suggestion?.navigation
                           ? ru
                             ? "Можно разрешить только навигацию в этом окне до отключения доступа. Ввод, сохранение и отправка сюда не входят."
-                            : "Allow navigation only in this window until disconnected. Typing, saving and sending are excluded."
+                            : translate(
+                                locale,
+                                "Allow navigation only in this window until disconnected. Typing, saving and sending are excluded.",
+                              )
                           : scope === "once"
                             ? locale === "ru"
                               ? "Только это действие с указанными параметрами. Разрешение не сохраняется."
-                              : "Only this action with these parameters. No permission is saved."
+                              : translate(
+                                  locale,
+                                  "Only this action with these parameters. No permission is saved.",
+                                )
                             : grouped && selection
                               ? groupHelp(
                                   selection,
@@ -738,18 +787,28 @@ export function CodeActivity({
                               : pattern?.kind === "file"
                                 ? locale === "ru"
                                   ? "Разрешение запомнит этот файл и тип операции, включая последующие изменения содержимого. Другие файлы не входят в правило. Отозвать можно в настройках аккаунта."
-                                  : "Remembers this file and operation, including later content changes. Other files are excluded. Revoke in account settings."
+                                  : translate(
+                                      locale,
+                                      "Remembers this file and operation, including later content changes. Other files are excluded. Revoke in account settings.",
+                                    )
                                 : pattern?.kind === "command"
                                   ? locale === "ru"
                                     ? `Разрешает ${patternLabel} с другими аргументами в выбранной области. Shell-цепочки, подстановки и перенаправления не входят в правило. Отозвать можно в настройках аккаунта.`
-                                    : `Allows ${patternLabel} with different arguments in this scope. Shell chains, substitutions and redirections are excluded. Revoke in account settings.`
+                                    : translate(
+                                        locale,
+                                        "Allows {0} with different arguments in this scope. Shell chains, substitutions and redirections are excluded. Revoke in account settings.",
+                                        patternLabel,
+                                      )
                                   : locale === "ru"
                                     ? "Запоминаются точные параметры действия. Для оценки вариаций shell-команд используйте «Подтверждать за меня». Разрешение можно отозвать в настройках аккаунта."
-                                    : "Remembers exact parameters. Use Approve for me to review command variations. Revoke in account settings."}
+                                    : translate(
+                                        locale,
+                                        "Remembers exact parameters. Use Approve for me to review command variations. Revoke in account settings.",
+                                      )}
                       </Text>
                       {scope !== "once" && (
                         <Text variant="caption-2">
-                          {(ru ? "Срок · " : "Duration · ") +
+                          {(ru ? "Срок · " : translate(locale, "Duration · ")) +
                             (ru
                               ? ({
                                   run: "до конца запуска",
@@ -768,19 +827,30 @@ export function CodeActivity({
                         </Text>
                       )}
                       <Disclosure
-                        summary={ru ? "Объяснить отказ" : "Explain a refusal"}
+                        summary={
+                          ru
+                            ? "Объяснить отказ"
+                            : translate(locale, "Explain a refusal")
+                        }
                       >
                         <FieldLabel
-                          label={ru ? "Комментарий" : "Comment"}
+                          label={
+                            ru ? "Комментарий" : translate(locale, "Comment")
+                          }
                           help={
                             ru
                               ? "Можно оставить пустым. При отказе агент получит до 320 символов пояснения. Подскажите, что сделать вместо этого."
-                              : "Optional. If you decline, the agent receives up to 320 characters of feedback. Suggest what to do instead."
+                              : translate(
+                                  locale,
+                                  "Optional. If you decline, the agent receives up to 320 characters of feedback. Suggest what to do instead.",
+                                )
                           }
                         />
                         <TextInput
                           controlProps={{
-                            "aria-label": ru ? "Комментарий" : "Comment",
+                            "aria-label": ru
+                              ? "Комментарий"
+                              : translate(locale, "Comment"),
                           }}
                           value={current?.feedback ?? ""}
                           onUpdate={(feedback) =>
@@ -789,7 +859,10 @@ export function CodeActivity({
                           placeholder={
                             ru
                               ? "Почему не выполнять это действие?"
-                              : "Why should the agent skip this?"
+                              : translate(
+                                  locale,
+                                  "Why should the agent skip this?",
+                                )
                           }
                         />
                       </Disclosure>
@@ -798,7 +871,10 @@ export function CodeActivity({
                           <Text>
                             {ru
                               ? "Отклонить и запретить эти точные параметры в беседе до отзыва, включая полный доступ?"
-                              : "Deny and block these exact parameters in this chat until revoked, even with full access?"}
+                              : translate(
+                                  locale,
+                                  "Deny and block these exact parameters in this chat until revoked, even with full access?",
+                                )}
                           </Text>
                           <Flex gap="spacing-2">
                             <Button
@@ -806,13 +882,13 @@ export function CodeActivity({
                               disabled={busy}
                               onClick={() => void decide(pending, false, true)}
                             >
-                              {ru ? "Запретить" : "Block"}
+                              {ru ? "Запретить" : translate(locale, "Block")}
                             </Button>
                             <Button
                               disabled={busy}
                               onClick={() => update({ block: false })}
                             >
-                              {ru ? "Назад" : "Back"}
+                              {ru ? "Назад" : translate(locale, "Back")}
                             </Button>
                           </Flex>
                         </Flex>
@@ -836,7 +912,7 @@ export function CodeActivity({
                                 ? t("allow")
                                 : locale === "ru"
                                   ? "Разрешить и запомнить"
-                                  : "Allow and remember"}
+                                  : translate(locale, "Allow and remember")}
                             </Button>
                             {remember && (
                               <Menu
@@ -850,7 +926,7 @@ export function CodeActivity({
                                     aria-label={
                                       ru
                                         ? "Варианты разрешения"
-                                        : "Approval options"
+                                        : translate(locale, "Approval options")
                                     }
                                   >
                                     <Icon data={ChevronDown} size={14} />
@@ -905,7 +981,10 @@ export function CodeActivity({
                                 >
                                   {ru
                                     ? "Запретить это действие в чате…"
-                                    : "Block this action in chat…"}
+                                    : translate(
+                                        locale,
+                                        "Block this action in chat…",
+                                      )}
                                 </MenuItem>
                               </Menu>
                             )}
@@ -919,7 +998,10 @@ export function CodeActivity({
                             >
                               {ru
                                 ? "Навигация до отключения"
-                                : "Navigation until disconnected"}
+                                : translate(
+                                    locale,
+                                    "Navigation until disconnected",
+                                  )}
                             </Button>
                           )}
                           <Button
@@ -1001,7 +1083,7 @@ export function CodeActivity({
   );
 }
 
-export function approvalReason(reason: string, locale: "ru" | "en") {
+export function approvalReason(reason: string, locale: Language) {
   const reasons: Record<string, [string, string]> = {
     OUTSIDE_REQUEST: [
       "Действие может выходить за рамки вашего запроса.",
@@ -1109,8 +1191,10 @@ export function approvalReason(reason: string, locale: "ru" | "en") {
     RUN_CANCELLED: ["Запуск остановлен", "The run was cancelled"],
   };
   return (
-    reasons[reason]?.[locale === "ru" ? 0 : 1] ??
-    (locale === "ru" ? "Требуется ваше решение" : "Your decision is required")
+    localizedPair(locale, reasons[reason]) ??
+    (locale === "ru"
+      ? "Требуется ваше решение"
+      : translate(locale, "Your decision is required"))
   );
 }
 
@@ -1204,7 +1288,7 @@ export function unconfirmedInput(action?: CodeAction) {
     return false;
   }
 }
-export function codeActionTitle(action: CodeAction, locale: "ru" | "en") {
+export function codeActionTitle(action: CodeAction, locale: Language) {
   const info = agentInfo(action);
   if (info)
     return (
@@ -1216,7 +1300,7 @@ export function codeActionTitle(action: CodeAction, locale: "ru" | "en") {
   const title = actionTitle(action, locale);
   return action.agent_name ? action.agent_name + " · " + title : title;
 }
-function actionTitle(action: CodeAction, locale: "ru" | "en") {
+function actionTitle(action: CodeAction, locale: Language) {
   const ru = locale === "ru";
   let label = codeActionLabel(action.tool, locale);
   if (action.tool.startsWith("computer_")) {
@@ -1231,16 +1315,20 @@ function actionTitle(action: CodeAction, locale: "ru" | "en") {
         "computer_type",
       ].includes(action.tool)
     )
-      label += " · " + (ru ? "Проверяю результат" : "Checking result");
+      label +=
+        " · " +
+        (ru ? "Проверяю результат" : translate(locale, "Checking result"));
     if (
       action.status === "failed" &&
       /^COMPUTER_(?:STALE_SNAPSHOT|FOCUS_REQUIRED|USER_SWITCH)/.test(
         action.output ?? "",
       )
     )
-      label += " · " + (ru ? "Не отправлено" : "Not sent");
+      label += " · " + (ru ? "Не отправлено" : translate(locale, "Not sent"));
     if (action.status === "unknown")
-      label += " · " + (ru ? "Результат неизвестен" : "Outcome unknown");
+      label +=
+        " · " +
+        (ru ? "Результат неизвестен" : translate(locale, "Outcome unknown"));
     if (action.status === "completed" && action.output?.includes('"effect"')) {
       try {
         const effect = JSON.parse(action.output).effect;
@@ -1254,7 +1342,7 @@ function actionTitle(action: CodeAction, locale: "ru" | "en") {
           unknown: ["Результат неизвестен", "Outcome unknown"],
         };
         if (Object.hasOwn(names, effect))
-          label += " · " + names[effect]![ru ? 0 : 1];
+          label += " · " + localizedPair(locale, names[effect]!);
       } catch {
         /* Partial journal row */
       }
@@ -1322,11 +1410,11 @@ function actionTitle(action: CodeAction, locale: "ru" | "en") {
     const verb = skippedCheck(action)
       ? ru
         ? "Команда не запущена"
-        : "Command not run"
+        : translate(locale, "Command not run")
       : completed
         ? ru
           ? "Выполнена команда"
-          : "Ran command"
+          : translate(locale, "Ran command")
         : label;
     return `${verb} · ${preview(actionResource(action))}`;
   }
@@ -1353,6 +1441,7 @@ function actionTitle(action: CodeAction, locale: "ru" | "en") {
     action.tool === "read_file" ||
     action.tool === "write_file" ||
     action.tool === "edit_file" ||
+    action.tool === "transcribe_audio" ||
     action.tool === "publish_file" ||
     action.tool === "workspace_list"
   ) {

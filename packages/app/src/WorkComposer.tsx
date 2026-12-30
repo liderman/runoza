@@ -1,3 +1,5 @@
+import type { Language } from "@runoza/ui/language";
+import { translate } from "@runoza/ui/language";
 import { Flex, Stepper, Text, useLayoutContext } from "@gravity-ui/uikit";
 /** Shared navigation for manual and recurring background work. */
 export function WorkComposerSteps({
@@ -7,7 +9,7 @@ export function WorkComposerSteps({
 }: {
   value: number;
   onChange: (value: number) => void;
-  locale: "ru" | "en";
+  locale: Language;
 }) {
   const { isMediaActive } = useLayoutContext();
   const compact = !isMediaActive("m");
@@ -27,7 +29,9 @@ export function WorkComposerSteps({
         style={{ margin: 0, padding: 0 }}
         value={String(value)}
         aria-label={
-          locale === "ru" ? "Настройка фоновой работы" : "Background work setup"
+          locale === "ru"
+            ? "Настройка фоновой работы"
+            : translate(locale, "Background work setup")
         }
         onUpdate={(value) => onChange(Number(value ?? 0))}
       >

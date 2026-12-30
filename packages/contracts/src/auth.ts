@@ -1,3 +1,13 @@
+export const supportedLanguages = [
+  "en",
+  "ru",
+  "es",
+  "pt-br",
+  "zh-cn",
+  "ja",
+  "ar",
+] as const;
+export type UserLanguage = (typeof supportedLanguages)[number];
 import { oidcSettingsJsonSchema } from "./provider-schema.ts";
 export const text = { type: "string", minLength: 1, maxLength: 200 } as const;
 export const email = {
@@ -38,7 +48,7 @@ export const authBodies = {
     currentPassword: { type: "string", minLength: 1, maxLength: 128 },
     newPassword: password,
   }),
-  profile: object({ locale: { type: "string", enum: ["en", "ru"] } }),
+  profile: object({ locale: { type: "string", enum: supportedLanguages } }),
   createUser: object(
     {
       email,
@@ -78,7 +88,7 @@ export interface UserView {
   id: string;
   email: string;
   name: string;
-  locale: "en" | "ru";
+  locale: UserLanguage;
   systemAdmin: boolean;
   role: "org_admin" | "member";
   organizationId: string;

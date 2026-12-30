@@ -1,3 +1,5 @@
+import type { Language } from "@runoza/ui/language";
+import { translate, localize } from "@runoza/ui/language";
 import { modelHelp } from "./model-help.ts";
 import { FieldHelp } from "@runoza/ui";
 import { useEffect, useRef, useState } from "react";
@@ -24,7 +26,7 @@ import type { IdentityClient } from "@runoza/api-client";
 import type { DesktopBrowser, DesktopBrowserState } from "@runoza/platform";
 import { useBypassMap } from "./data-client.tsx";
 
-const copy = {
+const copy = localize({
   ru: {
     title: "Браузер",
     settingFailed: "Не удалось изменить настройку CAPTCHA для вкладки.",
@@ -73,7 +75,7 @@ const copy = {
     invalid: "Enter an HTTP or HTTPS address.",
     failed: "Could not load the page.",
   },
-};
+});
 
 export function BrowserPanel({
   bridge,
@@ -86,7 +88,7 @@ export function BrowserPanel({
 }: {
   bridge: DesktopBrowser;
   conversationId: string;
-  locale: "ru" | "en";
+  locale: Language;
   onClose: () => void;
   onGrant: (grant: string | null) => void;
   enableAgent: boolean;
@@ -444,7 +446,10 @@ export function BrowserPanel({
             help={
               locale === "ru"
                 ? "Введите адрес HTTP или HTTPS без логина и пароля и нажмите Enter. По умолчанию используется HTTPS. Для доступа агента к странице нужен «Код» и новый запрос вне режима плана."
-                : "Enter an HTTP or HTTPS address without credentials and press Enter. HTTPS is the default. Agent access requires Code and a new request outside Plan mode."
+                : translate(
+                    locale,
+                    "Enter an HTTP or HTTPS address without credentials and press Enter. HTTPS is the default. Agent access requires Code and a new request outside Plan mode.",
+                  )
             }
           />
           <Button
@@ -472,15 +477,24 @@ export function BrowserPanel({
                 !bridge.setCaptcha
                   ? locale === "ru"
                     ? "Обновите приложение для настройки вкладки."
-                    : "Update the app to change this tab setting."
+                    : translate(
+                        locale,
+                        "Update the app to change this tab setting.",
+                      )
                   : undefined
               }
             >
-              {locale === "ru" ? "Обход CAPTCHA" : "CAPTCHA bypass"}
+              {locale === "ru"
+                ? "Обход CAPTCHA"
+                : translate(locale, "CAPTCHA bypass")}
             </Switch>
             <FieldHelp
-              label={locale === "ru" ? "Обход CAPTCHA" : "CAPTCHA bypass"}
-              help={modelHelp("captchaTab", locale === "ru")}
+              label={
+                locale === "ru"
+                  ? "Обход CAPTCHA"
+                  : translate(locale, "CAPTCHA bypass")
+              }
+              help={modelHelp("captchaTab", locale)}
             />
           </Flex>
         )}

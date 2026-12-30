@@ -1,3 +1,5 @@
+import type { Language } from "@runoza/ui/language";
+import { translate } from "@runoza/ui/language";
 import { extensionHelp } from "./extension-help.ts";
 import { FieldHelp, FieldLabel } from "@runoza/ui";
 import { ExtensionDetails } from "./ExtensionDetails.tsx";
@@ -28,13 +30,13 @@ export function ExtensionsCatalog({
   projects = [],
 }: {
   api: IdentityClient;
-  locale: "ru" | "en";
+  locale: Language;
   admin?: boolean;
   projects?: ProjectView[];
 }) {
   const h = extensionHelp(locale);
   const ru = locale === "ru",
-    s = (a: string, b: string) => (ru ? a : b);
+    s = (a: string, b: string) => (ru ? a : translate(locale, b));
   const [tab, setTab] = useState("catalog"),
     [query, setQuery] = useState(""),
     [busy, setBusy] = useState<string | null>(null),

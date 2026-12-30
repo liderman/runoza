@@ -1,3 +1,5 @@
+import { translate } from "@runoza/ui/language";
+import { languageFor, LanguagePicker } from "@runoza/ui";
 import { SkillLibrary } from "./SkillLibrary.tsx";
 import { McpNetworkSettings } from "./McpNetworkSettings.tsx";
 import {
@@ -131,15 +133,13 @@ function RunozaAppContent({
       void router.navigate({ to: path, replace });
   };
   const [locale, setLocale] = useState<Locale>(
-    (
-      platform.readPreference("locale") ?? platform.preferredLanguage
-    ).startsWith("ru")
-      ? "ru"
-      : "en",
+    languageFor(
+      platform.readPreference("locale") ?? platform.preferredLanguage,
+    ),
   );
   function applyLocale(value: Locale) {
     // Gravity components with built-in labels read global language while rendering.
-    configure({ lang: value });
+    configure({ lang: value, fallbackLang: "en" });
     setLocale(value);
   }
   const [theme, setTheme] = useState<"light" | "dark">(
@@ -425,7 +425,7 @@ function RunozaAppContent({
         (session.user.systemAdmin || session.user.role === "org_admin"),
     );
   useEffect(() => {
-    configure({ lang: locale });
+    configure({ lang: locale, fallbackLang: "en" });
     platform.writePreference("locale", locale);
     platform.setLanguage(locale);
   }, [locale]);
@@ -566,21 +566,7 @@ function RunozaAppContent({
             </div>
           </div>
           <Flex gap="spacing-2" alignItems="center" wrap="wrap">
-            <Button
-              onClick={() =>
-                void run(async () => {
-                  const value = locale === "en" ? "ru" : "en";
-                  if (session)
-                    await api.request("/auth/profile", "PATCH", {
-                      locale: value,
-                    });
-                  applyLocale(value);
-                })
-              }
-            >
-              EN / RU
-            </Button>
-            <FieldHelp label="English / Русский" help={u("languageHelp")} />
+            <LanguagePicker locale={locale} onChange={applyLocale} />
             <Button
               onClick={() => setTheme(theme === "light" ? "dark" : "light")}
             >
@@ -786,16 +772,23 @@ function RunozaAppContent({
                 {
                   id: "profile",
                   title:
-                    locale === "ru" ? "Профиль и данные" : "Profile and data",
+                    locale === "ru"
+                      ? "Профиль и данные"
+                      : translate(locale, "Profile and data"),
                 },
                 {
                   id: "security",
-                  title: locale === "ru" ? "Безопасность" : "Security",
+                  title:
+                    locale === "ru"
+                      ? "Безопасность"
+                      : translate(locale, "Security"),
                 },
                 {
                   id: "permissions",
                   title:
-                    locale === "ru" ? "Разрешения агента" : "Agent permissions",
+                    locale === "ru"
+                      ? "Разрешения агента"
+                      : translate(locale, "Agent permissions"),
                 },
                 ...(window.runozaDesktop?.computer?.permissions
                   ? [
@@ -804,7 +797,7 @@ function RunozaAppContent({
                         title:
                           locale === "ru"
                             ? "Управление компьютером"
-                            : "Computer use",
+                            : translate(locale, "Computer use"),
                       },
                     ]
                   : []),
@@ -812,7 +805,9 @@ function RunozaAppContent({
                 {
                   id: "devices",
                   title:
-                    locale === "ru" ? "Desktop-устройства" : "Desktop devices",
+                    locale === "ru"
+                      ? "Desktop-устройства"
+                      : translate(locale, "Desktop devices"),
                 },
               ]}
               value={settingsSection}
@@ -957,7 +952,7 @@ function RunozaAppContent({
                         title:
                           locale === "ru"
                             ? "Скиллы и наборы"
-                            : "Skills and sets",
+                            : translate(locale, "Skills and sets"),
                       },
                       { id: "sso", title: t("oidc") },
                       {
@@ -965,15 +960,21 @@ function RunozaAppContent({
                         title:
                           locale === "ru"
                             ? "Разрешения агента"
-                            : "Agent permissions",
+                            : translate(locale, "Agent permissions"),
                       },
                       {
                         id: "browser",
-                        title: locale === "ru" ? "Браузер" : "Browser",
+                        title:
+                          locale === "ru"
+                            ? "Браузер"
+                            : translate(locale, "Browser"),
                       },
                       {
                         id: "search",
-                        title: locale === "ru" ? "Веб-поиск" : "Web search",
+                        title:
+                          locale === "ru"
+                            ? "Веб-поиск"
+                            : translate(locale, "Web search"),
                       },
                       {
                         id: "mcp-network",
@@ -981,7 +982,10 @@ function RunozaAppContent({
                       },
                       {
                         id: "assistant",
-                        title: locale === "ru" ? "Ассистент" : "Assistant",
+                        title:
+                          locale === "ru"
+                            ? "Ассистент"
+                            : translate(locale, "Assistant"),
                       },
                     ]
                   : []),
@@ -1130,7 +1134,10 @@ function RunozaAppContent({
                   description={
                     locale === "ru"
                       ? "Собственные права изменить нельзя. Управлять другими системными администраторами может только администратор системы. Изменение доступа завершит сессии пользователя."
-                      : "You cannot edit your own access. Only a system administrator can manage other system administrators. Changing access ends the user’s sessions."
+                      : translate(
+                          locale,
+                          "You cannot edit your own access. Only a system administrator can manage other system administrators. Changing access ends the user’s sessions.",
+                        )
                   }
                 >
                   {users.map((user) => (
@@ -1162,7 +1169,7 @@ function RunozaAppContent({
                       >
                         {locale === "ru"
                           ? "Управлять доступом"
-                          : "Manage access"}
+                          : translate(locale, "Manage access")}
                       </Button>
                     </div>
                   ))}
@@ -1286,7 +1293,12 @@ function RunozaAppContent({
           error: capabilities.isError,
         }}
       >
-        <Provider theme={theme} lang={locale}>
+        <Provider
+          theme={theme}
+          lang={locale}
+          direction={locale === "ar" ? "rtl" : "ltr"}
+          fallbackLang="en"
+        >
           <FormLocaleContext.Provider value={locale}>
             {!session && window.runozaDesktop?.platform === "darwin" && (
               <div className="desktop-titlebar">Runóza</div>
@@ -1321,9 +1333,8 @@ function RunozaAppContent({
                 theme={theme}
                 busy={busy}
                 onTheme={() => setTheme(theme === "light" ? "dark" : "light")}
-                onLanguage={() =>
+                onLanguage={(value) =>
                   void run(async () => {
-                    const value = locale === "en" ? "ru" : "en";
                     await api.request("/auth/profile", "PATCH", {
                       locale: value,
                     });

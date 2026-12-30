@@ -83,6 +83,6 @@ Matching email addresses do not automatically merge accounts. If prompted to lin
 - **Security** asks for the current local password and a new one. Sign in again after changing it. Your paired computers can still reconnect. For SSO-only accounts, change your password at the identity provider.
 - In **Active sessions**, you can see your 100 most recent active sign-ins. Select **Revoke** beside a sign-in to end it immediately. Revoking **This session** signs you out. To disconnect a computer entirely, revoke access under [Desktop devices](guide:desktop/).
 - Under **Agent permissions**, review [trusted workspaces and saved rules](guide:permissions/) for your own runs.
-- Switch between English and Russian and light and dark themes at the bottom of the sidebar. After sign-in your profile stores the language and your device stores the theme.
+- Select one of seven languages and a light or dark theme at the bottom of the sidebar. After sign-in your profile stores the language and your device stores the theme.
 
 [Technical reference on GitHub](https://github.com/liderman/runoza/blob/main/docs/identity.md)

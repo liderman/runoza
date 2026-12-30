@@ -21,7 +21,7 @@ Follow [local setup](CONTRIBUTING.md#run-the-local-server) for `work/dev/.env`, 
 
 Use strict TypeScript, two spaces, double quotes, and semicolons. Use PascalCase components and camelCase functions and variables. Run `npm run format` for Prettier.
 
-Follow the [Gravity UI guide](.agents/skills/gravity-ui/SKILL.md) and [design plan](docs/design/visual-refresh-plan.md). Verify installed versions. Prefer documented components and semantic tokens. Add English and Russian strings together. Display **Runóza**, retain `runoza` identifiers, and use `assets/branding/`. Default to dark and respect saved preferences.
+Follow the [Gravity UI guide](.agents/skills/gravity-ui/SKILL.md) and [design plan](docs/design/visual-refresh-plan.md). Verify installed versions. Prefer documented components and semantic tokens. Update all supported UI languages together, including native dialogs. Check the Arabic layout in RTL. Display **Runóza**, retain `runoza` identifiers, and use `assets/branding/`. Default to dark and respect saved preferences.
 
 ## Documentation
 

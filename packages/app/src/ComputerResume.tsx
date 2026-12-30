@@ -1,3 +1,5 @@
+import type { Language } from "@runoza/ui/language";
+import { translate } from "@runoza/ui/language";
 import { Button, Flex, Text } from "@gravity-ui/uikit";
 import type { DesktopBridge } from "@runoza/platform";
 import { useEffect, useState } from "react";
@@ -6,7 +8,7 @@ type Props = {
   bridge: NonNullable<DesktopBridge["computer"]>;
   id: string;
   run: string;
-  locale: "ru" | "en";
+  locale: Language;
   disabled: boolean;
   resume: () => Promise<false | undefined>;
 };
@@ -57,10 +59,16 @@ export function ComputerResume({
         {granted
           ? ru
             ? "Запись экрана разрешена. При продолжении агент заново запросит доступ к окну."
-            : "Screen Recording is allowed. The agent will ask to share the window again when you continue."
+            : translate(
+                locale,
+                "Screen Recording is allowed. The agent will ask to share the window again when you continue.",
+              )
           : ru
             ? "Разрешите запись экрана для Runóza. Если macOS предложит перезапуск, подтвердите его."
-            : "Allow Screen Recording for Runóza. Restart if prompted by macOS."}
+            : translate(
+                locale,
+                "Allow Screen Recording for Runóza. Restart if prompted by macOS.",
+              )}
       </Text>
       <Button
         view="outlined-action"
@@ -72,10 +80,10 @@ export function ComputerResume({
         {granted
           ? ru
             ? "Продолжить"
-            : "Continue"
+            : translate(locale, "Continue")
           : ru
             ? "Открыть настройки"
-            : "Open Settings"}
+            : translate(locale, "Open Settings")}
       </Button>
       <Button
         view="flat-secondary"
@@ -83,7 +91,7 @@ export function ComputerResume({
         disabled={pending}
         onClick={dismiss}
       >
-        {ru ? "Скрыть" : "Dismiss"}
+        {ru ? "Скрыть" : translate(locale, "Dismiss")}
       </Button>
     </Flex>
   );

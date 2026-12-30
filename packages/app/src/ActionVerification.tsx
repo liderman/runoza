@@ -1,3 +1,5 @@
+import type { Language } from "@runoza/ui/language";
+import { translate, localizedPair } from "@runoza/ui/language";
 import { Text } from "@gravity-ui/uikit";
 import { actionVerification, type CodeAction } from "@runoza/contracts";
 
@@ -6,7 +8,7 @@ export function ActionVerification({
   locale,
 }: {
   action: CodeAction;
-  locale: "ru" | "en";
+  locale: Language;
 }) {
   const result = actionVerification(action);
   if (!result) return null;
@@ -29,9 +31,9 @@ export function ActionVerification({
       }
       className="run-verification"
     >
-      {labels[result.outcome][locale === "ru" ? 0 : 1]} · {result.label}
+      {localizedPair(locale, labels[result.outcome])} · {result.label}
       {result.exitCode !== null
-        ? ` · ${locale === "ru" ? "код" : "exit"} ${result.exitCode}`
+        ? ` · ${locale === "ru" ? "код" : translate(locale, "exit")} ${result.exitCode}`
         : ""}
     </Text>
   );

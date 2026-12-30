@@ -79,7 +79,7 @@ export interface Identity {
   id: string;
   email: string;
   name: string;
-  locale: "en" | "ru";
+  locale: "en" | "ru" | "es" | "pt-br" | "zh-cn" | "ja" | "ar";
   system_admin: boolean;
   role: "org_admin" | "member";
   organization_id: string;

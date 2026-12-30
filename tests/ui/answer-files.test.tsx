@@ -41,7 +41,7 @@ test("real markdown uses the newest saved PNG for preview and download, without 
         " [Notes](runoza-files/notes.txt) [Source](#source-1)\n\n`![Raw](map.png)`",
       message,
       location,
-      ru: false,
+      locale: "en",
       onCitation: vi.fn(),
     },
   };
@@ -51,7 +51,7 @@ test("real markdown uses the newest saved PNG for preview and download, without 
       <AnswerFiles
         message={message}
         location={location}
-        ru={false}
+        locale="en"
         latest={new Map([["map.png", "answer"]])}
       />
     </ThemeProvider>,
@@ -92,7 +92,7 @@ test("An inline image never hides other generated images", async () => {
       <AnswerFiles
         message={more}
         location={location}
-        ru={false}
+        locale="en"
         latest={new Map()}
       />
     </ThemeProvider>,
@@ -150,7 +150,7 @@ test("inline previews enlarge without downloading and can be saved and closed", 
             text: message.content,
             location,
             message,
-            ru: true,
+            locale: "ru",
             onCitation: vi.fn(),
           },
         }}
@@ -194,7 +194,7 @@ test("HTML links use the embedded browser and offer external viewing and downloa
               text: htmlMessage.content,
               location,
               message: htmlMessage,
-              ru: false,
+              locale: "en",
               onCitation: vi.fn(),
             },
           }}
@@ -239,7 +239,7 @@ test("web opens HTML in a sandbox in a separate tab", async () => {
           location={location}
           message={htmlMessage}
           latest={new Map()}
-          ru={false}
+          locale="en"
         />
       </ThemeProvider>,
     );
@@ -261,7 +261,7 @@ test("answer Markdown preserves formatting without author-supplied HTML or style
       text: '**Formatted**\n\n[Notes](notes.txt){style="color:red"}\n\n<span style="color:red">raw</span>\n\n![External](https://example.test/map.png)',
       message,
       location,
-      ru: false,
+      locale: "en",
       onCitation: vi.fn(),
     },
   };

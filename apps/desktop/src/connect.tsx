@@ -1,3 +1,5 @@
+import { translate } from "@runoza/ui";
+import { languageFor, LanguagePicker } from "@runoza/ui";
 import type {} from "@runoza/platform";
 import React, { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
@@ -28,8 +30,18 @@ function Connect() {
     [dark, setDark] = useState(
       localStorage.getItem("connect-theme") !== "light",
     ),
-    [ru, setRu] = useState(true);
-  const s = (a: string, b: string) => (ru ? a : b);
+    [locale, setLocale] = useState(() =>
+      languageFor(
+        localStorage.getItem("connect-language") ?? navigator.language,
+      ),
+    );
+  const ru = locale === "ru";
+  useEffect(() => {
+    document.documentElement.lang = locale;
+    document.documentElement.dir = locale === "ar" ? "rtl" : "ltr";
+    localStorage.setItem("connect-language", locale);
+  }, [locale]);
+  const s = (a: string, b: string) => (ru ? a : translate(locale, b));
   useEffect(() => {
     void window.runozaDesktop?.status().then((x) => setUrl(x.server));
     const timer = setInterval(
@@ -40,8 +52,13 @@ function Connect() {
     return () => clearInterval(timer);
   }, []);
   return (
-    <Provider theme={dark ? "dark" : "light"} lang={ru ? "ru" : "en"}>
-      <FormLocaleContext.Provider value={ru ? "ru" : "en"}>
+    <Provider
+      theme={dark ? "dark" : "light"}
+      lang={locale}
+      fallbackLang="en"
+      direction={locale === "ar" ? "rtl" : "ltr"}
+    >
+      <FormLocaleContext.Provider value={locale}>
         {window.runozaDesktop?.platform === "darwin" && (
           <div className="desktop-titlebar">Runóza</div>
         )}
@@ -49,9 +66,7 @@ function Connect() {
           <Flex justifyContent="space-between" wrap="wrap" gap="spacing-2">
             <BrandLogo />
             <Flex gap="spacing-2" alignItems="center" wrap="wrap">
-              <Button view="flat" onClick={() => setRu(!ru)}>
-                EN / RU
-              </Button>
+              <LanguagePicker locale={locale} onChange={setLocale} />
               <Button
                 view="flat"
                 onClick={() => (

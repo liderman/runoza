@@ -1,3 +1,4 @@
+import { translate } from "@runoza/ui/language";
 import { FormLocaleContext } from "@runoza/ui";
 import { useContext, type ReactNode } from "react";
 import { Box, Flex, Menu, MenuItem } from "@gravity-ui/uikit";
@@ -21,7 +22,11 @@ export function SettingsLayout({
     >
       <Flex
         as="nav"
-        aria-label={locale === "ru" ? "Разделы настроек" : "Settings sections"}
+        aria-label={
+          locale === "ru"
+            ? "Разделы настроек"
+            : translate(locale, "Settings sections")
+        }
         direction={{ xs: "row", m: "column" }}
         wrap="wrap"
         gap="spacing-2"
@@ -32,7 +37,9 @@ export function SettingsLayout({
           inline
           size="m"
           aria-label={
-            locale === "ru" ? "Разделы настроек" : "Settings sections"
+            locale === "ru"
+              ? "Разделы настроек"
+              : translate(locale, "Settings sections")
           }
         >
           {sections.map((s) => (

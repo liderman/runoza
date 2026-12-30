@@ -124,7 +124,7 @@ test("Explicit editing reveals mask and input count, reset restores the catalog"
           reasoning: null,
           reasoningSource: "unknown",
         }}
-        ru={false}
+        locale="en"
         value={value}
         onChange={set}
       />
@@ -164,7 +164,7 @@ for (const ru of [true, false])
               reasoning: null,
               reasoningSource: "unknown",
             }}
-            ru={ru}
+            locale={ru ? "ru" : "en"}
             value={value}
             onChange={(v) => {
               changed(v);

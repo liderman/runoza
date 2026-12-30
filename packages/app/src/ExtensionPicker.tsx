@@ -1,3 +1,5 @@
+import type { Language } from "@runoza/ui/language";
+import { translate } from "@runoza/ui/language";
 import { extensionHelp } from "./extension-help.ts";
 import { FieldHelp } from "@runoza/ui";
 import {
@@ -31,7 +33,7 @@ export function ExtensionPicker({
   onTry,
 }: {
   api: IdentityClient;
-  locale: "ru" | "en";
+  locale: Language;
   projectId: string;
   conversationId: string | null;
   disabled?: boolean;
@@ -41,7 +43,7 @@ export function ExtensionPicker({
 }) {
   const h = extensionHelp(locale);
   const ru = locale === "ru",
-    s = (a: string, b: string) => (ru ? a : b);
+    s = (a: string, b: string) => (ru ? a : translate(locale, b));
   const [standaloneOpen, setStandaloneOpen] = useState(false),
     [error, setError] = useState(""),
     [pending, setPending] = useState<string | null>(null);

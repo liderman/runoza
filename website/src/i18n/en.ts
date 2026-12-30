@@ -1,6 +1,7 @@
 export default {
   name: "English",
   prefix: "/",
+  openSource: "Open source",
   features: "Features",
   docs: "Documentation",
   releases: "Releases",
@@ -70,53 +71,47 @@ export default {
     done: "Copied",
     select: "Copy selection",
   },
-  guideTitle: "Setup assistant",
-  choose: "Where would you like to start?",
-  paths: {
-    server: {
-      title: "Host a server",
-      text: "Start locally with Docker Compose. Before inviting colleagues, configure HTTPS and set PUBLIC_ORIGIN to your server’s public URL.",
-      label: "Docker Compose commands",
-    },
-    desktop: {
-      title: "Connect to an existing server",
-      text: "Open the server address in your browser. To work with local folders, download the desktop app matching your server release and pair it through your browser.",
-      label: "Choose a desktop build",
-    },
-    models: {
-      title: "Connect a model",
-      text: "An administrator adds an OpenAI-compatible API endpoint or connects OpenRouter. Enable a model with text output in the catalog and allow it to appear in the chat picker.",
-      label: "Configure a provider",
-    },
-  },
-  tips: {
-    server: "Docker Compose starts the server",
-    desktop: "You’ll need your server URL",
+  agentInstall: {
+    copy: "Copy install prompt",
+    copied: "Prompt copied",
+    caption: "Let your AI agent install Runóza",
+    preview: "Preview prompt",
+    title: "Install with an AI agent",
+    instructions:
+      "Paste this prompt into a chat with an agent that has terminal access. It will ask where to install Runóza and verify the setup.",
+    manual: "Text selected. Copy it manually.",
+    label: "Latest stable release",
+    pause: "Pause the ray animation",
+    play: "Resume the ray animation",
+    prompt: [
+      "Install and configure Runóza. Find the latest stable release in the official repository {repo} and tell me which version you chose.",
+      "Read the current documentation at {guide} and the requirements and instructions for the chosen release. If the site and release disagree, follow the instructions for that version.",
+      "Ask where I want to deploy the app. Check the environment, available resources and any existing installation. If Runóza is already installed, propose a safe upgrade plan with a backup and wait for my confirmation.",
+      "Follow the official installation instructions and verify the integrity of the downloaded files. Store secrets securely and keep them out of chat and logs.",
+      "Help me configure access, create an administrator, connect my chosen models and set up the features I need. Ask for my preferences when there is a choice. I will enter credentials myself. Ask before exposing the app publicly or making paid requests.",
+      "Verify that the system works. Report the installed version, application URL, check results and instructions for ongoing maintenance.",
+    ],
   },
   gallery: "Runóza interface",
   zoom: "Enlarge",
   screens: {
     chat: {
       title: "Conversations",
-      hint: "One history across web and desktop",
       caption:
         "Planning a private beta with a local model. The same conversation is available in the desktop app.",
     },
     models: {
       title: "Models",
-      hint: "Only enabled models appear in chat",
       caption:
         "Search the catalog by name, ID or connection. This example includes a local model server and OpenRouter.",
     },
     review: {
       title: "Auto-approval",
-      hint: "Assign up to two reviewers",
       caption:
         "Two local models are configured to review actions. They share a call budget per run. Timeout and output token limits apply to each attempt.",
     },
     browser: {
       title: "Browser",
-      hint: "A dedicated model for CAPTCHA checks",
       caption:
         "Browser settings show a dedicated CAPTCHA model. If the check requires a person, they can take over in the same tab.",
     },
@@ -175,6 +170,10 @@ export default {
     extensions: {
       title: "MCP tools",
       text: "Connect a remote HTTP service or a local stdio process. Configure credentials, select tools and respond to questions in chat. Administrators control access to internal addresses.",
+    },
+    transcription: {
+      title: "Transcribe audio files",
+      text: "Ask the agent to transcribe a recording in your workspace. It uses the speech recognition provider configured for dictation.",
     },
     dictation: {
       title: "Message dictation",
@@ -278,7 +277,7 @@ export default {
     },
     accounts: {
       title: "Personal account",
-      text: "Choose English or Russian and a light or dark theme. Manage passwords, SSO, sessions and paired devices. Export conversations and file metadata as NDJSON.",
+      text: "Choose your language and a light or dark theme. Manage passwords, SSO, sessions and paired devices. Export conversations and file metadata as NDJSON.",
     },
     administration: {
       title: "Organization controls",

@@ -1,3 +1,4 @@
+import { localizedPair, localize } from "@runoza/ui/language";
 import type { Locale } from "./locales.ts";
 import type { TrustCapability } from "@runoza/contracts";
 
@@ -115,7 +116,7 @@ const ru: Record<keyof typeof en, string> = {
     "Нужна для снимков и распознавания текста. Для чтения структуры окна можно оставить выключенной. Перед включением визуального доступа проверьте, нет ли в окнах личных данных.",
 };
 
-export const accessHelp = { en, ru };
+export const accessHelp = localize({ en, ru });
 
 const featureHints: Record<string, [string, string]> = {
   chat: [
@@ -148,10 +149,10 @@ const featureHints: Record<string, [string, string]> = {
   ],
 };
 export function featureHelp(key: string, locale: Locale) {
-  return featureHints[key]?.[locale === "ru" ? 0 : 1];
+  return localizedPair(locale, featureHints[key]);
 }
 
-export const trustHelp: Record<TrustCapability, Record<Locale, string>> = {
+export const trustHelp: Record<TrustCapability, Record<"en" | "ru", string>> = {
   read: {
     ru: "Разрешает агенту без отдельного вопроса искать и читать обычные файлы в этой области. Их содержимое может попасть к модели. Запись выдаётся отдельно.",
     en: "Lets the agent find and read ordinary files in this workspace without asking each time. The model may receive their contents. Writing takes separate permission.",

@@ -1,3 +1,5 @@
+import type { Language } from "@runoza/ui/language";
+import { translate } from "@runoza/ui/language";
 import type { IdentityClient } from "@runoza/api-client";
 import { GenerationActivity } from "./GenerationActivity.tsx";
 import {
@@ -22,11 +24,11 @@ export function ConversationInfo({
   api?: IdentityClient;
   snapshot: ChatSnapshot | null;
   selectedModel?: ModelChoice;
-  locale: "en" | "ru";
+  locale: Language;
   onClose: () => void;
 }) {
   const ru = locale === "ru",
-    s = (a: string, b: string) => (ru ? a : b),
+    s = (a: string, b: string) => (ru ? a : translate(locale, b)),
     runs = snapshot?.runs ?? [],
     known = runs.filter((r) => r.usage && r.usage.reported !== false),
     last = runs.at(-1),

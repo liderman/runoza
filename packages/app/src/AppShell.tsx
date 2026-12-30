@@ -1,3 +1,6 @@
+import type { Language } from "@runoza/ui/language";
+import { translate } from "@runoza/ui/language";
+import { LanguagePicker } from "@runoza/ui";
 import { FieldHelp } from "@runoza/ui";
 import { HistoryControls } from "./HistoryControls.tsx";
 import { brandMark } from "./BrandLogo.tsx";
@@ -80,11 +83,11 @@ export function AppShell({
   onOpenProject: (id: string) => void;
   page: AppPage;
   onNavigate: (page: AppPage) => void;
-  locale: "en" | "ru";
+  locale: Language;
   email: string;
   admin: boolean;
   systemAdmin: boolean;
-  onLanguage: () => void;
+  onLanguage: (value: Language) => void;
   onTheme: () => void;
   onLogout: () => void;
   theme: "light" | "dark";
@@ -110,13 +113,13 @@ export function AppShell({
   const pages = [
     {
       id: "schedules" as const,
-      title: locale === "ru" ? "Задания" : "Tasks",
+      title: locale === "ru" ? "Задания" : translate(locale, "Tasks"),
       icon: Clock,
     },
     { id: "chat" as const, title: ct("chat"), icon: Comments },
     {
       id: "extensions" as const,
-      title: locale === "ru" ? "Расширения" : "Extensions",
+      title: locale === "ru" ? "Расширения" : translate(locale, "Extensions"),
       icon: Cpu,
     },
     { id: "resources" as const, title: rt("resources"), icon: Folder },
@@ -125,7 +128,7 @@ export function AppShell({
           { id: "providers" as const, title: ct("providers"), icon: Cpu },
           {
             id: "models" as const,
-            title: locale === "ru" ? "Модели" : "Models",
+            title: locale === "ru" ? "Модели" : translate(locale, "Models"),
             icon: Cpu,
           },
         ]
@@ -151,16 +154,20 @@ export function AppShell({
     {
       id: "recent",
       project: undefined,
-      title: ru ? "Недавние диалоги" : "Recent chats",
+      title: ru ? "Недавние диалоги" : translate(locale, "Recent chats"),
       icon: Comments,
     },
   ];
   const activityLabel = (state: string) =>
     ({
-      queued: ru ? "В очереди" : "Queued",
-      waiting_input: ru ? "Нужен ваш ответ" : "Needs your input",
-      waiting_approval: ru ? "Ждёт разрешения" : "Awaiting approval",
-    })[state] ?? (ru ? "Выполняется" : "Working");
+      queued: ru ? "В очереди" : translate(locale, "Queued"),
+      waiting_input: ru
+        ? "Нужен ваш ответ"
+        : translate(locale, "Needs your input"),
+      waiting_approval: ru
+        ? "Ждёт разрешения"
+        : translate(locale, "Awaiting approval"),
+    })[state] ?? (ru ? "Выполняется" : translate(locale, "Working"));
   const activity = (c: Conversation) =>
     c.active_state ? (
       <Tooltip content={activityLabel(c.active_state)}>
@@ -176,7 +183,7 @@ export function AppShell({
   const recent = [...chats].sort(
     (a, b) => Date.parse(b.updated_at) - Date.parse(a.updated_at),
   );
-  const newLabel = ru ? "Новая беседа" : "New chat";
+  const newLabel = ru ? "Новая беседа" : translate(locale, "New chat");
   const items: NavigationItem[] = groups.flatMap(({ id, project }) => {
     const matchesGroup = recent.filter((c) =>
       project
@@ -212,10 +219,10 @@ export function AppShell({
             {showAll[id]
               ? ru
                 ? "Свернуть список"
-                : "Show less"
+                : translate(locale, "Show less")
               : ru
                 ? "Показать все"
-                : "Show all"}
+                : translate(locale, "Show all")}
           </Text>
         ),
         onItemClick: () => setShowAll((v) => ({ ...v, [id]: !v[id] })),
@@ -319,21 +326,21 @@ export function AppShell({
     },
     {
       id: "projects",
-      title: ru ? "Проекты" : "Projects",
+      title: ru ? "Проекты" : translate(locale, "Projects"),
       icon: Folder,
       onItemClick: () => onOpenProject(""),
     },
   ];
   primary.push({
     id: "extensions",
-    title: ru ? "Расширения" : "Extensions",
+    title: ru ? "Расширения" : translate(locale, "Extensions"),
     icon: Cpu,
     current: page === "extensions",
     onItemClick: () => onNavigate("extensions"),
   });
   primary.push({
     id: "schedules",
-    title: ru ? "Задания" : "Tasks",
+    title: ru ? "Задания" : translate(locale, "Tasks"),
     icon: Clock,
     rightAdornment:
       unreadTasks > 0 ? (
@@ -343,7 +350,8 @@ export function AppShell({
       ) : undefined,
     tooltipText:
       unreadTasks > 0
-        ? (ru ? "Новые результаты: " : "New results: ") + unreadTasks
+        ? (ru ? "Новые результаты: " : translate(locale, "New results: ")) +
+          unreadTasks
         : undefined,
     current: page === "schedules",
     onItemClick: () => onNavigate("schedules"),
@@ -353,16 +361,23 @@ export function AppShell({
       <TextInput
         value={query}
         onUpdate={setQuery}
-        placeholder={ru ? "Поиск в списке…" : "Search this list…"}
-        controlProps={{ "aria-label": ru ? "Поиск бесед" : "Search chats" }}
+        placeholder={
+          ru ? "Поиск в списке…" : translate(locale, "Search this list…")
+        }
+        controlProps={{
+          "aria-label": ru ? "Поиск бесед" : translate(locale, "Search chats"),
+        }}
         hasClear
       />
       <FieldHelp
-        label={ru ? "Поиск бесед" : "Search chats"}
+        label={ru ? "Поиск бесед" : translate(locale, "Search chats")}
         help={
           ru
             ? "Введите часть названия беседы или проекта. Поиск проверяет заголовки в этом списке. Очистите поле, чтобы вернуть все беседы."
-            : "Enter part of a chat or project name. Search matches titles in this list. Clear it to show all chats again."
+            : translate(
+                locale,
+                "Enter part of a chat or project name. Search matches titles in this list. Clear it to show all chats again.",
+              )
         }
       />
     </Flex>
@@ -425,17 +440,12 @@ export function AppShell({
         wrap="nowrap"
         alignItems="center"
       >
-        <Tooltip content="English / Русский">
-          <Button
-            view="flat"
-            aria-label="English / Русский"
-            onClick={onLanguage}
-            disabled={busy}
-          >
-            {locale.toUpperCase()}
-          </Button>
-        </Tooltip>
-
+        <LanguagePicker
+          compact
+          locale={locale}
+          onChange={onLanguage}
+          disabled={busy}
+        />
         <Tooltip content={t("theme")}>
           <Button view="flat" aria-label={t("theme")} onClick={onTheme}>
             <Icon data={theme === "light" ? Moon : Sun} />
@@ -480,7 +490,10 @@ export function AppShell({
                   {page === "models"
                     ? ru
                       ? "Доступность моделей и параметры рассуждений."
-                      : "Model availability and reasoning settings."
+                      : translate(
+                          locale,
+                          "Model availability and reasoning settings.",
+                        )
                     : u(
                         page === "resources"
                           ? "projectsHint"
@@ -532,7 +545,9 @@ export function AppShell({
               iconSize: 32,
               textSize: 20,
               href: "/",
-              "aria-label": ru ? "Runóza · Главная" : "Runóza · Home",
+              "aria-label": ru
+                ? "Runóza · Главная"
+                : translate(locale, "Runóza · Home"),
               onClick: (event) => {
                 event.preventDefault();
                 onNavigate("chat");
@@ -552,7 +567,9 @@ export function AppShell({
                   {query && !items.length && (
                     <Box padding="spacing-3">
                       <Text color="secondary">
-                        {ru ? "Ничего не найдено" : "No matches"}
+                        {ru
+                          ? "Ничего не найдено"
+                          : translate(locale, "No matches")}
                       </Text>
                     </Box>
                   )}

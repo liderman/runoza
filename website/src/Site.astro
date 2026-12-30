@@ -44,7 +44,7 @@ const visible = features
 ---
 
 <!doctype html>
-<html lang={lang}>
+<html lang={lang} dir={lang === "ar" ? "rtl" : "ltr"}>
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -96,13 +96,14 @@ const visible = features
         <details class="lang">
           <summary aria-label={t.language}>
             <Earth size={18} />
-            {lang.toUpperCase()}
+            {lang.slice(0, 2).toUpperCase()}
             <ChevronDown size={14} />
           </summary>
           <div>
             {languages.map((code) => (
               <a
                 lang={code}
+                dir="auto"
                 hreflang={code}
                 href={locales[code].prefix + page}
                 aria-current={lang === code ? "true" : undefined}
@@ -142,7 +143,8 @@ const visible = features
       <section class="wrap hero">
         <div class="intro">
           <a class="eyebrow" href={repo + "/blob/main/LICENSE"}>
-            <span></span>Open source <i>/</i> Apache 2.0
+            <span></span>
+            {t.openSource} <i>/</i> Apache 2.0
           </a>
           {catalog ? (
             <h1>{t.headline}</h1>

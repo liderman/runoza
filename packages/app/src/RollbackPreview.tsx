@@ -1,3 +1,5 @@
+import type { Language } from "@runoza/ui/language";
+import { translate } from "@runoza/ui/language";
 import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Alert, Button, Flex, Text } from "@gravity-ui/uikit";
@@ -13,11 +15,11 @@ export function RollbackPreview({
 }: {
   api: IdentityClient;
   runId: string;
-  locale: "ru" | "en";
+  locale: Language;
   onSelect: (id: string) => void;
 }) {
   const ru = locale === "ru",
-    s = (r: string, e: string) => (ru ? r : e);
+    s = (r: string, e: string) => (ru ? r : translate(locale, e));
   const [id, setId] = useState<string>(),
     [starting, setStarting] = useState(false),
     [error, setError] = useState<string>();

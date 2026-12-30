@@ -1,3 +1,5 @@
+import type { Language } from "@runoza/ui/language";
+import { translate } from "@runoza/ui/language";
 import { Button, Text } from "@gravity-ui/uikit";
 import type { ChatRun } from "@runoza/contracts";
 import type { IdentityClient } from "@runoza/api-client";
@@ -11,7 +13,7 @@ export function RunStatusStrip({
 }: {
   run: ChatRun;
   api: IdentityClient;
-  locale: "ru" | "en";
+  locale: Language;
   targetLabel?: string;
 }) {
   const activity = useRunActivity(api, run, run.mode === "code");
@@ -22,13 +24,15 @@ export function RunStatusStrip({
         ? codeActionTitle(model.action, locale)
         : locale === "ru"
           ? "Готовит следующий ответ"
-          : "Preparing the next response"
+          : translate(locale, "Preparing the next response")
       : undefined;
   if (!model.active) return null;
   return (
     <section
       className="run-status-strip"
-      aria-label={locale === "ru" ? "Текущая работа" : "Current work"}
+      aria-label={
+        locale === "ru" ? "Текущая работа" : translate(locale, "Current work")
+      }
     >
       <Button
         className="run-status-link"
@@ -40,7 +44,9 @@ export function RunStatusStrip({
           {[
             model.label,
             detail,
-            locale === "ru" ? "Показать в истории" : "Show in history",
+            locale === "ru"
+              ? "Показать в истории"
+              : translate(locale, "Show in history"),
           ]
             .filter(Boolean)
             .join(" · ")}
@@ -56,7 +62,7 @@ export function RunStatusStrip({
             <Text color="warning">
               {locale === "ru"
                 ? "К неподтверждённому результату"
-                : "Go to unconfirmed result"}
+                : translate(locale, "Go to unconfirmed result")}
             </Text>
           </Button>
         )}

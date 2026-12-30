@@ -34,10 +34,27 @@ revoke a device in account settings.
 See [Run the desktop client](../CONTRIBUTING.md#run-the-desktop-client) for native prerequisites,
 an isolated profile, and packaging with the Electron version installed from the lockfile.
 
+### macOS Keychain prompts on upgrades
+
+Current release bundles lack a stable signing identity. Electron stores the key for
+`safeStorage` in the [macOS Keychain](https://www.electronjs.org/docs/latest/api/safe-storage).
+[Apple's Keychain access controls](https://developer.apple.com/library/archive/technotes/tn2206/_index.html)
+track the code's designated requirement. Preserving the profile alone cannot guarantee
+that the replacement application has access to the same key.
+
+For signed distribution, configure [Electron Packager signing and notarization](https://www.electronjs.org/docs/latest/tutorial/code-signing)
+for both Mac architectures. Use a Developer ID Application identity from the same
+team across releases, keep `app.runoza.desktop` and the existing profile path, and
+verify the final bundle after extracting the archive. A first transition from an
+unsigned build can still require approval. To check continuity, pair a disposable
+account on one signed build, replace it with a second signed version, and verify
+that the device goes online without another Keychain prompt. Never remove the
+Keychain item or relax access for other apps to avoid a prompt.
+
 ## The Boundary of Trust
 
 - The app renderer uses sandboxing, context isolation and web security. The typed preload methods verify the sender, main frame and configured server origin. The embedded page runs in a separate sandboxed Chromium view with its own in-memory site data.
-- Main stores the device token and UUID compliance → the real path through Electron safeStorage. Without system encryption, it is forbidden to save the connection. The server receives the UUID and the folder name, not its absolute path. The content of the files read and the results of the commands naturally pass through the server and, if necessary, to the selected LLM provider.
+- Main reads the local `device.enc` file before consulting Electron `safeStorage`. Missing or empty profiles skip the startup decryption check. Saving the device token and folder mappings requires system encryption. The server receives the UUID and the folder name, not its absolute path. The content of the files read and the results of the commands naturally pass through the server and, if necessary, to the selected LLM provider.
 - The server verifies the user, membership, feature flags and device owner, commands are delivered only by outgoing client requests. The local listener does not open.
 - Shell tools are confirmed in the conversation. The desktop once requests the trust of the selected work folder and saves it with the connection through safeStorage; there is no repeated native dialogue for each command / PTY. In the Runoza menu, you can revoke all folder permissions: active processes stop, waiting for confirmation are disabled. Manual input to the open PTY is performed immediately. MacOS's own permissions for protected folders are managed separately; unsigned new builds can cause a repeated request of the OS.
 - **Selected folder is a working directory, not OS isolation.** The confirmed shell command has user rights and can go beyond the folder. Use server environment for untrusted code. Browser file operations limit relative paths and refuse to work with simlinks; it is not a replacement for VM/OS sandbox against hostile processes on the host.

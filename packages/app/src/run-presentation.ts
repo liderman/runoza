@@ -1,11 +1,16 @@
+import type { Language } from "@runoza/ui/language";
+import { translate, localizedPair } from "@runoza/ui/language";
 import type { ChatRun, CodeAction, CodeActivity } from "@runoza/contracts";
 
 import { skippedCheck } from "@runoza/contracts";
-export function actionOutput(action: CodeAction, locale: "ru" | "en") {
+export function actionOutput(action: CodeAction, locale: Language) {
   return skippedCheck(action)
     ? locale === "ru"
       ? "Runóza не запускала команду. Фильтр вывода или игнорирование ошибки может скрыть результат проверки. Повторите команду без фильтров и проверьте код выхода."
-      : "Runóza skipped this command. Filtering the output or ignoring failures can hide the check result. Run it directly and check the exit code."
+      : translate(
+          locale,
+          "Runóza skipped this command. Filtering the output or ignoring failures can hide the check result. Run it directly and check the exit code.",
+        )
     : action.output;
 }
 export type RunPresentationState =
@@ -43,7 +48,7 @@ const labels: Record<RunPresentationState, [string, string]> = {
 /** One projection for the history footer and composer strip. Never infer success from prose. */
 export function runPresentation(
   run: ChatRun,
-  locale: "ru" | "en",
+  locale: Language,
   activity?: CodeActivity,
 ) {
   const active = run.status === "queued" || run.status === "running";
@@ -75,7 +80,7 @@ export function runPresentation(
     state,
     action,
     uncertainAction: uncertain,
-    label: labels[state][locale === "ru" ? 0 : 1],
+    label: localizedPair(locale, labels[state]),
     tone:
       state === "unknown" || state === "failed"
         ? ("danger" as const)
@@ -85,19 +90,25 @@ export function runPresentation(
   };
 }
 
-export function runDuration(run: ChatRun, locale: "ru" | "en", now: number) {
+export function runDuration(run: ChatRun, locale: Language, now: number) {
   const start = run.created_at ? Date.parse(run.created_at) : NaN;
   const end = run.finished_at ? Date.parse(run.finished_at) : now;
   if (!Number.isFinite(start) || !Number.isFinite(end)) return "";
   const seconds = Math.max(0, Math.floor((end - start) / 1000));
   return seconds < 60
-    ? `${seconds} ${locale === "ru" ? "с" : "s"}`
-    : `${Math.floor(seconds / 60)} ${locale === "ru" ? "мин" : "min"} ${seconds % 60} ${locale === "ru" ? "с" : "s"}`;
+    ? `${seconds} ${locale === "ru" ? "с" : translate(locale, "s")}`
+    : `${Math.floor(seconds / 60)} ${locale === "ru" ? "мин" : translate(locale, "min")} ${seconds % 60} ${locale === "ru" ? "с" : translate(locale, "s")}`;
 }
 
 export function actionResource(action: CodeAction): string {
   try {
     const args = JSON.parse(action.input) as Record<string, unknown>;
+    if (
+      action.tool === "transcribe_audio" &&
+      typeof args.path === "string" &&
+      typeof args.origin === "string"
+    )
+      return args.path + " → " + args.origin;
     for (const key of [
       "task",
       "destination",

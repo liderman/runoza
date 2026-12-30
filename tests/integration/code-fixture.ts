@@ -27,13 +27,17 @@ export function codeFixture(app: FastifyInstance) {
     const cycle = body.messages.some(
       (m) => m.role === "user" && String(m.content).includes("PROGRESS_CYCLE"),
     );
+    const transcription = body.messages.some(
+      (m) =>
+        m.role === "user" && String(m.content).includes("TRANSCRIBE_FIXTURE"),
+    );
     const tool =
       String(body.tool_choice) !== "none" &&
       !refused &&
       !body.messages.some(
         (m) => m.role === "user" && String(m.content).includes("NO_TOOLS"),
       ) &&
-      step < (cycle ? 8 : display ? 1 : 2)
+      step < (transcription ? 1 : cycle ? 8 : display ? 1 : 2)
         ? {
             id: "call_" + step,
             type: "function",
@@ -73,6 +77,12 @@ export function codeFixture(app: FastifyInstance) {
     const readRecovery = body.messages.some(
       (m) => m.role === "user" && String(m.content).includes("READ_RECOVERY"),
     );
+    if (tool && transcription) {
+      tool.function = {
+        name: "transcribe_audio",
+        arguments: JSON.stringify({ path: "interview.wav" }),
+      };
+    }
     if (tool && cycle) {
       tool.function =
         step % 2 === 0
@@ -512,17 +522,19 @@ export function codeFixture(app: FastifyInstance) {
         tool
           ? { tool_calls: [{ index: 0, ...tool }] }
           : {
-              content: display
-                ? "The test failed."
-                : readRecovery
-                  ? "42"
-                  : incomplete
-                    ? "Two files were written."
-                    : refused
-                      ? "The action was declined."
-                      : uncertain
-                        ? "The original command outcome is unconfirmed. A separate check was performed."
-                        : "The function was fixed and passed its test. The file is available to download.",
+              content: transcription
+                ? "Transcription checked."
+                : display
+                  ? "The test failed."
+                  : readRecovery
+                    ? "42"
+                    : incomplete
+                      ? "Two files were written."
+                      : refused
+                        ? "The action was declined."
+                        : uncertain
+                          ? "The original command outcome is unconfirmed. A separate check was performed."
+                          : "The function was fixed and passed its test. The file is available to download.",
             },
         null,
       ),

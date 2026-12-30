@@ -1,5 +1,7 @@
+import type { Language } from "@runoza/ui/language";
+import { localize } from "@runoza/ui/language";
 import { I18N } from "@gravity-ui/i18n";
-export const dictionaries = {
+export const dictionaries = localize({
   en: {
     "browser.settings.updated": "Browser settings updated",
     "code.approved": "Action approved by user",
@@ -354,12 +356,11 @@ export const dictionaries = {
     "oidc.identity_linked": "SSO привязан",
     "oidc.user_created": "Создан пользователь SSO",
   },
-};
-export type Locale = "en" | "ru";
+});
+export type Locale = Language;
 export function translator(locale: Locale) {
   const i = new I18N();
-  i.registerKeysets("en", { app: dictionaries.en });
-  i.registerKeysets("ru", { app: dictionaries.ru });
+  i.registerKeysets(locale, { app: dictionaries[locale] });
   i.setLang(locale);
   return (key: string) =>
     Object.hasOwn(dictionaries.en, key)

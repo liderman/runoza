@@ -135,6 +135,27 @@ test("identity: local accounts, policy, sessions and signed OIDC code flow", asy
       },
     );
     await t.test(
+      "all seven language preferences persist and unsupported values are rejected",
+      async () => {
+        for (const locale of ["es", "pt-br", "zh-cn", "ja", "ar", "ru", "en"]) {
+          assert.equal(
+            (await call(admin, "/auth/profile", "PATCH", { locale }))
+              .statusCode,
+            200,
+          );
+          assert.equal(
+            (await call(admin, "/auth/me")).json().user.locale,
+            locale,
+          );
+        }
+        assert.equal(
+          (await call(admin, "/auth/profile", "PATCH", { locale: "invalid" }))
+            .statusCode,
+          400,
+        );
+      },
+    );
+    await t.test(
       "admin creates users; Origin and CSRF are required",
       async () => {
         assert.equal(

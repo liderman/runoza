@@ -1,3 +1,5 @@
+import type { Language } from "@runoza/ui/language";
+import { translate } from "@runoza/ui/language";
 import { FieldHelp } from "@runoza/ui";
 import { RevisionComposerContext } from "./revision-composer.tsx";
 
@@ -35,7 +37,7 @@ import type {
   WorkspaceChange,
 } from "@runoza/contracts";
 
-type Locale = "ru" | "en";
+type Locale = Language;
 type Position = {
   selected?: string;
   scroll?: number;
@@ -53,22 +55,24 @@ export const changeTools = new Set([
 export function changeState(change: WorkspaceChange, locale: Locale) {
   const ru = locale === "ru";
   if (change.coverage === "bounded_shell_observation")
-    return ru ? "Частичное наблюдение shell" : "Partial shell observation";
+    return ru
+      ? "Частичное наблюдение shell"
+      : translate(locale, "Partial shell observation");
   if (change.coverage === "observed_shell")
     return ru
       ? "Наблюдаемое изменение · авторство не установлено"
-      : "Observed change · authorship unconfirmed";
+      : translate(locale, "Observed change · authorship unconfirmed");
   if (change.status === "prepared")
     return ru
       ? "Подготовлено · выполнение не подтверждено"
-      : "Prepared · execution unconfirmed";
+      : translate(locale, "Prepared · execution unconfirmed");
   if (change.status === "unknown")
-    return ru ? "Результат неизвестен" : "Outcome unknown";
+    return ru ? "Результат неизвестен" : translate(locale, "Outcome unknown");
   if (change.status === "failed")
-    return ru ? "Правка не выполнена" : "Change failed";
+    return ru ? "Правка не выполнена" : translate(locale, "Change failed");
   if (change.status === "completed")
-    return ru ? "Запись подтверждена" : "Write confirmed";
-  return ru ? "Неполное наблюдение" : "Partial observation";
+    return ru ? "Запись подтверждена" : translate(locale, "Write confirmed");
+  return ru ? "Неполное наблюдение" : translate(locale, "Partial observation");
 }
 
 /** Each entry point retains only navigation state; revision bytes are discarded on close. */
@@ -110,7 +114,8 @@ export function RunChangesButton({
     setOpen(false);
     position.current = {};
   }, [api, run.id, run.conversation_id, actionId]);
-  const title = locale === "ru" ? "Изменения файлов" : "File changes";
+  const title =
+    locale === "ru" ? "Изменения файлов" : translate(locale, "File changes");
   return (
     <>
       <Button
@@ -147,7 +152,9 @@ export function RunChangesButton({
         </Dialog.Body>
         <Dialog.Footer
           textButtonCancel={
-            locale === "ru" ? "Вернуться к работе" : "Back to work"
+            locale === "ru"
+              ? "Вернуться к работе"
+              : translate(locale, "Back to work")
           }
           onClickButtonCancel={() => changeOpen(false)}
         />
@@ -172,7 +179,7 @@ function RunChanges({
   position: Position;
 }) {
   const ru = locale === "ru",
-    s = (r: string, e: string) => (ru ? r : e);
+    s = (r: string, e: string) => (ru ? r : translate(locale, e));
   const [filter, setFilter] = useState(position.allRun ? undefined : actionId);
   const restorePages = useRef(position.pages ?? 1);
   const [selected, setSelected] = useState(position.selected);
@@ -409,7 +416,7 @@ function ChangePreview({
   position: Position;
 }) {
   const ru = locale === "ru",
-    s = (r: string, e: string) => (ru ? r : e);
+    s = (r: string, e: string) => (ru ? r : translate(locale, e));
   const composer = useContext(RevisionComposerContext);
   const canDiscuss = composer?.conversationId === conversationId;
   const [side, setSide] = useState<"before" | "after">(

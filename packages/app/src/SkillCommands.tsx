@@ -1,3 +1,5 @@
+import type { Language } from "@runoza/ui/language";
+import { translate } from "@runoza/ui/language";
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -56,7 +58,7 @@ export function useSkillCommands({
   onChoose: (id: string) => void;
   enabled: boolean;
   enableCompaction?: boolean;
-  locale?: "en" | "ru";
+  locale?: Language;
 }) {
   const [dismissed, setDismissed] = useState<string | null>(null);
   const [active, setActive] = useState<string | null>(null);
@@ -95,11 +97,17 @@ export function useSkillCommands({
           kind: "skill",
           id: "builtin:compaction",
           commandName: "compaction",
-          name: locale === "ru" ? "Сжать контекст" : "Compact context",
+          name:
+            locale === "ru"
+              ? "Сжать контекст"
+              : translate(locale, "Compact context"),
           description:
             locale === "ru"
               ? "Сохранить сводку и последние шаги; полная история останется"
-              : "Keep a checkpoint and recent steps; preserve full history",
+              : translate(
+                  locale,
+                  "Keep a checkpoint and recent steps; preserve full history",
+                ),
           enabled: true,
           pinned: false,
           available: true,
@@ -175,7 +183,7 @@ export function SkillCommandList({
   locale,
 }: {
   commands: ReturnType<typeof useSkillCommands>;
-  locale: "en" | "ru";
+  locale: Language;
 }) {
   if (!commands.open) return null;
   const ru = locale === "ru";
@@ -186,19 +194,23 @@ export function SkillCommandList({
           <Text variant="caption-2" color="secondary">
             {ru
               ? "Команды · Enter — выбрать, Esc — закрыть"
-              : "Commands · Enter to apply, Esc to dismiss"}
+              : translate(locale, "Commands · Enter to apply, Esc to dismiss")}
           </Text>
           {commands.loading ? (
-            <Text color="secondary">{ru ? "Загрузка…" : "Loading…"}</Text>
+            <Text color="secondary">
+              {ru ? "Загрузка…" : translate(locale, "Loading…")}
+            </Text>
           ) : commands.catalogError ? (
             <Alert
               theme="danger"
               message={
-                ru ? "Не удалось загрузить скиллы" : "Could not load skills"
+                ru
+                  ? "Не удалось загрузить скиллы"
+                  : translate(locale, "Could not load skills")
               }
               actions={
                 <Button onClick={() => void commands.catalog.refetch()}>
-                  {ru ? "Повторить" : "Retry"}
+                  {ru ? "Повторить" : translate(locale, "Retry")}
                 </Button>
               }
             />
@@ -206,12 +218,15 @@ export function SkillCommandList({
             <Text color="secondary">
               {ru
                 ? "Нет подходящих включённых скиллов. Добавьте их в разделе расширений."
-                : "No matching enabled skills. Add them in Extensions."}
+                : translate(
+                    locale,
+                    "No matching enabled skills. Add them in Extensions.",
+                  )}
             </Text>
           ) : (
             <List
               style={{ maxHeight: "min(320px, 40dvh)", overflowY: "auto" }}
-              aria-label={ru ? "Команды" : "Commands"}
+              aria-label={ru ? "Команды" : translate(locale, "Commands")}
               items={commands.items}
               focusOwner={commands.focusOwner}
               activeItemId={commands.active}

@@ -63,7 +63,12 @@ export default defineConfig({
       locales: Object.fromEntries(
         Object.entries(locales).map(([code, l]) => [
           code === "en" ? "root" : code,
-          { lang: code, label: l.name },
+          {
+            lang:
+              code === "pt-br" ? "pt-BR" : code === "zh-cn" ? "zh-CN" : code,
+            label: l.name,
+            dir: code === "ar" ? "rtl" : "ltr",
+          },
         ]),
       ),
       sidebar: Object.entries(groups).map(([key, pages]) => ({

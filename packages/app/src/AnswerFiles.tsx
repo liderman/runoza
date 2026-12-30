@@ -1,3 +1,5 @@
+import type { Language } from "@runoza/ui/language";
+import { translate } from "@runoza/ui/language";
 import { markdownOptions } from "./markdown.ts";
 import { isHtml, useHtmlPreview } from "./HtmlPreview.tsx";
 import {
@@ -128,14 +130,14 @@ function htmlSource(
 export function ChatAttachment({
   location,
   file,
-  ru,
+  locale,
 }: {
   location: Location;
   file: FileView;
-  ru: boolean;
+  locale: Language;
 }) {
   const [error, setError] = useState("");
-  const preview = useHtmlPreview(location, ru, setError);
+  const preview = useHtmlPreview(location, locale, setError);
   const source = htmlSource(
     location,
     file.name,
@@ -160,28 +162,34 @@ export function ChatAttachment({
     </Button>
   );
 }
-function errorMessage(ru: boolean, e: unknown) {
+function errorMessage(locale: Language, e: unknown) {
   if (e instanceof Error && e.message === "FILE_CONFLICT")
-    return ru
+    return locale === "ru"
       ? "Файл изменился. Текущую версию можно скачать из рабочей папки."
-      : "The file changed. Download the current version from the workspace.";
-  return ru
+      : translate(
+          locale,
+          "The file changed. Download the current version from the workspace.",
+        );
+  return locale === "ru"
     ? "Файл недоступен. Проверьте рабочую папку и подключение устройства."
-    : "File unavailable. Check the workspace and device connection.";
+    : translate(
+        locale,
+        "File unavailable. Check the workspace and device connection.",
+      );
 }
-type View = { location: Location; message: ChatMessage; ru: boolean };
+type View = { location: Location; message: ChatMessage; locale: Language };
 function Preview({
   location,
   file,
   alt,
   inline = false,
-  ru,
+  locale,
 }: {
   location: Location;
   file: Result;
   alt: string;
   inline?: boolean;
-  ru: boolean;
+  locale: Language;
 }) {
   const [open, setOpen] = useState(false);
   const [saveError, setSaveError] = useState("");
@@ -247,10 +255,10 @@ function Preview({
   return (
     <span ref={ref} className="answer-image">
       {failed ? (
-        ru ? (
+        locale === "ru" ? (
           "Предпросмотр недоступен"
         ) : (
-          "Preview unavailable"
+          translate(locale, "Preview unavailable")
         )
       ) : image ? (
         inline ? (
@@ -260,7 +268,11 @@ function Preview({
             className="answer-image-button"
             view="flat"
             onClick={() => setOpen(true)}
-            aria-label={(ru ? "Увеличить · " : "Enlarge · ") + alt}
+            aria-label={
+              (locale === "ru"
+                ? "Увеличить · "
+                : translate(locale, "Enlarge · ")) + alt
+            }
           >
             {image}
           </Button>
@@ -281,13 +293,19 @@ function Preview({
             {saveError && <Alert theme="warning" message={saveError} />}
           </Dialog.Body>
           <Dialog.Footer
-            textButtonCancel={ru ? "Закрыть" : "Close"}
-            textButtonApply={ru ? "Сохранить изображение" : "Save image"}
+            textButtonCancel={
+              locale === "ru" ? "Закрыть" : translate(locale, "Close")
+            }
+            textButtonApply={
+              locale === "ru"
+                ? "Сохранить изображение"
+                : translate(locale, "Save image")
+            }
             onClickButtonCancel={() => setOpen(false)}
             onClickButtonApply={() => {
               setSaveError("");
               void download(location, path, file).catch((e) =>
-                setSaveError(errorMessage(ru, e)),
+                setSaveError(errorMessage(locale, e)),
               );
             }}
           />
@@ -338,7 +356,7 @@ export type AnswerPart = TMessageContent<
   View & { text: string; onCitation: (event: MouseEvent<HTMLElement>) => void }
 >;
 export function AnswerText({ part }: { part: TMessageContent }) {
-  const { text, location, message, ru, onCitation } =
+  const { text, location, message, locale, onCitation } =
     part.data as AnswerPart["data"];
   const wrapper = useRef<HTMLDivElement>(null);
   const [images, setImages] = useState<HTMLAnchorElement[]>([]);
@@ -351,7 +369,7 @@ export function AnswerText({ part }: { part: TMessageContent }) {
     );
     setImages(anchors);
   }, [text]);
-  const htmlPreview = useHtmlPreview(location, ru, setError);
+  const htmlPreview = useHtmlPreview(location, locale, setError);
   const handle = (event: MouseEvent<HTMLElement>) => {
     if (
       !(event.target instanceof Element) ||
@@ -371,7 +389,7 @@ export function AnswerText({ part }: { part: TMessageContent }) {
     const file = match(message, path);
     const save = () =>
       void download(location, path, file).catch((e) =>
-        setError(errorMessage(ru, e)),
+        setError(errorMessage(locale, e)),
       );
     if (context) {
       if (isHtml(path))
@@ -393,6 +411,7 @@ export function AnswerText({ part }: { part: TMessageContent }) {
   return (
     <div
       ref={wrapper}
+      dir="auto"
       data-citation-message={message.id}
       onClickCapture={handle}
       onContextMenuCapture={handle}
@@ -418,7 +437,7 @@ export function AnswerText({ part }: { part: TMessageContent }) {
               location={location}
               file={file}
               alt={anchor.firstElementChild?.textContent || keyOf(file)}
-              ru={ru}
+              locale={locale}
             />
           </Portal>
         );
@@ -430,12 +449,12 @@ export function AnswerText({ part }: { part: TMessageContent }) {
 export function AnswerFiles({
   location,
   message,
-  ru,
+  locale,
   latest,
 }: View & { latest: Map<string, string> }) {
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
-  const htmlPreview = useHtmlPreview(location, ru, setError);
+  const htmlPreview = useHtmlPreview(location, locale, setError);
   const groups = resultGroups(message);
   if (!groups.size) return null;
   // A reply may embed just one of several results. Keep every other preview.
@@ -453,7 +472,7 @@ export function AnswerFiles({
     try {
       await download(location, keyOf(file), file);
     } catch (e) {
-      setError(errorMessage(ru, e));
+      setError(errorMessage(locale, e));
     } finally {
       setBusy("");
     }
@@ -475,12 +494,12 @@ export function AnswerFiles({
         const file = versions[0]!;
         const old = latest.get(path) !== message.id;
         const version = old
-          ? ru
+          ? locale === "ru"
             ? "Предыдущий ответ"
-            : "Earlier response"
-          : ru
+            : translate(locale, "Earlier response")
+          : locale === "ru"
             ? "Последняя версия"
-            : "Latest version";
+            : translate(locale, "Latest version");
         return (
           <Flex direction="column" key={path} gap="spacing-1">
             {imageType(path) &&
@@ -491,7 +510,7 @@ export function AnswerFiles({
                   file={file}
                   alt={path}
                   location={location}
-                  ru={ru}
+                  locale={locale}
                 />
               )}
             <Flex gap="spacing-2" alignItems="center" wrap="wrap">
@@ -504,22 +523,25 @@ export function AnswerFiles({
                 {...fileActions(file)}
               >
                 {isHtml(path)
-                  ? ru
+                  ? locale === "ru"
                     ? "Открыть"
-                    : "Open"
-                  : ru
+                    : translate(locale, "Open")
+                  : locale === "ru"
                     ? "Скачать"
-                    : "Download"}{" "}
+                    : translate(locale, "Download")}{" "}
                 · {path}
               </Button>
               <Text variant="caption-2" color="secondary">
-                {version} · {Math.ceil(file.size / 1024)} {ru ? "КиБ" : "KiB"}
+                {version} · {Math.ceil(file.size / 1024)}{" "}
+                {locale === "ru" ? "КиБ" : translate(locale, "KiB")}
               </Text>
             </Flex>
             {versions.length > 1 && (
               <Disclosure
                 summary={
-                  (ru ? "Предыдущие версии" : "Previous versions") +
+                  (locale === "ru"
+                    ? "Предыдущие версии"
+                    : translate(locale, "Previous versions")) +
                   " · " +
                   (versions.length - 1)
                 }
@@ -532,9 +554,12 @@ export function AnswerFiles({
                       size="s"
                       {...fileActions(v)}
                     >
-                      {(ru ? "Версия " : "Version ") +
+                      {(locale === "ru"
+                        ? "Версия "
+                        : translate(locale, "Version ")) +
                         (versions.length - i - 1)}{" "}
-                      · {Math.ceil(v.size / 1024)} {ru ? "КиБ" : "KiB"}
+                      · {Math.ceil(v.size / 1024)}{" "}
+                      {locale === "ru" ? "КиБ" : translate(locale, "KiB")}
                     </Button>
                   ))}
                 </Flex>

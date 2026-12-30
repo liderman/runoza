@@ -1,3 +1,5 @@
+import type { Language } from "@runoza/ui/language";
+import { translate } from "@runoza/ui/language";
 import { isHtml, useHtmlPreview } from "./HtmlPreview.tsx";
 import { FieldHelp, FieldLabel } from "@runoza/ui";
 import { workspaceBlob, saveDownload } from "./workspace-download.ts";
@@ -183,11 +185,11 @@ export function CodeWorkspace({
   desktopId?: string | null;
   guardKeyRef?: { current: object | undefined };
   reviewRun?: ChatRun;
-  locale: "ru" | "en";
+  locale: Language;
   onClose: () => void;
 }) {
   const ru = locale === "ru",
-    s = (r: string, e: string) => (ru ? r : e),
+    s = (r: string, e: string) => (ru ? r : translate(locale, e)),
     guard = useNavigationGuard();
   const [snapshot, setSnapshot] = useState<WorkspaceSnapshot | null>(null),
     [error, setError] = useState(""),
@@ -204,7 +206,7 @@ export function CodeWorkspace({
     [confirmClose, setConfirmClose] = useState(false);
   const htmlPreview = useHtmlPreview(
     { api, conversationId, desktopId: desktopId ?? null },
-    ru,
+    locale,
     setError,
   );
   const dirty =

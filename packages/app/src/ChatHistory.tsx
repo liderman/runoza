@@ -1,3 +1,5 @@
+import type { Language } from "@runoza/ui/language";
+import { translate } from "@runoza/ui/language";
 import { markdownOptions } from "./markdown.ts";
 import {
   AnswerFiles,
@@ -53,7 +55,7 @@ const noRuns: ChatRun[] = [];
 type Props = {
   api: IdentityClient;
   snapshot: ChatSnapshot;
-  locale: "en" | "ru";
+  locale: Language;
   readOnly: boolean;
   busy: boolean;
   canRetry: boolean;
@@ -102,6 +104,7 @@ export const ChatHistory = memo(function ChatHistory({
     () => ({
       getMarkdownExtraProps: (message: TChatMessage<ActionPart>) => ({
         "data-citation-message": message.id,
+        dir: "auto",
         onClickCapture: (event: React.MouseEvent<HTMLElement>) => {
           const link =
             event.target instanceof Element ? event.target.closest("a") : null;
@@ -276,10 +279,10 @@ export const ChatHistory = memo(function ChatHistory({
                   {expandedPrompts.has(m.id)
                     ? locale === "ru"
                       ? "Свернуть запрос"
-                      : "Collapse request"
+                      : translate(locale, "Collapse request")
                     : locale === "ru"
                       ? "Развернуть запрос"
-                      : "Expand request"}
+                      : translate(locale, "Expand request")}
                 </Button>,
               ]
             : []),
@@ -329,10 +332,14 @@ export const ChatHistory = memo(function ChatHistory({
             size="s"
             view="flat"
             aria-label={
-              locale === "ru" ? "Ветка в новой беседе" : "Branch in new chat"
+              locale === "ru"
+                ? "Ветка в новой беседе"
+                : translate(locale, "Branch in new chat")
             }
             title={
-              locale === "ru" ? "Ветка в новой беседе" : "Branch in new chat"
+              locale === "ru"
+                ? "Ветка в новой беседе"
+                : translate(locale, "Branch in new chat")
             }
             disabled={readOnly || busy || active}
             onClick={() => onFork(m.id)}
@@ -345,7 +352,9 @@ export const ChatHistory = memo(function ChatHistory({
                   key="versions"
                   size="s"
                   aria-label={
-                    locale === "ru" ? "Версия ответа" : "Response version"
+                    locale === "ru"
+                      ? "Версия ответа"
+                      : translate(locale, "Response version")
                   }
                   value={[m.id]}
                   disabled={readOnly || active}
@@ -357,11 +366,18 @@ export const ChatHistory = memo(function ChatHistory({
                 />,
                 <FieldHelp
                   key="version-help"
-                  label={locale === "ru" ? "Версия ответа" : "Response version"}
+                  label={
+                    locale === "ru"
+                      ? "Версия ответа"
+                      : translate(locale, "Response version")
+                  }
                   help={
                     locale === "ru"
                       ? "Беседа продолжится с выбранного ответа. Остальные версии сохранятся. В общем проекте выбор меняет текущую ветку для всех участников."
-                      : "Continue from the selected answer. Other versions remain available. In a shared project this changes the current branch for everyone."
+                      : translate(
+                          locale,
+                          "Continue from the selected answer. Other versions remain available. In a shared project this changes the current branch for everyone.",
+                        )
                   }
                 />,
               ]
@@ -371,7 +387,7 @@ export const ChatHistory = memo(function ChatHistory({
               key={f.id}
               location={location}
               file={f}
-              ru={locale === "ru"}
+              locale={locale}
             />
           )),
           ...(m.role === "user"
@@ -413,7 +429,7 @@ export const ChatHistory = memo(function ChatHistory({
             text,
             location,
             message: m,
-            ru: locale === "ru",
+            locale,
             onCitation: mdxProps.getMarkdownExtraProps(message).onClickCapture,
           },
         });
@@ -469,14 +485,14 @@ export const ChatHistory = memo(function ChatHistory({
             <AnswerFiles
               location={location}
               message={original}
-              ru={locale === "ru"}
+              locale={locale}
               latest={latest}
             />
           )}
           {sources.length > 0 && (
             <Flex wrap="wrap" gap="spacing-1" alignItems="center">
               <Text color="secondary">
-                {locale === "ru" ? "Источники" : "Sources"}
+                {locale === "ru" ? "Источники" : translate(locale, "Sources")}
               </Text>
               {sources.map((hit) => (
                 <Button
@@ -498,7 +514,10 @@ export const ChatHistory = memo(function ChatHistory({
                   }}
                 >
                   [{hit.ordinal}]{" "}
-                  {hit.name ?? (locale === "ru" ? "Недоступен" : "Unavailable")}
+                  {hit.name ??
+                    (locale === "ru"
+                      ? "Недоступен"
+                      : translate(locale, "Unavailable"))}
                 </Button>
               ))}
             </Flex>
@@ -525,7 +544,11 @@ export const ChatHistory = memo(function ChatHistory({
               }
             />
           ) : original.reasoning ? (
-            <Disclosure summary={locale === "ru" ? "Рассуждения" : "Reasoning"}>
+            <Disclosure
+              summary={
+                locale === "ru" ? "Рассуждения" : translate(locale, "Reasoning")
+              }
+            >
               <pre className="reasoning-text">{original.reasoning}</pre>
             </Disclosure>
           ) : null}

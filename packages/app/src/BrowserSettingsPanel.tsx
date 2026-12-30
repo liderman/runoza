@@ -1,3 +1,5 @@
+import type { Language } from "@runoza/ui/language";
+import { translate } from "@runoza/ui/language";
 import { modelHelp } from "./model-help.ts";
 import { FieldHelp, FieldLabel } from "@runoza/ui";
 import { useEffect, useState } from "react";
@@ -20,9 +22,10 @@ export function BrowserSettingsPanel({
   locale,
 }: {
   api: IdentityClient;
-  locale: "ru" | "en";
+  locale: Language;
 }) {
-  const s = (ru: string, en: string) => (locale === "ru" ? ru : en);
+  const s = (ru: string, en: string) =>
+    locale === "ru" ? ru : translate(locale, en);
   const [saved, setSaved] = useState<Settings>();
   const [models, setModels] = useState<Model[]>([]);
   const [draft, setDraft] = useState<Settings>({
@@ -120,7 +123,7 @@ export function BrowserSettingsPanel({
             </Checkbox>
             <FieldHelp
               label={s("Обход CAPTCHA", "CAPTCHA bypass")}
-              help={modelHelp("captchaDefault", locale === "ru")}
+              help={modelHelp("captchaDefault", locale)}
             />
           </Flex>
           <Flex
@@ -130,7 +133,7 @@ export function BrowserSettingsPanel({
           >
             <FieldLabel
               label={label}
-              help={modelHelp("captchaModel", locale === "ru")}
+              help={modelHelp("captchaModel", locale)}
             />
             <Select
               aria-label={label}

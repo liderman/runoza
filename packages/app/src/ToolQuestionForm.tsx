@@ -1,3 +1,5 @@
+import type { Language } from "@runoza/ui/language";
+import { translate } from "@runoza/ui/language";
 import { FieldLabel } from "@runoza/ui";
 import { useState } from "react";
 import { Button, Card, Flex, Select, Text, TextInput } from "@gravity-ui/uikit";
@@ -10,25 +12,41 @@ import type { IdentityClient } from "@runoza/api-client";
 
 function fieldLimits(
   field: ToolQuestion["schema"]["properties"][string],
-  ru: boolean,
+  locale: Language,
 ) {
   if (field.type === "boolean" || field.enum) return "";
-  if (field.format === "date") return ru ? "Выберите дату." : "Choose a date.";
+  if (field.format === "date")
+    return locale === "ru"
+      ? "Выберите дату."
+      : translate(locale, "Choose a date.");
   if (field.type === "string") {
     const max = Math.min(4000, field.maxLength ?? 4000);
     const min = field.minLength ?? 0;
-    if (!min) return ru ? `До ${max} символов.` : `Up to ${max} characters.`;
-    return ru
+    if (!min)
+      return locale === "ru"
+        ? `До ${max} символов.`
+        : translate(locale, "Up to {0} characters.", max);
+    return locale === "ru"
       ? `Длина текста от ${min} до ${max} символов.`
-      : `Text length from ${min} to ${max} characters.`;
+      : translate(locale, "Text length from {0} to {1} characters.", min, max);
   }
   const integer = field.type === "integer";
   return [
-    integer ? (ru ? "Целое число" : "Whole number") : ru ? "Число" : "Number",
+    integer
+      ? locale === "ru"
+        ? "Целое число"
+        : translate(locale, "Whole number")
+      : locale === "ru"
+        ? "Число"
+        : translate(locale, "Number"),
     field.minimum !== undefined &&
-      (ru ? `от ${field.minimum}` : `at least ${field.minimum}`),
+      (locale === "ru"
+        ? `от ${field.minimum}`
+        : translate(locale, "at least {0}", field.minimum)),
     field.maximum !== undefined &&
-      (ru ? `до ${field.maximum}` : `at most ${field.maximum}`),
+      (locale === "ru"
+        ? `до ${field.maximum}`
+        : translate(locale, "at most {0}", field.maximum)),
   ]
     .filter(Boolean)
     .join(" · ");
@@ -44,7 +62,7 @@ export function ToolQuestionForm({
   api: IdentityClient;
   runId: string;
   question: ToolQuestion;
-  locale: "en" | "ru";
+  locale: Language;
   refresh: () => void;
 }) {
   const ru = locale === "ru";
@@ -96,7 +114,11 @@ export function ToolQuestionForm({
               ),
           ),
         );
-        setError(ru ? "Проверьте значения полей" : "Check the field values");
+        setError(
+          locale === "ru"
+            ? "Проверьте значения полей"
+            : translate(locale, "Check the field values"),
+        );
         return;
       }
     }
@@ -106,9 +128,9 @@ export function ToolQuestionForm({
       refresh();
     } catch {
       setError(
-        ru
+        locale === "ru"
           ? "Не удалось отправить ответ. Проверьте состояние вызова."
-          : "Could not submit. Check the tool status.",
+          : translate(locale, "Could not submit. Check the tool status."),
       );
       setSending(false);
       refresh();
@@ -122,20 +144,29 @@ export function ToolQuestionForm({
         </Text>
         <Text variant="subheader-1">{q.message}</Text>
         <Text color="secondary">
-          {ru
+          {locale === "ru"
             ? "Ответ получит этот MCP-сервер. Не вводите пароли и ключи."
-            : "This MCP server receives your answer. Keep passwords and keys out of this form."}
+            : translate(
+                locale,
+                "This MCP server receives your answer. Keep passwords and keys out of this form.",
+              )}
         </Text>
         {Object.entries(q.schema.properties).map(([key, f]) => {
-          const limits = fieldLimits(f, ru);
+          const limits = fieldLimits(f, locale);
           const required = q.schema.required?.includes(key);
           const label = (f.title || key) + (required ? " *" : "");
           const options =
             f.enum?.map((value) => ({ value, content: value })) ??
             (f.type === "boolean"
               ? [
-                  { value: "true", content: ru ? "Да" : "Yes" },
-                  { value: "false", content: ru ? "Нет" : "No" },
+                  {
+                    value: "true",
+                    content: locale === "ru" ? "Да" : translate(locale, "Yes"),
+                  },
+                  {
+                    value: "false",
+                    content: locale === "ru" ? "Нет" : translate(locale, "No"),
+                  },
                 ]
               : null);
           const set = (v: string) => {
@@ -149,12 +180,18 @@ export function ToolQuestionForm({
                 label={label}
                 help={
                   required
-                    ? ru
+                    ? locale === "ru"
                       ? "Это поле нужно для ответа инструменту. Проверьте получателя. Если не хотите передавать данные, выберите «Отказать»."
-                      : "This field is required to answer the tool. Check the recipient. Choose Decline if you do not want to share the information."
-                    : ru
+                      : translate(
+                          locale,
+                          "This field is required to answer the tool. Check the recipient. Choose Decline if you do not want to share the information.",
+                        )
+                    : locale === "ru"
                       ? "Пустое поле не отправится инструменту. Проверьте подставленное значение. Не указывайте пароли или ключи доступа."
-                      : "Empty fields are omitted from the tool response. Check any prefilled value. Keep passwords and access keys out of this form."
+                      : translate(
+                          locale,
+                          "Empty fields are omitted from the tool response. Check any prefilled value. Keep passwords and access keys out of this form.",
+                        )
                 }
               />
               {limits && <Text color="secondary">{limits}</Text>}
@@ -186,7 +223,9 @@ export function ToolQuestionForm({
               )}
               {invalid.includes(key) && (
                 <Text color="danger">
-                  {ru ? "Введите допустимое значение" : "Enter a valid value"}
+                  {locale === "ru"
+                    ? "Введите допустимое значение"
+                    : translate(locale, "Enter a valid value")}
                 </Text>
               )}
               {f.description && <Text color="secondary">{f.description}</Text>}
@@ -199,9 +238,12 @@ export function ToolQuestionForm({
           </Text>
         )}
         <Text color="secondary">
-          {ru
+          {locale === "ru"
             ? "«Отказать» и «Отменить» передают инструменту ваш выбор без содержимого полей. Чтобы прервать весь запуск, нажмите «Остановить ответ» в беседе."
-            : "Decline and Cancel tell the tool your choice without sending the fields. To end the entire run, select Stop response in the chat."}
+            : translate(
+                locale,
+                "Decline and Cancel tell the tool your choice without sending the fields. To end the entire run, select Stop response in the chat.",
+              )}
         </Text>
         <Flex wrap="wrap" gap="spacing-2">
           {(["accept", "decline", "cancel"] as const).map((action, i) => (
@@ -212,7 +254,7 @@ export function ToolQuestionForm({
               onClick={() => void submit(action)}
             >
               {
-                (ru
+                (locale === "ru"
                   ? ["Отправить ответ", "Отказать", "Отменить"]
                   : ["Send answer", "Decline", "Cancel"])[i]
               }

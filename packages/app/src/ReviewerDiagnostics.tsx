@@ -1,3 +1,5 @@
+import type { Language } from "@runoza/ui/language";
+import { translate } from "@runoza/ui/language";
 import { FieldLabel } from "@runoza/ui";
 import { accessHelp } from "./access-help.ts";
 import { reviewReason } from "./reviewReason.ts";
@@ -35,14 +37,15 @@ export function ReviewerDiagnostics({
   maxTokens,
 }: {
   api: IdentityClient;
-  locale: "ru" | "en";
+  locale: Language;
   model: string | null;
   providerId: string | null;
   reasoning?: string;
   timeoutSeconds: number;
   maxTokens: number;
 }) {
-  const s = (a: string, b: string) => (locale === "ru" ? a : b);
+  const s = (a: string, b: string) =>
+    locale === "ru" ? a : translate(locale, b);
   const [actionId, setAction] = useState("");
   const stats = useQuery({
     queryKey: ["admin", "approval-statistics"],
@@ -184,7 +187,11 @@ export function ReviewerDiagnostics({
           {preview.data.results.length < 5 &&
             s(
               ` · Проверено ${preview.data.results.length} из 5`,
-              ` · Tested ${preview.data.results.length} of 5`,
+              translate(
+                locale,
+                " · Tested {0} of 5",
+                preview.data.results.length,
+              ),
             )}
         </Text>
       )}

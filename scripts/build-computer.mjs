@@ -18,6 +18,7 @@ if (process.platform === "darwin") {
   const source = "apps/desktop/native/Computer.swift";
   const support = [
     "Windows",
+    "Language",
     "Visual",
     "Input",
     "Observation",

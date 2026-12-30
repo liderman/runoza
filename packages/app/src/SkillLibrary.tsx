@@ -1,3 +1,5 @@
+import type { Language } from "@runoza/ui/language";
+import { translate } from "@runoza/ui/language";
 import { SkillPublicationDialog } from "./SkillPublicationDialog.tsx";
 import {
   SkillSummary,
@@ -46,17 +48,21 @@ export function SkillLibrary({
   sets = false,
 }: {
   api: IdentityClient;
-  locale: "ru" | "en";
+  locale: Language;
   defaults?: boolean;
   sets?: boolean;
 }) {
   const h = extensionHelp(locale);
   const ru = locale === "ru";
-  const t = (r: string, en: string) => (ru ? r : en);
+  const t = (r: string, en: string) => (ru ? r : translate(locale, en));
   const label = (v: string) =>
-    ru ? skillCategories[skillCategory(v)] : skillCategory(v);
+    ru
+      ? skillCategories[skillCategory(v)]
+      : translate(locale, skillCategory(v));
   const describe = (entry: LibraryEntry) =>
-    localizedSkillDescription(entry, locale);
+    entry.source === "builtin"
+      ? translate(locale, localizedSkillDescription(entry, locale))
+      : entry.description;
   const cache = useQueryClient();
 
   const [query, search] = useState(""),

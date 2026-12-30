@@ -1,3 +1,5 @@
+import type { Language } from "@runoza/ui/language";
+import { translate } from "@runoza/ui/language";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Button, Icon } from "@gravity-ui/uikit";
 import { ArrowDown } from "@gravity-ui/icons";
@@ -9,7 +11,7 @@ export function ConversationHistory({
 }: {
   children: ReactNode;
   conversationId: string | null;
-  locale: "ru" | "en";
+  locale: Language;
 }) {
   const viewport = useRef<HTMLDivElement>(null),
     content = useRef<HTMLDivElement>(null),
@@ -86,7 +88,9 @@ export function ConversationHistory({
           }}
         >
           <Icon data={ArrowDown} />
-          {locale === "ru" ? "К последним сообщениям" : "Latest messages"}
+          {locale === "ru"
+            ? "К последним сообщениям"
+            : translate(locale, "Latest messages")}
         </Button>
       )}
     </div>

@@ -1,3 +1,5 @@
+import type { Language } from "@runoza/ui/language";
+import { translate, translatedLabels } from "@runoza/ui/language";
 import { Disclosure, Flex, Text } from "@gravity-ui/uikit";
 import type { ReadBatchProgress } from "@runoza/contracts";
 function parse(output: string): ReadBatchProgress | null {
@@ -36,7 +38,7 @@ export function ReadBatchActivity({
 }: {
   output: string;
   status: string;
-  locale: "en" | "ru";
+  locale: Language;
   label: (name: string) => string;
 }) {
   const progress = parse(output),
@@ -46,7 +48,7 @@ export function ReadBatchActivity({
       <Text color="secondary">
         {ru
           ? "Подробности группы ещё не записаны."
-          : "Batch details have not been recorded yet."}
+          : translate(locale, "Batch details have not been recorded yet.")}
       </Text>
     );
   const labels = ru
@@ -58,14 +60,14 @@ export function ReadBatchActivity({
         cancelled: "Отменено",
         interrupted: "Прервано — результат не подтверждён",
       }
-    : {
+    : translatedLabels(locale, {
         queued: "Queued",
         running: "Reading",
         completed: "Completed",
         failed: "Failed",
         cancelled: "Cancelled",
         interrupted: "Interrupted — result unconfirmed",
-      };
+      });
   const time = (value: string | undefined) =>
     value && Number.isFinite(Date.parse(value)) ? (
       <time dateTime={value} title={value}>
@@ -84,10 +86,14 @@ export function ReadBatchActivity({
       direction="column"
       gap="spacing-3"
       role="list"
-      aria-label={ru ? "Параллельные чтения" : "Parallel reads"}
+      aria-label={
+        ru ? "Параллельные чтения" : translate(locale, "Parallel reads")
+      }
     >
       <Text color="secondary">
-        {ru ? "Одновременно не более: " : "Concurrency limit: "}
+        {ru
+          ? "Одновременно не более: "
+          : translate(locale, "Concurrency limit: ")}
         {progress.concurrency}
       </Text>
       {progress.items.map((item) => {
@@ -116,18 +122,25 @@ export function ReadBatchActivity({
               {labels[state]}
             </Text>
             <Text variant="caption-2" color="secondary">
-              {ru ? "Начало: " : "Started: "}
-              {time(item.startedAt)} · {ru ? "Окончание: " : "Finished: "}
+              {ru ? "Начало: " : translate(locale, "Started: ")}
+              {time(item.startedAt)} ·{" "}
+              {ru ? "Окончание: " : translate(locale, "Finished: ")}
               {time(item.finishedAt)}
             </Text>
           </Flex>
         );
       })}
-      <Disclosure summary={ru ? "Подробности результата" : "Result details"}>
+      <Disclosure
+        summary={
+          ru ? "Подробности результата" : translate(locale, "Result details")
+        }
+      >
         <pre
           className="code-output"
           tabIndex={0}
-          aria-label={ru ? "Результат группы чтений" : "Batch result"}
+          aria-label={
+            ru ? "Результат группы чтений" : translate(locale, "Batch result")
+          }
         >
           {output}
         </pre>

@@ -1,3 +1,5 @@
+import type { Language } from "@runoza/ui/language";
+import { translate } from "@runoza/ui/language";
 import { modelHelp } from "./model-help.ts";
 import { FieldHelp, FieldLabel } from "@runoza/ui";
 import {
@@ -21,18 +23,30 @@ const protocols = {
   openrouter: "OpenRouter Images",
   chat: "Chat Completions · modalities",
 };
-export function imageSummary(profile: ImageProfile, ru: boolean) {
+export function imageSummary(profile: ImageProfile, locale: Language) {
   return [
-    profile.generate ? (ru ? "Создание изображений" : "Image generation") : "",
-    profile.edit ? (ru ? "Редактирование" : "Image editing") : "",
-    profile.useMasks ? (ru ? "Маски" : "Masks") : "",
+    profile.generate
+      ? locale === "ru"
+        ? "Создание изображений"
+        : translate(locale, "Image generation")
+      : "",
+    profile.edit
+      ? locale === "ru"
+        ? "Редактирование"
+        : translate(locale, "Image editing")
+      : "",
+    profile.useMasks
+      ? locale === "ru"
+        ? "Маски"
+        : translate(locale, "Masks")
+      : "",
   ].filter(Boolean);
 }
-export function imageFacts(p: ImageProfile, ru: boolean) {
+export function imageFacts(p: ImageProfile, locale: Language) {
   return [
     protocols[p.api],
     p.edit
-      ? (ru ? "Исходников" : "Input images") +
+      ? (locale === "ru" ? "Исходников" : translate(locale, "Input images")) +
         " " +
         (p.minInputs === p.maxInputs
           ? p.maxInputs
@@ -41,27 +55,32 @@ export function imageFacts(p: ImageProfile, ru: boolean) {
     p.edit
       ? p.useMasks
         ? p.mask
-          ? ru
+          ? locale === "ru"
             ? "Маска передаётся редактору"
-            : "Mask sent to editor"
-          : ru
+            : translate(locale, "Mask sent to editor")
+          : locale === "ru"
             ? "Локальная маска"
-            : "Local mask"
-        : ru
+            : translate(locale, "Local mask")
+        : locale === "ru"
           ? "Маски выключены"
-          : "Masks off"
+          : translate(locale, "Masks off")
       : "",
     p.size
-      ? (p.sizes?.join(", ") ?? (ru ? "Размер в пикселях" : "Pixel size"))
+      ? (p.sizes?.join(", ") ??
+        (locale === "ru"
+          ? "Размер в пикселях"
+          : translate(locale, "Pixel size")))
       : "",
     p.resolutions?.join(", "),
     p.aspectRatios?.length
-      ? (ru ? "Пропорции" : "Aspect ratios") + " " + p.aspectRatios.join(", ")
+      ? (locale === "ru" ? "Пропорции" : translate(locale, "Aspect ratios")) +
+        " " +
+        p.aspectRatios.join(", ")
       : "",
     p.backgrounds?.includes("transparent")
-      ? ru
+      ? locale === "ru"
         ? "Прозрачный фон"
-        : "Transparency"
+        : translate(locale, "Transparency")
       : "",
     p.qualities?.join(", "),
   ]
@@ -70,16 +89,17 @@ export function imageFacts(p: ImageProfile, ru: boolean) {
 }
 export function ImageModelSettings({
   model,
-  ru,
+  locale,
   value = {},
   onChange,
 }: {
   model: CatalogModel;
-  ru: boolean;
+  locale: Language;
   value?: ImageOverride;
   onChange: (v?: ImageOverride) => void;
 }) {
-  const s = (a: string, b: string) => (ru ? a : b);
+  const s = (a: string, b: string) =>
+    locale === "ru" ? a : translate(locale, b);
   const kind = model.kind ?? "compatible";
   const auto = imageProfile(kind, model.metadata.images);
   const p = imageProfile(kind, model.metadata.images, value);
@@ -103,7 +123,7 @@ export function ImageModelSettings({
   ) {
     return (
       <Flex direction="column" gap="spacing-1">
-        <FieldLabel label={label} help={modelHelp(k, ru)} />
+        <FieldLabel label={label} help={modelHelp(k, locale)} />
         <Select
           width="max"
           aria-label={label}
@@ -140,7 +160,7 @@ export function ImageModelSettings({
       { value: "false", content: no },
     ]);
   }
-  const features = imageSummary(p, ru);
+  const features = imageSummary(p, locale);
   return (
     <Disclosure summary={[s("Изображения", "Images"), ...features].join(" · ")}>
       <Flex direction="column" gap="spacing-3">
@@ -187,7 +207,7 @@ export function ImageModelSettings({
                   </Switch>
                   <FieldHelp
                     label={s("Использовать маски", "Use masks")}
-                    help={modelHelp("useMasks", ru)}
+                    help={modelHelp("useMasks", locale)}
                   />
                 </Flex>
                 <Text color="secondary">
@@ -213,7 +233,7 @@ export function ImageModelSettings({
             )}
             {p.api !== "chat" &&
               flag("size", s("Размер в пикселях", "Pixel dimensions"))}
-            <Text color="secondary">{imageFacts(p, ru)}</Text>
+            <Text color="secondary">{imageFacts(p, locale)}</Text>
           </>
         )}
         {flag("chat", s("Показывать как модель чата", "Show as a chat model"))}

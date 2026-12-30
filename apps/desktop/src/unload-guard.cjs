@@ -1,18 +1,16 @@
+const { desktopLanguage, nativeText } = require("./language.cjs");
 function registerDesktopExit({ app, window, dialog, stop }) {
   window.webContents.on("will-prevent-unload", (event) => {
-    const ru = app.getLocale().toLowerCase().startsWith("ru");
+    const locale = desktopLanguage(app.getLocale());
     const choice = dialog.showMessageBoxSync(window, {
       type: "warning",
-      title: ru ? "Несохранённые изменения" : "Unsaved changes",
-      message: ru
-        ? "Покинуть текущую страницу Runóza?"
-        : "Leave the current Runóza page?",
-      detail: ru
-        ? "Несохранённые изменения могут быть потеряны."
-        : "Unsaved changes may be lost.",
-      buttons: ru
-        ? ["Продолжить редактирование", "Продолжить"]
-        : ["Keep editing", "Continue"],
+      title: nativeText(locale, "Unsaved changes"),
+      message: nativeText(locale, "Leave the current Run\u00f3za page?"),
+      detail: nativeText(locale, "Unsaved changes may be lost."),
+      buttons: [
+        nativeText(locale, "Keep editing"),
+        nativeText(locale, "Continue"),
+      ],
       defaultId: 0,
       cancelId: 0,
       noLink: true,

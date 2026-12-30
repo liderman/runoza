@@ -31,7 +31,7 @@ git status --short
 | Server and models     | Bootstrap a disposable installation, enable a test model, send two messages in one conversation and reload. Check streaming, cancellation, tool results and permission prompts.                                                                                   |
 | Access and storage    | Exercise two users with different project permissions. Check revoked access, uploads, downloads and separate conversation folders. Test optional pool isolation when affected.                                                                                    |
 | Database and upgrades | Upgrade an isolated copy of the previous supported schema. Verify existing records, encrypted credentials and files. Rerun migrations and expect zero applied. Rehearse [restoration](operations.md#verification-of-recovery) with the matching keys and volumes. |
-| UI and desktop        | Check English/Russian, both themes, keyboard focus, hover and a narrow window. Pair a fresh desktop profile, test a local folder and terminal, then reconnect. Include screenshots with synthetic data.                                                           |
+| UI and desktop        | Check every supported language, Arabic RTL, both themes, keyboard focus, hover and a narrow window. Pair a fresh desktop profile, test a local folder and terminal, then reconnect. Include screenshots with synthetic data.                                      |
 
 For changes to agent behavior, run the relevant evaluations in disposable environments.
 These are separate from CI. Live evaluations require an approved test endpoint and can consume tokens

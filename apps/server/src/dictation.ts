@@ -2,8 +2,8 @@ import { randomUUID } from "node:crypto";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { fail, rateLimit, secretBox } from "@runoza/auth";
 import { object, uuid } from "@runoza/contracts";
-import { sql } from "@runoza/db";
-import { transcribeAudio } from "@runoza/providers";
+import { dictationConfig } from "@runoza/db";
+import { MAX_AUDIO_BYTES, transcribeAudio } from "@runoza/providers";
 import type { AuthContext } from "./auth.ts";
 
 const MiB = 1024 * 1024;
@@ -36,20 +36,7 @@ export function registerDictation(app: FastifyInstance, ctx: AuthContext) {
     for (const id of recordings.keys()) discard(id);
   });
   async function config(org: string) {
-    const row = (
-      await sql<{
-        id: string;
-        model: string;
-        kind: string;
-        base_url: string;
-        secret_ciphertext: string;
-      }>`
-      SELECT p.id,s.dictation_model AS model,p.kind,p.base_url,p.secret_ciphertext FROM assistant_settings s
-      JOIN provider_connections p ON p.id=s.dictation_provider_id AND p.organization_id=s.organization_id
-      WHERE s.organization_id=${org}::uuid AND p.enabled AND s.dictation_model IS NOT NULL`.execute(
-        ctx.db,
-      )
-    ).rows[0];
+    const row = await dictationConfig(ctx.db, org);
     if (!row || !ctx.config.providerEncryptionKey)
       fail(409, "DICTATION_DISABLED");
     return row;
@@ -128,7 +115,7 @@ export function registerDictation(app: FastifyInstance, ctx: AuthContext) {
         );
         if (
           r.parts.length >= 1200 ||
-          r.size + size > 16 * MiB ||
+          r.size + size > MAX_AUDIO_BYTES ||
           total + size > 64 * MiB
         ) {
           discard(id);

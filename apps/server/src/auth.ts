@@ -238,7 +238,7 @@ export async function registerAuth(
       return { ok: true };
     },
   );
-  app.patch<{ Body: { locale: "en" | "ru" } }>(
+  app.patch<{ Body: { locale: import("@runoza/contracts").UserLanguage } }>(
     "/api/v1/auth/profile",
     { schema: { body: authBodies.profile } },
     async (req) => {

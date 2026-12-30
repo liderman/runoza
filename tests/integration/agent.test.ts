@@ -73,6 +73,13 @@ test(
       sentImages.push("edit");
       return { data: [{ b64_json: artifact.toString("base64") }] };
     });
+    const audioUploads: Buffer[] = [];
+    fixture.post("/v1/audio/transcriptions", async (req) => {
+      assert.equal(req.headers.authorization, "Bearer test");
+      assert.ok(Buffer.isBuffer(req.body));
+      audioUploads.push(req.body);
+      return { text: "Good morning everyone." };
+    });
     codeFixture(fixture);
     const endpoint = await fixture.listen({ host: "127.0.0.1", port: 0 });
     const storage = createStorage({
@@ -237,6 +244,63 @@ test(
           db,
         );
       }
+      await t.test(
+        "agent sends an approved audio file only to the selected provider and returns text",
+        async () => {
+          const recording = "RIFF1234WAVEfmt recording";
+          const workspace = new FakeExecutor();
+          await workspace.writeFile("interview.wav", recording, null);
+          const agent = new PiAgentRuntime(
+            db,
+            new PostgresEnvironmentProvider(db, [config], () => workspace),
+            storage,
+            key,
+          );
+          try {
+            for (const change of [false, true]) {
+              await replenish();
+              await sql`UPDATE assistant_settings SET dictation_provider_id=${provider}::uuid,dictation_model='speech-model' WHERE organization_id=${org}::uuid`.execute(
+                db,
+              );
+              const r = await run(
+                "ask",
+                "TRANSCRIBE_FIXTURE Transcribe interview.wav",
+              );
+              const before = modelPayloads.length;
+              const finished = executeRun(db, key, r.id, agent);
+              const action = await pending(r.id);
+              assert.equal(action.tool, "transcribe_audio");
+              assert.equal(JSON.parse(action.input).origin, endpoint);
+              assert.equal(audioUploads.length, change ? 1 : 0);
+              if (change)
+                await sql`UPDATE assistant_settings SET dictation_model='different' WHERE organization_id=${org}::uuid`.execute(
+                  db,
+                );
+              await call("/runs/" + r.id + "/approval", "POST", {
+                actionId: action.id,
+                allow: true,
+              });
+              await finished;
+              const turns = modelPayloads.slice(before);
+              checkToolDescriptions(turns[0].tools as unknown[]);
+              assert.equal(audioUploads.length, 1);
+              assert.ok(audioUploads[0].includes(recording));
+              assert.ok(audioUploads[0].includes("speech-model"));
+              assert.ok(audioUploads[0].includes("dictation.wav"));
+              assert.ok(!JSON.stringify(turns).includes(recording));
+              assert.ok(
+                JSON.stringify(turns.at(-1)).includes(
+                  change ? "DICTATION_CHANGED" : "Good morning everyone.",
+                ),
+              );
+            }
+          } finally {
+            await sql`UPDATE assistant_settings SET dictation_provider_id=NULL,dictation_model=NULL WHERE organization_id=${org}::uuid`.execute(
+              db,
+            );
+          }
+        },
+      );
       await t.test(
         "Vision routes attached pixels exclusively to the admin-selected provider and returns text",
         async () => {

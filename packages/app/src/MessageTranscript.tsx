@@ -1,3 +1,5 @@
+import type { Language } from "@runoza/ui/language";
+import { translate, localize } from "@runoza/ui/language";
 import { markdownOptions } from "./markdown.ts";
 import { AgentActivity, AgentRoster, isAgent } from "./AgentActivity.tsx";
 import { skippedCheck } from "@runoza/contracts";
@@ -78,7 +80,7 @@ export type ActionPart =
 const Context = createContext<{
   api: IdentityClient;
   runs: ReadonlyMap<string, ChatRun>;
-  locale: "ru" | "en";
+  locale: Language;
   targetLabel?: string;
   onDismissError?: (runId: string) => void;
 } | null>(null);
@@ -93,7 +95,7 @@ export function TranscriptProvider({
   children: ReactNode;
   api: IdentityClient;
   runs: ChatRun[];
-  locale: "ru" | "en";
+  locale: Language;
   targetLabel?: string;
   onDismissError?: (runId: string) => void;
 }) {
@@ -131,7 +133,7 @@ const ToolPartBody = memo(function ToolPartBody({
   data: SingleActionPart["data"];
   run?: ChatRun;
   api?: IdentityClient;
-  locale: "en" | "ru";
+  locale: Language;
   targetLabel?: string;
 }) {
   if (data.snapshot)
@@ -208,7 +210,11 @@ function ToolGroup({ part }: { part: TMessageContent }) {
       id={part.id ?? "work"}
       durationMs={0}
       state="completed"
-      label={context.locale === "ru" ? "Ход работы" : "Work done"}
+      label={
+        context.locale === "ru"
+          ? "Ход работы"
+          : translate(context.locale, "Work done")
+      }
       steps={[
         {
           id: "work",
@@ -328,29 +334,33 @@ function LiveToolGroup({
       : textOnly && run.recovery_count
         ? ru
           ? `Восстановление ответа · попытка ${run.recovery_count}`
-          : `Recovering response · attempt ${run.recovery_count}`
+          : translate(
+              locale,
+              "Recovering response · attempt {0}",
+              run.recovery_count,
+            )
         : textOnly
           ? ru
             ? "Модель готовит ответ…"
-            : "Generating response…"
+            : translate(locale, "Generating response…")
           : ru
             ? "Выполняю…"
-            : "Working…"
+            : translate(locale, "Working…")
     : state === "error"
       ? ru
         ? "Ошибка выполнения"
-        : "Run error"
+        : translate(locale, "Run error")
       : state === "cancelled"
         ? ru
           ? "Остановлено"
-          : "Stopped"
+          : translate(locale, "Stopped")
         : textOnly && run.mode === "code"
           ? ru
             ? "Ответ без инструментов"
-            : "Response without tools"
+            : translate(locale, "Response without tools")
           : ru
             ? "Ход работы"
-            : "Work done";
+            : translate(locale, "Work done");
   const durationMs = run.created_at
     ? Math.max(
         0,
@@ -444,7 +454,7 @@ function WorkDetails({
   actionId,
 }: {
   parts: WorkPart[];
-  locale: "ru" | "en";
+  locale: Language;
   actions: ReadonlyMap<string, CodeAction>;
   actionId?: string;
 }) {
@@ -480,7 +490,7 @@ function WorkDetails({
   );
 }
 
-const operationLabels = {
+const operationLabels = localize({
   ru: {
     command: "Команды",
     mcp: "Вызовы MCP",
@@ -503,7 +513,7 @@ const operationLabels = {
     agent: "Subagents",
     other: "Operations",
   },
-};
+});
 function OperationGroup({
   parts,
   locale,
@@ -511,7 +521,7 @@ function OperationGroup({
   actionId,
 }: {
   parts: SingleActionPart[];
-  locale: "ru" | "en";
+  locale: Language;
   actions: ReadonlyMap<string, CodeAction>;
   actionId?: string;
 }) {
@@ -546,17 +556,24 @@ function OperationGroup({
           {kinds.map((kind) => operationLabels[locale][kind]).join(" · ")}
           {" · "}
           {parts.length}
-          {running ? (ru ? " · выполняются" : " · running") : ""}
+          {running
+            ? ru
+              ? " · выполняются"
+              : translate(locale, " · running")
+            : ""}
           {uncertain
             ? ru
               ? " · без подтверждённого результата " + uncertain
-              : " · unconfirmed " + uncertain
+              : translate(locale, " · unconfirmed ") + uncertain
             : ""}
-          {skipped ? (ru ? " · не запущено: " : " · not run: ") + skipped : ""}
+          {skipped
+            ? (ru ? " · не запущено: " : translate(locale, " · not run: ")) +
+              skipped
+            : ""}
           {failures
             ? ru
               ? ` · ошибок: ${failures}`
-              : ` · errors: ${failures}`
+              : translate(locale, " · errors: {0}", failures)
             : ""}
         </Text>
       }
@@ -596,7 +613,7 @@ export const transcriptRegistry: MessageRendererRegistry = {
 export function transcriptContent(
   message: ChatMessage,
   run: ChatRun | undefined,
-  locale: "ru" | "en",
+  locale: Language,
 ): TAssistantMessageContent<ActionPart> {
   if (!message.parts) return message.content;
   const active = run && ["running", "queued"].includes(run.status);
@@ -628,7 +645,10 @@ export function transcriptContent(
               type: "thinking",
               data: {
                 content: p.text,
-                title: locale === "ru" ? "Рассуждения" : "Reasoning",
+                title:
+                  locale === "ru"
+                    ? "Рассуждения"
+                    : translate(locale, "Reasoning"),
                 status:
                   active && index === message.parts!.length - 1
                     ? "thinking"

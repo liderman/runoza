@@ -1,3 +1,5 @@
+import type { Language } from "@runoza/ui/language";
+import { localize } from "@runoza/ui/language";
 const en = {
   resources: "Projects and files",
   personal: "Personal files",
@@ -130,7 +132,7 @@ const ru: Record<keyof typeof en, string> = {
   exportHint:
     "Скачивает беседы, сведения о проектах и метаданные файлов в NDJSON. Содержимое файлов скачивается отдельно.",
 };
-export const resourceLocales = { en, ru };
-export const resourceText = (locale: "en" | "ru") => (key: string) =>
+export const resourceLocales = localize({ en, ru });
+export const resourceText = (locale: Language) => (key: string) =>
   (resourceLocales[locale] as Record<string, string>)[key] ??
   resourceLocales[locale].error;

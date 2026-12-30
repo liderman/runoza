@@ -1,21 +1,16 @@
 const { ipcRenderer } = require("electron");
 window.addEventListener("DOMContentLoaded", () => {
   const params = new URLSearchParams(location.search);
-  const ru = params.get("locale") === "ru";
-  document.documentElement.lang = ru ? "ru" : "en";
+  const locale = params.get("locale");
+  document.documentElement.lang = locale;
+  document.documentElement.dir = locale === "ar" ? "rtl" : "ltr";
   document.querySelector("strong").textContent =
     params.get("kind") === "screen"
-      ? ru
-        ? "Запись экрана"
-        : "Screen Recording"
-      : ru
-        ? "Универсальный доступ"
-        : "Accessibility";
-  document.querySelector("p").textContent = ru
-    ? "Перетащите Runóza в список в настройках macOS. Если приложение уже есть, просто включите его."
-    : "Drag Runóza into the list in System Settings and turn it on. If already listed, just turn it on.";
+      ? params.get("screen")
+      : params.get("access");
+  document.querySelector("p").textContent = params.get("help");
   const close = document.querySelector("button");
-  close.setAttribute("aria-label", ru ? "Закрыть" : "Close");
+  close.setAttribute("aria-label", params.get("close"));
   close.onclick = () => ipcRenderer.send("computer-panel:close");
   document.querySelector("#tile").addEventListener("dragstart", (e) => {
     e.preventDefault();

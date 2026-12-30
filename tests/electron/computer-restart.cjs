@@ -1,4 +1,4 @@
-// Run with node on macOS. Two independent Electron processes, a disposable
+// Run with node on macOS. Independent Electron processes, a disposable
 // device and loopback server. Do not touch the user's Keychain or TCC grants.
 const assert = require("node:assert/strict");
 const { randomUUID } = require("node:crypto");
@@ -33,8 +33,9 @@ if (!process.versions.electron) {
     const id = randomUUID(),
       run = randomUUID();
     config.screenResume = screenTicket(config, { id, run });
-    writeFileSync(file, JSON.stringify(config), { mode: 0o600 });
-    for (const pass of ["restore", "ordinary"]) {
+    for (const pass of ["empty", "restore", "ordinary"]) {
+      if (pass === "restore")
+        writeFileSync(file, JSON.stringify(config), { mode: 0o600 });
       const child = spawn(require("electron"), [__filename], {
         env: { ...process.env, RUNOZA_USER_DATA: profile, QA_PASS: pass },
         stdio: "inherit",
@@ -42,10 +43,11 @@ if (!process.versions.electron) {
       });
       const [code] = await once(child, "exit");
       assert.equal(code, 0);
-      assert.equal(JSON.parse(readFileSync(file)).screenResume.opened, true);
+      if (pass !== "empty")
+        assert.equal(JSON.parse(readFileSync(file)).screenResume.opened, true);
     }
     console.log(
-      "Restart: original chat restored once, access revoked, second launch normal",
+      "Fresh profile skips safeStorage. Restart restores the original chat only once.",
     );
   })().finally(() => {
     server.close();
@@ -56,14 +58,14 @@ if (!process.versions.electron) {
     process.env.RUNOZA_USER_DATA?.startsWith(join(tmpdir(), "runoza-restart-")),
   );
   const { app, safeStorage } = require("electron");
-  const cfg = JSON.parse(
-    readFileSync(join(process.env.RUNOZA_USER_DATA, "device.enc")),
-  );
-  assert.equal(cfg.token, "fixture");
-  const { id, run } = cfg.screenResume;
+  const empty = process.env.QA_PASS === "empty";
+  let probes = 0;
   // Identity codec for synthetic data in this process only.
   for (const [key, value] of Object.entries({
-    isEncryptionAvailable: () => true,
+    isEncryptionAvailable: () => {
+      probes++;
+      return true;
+    },
     encryptString: (text) => Buffer.from(text),
     decryptString: (data) => data.toString(),
   }))
@@ -72,6 +74,18 @@ if (!process.versions.electron) {
     win.hide();
     win.webContents.once("did-finish-load", async () => {
       try {
+        if (empty) {
+          assert.equal(probes, 0);
+          assert.equal(new URL(win.webContents.getURL()).protocol, "file:");
+          app.exit(0);
+          return;
+        }
+        assert.ok(probes > 0);
+        const cfg = JSON.parse(
+          readFileSync(join(process.env.RUNOZA_USER_DATA, "device.enc")),
+        );
+        assert.equal(cfg.token, "fixture");
+        const { id, run } = cfg.screenResume;
         const restore = process.env.QA_PASS === "restore";
         assert.equal(
           win.webContents.getURL(),

@@ -1,3 +1,5 @@
+import type { Language } from "@runoza/ui/language";
+import { translate } from "@runoza/ui/language";
 import { modelHelp } from "./model-help.ts";
 import { imageFacts } from "./ImageModelSettings.tsx";
 import type { ImageProfile } from "@runoza/contracts";
@@ -82,10 +84,10 @@ export function AssistantSettings({
   locale,
 }: {
   api: IdentityClient;
-  locale: "ru" | "en";
+  locale: Language;
 }) {
   const ru = locale === "ru",
-    s = (a: string, b: string) => (ru ? a : b);
+    s = (a: string, b: string) => (ru ? a : translate(locale, b));
   const [saved, setSaved] = useState<Config | null>(null),
     [draft, setDraft] = useState<Config | null>(null),
     [imageModels, setImageModels] = useState<
@@ -228,7 +230,7 @@ export function AssistantSettings({
         <Flex key={key} direction="column" gap="spacing-2">
           <FieldLabel
             label={label}
-            help={modelHelp(editing ? "editModel" : "generationModel", ru)}
+            help={modelHelp(editing ? "editModel" : "generationModel", locale)}
           />
           <Select
             width="max"
@@ -266,7 +268,7 @@ export function AssistantSettings({
           />
           {selected && (
             <Text color="secondary">
-              {imageFacts({ ...selected.images, edit: editing }, ru)}
+              {imageFacts({ ...selected.images, edit: editing }, locale)}
             </Text>
           )}
           {missing && (
@@ -297,7 +299,7 @@ export function AssistantSettings({
       <Flex direction="column" gap="spacing-2">
         <FieldLabel
           label={s("Названия бесед", "Conversation titles")}
-          help={modelHelp("title", ru)}
+          help={modelHelp("title", locale)}
         />
         <Select
           aria-label={s("Модель для названий", "Title model")}
@@ -443,7 +445,7 @@ export function AssistantSettings({
       <Flex direction="column" gap="spacing-2">
         <FieldLabel
           label={s("Распознавание изображений", "Image analysis")}
-          help={modelHelp("vision", ru)}
+          help={modelHelp("vision", locale)}
         />
         <Select
           aria-label={s(
@@ -556,16 +558,27 @@ export function AssistantSettings({
               badLimit(k)
                 ? s(
                     `Введите целое число от ${min} до ${max}.`,
-                    `Enter a whole number from ${min} to ${max}.`,
+                    translate(
+                      locale,
+                      "Enter a whole number from {0} to {1}.",
+                      min,
+                      max,
+                    ),
                   )
                 : undefined
             }
             help={
-              modelHelp(k, ru) +
+              modelHelp(k, locale) +
               " " +
               s(
                 `От ${min} до ${max}. По умолчанию ${baseline}.`,
-                `Range ${min}–${max}. Default ${baseline}.`,
+                translate(
+                  locale,
+                  "Range {0}–{1}. Default {2}.",
+                  min,
+                  max,
+                  baseline,
+                ),
               )
             }
           />

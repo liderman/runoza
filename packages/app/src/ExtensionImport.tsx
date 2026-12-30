@@ -1,3 +1,5 @@
+import type { Language } from "@runoza/ui/language";
+import { translate } from "@runoza/ui/language";
 import { extensionHelp } from "./extension-help.ts";
 import { FieldHelp, FieldLabel } from "@runoza/ui";
 import { useState } from "react";
@@ -30,12 +32,12 @@ export function ExtensionImport({
   local = false,
 }: {
   api: IdentityClient;
-  locale: "en" | "ru";
+  locale: Language;
   local?: boolean;
 }) {
   const h = extensionHelp(locale);
   const ru = locale === "ru",
-    s = (a: string, b: string) => (ru ? a : b),
+    s = (a: string, b: string) => (ru ? a : translate(locale, b)),
     client = useQueryClient();
   const [files, setFiles] = useState<FileData[] | null>(null),
     [source, setSource] = useState("upload"),

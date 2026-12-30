@@ -1,3 +1,5 @@
+import type { Language } from "@runoza/ui/language";
+import { translate } from "@runoza/ui/language";
 import {
   Bulb,
   ChevronDown,
@@ -27,7 +29,7 @@ export function ComposerModeMenu({
   onApproval,
   onPlanToggle,
 }: {
-  locale: "en" | "ru";
+  locale: Language;
   approval: Approval;
   canSetApproval?: boolean;
   arbiterEnabled: boolean;
@@ -43,27 +45,29 @@ export function ComposerModeMenu({
   const title = task
     ? ru
       ? "Подтверждение действий задания"
-      : "Task action approval"
+      : translate(locale, "Task action approval")
     : ru
       ? "Режим агента"
-      : "Agent mode";
+      : translate(locale, "Agent mode");
   const labels = {
-    plan: ru ? "Режим плана" : "Plan mode",
-    ask: ru ? "Спрашивать" : "Ask me",
-    arbiter: ru ? "Подтверждать за меня" : "Approve for me",
-    full: ru ? "Полный доступ" : "Full access",
+    plan: ru ? "Режим плана" : translate(locale, "Plan mode"),
+    ask: ru ? "Спрашивать" : translate(locale, "Ask me"),
+    arbiter: ru ? "Подтверждать за меня" : translate(locale, "Approve for me"),
+    full: ru ? "Полный доступ" : translate(locale, "Full access"),
   };
   const descriptions = {
-    plan: ru ? "Составить план перед выполнением." : "Plan before acting.",
+    plan: ru
+      ? "Составить план перед выполнением."
+      : translate(locale, "Plan before acting."),
     ask: ru
       ? "Запрашивать подтверждение действий."
-      : "Ask for approval before actions.",
+      : translate(locale, "Ask for approval before actions."),
     arbiter: ru
       ? "Доверить проверку действий арбитру."
-      : "Let the arbiter review actions.",
+      : translate(locale, "Let the arbiter review actions."),
     full: ru
       ? "Выполнять доступные действия без запроса."
-      : "Run available actions without asking.",
+      : translate(locale, "Run available actions without asking."),
   };
   const current = planning ? "plan" : approval;
   const approvals: Approval[] = arbiterEnabled

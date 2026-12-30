@@ -1,3 +1,5 @@
+import type { Language } from "@runoza/ui/language";
+import { translate } from "@runoza/ui/language";
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
@@ -36,7 +38,7 @@ import {
 type Package = { doc: SkillDocument; files: FileData[] };
 type Props = {
   api: IdentityClient;
-  locale: "ru" | "en";
+  locale: Language;
   items: LibraryEntry[];
   set: boolean;
   onClose: () => void;
@@ -53,7 +55,7 @@ export function SkillPublicationDialog({
   replace,
 }: Props) {
   const ru = locale === "ru",
-    t = (a: string, b: string) => (ru ? a : b),
+    t = (a: string, b: string) => (ru ? a : translate(locale, b)),
     h = extensionHelp(locale);
   const cache = useQueryClient();
   const guard = useNavigationGuard();
@@ -76,7 +78,8 @@ export function SkillPublicationDialog({
   const cancel = () => {
     if (!busy) guard.navigate(onClose, key);
   };
-  const categoryLabel = (c: SkillCategory) => (ru ? skillCategories[c] : c);
+  const categoryLabel = (c: SkillCategory) =>
+    ru ? skillCategories[c] : translate(locale, c);
   const words = query.toLowerCase().trim().split(/\s+/);
   const matches = items
     .filter(
@@ -88,7 +91,9 @@ export function SkillPublicationDialog({
             s.name,
             s.author,
             s.description,
-            localizedSkillDescription(s, locale),
+            s.source === "builtin"
+              ? translate(locale, localizedSkillDescription(s, locale))
+              : s.description,
             s.category,
             categoryLabel(skillCategory(s.category)),
           ]
@@ -379,7 +384,12 @@ export function SkillPublicationDialog({
                       {item.author}
                       <br />
                       <Text color="secondary">
-                        {localizedSkillDescription(item, locale)}
+                        {item.source === "builtin"
+                          ? translate(
+                              locale,
+                              localizedSkillDescription(item, locale),
+                            )
+                          : item.description}
                       </Text>
                     </Checkbox>
                   );

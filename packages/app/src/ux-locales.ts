@@ -1,3 +1,5 @@
+import type { Language } from "@runoza/ui/language";
+import { localize } from "@runoza/ui/language";
 const en = {
   collapse: "Collapse navigation",
   expand: "Expand navigation",
@@ -6,7 +8,7 @@ const en = {
   workspace: "Workspace",
   settings: "Settings",
   languageHelp:
-    "Switch between English and Russian. This changes interface labels immediately and keeps messages in their original language.",
+    "Choose the interface language. This changes interface labels immediately and keeps messages in their original language.",
   themeHelp:
     "Switch between light and dark. This device remembers the choice. Other users’ settings stay unchanged.",
   accountHint: "Profile, sign-in methods and active sessions.",
@@ -117,7 +119,7 @@ const ru: Record<keyof typeof en, string> = {
   workspace: "Рабочее пространство",
   settings: "Настройки",
   languageHelp:
-    "Переключает интерфейс между русским и английским. Подписи изменятся сразу. Сообщения останутся на исходном языке.",
+    "Выберите язык интерфейса. Подписи изменятся сразу. Сообщения останутся на исходном языке.",
   themeHelp:
     "Переключает светлую и тёмную тему. Выбор запомнится на этом устройстве. У других пользователей оформление не изменится.",
   accountHint: "Профиль, способы входа и активные сессии.",
@@ -219,6 +221,6 @@ const ru: Record<keyof typeof en, string> = {
   signinHelp: "Войдите с учётной записью вашей организации.",
   nameHelp: "Это имя увидят другие пользователи вашей организации.",
 };
-export const uxLocales = { en, ru };
-export const uxText = (locale: "en" | "ru") => (key: keyof typeof en) =>
+export const uxLocales = localize({ en, ru });
+export const uxText = (locale: Language) => (key: keyof typeof en) =>
   uxLocales[locale][key];

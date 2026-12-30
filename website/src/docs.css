@@ -136,3 +136,15 @@ starlight-lang-select select {
     padding-bottom: 0;
   }
 }
+
+:lang(ar):is(h1, h2, h3, .site-title) {
+  letter-spacing: normal;
+  line-height: 1.4;
+}
+[dir="rtl"] :is(code, pre, kbd) {
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+[dir="rtl"] pre {
+  text-align: left;
+}

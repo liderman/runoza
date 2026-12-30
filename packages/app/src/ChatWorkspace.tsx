@@ -1,3 +1,5 @@
+import type { Language } from "@runoza/ui/language";
+import { translate } from "@runoza/ui/language";
 import { useDictation } from "./Dictation.tsx";
 import { approvalClient } from "./approval-session.ts";
 import { RunPlanProgress } from "./RunPlan.tsx";
@@ -100,7 +102,7 @@ export function ChatWorkspace({
   onSelect,
 }: {
   api: IdentityClient;
-  locale: "en" | "ru";
+  locale: Language;
   onExpired: () => void;
   onConfigure?: () => void;
   initialChat: string | null;
@@ -252,7 +254,8 @@ export function ChatWorkspace({
       : approvalMode;
   const approvalUnavailable =
     approvalMode === "arbiter" && !permissionOptions.data;
-  const fullAccessLabel = locale === "ru" ? "Полный доступ" : "Full access";
+  const fullAccessLabel =
+    locale === "ru" ? "Полный доступ" : translate(locale, "Full access");
   const approvalConversation = useRef<string | null>(null);
   const u = uxText(locale);
   const t = chatText(locale),
@@ -376,11 +379,11 @@ export function ChatWorkspace({
     navigation = useNavigationGuard();
   const localTarget = Boolean(snapshot?.conversation.desktop_workspace_id);
   const targetLabel = localTarget
-    ? (locale === "ru" ? "Локально: " : "Local: ") +
+    ? (locale === "ru" ? "Локально: " : translate(locale, "Local: ")) +
       (snapshot?.conversation.desktop_workspace_name ?? "")
     : locale === "ru"
       ? "Сервер Runóza"
-      : "Runóza server";
+      : translate(locale, "Runóza server");
   async function createWorkspaceChat() {
     await choiceWrites.current;
     const chat = await api.request<Conversation>("/conversations", "POST", {
@@ -513,10 +516,10 @@ export function ChatWorkspace({
   const followupLabel = queue.state?.paused
     ? locale === "ru"
       ? "Добавить в приостановленную очередь"
-      : "Add to paused queue"
+      : translate(locale, "Add to paused queue")
     : locale === "ru"
       ? "Отправить уточнение"
-      : "Send update";
+      : translate(locale, "Send update");
   const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const queueSelection: Partial<QueuedInputContent> = {
     timeZone,
@@ -583,7 +586,14 @@ export function ChatWorkspace({
         setContextError(
           locale === "ru"
             ? `Оценка входа: ${d.inputTokens} токенов; доступно: ${d.inputBudget}. Контекст модели: ${d.contextTokens}, резерв на ответ: ${d.outputTokens}. Сократите историю/схемы или проверьте настройки контекста и ответа модели.`
-            : `Estimated input: ${d.inputTokens} tokens; available: ${d.inputBudget}. Model context: ${d.contextTokens}; response reserve: ${d.outputTokens}. Reduce history/schemas or check the model context and output settings.`,
+            : translate(
+                locale,
+                "Estimated input: {0} tokens; available: {1}. Model context: {2}; response reserve: {3}. Reduce history/schemas or check the model context and output settings.",
+                d.inputTokens,
+                d.inputBudget,
+                d.contextTokens,
+                d.outputTokens,
+              ),
         );
     }
     setError(e instanceof IdentityApiError ? e.code : "error");
@@ -1086,7 +1096,7 @@ export function ChatWorkspace({
     send(
       locale === "ru"
         ? "Приступить к выполнению плана"
-        : "Start implementation",
+        : translate(locale, "Start implementation"),
       undefined,
       undefined,
       {
@@ -1099,7 +1109,10 @@ export function ChatWorkspace({
     void send(
       locale === "ru"
         ? "Продолжи незавершённую задачу с места остановки. Используй уже собранные данные и сохранённые результаты. Не повторяй выполненные действия; сначала проверь, что осталось, и доведи задачу до результата."
-        : "Continue the unfinished task from where it stopped. Reuse collected evidence and saved results. Do not repeat completed actions; first check what remains and complete the task.",
+        : translate(
+            locale,
+            "Continue the unfinished task from where it stopped. Reuse collected evidence and saved results. Do not repeat completed actions; first check what remains and complete the task.",
+          ),
       undefined,
       undefined,
       { preserveDraft: true },
@@ -1226,9 +1239,15 @@ export function ChatWorkspace({
             selected={browserOpen}
             disabled={busy}
             aria-label={
-              locale === "ru" ? "Встроенный браузер" : "Embedded browser"
+              locale === "ru"
+                ? "Встроенный браузер"
+                : translate(locale, "Embedded browser")
             }
-            title={locale === "ru" ? "Встроенный браузер" : "Embedded browser"}
+            title={
+              locale === "ru"
+                ? "Встроенный браузер"
+                : translate(locale, "Embedded browser")
+            }
             onClick={() => {
               if (browserOpen) closeBrowser();
               else if (panelOpen)
@@ -1249,9 +1268,15 @@ export function ChatWorkspace({
             selected={panelOpen}
             disabled={busy}
             aria-label={
-              locale === "ru" ? "Файлы и терминал" : "Files & terminal"
+              locale === "ru"
+                ? "Файлы и терминал"
+                : translate(locale, "Files & terminal")
             }
-            title={locale === "ru" ? "Файлы и терминал" : "Files & terminal"}
+            title={
+              locale === "ru"
+                ? "Файлы и терминал"
+                : translate(locale, "Files & terminal")
+            }
             onClick={() =>
               panelOpen
                 ? navigation.navigate(
@@ -1269,10 +1294,14 @@ export function ChatWorkspace({
           view="flat"
           selected={infoOpen}
           aria-label={
-            locale === "ru" ? "Информация о беседе" : "Conversation information"
+            locale === "ru"
+              ? "Информация о беседе"
+              : translate(locale, "Conversation information")
           }
           title={
-            locale === "ru" ? "Информация о беседе" : "Conversation information"
+            locale === "ru"
+              ? "Информация о беседе"
+              : translate(locale, "Conversation information")
           }
           onClick={() => {
             const toggle = () => {
@@ -1377,7 +1406,10 @@ export function ChatWorkspace({
               message={
                 locale === "ru"
                   ? "Не удалось обновить доступность функций. Новые действия проверяются сервером."
-                  : "Could not refresh feature availability. New actions are checked by the server."
+                  : translate(
+                      locale,
+                      "Could not refresh feature availability. New actions are checked by the server.",
+                    )
               }
             />
           )}
@@ -1387,7 +1419,10 @@ export function ChatWorkspace({
               message={
                 locale === "ru"
                   ? "Серверная среда выполнения не настроена. Чат и HTTP MCP доступны; для локальных команд выберите папку в десктопном клиенте."
-                  : "No server execution environment is configured. Chat and HTTP MCP remain available; choose a folder in the desktop client for local commands."
+                  : translate(
+                      locale,
+                      "No server execution environment is configured. Chat and HTTP MCP remain available; choose a folder in the desktop client for local commands.",
+                    )
               }
             />
           )}
@@ -1417,11 +1452,14 @@ export function ChatWorkspace({
               message={
                 locale === "ru"
                   ? "Не удалось загрузить модель по умолчанию. Повторите загрузку или выберите модель вручную."
-                  : "Could not load your default model. Retry or choose a model manually."
+                  : translate(
+                      locale,
+                      "Could not load your default model. Retry or choose a model manually.",
+                    )
               }
               actions={
                 <Button onClick={() => void defaultsQuery.refetch()}>
-                  {locale === "ru" ? "Повторить" : "Retry"}
+                  {locale === "ru" ? "Повторить" : translate(locale, "Retry")}
                 </Button>
               }
             />
@@ -1432,11 +1470,11 @@ export function ChatWorkspace({
               message={
                 locale === "ru"
                   ? "Не удалось обновить каталог моделей."
-                  : "Could not refresh the model catalog."
+                  : translate(locale, "Could not refresh the model catalog.")
               }
               actions={
                 <Button onClick={() => void modelsQuery.refetch()}>
-                  {locale === "ru" ? "Повторить" : "Retry"}
+                  {locale === "ru" ? "Повторить" : translate(locale, "Retry")}
                 </Button>
               }
             />
@@ -1447,7 +1485,10 @@ export function ChatWorkspace({
               message={
                 locale === "ru"
                   ? "Выбранная модель отключена или недоступна. Выберите замену в меню модели; ваш текст сохранён."
-                  : "The selected model is disabled or unavailable. Choose a replacement; your draft is preserved."
+                  : translate(
+                      locale,
+                      "The selected model is disabled or unavailable. Choose a replacement; your draft is preserved.",
+                    )
               }
             />
           )}
@@ -1457,7 +1498,10 @@ export function ChatWorkspace({
               message={
                 locale === "ru"
                   ? "Арбитр отключён администратором. Действия будут запрашивать ваше подтверждение."
-                  : "The administrator disabled the reviewer. Actions will require your approval."
+                  : translate(
+                      locale,
+                      "The administrator disabled the reviewer. Actions will require your approval.",
+                    )
               }
             />
           )}
@@ -1467,11 +1511,11 @@ export function ChatWorkspace({
               message={
                 locale === "ru"
                   ? "Не удалось проверить доступность арбитра."
-                  : "Could not verify reviewer availability."
+                  : translate(locale, "Could not verify reviewer availability.")
               }
               actions={
                 <Button onClick={() => void permissionOptions.refetch()}>
-                  {locale === "ru" ? "Повторить" : "Retry"}
+                  {locale === "ru" ? "Повторить" : translate(locale, "Retry")}
                 </Button>
               }
             />
@@ -1523,7 +1567,7 @@ export function ChatWorkspace({
                 <Text as="h1" variant="display-1">
                   {locale === "ru"
                     ? "С чего начнём?"
-                    : "What shall we work on?"}
+                    : translate(locale, "What shall we work on?")}
                 </Text>
                 <Text color="secondary">
                   {scopeProject
@@ -1607,12 +1651,15 @@ export function ChatWorkspace({
                       aria-label={
                         locale === "ru"
                           ? "Убрать поиск по проекту"
-                          : "Remove project search"
+                          : translate(locale, "Remove project search")
                       }
                     >
-                      {locale === "ru" ? "Поиск" : "Search"} ·{" "}
+                      {locale === "ru" ? "Поиск" : translate(locale, "Search")}{" "}
+                      ·{" "}
                       {projects.find((p) => p.id === scopeProject)?.name ??
-                        (locale === "ru" ? "Проект" : "Project")}{" "}
+                        (locale === "ru"
+                          ? "Проект"
+                          : translate(locale, "Project"))}{" "}
                       <Icon data={Xmark} />
                     </Button>
                     {Boolean(collectionQuery.data?.length || collectionId) && (
@@ -1620,7 +1667,9 @@ export function ChatWorkspace({
                         <Select
                           size="s"
                           aria-label={
-                            locale === "ru" ? "Область поиска" : "Search scope"
+                            locale === "ru"
+                              ? "Область поиска"
+                              : translate(locale, "Search scope")
                           }
                           value={[collectionId || "all"]}
                           onUpdate={(v) =>
@@ -1632,7 +1681,7 @@ export function ChatWorkspace({
                               content:
                                 locale === "ru"
                                   ? "Все файлы проекта"
-                                  : "All project files",
+                                  : translate(locale, "All project files"),
                             },
                             ...(collectionQuery.data ?? []).map((c) => ({
                               value: c.id,
@@ -1642,12 +1691,17 @@ export function ChatWorkspace({
                         />
                         <FieldHelp
                           label={
-                            locale === "ru" ? "Область поиска" : "Search scope"
+                            locale === "ru"
+                              ? "Область поиска"
+                              : translate(locale, "Search scope")
                           }
                           help={
                             locale === "ru"
                               ? "По умолчанию поиск охватит все проиндексированные файлы проекта. Выбор коллекции ограничит поиск для этого сообщения. Подходящие фрагменты получит модель."
-                              : "By default, search covers all indexed project files. A collection narrows this message’s search. Matching excerpts go to the model."
+                              : translate(
+                                  locale,
+                                  "By default, search covers all indexed project files. A collection narrows this message’s search. Matching excerpts go to the model.",
+                                )
                           }
                         />
                       </>
@@ -1658,7 +1712,10 @@ export function ChatWorkspace({
                         <Text color="secondary">
                           {locale === "ru"
                             ? "Для поиска включите файл через меню «Проект → Файлы»."
-                            : "Make a file searchable in Project → Files first."}
+                            : translate(
+                                locale,
+                                "Make a file searchable in Project → Files first.",
+                              )}
                         </Text>
                       )}
                   </Flex>
@@ -1691,7 +1748,11 @@ export function ChatWorkspace({
                         )
                       }
                       resume={() =>
-                        send(locale === "ru" ? "Продолжи" : "Continue")
+                        send(
+                          locale === "ru"
+                            ? "Продолжи"
+                            : translate(locale, "Continue"),
+                        )
                       }
                     />
                   )}
@@ -1714,7 +1775,9 @@ export function ChatWorkspace({
                       );
                       const name =
                         f?.name ??
-                        (locale === "ru" ? "Вложение" : "Attachment");
+                        (locale === "ru"
+                          ? "Вложение"
+                          : translate(locale, "Attachment"));
                       const preview =
                         f && isImageAttachment(f)
                           ? api.url("/files/" + fileId + "/content?inline=1")
@@ -1762,7 +1825,8 @@ export function ChatWorkspace({
                             aria-label={
                               (locale === "ru"
                                 ? "Убрать вложение "
-                                : "Remove attachment ") + name
+                                : translate(locale, "Remove attachment ")) +
+                              name
                             }
                             onClick={() =>
                               setFileIds((ids) =>
@@ -1787,8 +1851,14 @@ export function ChatWorkspace({
                             ? "Сжатие запланировано после текущего шага."
                             : "Сжимаю контекст. История и результаты инструментов сохраняются."
                           : active.compaction_state === "pending"
-                            ? "Compaction queued after the current step."
-                            : "Compacting context. History and tool results are preserved."
+                            ? translate(
+                                locale,
+                                "Compaction queued after the current step.",
+                              )
+                            : translate(
+                                locale,
+                                "Compacting context. History and tool results are preserved.",
+                              )
                       }
                     />
                   )}
@@ -1809,7 +1879,10 @@ export function ChatWorkspace({
                       >
                         {commands.catalog.data?.extensions.find(
                           (x) => x.versionId === id,
-                        )?.name ?? (locale === "ru" ? "Скилл" : "Skill")}{" "}
+                        )?.name ??
+                          (locale === "ru"
+                            ? "Скилл"
+                            : translate(locale, "Skill"))}{" "}
                         <Icon data={Xmark} size={12} />
                       </Button>
                     ))}
@@ -1826,7 +1899,7 @@ export function ChatWorkspace({
                         aria-label={
                           (locale === "ru"
                             ? "Убрать ссылку MCP: "
-                            : "Remove MCP reference: ") +
+                            : translate(locale, "Remove MCP reference: ")) +
                           (commands.catalog.data?.extensions.find(
                             (x) => x.kind === "mcp" && x.id === connectionId,
                           )?.name ?? connectionId)
@@ -1841,7 +1914,9 @@ export function ChatWorkspace({
                         {commands.catalog.data?.extensions.find(
                           (x) => x.kind === "mcp" && x.id === connectionId,
                         )?.name ??
-                          (locale === "ru" ? "Подключение" : "Connection")}
+                          (locale === "ru"
+                            ? "Подключение"
+                            : translate(locale, "Connection"))}
                         <Icon data={Xmark} size={12} />
                       </Button>
                     ))}
@@ -1865,7 +1940,10 @@ export function ChatWorkspace({
                     message={
                       locale === "ru"
                         ? "Сократите сообщение до 32 000 символов перед отправкой."
-                        : "Shorten your message to 32,000 characters before sending."
+                        : translate(
+                            locale,
+                            "Shorten your message to 32,000 characters before sending.",
+                          )
                     }
                   />
                 )}
@@ -1968,12 +2046,17 @@ export function ChatWorkspace({
                         />
                         <FieldHelp
                           label={
-                            locale === "ru" ? "Режим агента" : "Agent mode"
+                            locale === "ru"
+                              ? "Режим агента"
+                              : translate(locale, "Agent mode")
                           }
                           help={
                             locale === "ru"
                               ? "«Спрашивать» оставляет решение за вами. Арбитр проверяет действия за вас, а полный доступ снимает обычные запросы согласия в беседе. В режиме плана агент изучает задачу без записи файлов и запуска команд."
-                              : "Ask me leaves approvals to you. A reviewer can decide for you, while Full access skips routine prompts in this chat. Plan mode explores the task without writing files or running commands."
+                              : translate(
+                                  locale,
+                                  "Ask me leaves approvals to you. A reviewer can decide for you, while Full access skips routine prompts in this chat. Plan mode explores the task without writing files or running commands.",
+                                )
                           }
                         />
                       </>
@@ -2076,16 +2159,18 @@ export function ChatWorkspace({
                         view="flat"
                         disabled={busy || Boolean(active) || readOnly}
                         aria-label={
-                          (locale === "ru" ? "Работать в: " : "Work in: ") +
-                          targetLabel
+                          (locale === "ru"
+                            ? "Работать в: "
+                            : translate(locale, "Work in: ")) + targetLabel
                         }
                       >
                         <span
                           className="agent-target-label"
                           title={targetLabel}
                         >
-                          {(locale === "ru" ? "Работать в: " : "Work in: ") +
-                            targetLabel}
+                          {(locale === "ru"
+                            ? "Работать в: "
+                            : translate(locale, "Work in: ")) + targetLabel}
                         </span>
                         <Icon data={ChevronDown} />
                       </Button>
@@ -2098,7 +2183,9 @@ export function ChatWorkspace({
                       }
                       onClick={() => void chooseTarget(false)}
                     >
-                      {locale === "ru" ? "Сервер Runóza" : "Runóza server"}
+                      {locale === "ru"
+                        ? "Сервер Runóza"
+                        : translate(locale, "Runóza server")}
                     </Menu.Item>
                     {window.runozaDesktop && (
                       <Menu.Item
@@ -2110,7 +2197,7 @@ export function ChatWorkspace({
                       >
                         {locale === "ru"
                           ? "Локально · выбрать папку…"
-                          : "Local · choose folder…"}
+                          : translate(locale, "Local · choose folder…")}
                       </Menu.Item>
                     )}
                     {localTarget && !window.runozaDesktop && (
@@ -2122,22 +2209,32 @@ export function ChatWorkspace({
                       <Menu.Item disabled>
                         {locale === "ru"
                           ? "Для другого места создайте новую беседу"
-                          : "Start a new conversation to change location"}
+                          : translate(
+                              locale,
+                              "Start a new conversation to change location",
+                            )}
                       </Menu.Item>
                     )}
                     <Menu.Divider />
                     <Menu.Item onClick={() => void openWorkspace()}>
                       {locale === "ru"
                         ? "Открыть рабочую область"
-                        : "Open workspace"}
+                        : translate(locale, "Open workspace")}
                     </Menu.Item>
                   </Menu>
                   <FieldHelp
-                    label={locale === "ru" ? "Работать в" : "Work in"}
+                    label={
+                      locale === "ru"
+                        ? "Работать в"
+                        : translate(locale, "Work in")
+                    }
                     help={
                       locale === "ru"
                         ? "Выберите место выполнения команд до первого запуска. Для локальной папки нужно настольное приложение. В ней команды выполняются с вашими правами. Чтобы сменить место позже, начните новую беседу."
-                        : "Choose where commands run before the first run. A local folder requires the desktop app and uses your OS permissions. Start a new chat to change location later."
+                        : translate(
+                            locale,
+                            "Choose where commands run before the first run. A local folder requires the desktop app and uses your OS permissions. Start a new chat to change location later.",
+                          )
                     }
                   />
                 </Flex>
@@ -2238,16 +2335,21 @@ export function ChatWorkspace({
                 message={
                   locale === "ru"
                     ? "Полный доступ включится в этой и новых беседах, пока вы не смените режим. Агент сможет выполнять команды и вызывать доступные инструменты без подтверждения. В локальной рабочей области команды выполняются на вашем компьютере."
-                    : "Full access will apply to this and new chats until you change the mode. The agent can execute commands and invoke available tools without confirmation. In a local workspace, commands run on your computer."
+                    : translate(
+                        locale,
+                        "Full access will apply to this and new chats until you change the mode. The agent can execute commands and invoke available tools without confirmation. In a local workspace, commands run on your computer.",
+                      )
                 }
               />
             </Dialog.Body>
             <Dialog.Footer
-              textButtonCancel={locale === "ru" ? "Отмена" : "Cancel"}
+              textButtonCancel={
+                locale === "ru" ? "Отмена" : translate(locale, "Cancel")
+              }
               textButtonApply={
                 locale === "ru"
                   ? "Включить полный доступ"
-                  : "Enable full access"
+                  : translate(locale, "Enable full access")
               }
               propsButtonApply={{ disabled: busy }}
               onClickButtonCancel={() => setConfirmFullAccess(false)}
@@ -2279,7 +2381,7 @@ export function ChatWorkspace({
             </Dialog.Body>
             <Dialog.Footer
               textButtonApply={
-                (locale === "ru" ? "Готово" : "Done") +
+                (locale === "ru" ? "Готово" : translate(locale, "Done")) +
                 (fileIds.length ? ` (${fileIds.length})` : "")
               }
               propsButtonApply={{ disabled: uploading }}
@@ -2323,7 +2425,10 @@ export function ChatWorkspace({
                     help={
                       locale === "ru"
                         ? "Укажите название для списка бесед. В проекте его увидят все участники. Текст сообщений останется прежним."
-                        : "Choose a name for the chat list. Project members can see it. Messages stay unchanged."
+                        : translate(
+                            locale,
+                            "Choose a name for the chat list. Project members can see it. Messages stay unchanged.",
+                          )
                     }
                   />
                   <TextInput

@@ -1,3 +1,5 @@
+import type { Language } from "@runoza/ui/language";
+import { translate, localizedPair } from "@runoza/ui/language";
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
@@ -34,7 +36,7 @@ const labels: Record<TrustCapability, [string, string]> = {
     "Install locked dependencies without scripts",
   ],
 };
-type Props = { api: IdentityClient; locale: "ru" | "en"; project?: string };
+type Props = { api: IdentityClient; locale: Language; project?: string };
 const trustQuery = ["permissions", "trust"];
 function RuleEditor({
   api,
@@ -66,19 +68,25 @@ function RuleEditor({
       <Text color="secondary">
         {ru
           ? "Сохранённые права действуют до отзыва во всех ваших чатах этой области. Без отметки применяются остальные правила и режим беседы. Команды выполняются с правами пользователя среды и могут переходить по символическим ссылкам."
-          : "Saved permissions apply to your runs across all chats in this workspace until revoked. Unchecked actions follow other rules and the conversation mode. Commands have the environment user’s access and can follow symbolic links."}
+          : translate(
+              locale,
+              "Saved permissions apply to your runs across all chats in this workspace until revoked. Unchecked actions follow other rules and the conversation mode. Commands have the environment user’s access and can follow symbolic links.",
+            )}
       </Text>
       {item.target.startsWith("desktop:") && !item.version && (
         <Text variant="caption-2" color="secondary">
           {ru
             ? "Чтобы отключить автоматическую запись в проектах этой папки, сохраните права без отметок создания и изменения."
-            : "To disable automatic writes in project chats for this folder, save permissions with create and edit unchecked."}
+            : translate(
+                locale,
+                "To disable automatic writes in project chats for this folder, save permissions with create and edit unchecked.",
+              )}
         </Text>
       )}
       {trustCapabilities.map((c) => (
         <Flex key={c} alignItems="center" gap="spacing-2">
           <Checkbox
-            content={labels[c][ru ? 0 : 1]}
+            content={localizedPair(locale, labels[c])}
             checked={values.includes(c)}
             disabled={save.isPending}
             onUpdate={(checked) =>
@@ -88,8 +96,8 @@ function RuleEditor({
             }
           />
           <FieldHelp
-            label={labels[c][ru ? 0 : 1]}
-            help={trustHelp[c][locale]}
+            label={localizedPair(locale, labels[c])}
+            help={ru ? trustHelp[c].ru : translate(locale, trustHelp[c].en)}
           />
         </Flex>
       ))}
@@ -99,7 +107,10 @@ function RuleEditor({
           status/diff/log/show/ls-files, node --check.{" "}
           {ru
             ? "Git и Node могут запускать код из локальной конфигурации."
-            : "Git and Node may run code from local configuration."}
+            : translate(
+                locale,
+                "Git and Node may run code from local configuration.",
+              )}
         </Text>
       )}
       {values.includes("build") && (
@@ -120,7 +131,10 @@ function RuleEditor({
           message={
             ru
               ? "Не удалось обновить права. Проверьте текущие настройки."
-              : "Could not update trust. Check the current settings."
+              : translate(
+                  locale,
+                  "Could not update trust. Check the current settings.",
+                )
           }
           actions={
             <Button
@@ -128,7 +142,7 @@ function RuleEditor({
                 void cache.invalidateQueries({ queryKey: trustQuery })
               }
             >
-              {ru ? "Обновить" : "Refresh"}
+              {ru ? "Обновить" : translate(locale, "Refresh")}
             </Button>
           }
         />
@@ -142,13 +156,13 @@ function RuleEditor({
           loading={save.isPending}
           onClick={() => save.mutate()}
         >
-          {ru ? "Сохранить права" : "Save permissions"}
+          {ru ? "Сохранить права" : translate(locale, "Save permissions")}
         </Button>
         <Button
           disabled={!values.length || save.isPending}
           onClick={() => setValues([])}
         >
-          {ru ? "Снять все" : "Clear all"}
+          {ru ? "Снять все" : translate(locale, "Clear all")}
         </Button>
       </Flex>
     </Flex>
@@ -169,7 +183,9 @@ export function TrustSettings({ api, locale, project }: Props) {
   if (query.isError)
     return (
       <Button onClick={() => void query.refetch()}>
-        {ru ? "Загрузить настройки доверия" : "Reload trust settings"}
+        {ru
+          ? "Загрузить настройки доверия"
+          : translate(locale, "Reload trust settings")}
       </Button>
     );
   const targets =
@@ -183,15 +199,18 @@ export function TrustSettings({ api, locale, project }: Props) {
         {project
           ? ru
             ? "Доверие к проекту на сервере"
-            : "Server project trust"
+            : translate(locale, "Server project trust")
           : ru
             ? "Доверенные области"
-            : "Trusted workspaces"}
+            : translate(locale, "Trusted workspaces")}
       </Text>
       <Text color="secondary">
         {ru
           ? "По умолчанию в проектах агент может создавать и изменять обычные файлы. Сохранённые настройки проекта или выбранной локальной папки заменяют это правило."
-          : "By default, the agent can create and edit ordinary files in projects. Saved settings for the project or selected local folder override this rule."}
+          : translate(
+              locale,
+              "By default, the agent can create and edit ordinary files in projects. Saved settings for the project or selected local folder override this rule.",
+            )}
       </Text>
       {targets.map((item) => (
         <Disclosure
@@ -200,15 +219,17 @@ export function TrustSettings({ api, locale, project }: Props) {
             (item.target.startsWith("desktop:")
               ? ru
                 ? "Папка"
-                : "Folder"
+                : translate(locale, "Folder")
               : ru
                 ? "Проект"
-                : "Project") +
+                : translate(locale, "Project")) +
             " · " +
             item.name +
             " · " +
             (item.capabilities.length ||
-              (ru ? "Нет выбранных прав" : "No permissions selected"))
+              (ru
+                ? "Нет выбранных прав"
+                : translate(locale, "No permissions selected")))
           }
         >
           <RuleEditor

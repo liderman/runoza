@@ -1,3 +1,5 @@
+import type { Language } from "@runoza/ui/language";
+import { translate } from "@runoza/ui/language";
 import { Menu, MenuDivider, MenuItem } from "@gravity-ui/uikit";
 import { useState, type MouseEvent } from "react";
 import type { Location } from "./workspace-download.ts";
@@ -11,7 +13,7 @@ type DocumentSource = {
 };
 export function useHtmlPreview(
   location: Location,
-  ru: boolean,
+  locale: Language,
   onError: (message: string) => void,
 ) {
   const [context, setContext] = useState<{
@@ -53,12 +55,18 @@ export function useHtmlPreview(
       tab?.close();
       onError(
         error instanceof Error && error.message === "TOO_LARGE"
-          ? ru
+          ? locale === "ru"
             ? "Для просмотра файлов больше 16 МиБ скачайте файл."
-            : "Download files larger than 16 MiB to view them."
-          : ru
+            : translate(
+                locale,
+                "Download files larger than 16 MiB to view them.",
+              )
+          : locale === "ru"
             ? "Не удалось открыть HTML. Проверьте доступ к файлу и разрешение на открытие вкладок."
-            : "Could not open HTML. Check file access and allow new tabs.",
+            : translate(
+                locale,
+                "Could not open HTML. Check file access and allow new tabs.",
+              ),
       );
     }
   }
@@ -79,26 +87,30 @@ export function useHtmlPreview(
     >
       {embedded && (
         <MenuItem onClick={() => void open(context.source, false)}>
-          {ru ? "Открыть во встроенном браузере" : "Open in embedded browser"}
+          {locale === "ru"
+            ? "Открыть во встроенном браузере"
+            : translate(locale, "Open in embedded browser")}
         </MenuItem>
       )}
       <MenuItem onClick={() => void open(context.source, true)}>
         {preview
-          ? ru
+          ? locale === "ru"
             ? "Открыть в системном браузере"
-            : "Open in system browser"
-          : ru
+            : translate(locale, "Open in system browser")
+          : locale === "ru"
             ? "Открыть в новой вкладке"
-            : "Open in new tab"}
+            : translate(locale, "Open in new tab")}
       </MenuItem>
       {context.source.edit && (
         <MenuItem onClick={context.source.edit}>
-          {ru ? "Открыть в редакторе" : "Open in editor"}
+          {locale === "ru"
+            ? "Открыть в редакторе"
+            : translate(locale, "Open in editor")}
         </MenuItem>
       )}
       <MenuDivider />
       <MenuItem onClick={context.source.download}>
-        {ru ? "Скачать" : "Download"}
+        {locale === "ru" ? "Скачать" : translate(locale, "Download")}
       </MenuItem>
     </Menu>
   );

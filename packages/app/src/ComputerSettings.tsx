@@ -1,3 +1,5 @@
+import type { Language } from "@runoza/ui/language";
+import { translate } from "@runoza/ui/language";
 import { useEffect, useState } from "react";
 import { Display, LayoutHeaderCursor } from "@gravity-ui/icons";
 import { Alert, Button, Flex, Icon, Label, Text } from "@gravity-ui/uikit";
@@ -14,7 +16,7 @@ export function ComputerSettings({
     NonNullable<DesktopBridge["computer"]>,
     "permissions" | "openSettings"
   >;
-  locale: "ru" | "en";
+  locale: Language;
 }) {
   const ru = locale === "ru";
   const [status, setStatus] = useState<Record<Permission, boolean>>();
@@ -59,26 +61,37 @@ export function ComputerSettings({
     {
       kind: "accessibility",
       icon: LayoutHeaderCursor,
-      title: ru ? "Универсальный доступ" : "Accessibility",
+      title: ru ? "Универсальный доступ" : translate(locale, "Accessibility"),
       detail: ru
         ? "Читать элементы выбранного окна. Для кликов и ввода дополнительно включите «Управление» при выборе окна."
-        : "Read controls in a shared window. For clicks and typing also enable Control when sharing.",
+        : translate(
+            locale,
+            "Read controls in a shared window. For clicks and typing also enable Control when sharing.",
+          ),
     },
     {
       kind: "screen",
       icon: Display,
-      title: ru ? "Запись экрана" : "Screen Recording",
+      title: ru ? "Запись экрана" : translate(locale, "Screen Recording"),
       detail: ru
         ? "Делать снимки выбранного окна и распознавать текст. Для работы по структуре окна это разрешение не требуется."
-        : "Capture the shared window and recognize text. Optional when using only accessibility controls.",
+        : translate(
+            locale,
+            "Capture the shared window and recognize text. Optional when using only accessibility controls.",
+          ),
     },
   ] as const;
   return (
-    <Panel title={ru ? "Управление компьютером" : "Computer use"}>
+    <Panel
+      title={ru ? "Управление компьютером" : translate(locale, "Computer use")}
+    >
       <Text>
         {ru
           ? "Откройте настройки macOS и включите Runóza. Если приложения нет в списке, перетащите его из плавающего окна."
-          : "Open System Settings and turn on Runóza. If it is missing, drag it from the floating panel into the list."}
+          : translate(
+              locale,
+              "Open System Settings and turn on Runóza. If it is missing, drag it from the floating panel into the list.",
+            )}
       </Text>
       <Flex direction="column" gap="spacing-5">
         {rows.map(({ kind, icon, title, detail }) => (
@@ -100,14 +113,14 @@ export function ComputerSettings({
                   {!status
                     ? ru
                       ? "Нет данных"
-                      : "Unknown"
+                      : translate(locale, "Unknown")
                     : status[kind]
                       ? ru
                         ? "Разрешено"
-                        : "Allowed"
+                        : translate(locale, "Allowed")
                       : ru
                         ? "Нет доступа"
-                        : "Not allowed"}
+                        : translate(locale, "Not allowed")}
                 </Label>
               </Flex>
               <Text color="secondary">{detail}</Text>
@@ -117,11 +130,13 @@ export function ComputerSettings({
               disabled={!!pending || !bridge.openSettings}
               loading={pending === kind}
               aria-label={
-                (ru ? "Открыть настройки · " : "Open Settings · ") + title
+                (ru
+                  ? "Открыть настройки · "
+                  : translate(locale, "Open Settings · ")) + title
               }
               onClick={() => void open(kind)}
             >
-              {ru ? "Открыть настройки" : "Open Settings"}
+              {ru ? "Открыть настройки" : translate(locale, "Open Settings")}
             </Button>
           </Flex>
         ))}
@@ -131,14 +146,20 @@ export function ComputerSettings({
             message={
               ru
                 ? "Откройте «Конфиденциальность и безопасность» в системных настройках Mac."
-                : "Open Privacy & Security in System Settings."
+                : translate(
+                    locale,
+                    "Open Privacy & Security in System Settings.",
+                  )
             }
           />
         )}
         <Text color="secondary">
           {ru
             ? "Если macOS попросит, перезапустите Runóza. Затем нажмите значок монитора в чате и выберите окна. Остановить доступ можно в любой момент сочетанием ⌘⇧."
-            : "Restart Runóza if prompted by macOS. Then click the monitor in chat and select windows. Press ⌘⇧. to stop sharing at any time."}
+            : translate(
+                locale,
+                "Restart Runóza if prompted by macOS. Then click the monitor in chat and select windows. Press ⌘⇧. to stop sharing at any time.",
+              )}
         </Text>
       </Flex>
     </Panel>

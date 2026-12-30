@@ -1,3 +1,5 @@
+import type { Language } from "@runoza/ui/language";
+import { translate } from "@runoza/ui/language";
 import { Paperclip, PlugConnection, Plus, Sparkles } from "@gravity-ui/icons";
 import { Button, Icon, Menu } from "@gravity-ui/uikit";
 
@@ -10,16 +12,18 @@ export function ComposerAddMenu({
   onChoose,
   onSearchProject,
 }: {
-  locale: "en" | "ru";
+  locale: Language;
   disabled: boolean;
   attachmentCount: number;
   onSearchProject?: () => void;
   onChoose: (item: ComposerAddition) => void;
 }) {
   const ru = locale === "ru";
-  const label = ru ? "Добавить к сообщению" : "Add to message";
+  const label = ru
+    ? "Добавить к сообщению"
+    : translate(locale, "Add to message");
   const attachments =
-    (ru ? "Вложения" : "Attachments") +
+    (ru ? "Вложения" : translate(locale, "Attachments")) +
     (attachmentCount ? ` (${attachmentCount})` : "");
   return (
     <Menu
@@ -46,20 +50,22 @@ export function ComposerAddMenu({
       </Menu.Item>
       {onSearchProject && (
         <Menu.Item onClick={onSearchProject}>
-          {ru ? "Поиск по файлам проекта" : "Search project files"}
+          {ru
+            ? "Поиск по файлам проекта"
+            : translate(locale, "Search project files")}
         </Menu.Item>
       )}
       <Menu.Item
         icon={<Icon data={Sparkles} />}
         onClick={() => onChoose("skill")}
       >
-        {ru ? "Навыки" : "Skills"}
+        {ru ? "Навыки" : translate(locale, "Skills")}
       </Menu.Item>
       <Menu.Item
         icon={<Icon data={PlugConnection} />}
         onClick={() => onChoose("mcp")}
       >
-        {ru ? "Подключения MCP" : "MCP connections"}
+        {ru ? "Подключения MCP" : translate(locale, "MCP connections")}
       </Menu.Item>
     </Menu>
   );

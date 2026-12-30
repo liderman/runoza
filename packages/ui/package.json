@@ -9,6 +9,10 @@
       "types": "./src/index.ts",
       "default": "./dist/index.js"
     },
+    "./language": {
+      "types": "./src/language.ts",
+      "default": "./dist/language.js"
+    },
     "./theme.css": "./src/theme.css"
   },
   "dependencies": {

@@ -1,3 +1,5 @@
+import type { Language } from "@runoza/ui/language";
+import { translate, translatedLabels } from "@runoza/ui/language";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { Button, Disclosure, Flex, Text } from "@gravity-ui/uikit";
 import type { IdentityClient } from "@runoza/api-client";
@@ -15,7 +17,7 @@ export function GenerationActivity({
 }: {
   api: IdentityClient;
   run: ChatRun;
-  locale: "ru" | "en";
+  locale: Language;
 }) {
   const ru = locale === "ru",
     active = run.status === "queued" || run.status === "running";
@@ -44,12 +46,12 @@ export function GenerationActivity({
         retry: "Повтор запроса",
         continuation: "Продолжение текста",
       }
-    : {
+    : translatedLabels(locale, {
         model: "Model response",
         summary: "Context summary",
         retry: "Request retry",
         continuation: "Text continuation",
-      };
+      });
   const status: Record<GenerationAttempt["status"], string> = ru
     ? {
         running: "Выполняется",
@@ -58,17 +60,19 @@ export function GenerationActivity({
         cancelled: "Отменена",
         interrupted: "Прервана",
       }
-    : {
+    : translatedLabels(locale, {
         running: "Running",
         completed: "Completed",
         failed: "Failed",
         cancelled: "Cancelled",
         interrupted: "Interrupted",
-      };
+      });
   return (
     <Disclosure
       summary={
-        (ru ? "Запросы последнего запуска: " : "Last run requests: ") +
+        (ru
+          ? "Запросы последнего запуска: "
+          : translate(locale, "Last run requests: ")) +
         (page?.used ?? run.generation_calls)
       }
     >
@@ -77,28 +81,37 @@ export function GenerationActivity({
           <Text variant="caption-2">
             {ru
               ? `Попыток восстановления: ${run.recovery_count}. Текст сохранён. Инструменты не запускаются повторно.`
-              : `Recovery attempts: ${run.recovery_count}. Text is preserved. Tools are not replayed.`}
+              : translate(
+                  locale,
+                  "Recovery attempts: {0}. Text is preserved. Tools are not replayed.",
+                  run.recovery_count,
+                )}
           </Text>
         )}
         <Text variant="caption-2" color="secondary">
           {ru
             ? "В статистику входят ответы, повторы и сжатие истории. Повторы и сжатие не расходуют шаги агента."
-            : "Attempts include responses, retries and summaries. Retries and summaries do not use additional agent steps."}
+            : translate(
+                locale,
+                "Attempts include responses, retries and summaries. Retries and summaries do not use additional agent steps.",
+              )}
         </Text>
         {query.isError && (
           <Flex gap="spacing-2">
             <Text color="warning">
               {ru
                 ? "История попыток не обновлена"
-                : "Attempt history could not be refreshed"}
+                : translate(locale, "Attempt history could not be refreshed")}
             </Text>
             <Button size="s" onClick={() => void query.refetch()}>
-              {ru ? "Обновить" : "Refresh"}
+              {ru ? "Обновить" : translate(locale, "Refresh")}
             </Button>
           </Flex>
         )}
         <ol
-          aria-label={ru ? "История попыток" : "Attempt history"}
+          aria-label={
+            ru ? "История попыток" : translate(locale, "Attempt history")
+          }
           className="run-plan-steps"
         >
           {attempts.map((a) => (
@@ -107,7 +120,7 @@ export function GenerationActivity({
                 {a.research_run_id
                   ? ru
                     ? "Исследователь · "
-                    : "Researcher · "
+                    : translate(locale, "Researcher · ")
                   : ""}
                 {kind[a.kind]} · {status[a.status]}
               </Text>
@@ -122,13 +135,15 @@ export function GenerationActivity({
               )}
               <Text as="div" color="secondary" variant="caption-2">
                 {a.usage
-                  ? `${a.usage.totalTokens} ${ru ? "токенов" : "tokens"}`
+                  ? `${a.usage.totalTokens} ${ru ? "токенов" : translate(locale, "tokens")}`
                   : ru
                     ? "Расход токенов не сообщён"
-                    : "Token usage not reported"}{" "}
-                · {ru ? "Лимит ответа" : "Output limit"}:{" "}
+                    : translate(locale, "Token usage not reported")}{" "}
+                · {ru ? "Лимит ответа" : translate(locale, "Output limit")}:{" "}
                 {a.output_limit ??
-                  (ru ? "по умолчанию у провайдера" : "provider default")}
+                  (ru
+                    ? "по умолчанию у провайдера"
+                    : translate(locale, "provider default"))}
               </Text>
             </li>
           ))}
@@ -139,7 +154,7 @@ export function GenerationActivity({
             loading={query.isFetchingNextPage}
             onClick={() => void query.fetchNextPage()}
           >
-            {ru ? "Ещё попытки" : "More attempts"}
+            {ru ? "Ещё попытки" : translate(locale, "More attempts")}
           </Button>
         )}
       </Flex>

@@ -1,3 +1,5 @@
+import type { Language } from "@runoza/ui/language";
+import { translate } from "@runoza/ui/language";
 import { extensionHelp } from "./extension-help.ts";
 import { useQueryClient } from "@tanstack/react-query";
 import { skillDiff } from "./skill-diff.ts";
@@ -76,7 +78,7 @@ export function ExtensionsHub({
   publisher = admin,
 }: {
   api: IdentityClient;
-  locale: "ru" | "en";
+  locale: Language;
   userId: string;
   admin: boolean;
   publisher?: boolean;
@@ -84,7 +86,7 @@ export function ExtensionsHub({
   const h = extensionHelp(locale);
   const cache = useQueryClient();
   const ru = locale === "ru",
-    s = (ruText: string, en: string) => (ru ? ruText : en),
+    s = (ruText: string, en: string) => (ru ? ruText : translate(locale, en)),
     guard = useNavigationGuard();
   const [replace, setReplace] = useState<HubSkill | null>(null);
   const [tab, setTab] = useState("library"),

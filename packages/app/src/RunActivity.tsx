@@ -1,3 +1,5 @@
+import type { Language } from "@runoza/ui/language";
+import { translate } from "@runoza/ui/language";
 import { RunPlanPanel } from "./RunPlan.tsx";
 import { useEffect, useState } from "react";
 import { Alert, Button, Disclosure, Flex, Text } from "@gravity-ui/uikit";
@@ -29,7 +31,7 @@ export function RunActivity({
   run: ChatRun;
   reasoning?: string;
   api: IdentityClient;
-  locale: "ru" | "en";
+  locale: Language;
   ordered?: boolean;
   targetLabel?: string;
   showPlan?: boolean;
@@ -70,7 +72,7 @@ export function RunActivity({
       )}
       {onContinue && (
         <Button size="s" disabled={planDisabled} onClick={onContinue}>
-          {ru ? "Продолжить задачу" : "Continue task"}
+          {ru ? "Продолжить задачу" : translate(locale, "Continue task")}
         </Button>
       )}
       {showPlan &&
@@ -118,7 +120,7 @@ export function RunErrorNotice({
   onDismiss,
 }: {
   run: ChatRun;
-  locale: "ru" | "en";
+  locale: Language;
   onDismiss?: (runId: string) => void;
 }) {
   if (!run.error_code || run.dismissed) return null;
@@ -129,7 +131,9 @@ export function RunErrorNotice({
       actions={
         onDismiss && (
           <Button size="s" view="flat" onClick={() => onDismiss(run.id)}>
-            {locale === "ru" ? "Скрыть ошибку" : "Dismiss error"}
+            {locale === "ru"
+              ? "Скрыть ошибку"
+              : translate(locale, "Dismiss error")}
           </Button>
         )
       }

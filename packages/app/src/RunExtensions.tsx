@@ -1,3 +1,5 @@
+import type { Language } from "@runoza/ui/language";
+import { translate } from "@runoza/ui/language";
 import { Flex, Text } from "@gravity-ui/uikit";
 import type { ChatRun } from "@runoza/contracts";
 
@@ -7,7 +9,7 @@ export function RunExtensions({
   locale,
 }: {
   run: ChatRun;
-  locale: "en" | "ru";
+  locale: Language;
 }) {
   const ru = locale === "ru";
   const skills =
@@ -26,12 +28,17 @@ export function RunExtensions({
   return (
     <Flex direction="column" gap="spacing-2">
       <Text variant="subheader-1">
-        {ru ? "Расширения на старте запуска" : "Extensions at run start"}
+        {ru
+          ? "Расширения на старте запуска"
+          : translate(locale, "Extensions at run start")}
       </Text>
       <Text variant="caption-2" color="secondary">
         {ru
           ? "Сохранённый набор доступных расширений. Фактические вызовы показаны в действиях; текущие разрешения проверяются при выполнении."
-          : "Saved set of available extensions. Actual calls appear in actions; current permissions are checked at execution."}
+          : translate(
+              locale,
+              "Saved set of available extensions. Actual calls appear in actions; current permissions are checked at execution.",
+            )}
       </Text>
       {skills.map((skill) => (
         <Text key={skill.id}>
@@ -39,14 +46,14 @@ export function RunExtensions({
           {skill.preloaded
             ? ru
               ? "Инструкции загружены заранее"
-              : "Instructions preloaded"
+              : translate(locale, "Instructions preloaded")
             : "pinned" in skill && skill.pinned
               ? ru
                 ? "Закреплено описание"
-                : "Description pinned"
+                : translate(locale, "Description pinned")
               : ru
                 ? "По запросу"
-                : "On demand"}
+                : translate(locale, "On demand")}
         </Text>
       ))}
       {mcp.map((connection) => (
@@ -54,13 +61,13 @@ export function RunExtensions({
           MCP · {connection.name} ·{" "}
           {run.extensions
             ? connection.preloadedToolCount
-              ? `${ru ? "Схем загружено заранее" : "Preloaded schemas"}: ${connection.preloadedToolCount}`
+              ? `${ru ? "Схем загружено заранее" : translate(locale, "Preloaded schemas")}: ${connection.preloadedToolCount}`
               : ru
                 ? "Схемы по запросу"
-                : "Schemas on demand"
+                : translate(locale, "Schemas on demand")
             : ru
               ? "Старый запуск: сохранён только ID"
-              : "Legacy run: only ID recorded"}
+              : translate(locale, "Legacy run: only ID recorded")}
         </Text>
       ))}
     </Flex>

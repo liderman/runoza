@@ -1,3 +1,5 @@
+import type { Language } from "@runoza/ui/language";
+import { translate } from "@runoza/ui/language";
 import { useQuery } from "@tanstack/react-query";
 import {
   Button,
@@ -35,7 +37,7 @@ export function SourceEvidence({
   api: IdentityClient;
   conversation: string;
   source: SourceSelection;
-  locale: "ru" | "en";
+  locale: Language;
   onClose: () => void;
 }) {
   const compact = !useLayoutContext().isMediaActive("m");
@@ -67,9 +69,12 @@ export function SourceEvidence({
         <>
           <Text color="secondary">
             {[
-              passage.page ? (ru ? "Страница " : "Page ") + passage.page : "",
+              passage.page
+                ? (ru ? "Страница " : translate(locale, "Page ")) + passage.page
+                : "",
               passage.heading,
-              (ru ? "Фрагмент " : "Passage ") + (passage.position + 1),
+              (ru ? "Фрагмент " : translate(locale, "Passage ")) +
+                (passage.position + 1),
               passage.sha256.slice(0, 10),
             ]
               .filter(Boolean)
@@ -86,10 +91,10 @@ export function SourceEvidence({
           {failed
             ? ru
               ? "Источник недоступен"
-              : "Source unavailable"
+              : translate(locale, "Source unavailable")
             : ru
               ? "Загрузка…"
-              : "Loading…"}
+              : translate(locale, "Loading…")}
         </Text>
       )}
     </Flex>
@@ -120,7 +125,7 @@ export function SourceEvidence({
           {source.name}
         </Text>
         <Button view="flat" onClick={onClose}>
-          {ru ? "Закрыть" : "Close"}
+          {ru ? "Закрыть" : translate(locale, "Close")}
         </Button>
       </Flex>
       {body}

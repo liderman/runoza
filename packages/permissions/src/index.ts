@@ -592,6 +592,7 @@ export async function attemptAutomaticApproval(
       "browser_tab_open",
       "browser_click",
       "publish_file",
+      "transcribe_audio",
       "mcp_call",
     ].includes(a.tool) ||
     (a.tool === "execute" &&

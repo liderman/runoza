@@ -375,13 +375,16 @@ export async function testChatReply(connection: Connection, model: string) {
 export { microcompact, type SavedResult } from "./microcompaction.ts";
 export * from "./search.ts";
 
+export const MAX_AUDIO_BYTES = 16 * 1024 * 1024;
 export async function transcribeAudio(
   connection: Connection,
   model: string,
   audio: Blob,
   signal: AbortSignal,
 ) {
-  const format = audio.type.split("/")[1];
+  if (!audio.size || audio.size > MAX_AUDIO_BYTES)
+    throw new ProviderError("TRANSCRIPTION_FAILED");
+  const format = audio.type === "audio/mpeg" ? "mp3" : audio.type.split("/")[1];
   const body = new FormData();
   body.set("model", model);
   body.set("response_format", "json");

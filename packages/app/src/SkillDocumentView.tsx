@@ -1,9 +1,11 @@
+import type { Language } from "@runoza/ui/language";
+import { translate } from "@runoza/ui/language";
 import { markdownOptions } from "./markdown.ts";
 import type { ComponentProps } from "react";
 import { MarkdownRenderer } from "@gravity-ui/aikit";
 import { Flex, Text, Label, Link } from "@gravity-ui/uikit";
 import type { SkillDocument } from "@runoza/contracts";
-type Locale = "ru" | "en";
+type Locale = Language;
 export interface SkillVersionView {
   content: string;
   manifest?: Partial<SkillDocument["manifest"]> & {
@@ -132,20 +134,34 @@ export function SkillDocumentView({
   const ru = locale === "ru",
     m = data.manifest ?? {};
   const values = [
-    [ru ? "Формат" : "Format", m.format ?? "Markdown"],
-    [ru ? "Автор пакета" : "Package author", m.author],
-    [ru ? "Лицензия" : "License", m.license],
-    [ru ? "Совместимость" : "Compatibility", m.compatibility],
-    [ru ? "Аргументы" : "Arguments", m.argumentHint],
+    [ru ? "Формат" : translate(locale, "Format"), m.format ?? "Markdown"],
+    [ru ? "Автор пакета" : translate(locale, "Package author"), m.author],
+    [ru ? "Лицензия" : translate(locale, "License"), m.license],
     [
-      ru ? "Вызов" : "Invocation",
-      m.manualOnly ? (ru ? "Только вручную" : "Manual only") : undefined,
+      ru ? "Совместимость" : translate(locale, "Compatibility"),
+      m.compatibility,
+    ],
+    [ru ? "Аргументы" : translate(locale, "Arguments"), m.argumentHint],
+    [
+      ru ? "Вызов" : translate(locale, "Invocation"),
+      m.manualOnly
+        ? ru
+          ? "Только вручную"
+          : translate(locale, "Manual only")
+        : undefined,
     ],
     [
-      ru ? "Команда /" : "Slash command",
-      m.userInvocable === false ? (ru ? "Отключена" : "Disabled") : undefined,
+      ru ? "Команда /" : translate(locale, "Slash command"),
+      m.userInvocable === false
+        ? ru
+          ? "Отключена"
+          : translate(locale, "Disabled")
+        : undefined,
     ],
-    [ru ? "Без поддержки" : "Unsupported", m.unsupported?.join(", ")],
+    [
+      ru ? "Без поддержки" : translate(locale, "Unsupported"),
+      m.unsupported?.join(", "),
+    ],
     ["SHA-256", m.digest ?? m.resourceDigest],
     ...Object.entries(m.metadata ?? {}).filter(
       ([k, v]) => !(k === "author" && v === m.author),
@@ -153,17 +169,23 @@ export function SkillDocumentView({
   ].filter(([, v]) => v);
   return (
     <Flex direction="column" gap="spacing-3" className="skill-document">
-      <Text variant="subheader-2">{ru ? "Инструменты" : "Tools"}</Text>
+      <Text variant="subheader-2">
+        {ru ? "Инструменты" : translate(locale, "Tools")}
+      </Text>
       <Flex gap="spacing-1" wrap="wrap">
         {m.allowedTools?.length ? (
           m.allowedTools.map((name) => <Label key={name}>{name}</Label>)
         ) : (
-          <Text color="secondary">{ru ? "Не указаны" : "None declared"}</Text>
+          <Text color="secondary">
+            {ru ? "Не указаны" : translate(locale, "None declared")}
+          </Text>
         )}
       </Flex>
       {values.length > 0 && (
         <>
-          <Text variant="subheader-2">{ru ? "Метаданные" : "Metadata"}</Text>
+          <Text variant="subheader-2">
+            {ru ? "Метаданные" : translate(locale, "Metadata")}
+          </Text>
           <dl className="skill-meta">
             {values.map(([k, v], i) => (
               <div key={i}>
@@ -177,7 +199,7 @@ export function SkillDocumentView({
       {!!data.files?.length && (
         <>
           <Text variant="subheader-2">
-            {ru ? "Файлы" : "Files"} · {data.files.length}
+            {ru ? "Файлы" : translate(locale, "Files")} · {data.files.length}
           </Text>
           <div className="skill-file-list">
             {data.files.map((f) => (
@@ -189,14 +211,16 @@ export function SkillDocumentView({
                 )}{" "}
                 <Text color="secondary">
                   {Number(f.size).toLocaleString(locale)}{" "}
-                  {ru ? "байт" : "bytes"}
+                  {ru ? "байт" : translate(locale, "bytes")}
                 </Text>
               </div>
             ))}
           </div>
         </>
       )}
-      <Text variant="subheader-2">{ru ? "Инструкции" : "Instructions"}</Text>
+      <Text variant="subheader-2">
+        {ru ? "Инструкции" : translate(locale, "Instructions")}
+      </Text>
       <SkillMarkdown content={data.content} files={data.files} url={url} />
     </Flex>
   );

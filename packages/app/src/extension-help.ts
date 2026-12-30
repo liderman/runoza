@@ -1,3 +1,5 @@
+import type { Language } from "@runoza/ui/language";
+import { localizedPair } from "@runoza/ui/language";
 const hints = {
   // Organization catalog
   librarySearch: [
@@ -173,6 +175,5 @@ const hints = {
   ],
 } satisfies Record<string, [string, string]>;
 
-export const extensionHelp =
-  (locale: "ru" | "en") => (key: keyof typeof hints) =>
-    hints[key][locale === "ru" ? 0 : 1];
+export const extensionHelp = (locale: Language) => (key: keyof typeof hints) =>
+  localizedPair(locale, hints[key]);

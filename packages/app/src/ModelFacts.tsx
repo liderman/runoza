@@ -1,7 +1,9 @@
+import type { Language } from "@runoza/ui/language";
+import { translate, localizedPair } from "@runoza/ui/language";
 import { Flex, Label, Text } from "@gravity-ui/uikit";
 import type { ModelMetadata } from "@runoza/contracts";
 
-type Locale = "ru" | "en";
+type Locale = Language;
 type Reference = ModelMetadata["reference"];
 const bundledLogos = new Set([
   "alibaba",
@@ -69,17 +71,24 @@ function modalityNames(values: string[], locale: Locale) {
     pdf: ["PDF", "PDF"],
   };
   return values
-    .map((value) => names[value]?.[locale === "ru" ? 0 : 1] ?? value)
+    .map((value) => localizedPair(locale, names[value]) ?? value)
     .join(", ");
 }
 
 export function modelSummary(reference: Reference, locale: Locale) {
   const tags = [];
   if (reference?.modalities?.input?.includes("image"))
-    tags.push(locale === "ru" ? "Анализ изображений" : "Image input");
+    tags.push(
+      locale === "ru" ? "Анализ изображений" : translate(locale, "Image input"),
+    );
   if (reference?.modalities?.output?.includes("image"))
-    tags.push(locale === "ru" ? "Генерация изображений" : "Image output");
-  if (reference?.tools) tags.push(locale === "ru" ? "Инструменты" : "Tools");
+    tags.push(
+      locale === "ru"
+        ? "Генерация изображений"
+        : translate(locale, "Image output"),
+    );
+  if (reference?.tools)
+    tags.push(locale === "ru" ? "Инструменты" : translate(locale, "Tools"));
   return tags;
 }
 
@@ -104,10 +113,16 @@ export function ModelFacts({
     maximumFractionDigits: 8,
   });
   const rates = [
-    [ru ? "Вход" : "Input", reference?.cost?.input],
-    [ru ? "Выход" : "Output", reference?.cost?.output],
-    [ru ? "Чтение кеша" : "Cache read", reference?.cost?.cache_read],
-    [ru ? "Запись кеша" : "Cache write", reference?.cost?.cache_write],
+    [ru ? "Вход" : translate(locale, "Input"), reference?.cost?.input],
+    [ru ? "Выход" : translate(locale, "Output"), reference?.cost?.output],
+    [
+      ru ? "Чтение кеша" : translate(locale, "Cache read"),
+      reference?.cost?.cache_read,
+    ],
+    [
+      ru ? "Запись кеша" : translate(locale, "Cache write"),
+      reference?.cost?.cache_write,
+    ],
   ] as const;
   const hasPrices = rates.some(([, value]) => value !== undefined);
   return (
@@ -115,22 +130,28 @@ export function ModelFacts({
       <Flex wrap="wrap" gap="spacing-2">
         {contextLength ? (
           <Label>
-            {ru ? "Контекст" : "Context"}: {number(contextLength)}
+            {ru ? "Контекст" : translate(locale, "Context")}:{" "}
+            {number(contextLength)}
           </Label>
         ) : reference?.contextLength ? (
           <Label>
-            {ru ? "Справочный контекст" : "Reference context"}:{" "}
-            {number(reference.contextLength)}
+            {ru
+              ? "Справочный контекст"
+              : translate(locale, "Reference context")}
+            : {number(reference.contextLength)}
           </Label>
         ) : null}
         {maxOutputTokens ? (
           <Label>
-            {ru ? "Лимит ответа" : "Output limit"}: {number(maxOutputTokens)}
+            {ru ? "Лимит ответа" : translate(locale, "Output limit")}:{" "}
+            {number(maxOutputTokens)}
           </Label>
         ) : reference?.maxOutputTokens ? (
           <Label>
-            {ru ? "Справочный лимит ответа" : "Reference output limit"}:{" "}
-            {number(reference.maxOutputTokens)}
+            {ru
+              ? "Справочный лимит ответа"
+              : translate(locale, "Reference output limit")}
+            : {number(reference.maxOutputTokens)}
           </Label>
         ) : null}
         {typeof reference?.tools === "boolean" && (
@@ -138,23 +159,23 @@ export function ModelFacts({
             {reference.tools
               ? ru
                 ? "Инструменты"
-                : "Tools"
+                : translate(locale, "Tools")
               : ru
                 ? "Без инструментов"
-                : "No tools"}
+                : translate(locale, "No tools")}
           </Label>
         )}
       </Flex>
       {description && <Text wordBreak="break-word">{description}</Text>}
       {reference?.modalities?.input?.length ? (
         <Text>
-          {ru ? "Принимает" : "Input types"}:{" "}
+          {ru ? "Принимает" : translate(locale, "Input types")}:{" "}
           {modalityNames(reference.modalities.input, locale)}
         </Text>
       ) : null}
       {reference?.modalities?.output?.length ? (
         <Text>
-          {ru ? "Возвращает" : "Output types"}:{" "}
+          {ru ? "Возвращает" : translate(locale, "Output types")}:{" "}
           {modalityNames(reference.modalities.output, locale)}
         </Text>
       ) : null}
@@ -163,7 +184,7 @@ export function ModelFacts({
           <Text variant="body-2">
             {ru
               ? "Справочные цены за 1 млн токенов"
-              : "Reference rates per 1M tokens"}
+              : translate(locale, "Reference rates per 1M tokens")}
           </Text>
           {rates.map(([label, value]) =>
             value === undefined ? null : (
@@ -175,7 +196,9 @@ export function ModelFacts({
         </>
       ) : reference?.match !== "model" ? (
         <Text color="secondary">
-          {ru ? "Справочные цены не найдены" : "No reference pricing found"}
+          {ru
+            ? "Справочные цены не найдены"
+            : translate(locale, "No reference pricing found")}
         </Text>
       ) : null}
       {reference && (
@@ -185,11 +208,11 @@ export function ModelFacts({
           {reference.match === "model"
             ? ru
               ? " · Характеристики модели по справочнику"
-              : " · Model specifications from the catalog"
+              : translate(locale, " · Model specifications from the catalog")
             : hasPrices
               ? ru
                 ? " · Базовые ставки, не фактические списания"
-                : " · Base rates, not actual charges"
+                : translate(locale, " · Base rates, not actual charges")
               : ""}
         </Text>
       )}

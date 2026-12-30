@@ -1,3 +1,5 @@
+import type { Language } from "@runoza/ui/language";
+import { translate } from "@runoza/ui/language";
 import { effortLabel } from "./ReasoningControl.tsx";
 import { ReviewerDiagnostics } from "./ReviewerDiagnostics.tsx";
 import { TrustSettings } from "./TrustSettings.tsx";
@@ -56,10 +58,10 @@ export function PermissionSettings({
   locale,
 }: {
   api: IdentityClient;
-  locale: "ru" | "en";
+  locale: Language;
 }) {
   const ru = locale === "ru",
-    s = (a: string, b: string) => (ru ? a : b);
+    s = (a: string, b: string) => (ru ? a : translate(locale, b));
   const cache = useQueryClient();
   const query = useQuery({
     queryKey: ["admin", "permission-settings"],
@@ -188,7 +190,11 @@ export function PermissionSettings({
         (m) => m.providerId === values.providerId && m.id === values.model,
       ));
   if (query.isPending)
-    return <LoadingPanel label={locale === "ru" ? "Загрузка" : "Loading"} />;
+    return (
+      <LoadingPanel
+        label={locale === "ru" ? "Загрузка" : translate(locale, "Loading")}
+      />
+    );
   if (query.isError)
     return (
       <Alert
@@ -470,10 +476,10 @@ export function PermissionGrants({
   locale,
 }: {
   api: IdentityClient;
-  locale: "ru" | "en";
+  locale: Language;
 }) {
   const ru = locale === "ru",
-    s = (a: string, b: string) => (ru ? a : b),
+    s = (a: string, b: string) => (ru ? a : translate(locale, b)),
     cache = useQueryClient();
   const query = useQuery({
     queryKey: ["permissions", "grants"],
@@ -512,7 +518,9 @@ export function PermissionGrants({
         )}
       </Text>
       {query.isPending ? (
-        <LoadingPanel label={locale === "ru" ? "Загрузка" : "Loading"} />
+        <LoadingPanel
+          label={locale === "ru" ? "Загрузка" : translate(locale, "Loading")}
+        />
       ) : query.isError ? (
         <Alert
           theme="danger"

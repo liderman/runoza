@@ -1,3 +1,5 @@
+import type { Language } from "@runoza/ui/language";
+import { translate } from "@runoza/ui/language";
 import { modelHelp } from "./model-help.ts";
 import { useEffect, useState } from "react";
 import {
@@ -22,10 +24,11 @@ export function SearchSettingsPanel({
   locale,
 }: {
   api: IdentityClient;
-  locale: "ru" | "en";
+  locale: Language;
 }) {
   const ru = locale === "ru";
-  const s = (ru: string, en: string) => (locale === "ru" ? ru : en);
+  const s = (ru: string, en: string) =>
+    locale === "ru" ? ru : translate(locale, en);
   const [settings, setSettings] = useState<SearchSettings>();
   const [draft, setDraft] = useState<Draft>();
   const [initial, setInitial] = useState<Draft>();
@@ -204,7 +207,7 @@ export function SearchSettingsPanel({
                 <Flex direction="column" gap="spacing-1">
                   <FieldLabel
                     label={s("Провайдер", "Provider")}
-                    help={modelHelp("searchKind", ru)}
+                    help={modelHelp("searchKind", locale)}
                   />
                   <Select
                     aria-label={s("Провайдер", "Provider")}
@@ -221,7 +224,7 @@ export function SearchSettingsPanel({
                 </Flex>
                 <Field
                   label={s("Название", "Name")}
-                  help={modelHelp("searchName", ru)}
+                  help={modelHelp("searchName", locale)}
                   value={draft.name}
                   onChange={(name) => update({ name })}
                   maxLength={60}
@@ -229,7 +232,7 @@ export function SearchSettingsPanel({
                 />
                 <Field
                   label={s("API-ключ", "API key")}
-                  help={modelHelp("searchKey", ru)}
+                  help={modelHelp("searchKey", locale)}
                   type="password"
                   autoComplete="new-password"
                   value={draft.apiKey}
@@ -258,7 +261,7 @@ export function SearchSettingsPanel({
                   </Checkbox>
                   <FieldHelp
                     label={s("Доступен агенту", "Available to agent")}
-                    help={modelHelp("searchEnabled", ru)}
+                    help={modelHelp("searchEnabled", locale)}
                   />
                 </Flex>
                 <Flex alignItems="center" gap="spacing-2">
@@ -273,7 +276,7 @@ export function SearchSettingsPanel({
                   </Checkbox>
                   <FieldHelp
                     label={s("Использовать по умолчанию", "Use by default")}
-                    help={modelHelp("searchDefault", ru)}
+                    help={modelHelp("searchDefault", locale)}
                   />
                 </Flex>
                 <Text color="secondary">

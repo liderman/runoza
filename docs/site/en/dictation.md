@@ -13,6 +13,12 @@ Dictation adds text to your draft. You can dictate even when the chat model acce
 
 Switching chats cancels recording. The microphone stops automatically after 10 minutes. Select **Done** within two minutes of stopping.
 
+## Transcribe a recording with the agent
+
+Put the recording in the selected workspace. Ask the agent to “Transcribe `meetings/interview.mp3`”. The `transcribe_audio` tool takes a path relative to the workspace root. It uses the organization’s dictation settings and requires no microphone access.
+
+The file is sent to the configured speech recognition provider. The transcript is returned to the agent and can enter the conversation context. Check the provider before sharing sensitive audio. The file must be at most 16 MiB. Supported formats are MP3, WAV, FLAC, M4A, Ogg and WebM. Your provider must accept the original format.
+
 ## Organization setup
 
 Dictation is off by default. You need system administrator access to set it up.

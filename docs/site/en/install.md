@@ -4,6 +4,8 @@ title: Install Runóza
 
 Runóza runs on your server. Once it is up, everyone on your team can use a browser. The [desktop app](guide:desktop/) adds local folders and an embedded browser.
 
+To use an AI agent with terminal access, choose **Copy install prompt** on the [home page](/#agent-install) and paste the text into your agent’s chat. The eye icon opens a preview. The website itself installs nothing. Check where the agent plans to deploy the server. Enter passwords, keys and the first sign-in token in Runóza yourself.
+
 To try it on your computer, [copy the Docker Compose commands](/#docker). They generate the keys and start the server. Follow the manual steps below to configure a server for your team.
 
 For a team deployment, first [plan your pilot](guide:pilot/).

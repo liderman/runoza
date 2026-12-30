@@ -1,6 +1,6 @@
 # Runóza
 
-Runóza is a self-hosted, multi-user AI workspace for the web and desktop. Connect local models or hosted APIs, organize conversations into projects, and work with files, skills, MCP tools, and scheduled tasks. The interface is available in English and Russian.
+Runóza is a self-hosted, multi-user AI workspace for the web and desktop. Connect local models or hosted APIs, organize conversations into projects, and work with files, skills, MCP tools, and scheduled tasks. The interface and [documentation](https://runoza.app/docs/) are available in English, Russian, Spanish, Brazilian Portuguese, Simplified Chinese, Japanese and Arabic.
 
 ## Quick start
 

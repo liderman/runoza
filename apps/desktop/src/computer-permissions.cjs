@@ -1,3 +1,4 @@
+const { desktopLanguage, nativeText } = require("./language.cjs");
 const fs = require("node:fs");
 const path = require("node:path");
 const sections = { accessibility: "Accessibility", screen: "ScreenCapture" };
@@ -142,7 +143,17 @@ function createComputerPermissions(
     });
     try {
       await current.loadFile(path.join(__dirname, "permission-panel.html"), {
-        query: { kind, locale: locale === "ru" ? "ru" : "en" },
+        query: {
+          kind,
+          locale: desktopLanguage(locale),
+          screen: nativeText(locale, "Screen Recording"),
+          access: nativeText(locale, "Accessibility"),
+          help: nativeText(
+            locale,
+            "Drag Run\u00f3za into the list in System Settings and turn it on. If already listed, just turn it on.",
+          ),
+          close: nativeText(locale, "Close"),
+        },
       });
       if (panel === current) current.showInactive();
     } catch (err) {

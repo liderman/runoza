@@ -1,3 +1,5 @@
+import type { Language } from "@runoza/ui/language";
+import { translate } from "@runoza/ui/language";
 import {
   createContext,
   useContext,
@@ -88,7 +90,7 @@ export function useDirtyGuard(dirty: boolean, discard: () => void = () => {}) {
   }, [entries, key, dirty, discard]);
   return key;
 }
-export function UnsavedDialog({ locale }: { locale: "en" | "ru" }) {
+export function UnsavedDialog({ locale }: { locale: Language }) {
   const g = useNavigationGuard();
   const ru = locale === "ru";
   return (
@@ -100,18 +102,27 @@ export function UnsavedDialog({ locale }: { locale: "en" | "ru" }) {
       maxWidth="s"
     >
       <Dialog.Header
-        caption={ru ? "Сохранить изменения?" : "Unsaved changes"}
+        caption={
+          ru ? "Сохранить изменения?" : translate(locale, "Unsaved changes")
+        }
       />
       <Dialog.Body>
         <Text>
           {ru
             ? "Есть несохранённые изменения. Вернитесь и сохраните их или продолжите без сохранения."
-            : "You have unsaved changes. Go back to save them, or discard them and continue."}
+            : translate(
+                locale,
+                "You have unsaved changes. Go back to save them, or discard them and continue.",
+              )}
         </Text>
       </Dialog.Body>
       <Dialog.Footer
-        textButtonCancel={ru ? "Продолжить редактирование" : "Keep editing"}
-        textButtonApply={ru ? "Не сохранять" : "Discard changes"}
+        textButtonCancel={
+          ru ? "Продолжить редактирование" : translate(locale, "Keep editing")
+        }
+        textButtonApply={
+          ru ? "Не сохранять" : translate(locale, "Discard changes")
+        }
         propsButtonApply={{ view: "outlined-danger" }}
         onClickButtonCancel={g.cancel}
         onClickButtonApply={g.discard}

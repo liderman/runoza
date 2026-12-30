@@ -1,3 +1,5 @@
+import type { Language } from "@runoza/ui/language";
+import { translate } from "@runoza/ui/language";
 import { modelHelp } from "./model-help.ts";
 import { ImageModelSettings, imageSummary } from "./ImageModelSettings.tsx";
 import { LoadingPanel } from "@runoza/ui";
@@ -51,7 +53,7 @@ export function ModelSettings({
   locale,
 }: {
   api: IdentityClient;
-  locale: "ru" | "en";
+  locale: Language;
 }) {
   const ru = locale === "ru",
     [loading, setLoading] = useState(true),
@@ -122,7 +124,7 @@ export function ModelSettings({
           ? e.code
           : ru
             ? "Не удалось выполнить действие"
-            : "Action failed",
+            : translate(locale, "Action failed"),
       );
     } finally {
       setBusy(false);
@@ -159,7 +161,11 @@ export function ModelSettings({
             m.name,
             m.group,
             m.group === "Other" && ru ? "Другие" : "",
-            m.reasoning ? (ru ? "Рассуждения" : "Reasoning") : "",
+            m.reasoning
+              ? ru
+                ? "Рассуждения"
+                : translate(locale, "Reasoning")
+              : "",
             m.providerName,
             ...imageSummary(
               imageProfile(
@@ -167,7 +173,7 @@ export function ModelSettings({
                 m.metadata.images,
                 m.override.images,
               ),
-              ru,
+              locale,
             ),
             ...modelSummary(m.metadata.reference, locale),
           ]
@@ -207,7 +213,7 @@ export function ModelSettings({
   }, [index, query]);
   async function toggle(models: CatalogModel[], enabled: boolean) {
     if (models.length > 2000) {
-      setError(modelHelp("bulkLimit", ru));
+      setError(modelHelp("bulkLimit", locale));
       return;
     }
     await action(async () => {
@@ -227,10 +233,10 @@ export function ModelSettings({
   );
   const profile = draft.reasoning;
   const sources = {
-    provider: ru ? "Данные провайдера" : "Provider metadata",
-    builtin: ru ? "Встроенный профиль" : "Built-in profile",
-    manual: ru ? "Настроено вручную" : "Manual override",
-    unknown: ru ? "Не определено" : "Unknown",
+    provider: ru ? "Данные провайдера" : translate(locale, "Provider metadata"),
+    builtin: ru ? "Встроенный профиль" : translate(locale, "Built-in profile"),
+    manual: ru ? "Настроено вручную" : translate(locale, "Manual override"),
+    unknown: ru ? "Не определено" : translate(locale, "Unknown"),
   };
   // The dialog edits a private draft. Keep the underlying virtualized list
   // mounted without redrawing its controls on every keystroke.
@@ -241,7 +247,7 @@ export function ModelSettings({
           <Accordion.Item
             key={g.name}
             value={g.name}
-            summary={`${g.name === "Other" && ru ? "Другие" : g.name} · ${g.models.filter((m) => m.enabled).length} / ${g.models.length}`}
+            summary={`${g.name === "Other" ? (ru ? "Другие" : translate(locale, "Other")) : g.name} · ${g.models.filter((m) => m.enabled).length} / ${g.models.length}`}
             expanded={expanded[g.name] ?? (Boolean(query) || g.initial)}
             onUpdate={(v) => setExpanded((e) => ({ ...e, [g.name]: v }))}
           >
@@ -251,19 +257,27 @@ export function ModelSettings({
                   disabled={busy}
                   onClick={() => void toggle(g.models, true)}
                 >
-                  {ru ? "Включить группу" : "Enable group"}
-                  {query ? (ru ? " (найденные)" : " (matching)") : ""}
+                  {ru ? "Включить группу" : translate(locale, "Enable group")}
+                  {query
+                    ? ru
+                      ? " (найденные)"
+                      : translate(locale, " (matching)")
+                    : ""}
                 </Button>
                 <Button
                   disabled={busy}
                   onClick={() => void toggle(g.models, false)}
                 >
-                  {ru ? "Выключить группу" : "Disable group"}
-                  {query ? (ru ? " (найденные)" : " (matching)") : ""}
+                  {ru ? "Выключить группу" : translate(locale, "Disable group")}
+                  {query
+                    ? ru
+                      ? " (найденные)"
+                      : translate(locale, " (matching)")
+                    : ""}
                 </Button>
                 <FieldHelp
                   label={g.name}
-                  help={modelHelp("groupActions", ru)}
+                  help={modelHelp("groupActions", locale)}
                 />
               </Flex>
               <CatalogRows ids={g.models.map(key)} label={g.name}>
@@ -281,7 +295,9 @@ export function ModelSettings({
                         disabled={busy}
                         checked={selection.has(key(m))}
                         controlProps={{
-                          "aria-label": (ru ? "Выбрать " : "Select ") + m.name,
+                          "aria-label":
+                            (ru ? "Выбрать " : translate(locale, "Select ")) +
+                            m.name,
                         }}
                         onUpdate={(v) =>
                           setSelected((s) =>
@@ -337,14 +353,16 @@ export function ModelSettings({
                                 m.metadata.images,
                                 m.override.images,
                               ),
-                              ru,
+                              locale,
                             ),
                             ...modelSummary(m.metadata.reference, locale),
                           ].join(" · ")}
                         </Text>
                       </Box>
                       {m.reasoning && (
-                        <Label>{ru ? "Рассуждения" : "Reasoning"}</Label>
+                        <Label>
+                          {ru ? "Рассуждения" : translate(locale, "Reasoning")}
+                        </Label>
                       )}
                       <Flex alignItems="center" gap="spacing-2">
                         <Switch
@@ -352,15 +370,19 @@ export function ModelSettings({
                           disabled={busy}
                           controlProps={{
                             "aria-label":
-                              (ru ? "Доступность " : "Availability ") + m.name,
+                              (ru
+                                ? "Доступность "
+                                : translate(locale, "Availability ")) + m.name,
                           }}
                           onUpdate={(v) => void toggle([m], v)}
                         />
                         <FieldHelp
                           label={
-                            (ru ? "Доступность " : "Availability ") + m.name
+                            (ru
+                              ? "Доступность "
+                              : translate(locale, "Availability ")) + m.name
                           }
-                          help={modelHelp("availability", ru)}
+                          help={modelHelp("availability", locale)}
                         />
                       </Flex>
                     </Flex>
@@ -380,7 +402,10 @@ export function ModelSettings({
         <Text color="secondary">
           {ru
             ? "При открытии обновляются каталоги старше суток. Новые модели выключены. Ваши настройки сохраняются."
-            : "Opening this page refreshes catalogs older than 24 hours. New models start disabled. Your settings are preserved."}
+            : translate(
+                locale,
+                "Opening this page refreshes catalogs older than 24 hours. New models start disabled. Your settings are preserved.",
+              )}
         </Text>
       </Flex>
       <Flex gap="spacing-2" wrap="wrap">
@@ -395,7 +420,8 @@ export function ModelSettings({
                 setManual(true);
               }}
             >
-              {ru ? "Добавить по ID" : "Add by ID"} · {p.name}
+              {ru ? "Добавить по ID" : translate(locale, "Add by ID")} ·{" "}
+              {p.name}
             </Button>
           ) : (
             <Flex key={p.id} alignItems="center" gap="spacing-2" wrap="wrap">
@@ -414,7 +440,7 @@ export function ModelSettings({
                 <Flex as="span" alignItems="center" gap="spacing-2">
                   <ModelLogo brand={p.providerBrand} />
                   <span>
-                    {ru ? "Обновить" : "Refresh"} {p.name}
+                    {ru ? "Обновить" : translate(locale, "Refresh")} {p.name}
                   </span>
                 </Flex>
               </Button>
@@ -425,16 +451,19 @@ export function ModelSettings({
                 {p.catalog_error
                   ? ru
                     ? "Не удалось обновить каталог. Прежние записи сохранены."
-                    : "Refresh failed. Existing entries are preserved."
+                    : translate(
+                        locale,
+                        "Refresh failed. Existing entries are preserved.",
+                      )
                   : p.catalog_synced_at
                     ? new Date(p.catalog_synced_at).toLocaleString(locale)
                     : ru
                       ? "Ещё не загружен"
-                      : "Not loaded"}
+                      : translate(locale, "Not loaded")}
                 {!p.enabled
                   ? ru
                     ? " · подключение выключено"
-                    : " · connection disabled"
+                    : translate(locale, " · connection disabled")
                   : ""}
               </Text>
             </Flex>
@@ -454,17 +483,19 @@ export function ModelSettings({
             placeholder={
               ru
                 ? "Поиск по модели, группе или провайдеру"
-                : "Search models, groups or providers"
+                : translate(locale, "Search models, groups or providers")
             }
             controlProps={{
-              "aria-label": ru ? "Поиск моделей" : "Search models",
+              "aria-label": ru
+                ? "Поиск моделей"
+                : translate(locale, "Search models"),
             }}
             hasClear
           />
         </Box>
         <FieldHelp
-          label={ru ? "Поиск моделей" : "Search models"}
-          help={modelHelp("filter", ru)}
+          label={ru ? "Поиск моделей" : translate(locale, "Search models")}
+          help={modelHelp("filter", locale)}
         />
         <Button
           disabled={busy || !catalog.providers.length}
@@ -474,7 +505,7 @@ export function ModelSettings({
             setManual(true);
           }}
         >
-          {ru ? "Добавить по ID" : "Add by ID"}
+          {ru ? "Добавить по ID" : translate(locale, "Add by ID")}
         </Button>
       </Flex>
       <Flex gap="spacing-3" alignItems="center" wrap="wrap">
@@ -490,34 +521,38 @@ export function ModelSettings({
               !filtered.every((m) => selection.has(key(m)))
             }
             onUpdate={(v) => setSelected(v ? filtered.map(key) : [])}
-            content={`${ru ? "Выбрать найденные" : "Select matching"} (${filtered.length})`}
+            content={`${ru ? "Выбрать найденные" : translate(locale, "Select matching")} (${filtered.length})`}
           />
           <FieldHelp
-            label={ru ? "Выбрать найденные" : "Select matching"}
-            help={modelHelp("selectMatching", ru)}
+            label={
+              ru ? "Выбрать найденные" : translate(locale, "Select matching")
+            }
+            help={modelHelp("selectMatching", locale)}
           />
         </Flex>
         <Text color="secondary">
-          {ru ? "Выбрано" : "Selected"}: {picked.length}
+          {ru ? "Выбрано" : translate(locale, "Selected")}: {picked.length}
         </Text>
         <Button
           disabled={busy || !picked.length}
           onClick={() => void toggle(picked, true)}
         >
-          {ru ? "Включить" : "Enable"}
+          {ru ? "Включить" : translate(locale, "Enable")}
         </Button>
         <Button
           disabled={busy || !picked.length}
           onClick={() => void toggle(picked, false)}
         >
-          {ru ? "Выключить" : "Disable"}
+          {ru ? "Выключить" : translate(locale, "Disable")}
         </Button>
       </Flex>
       {loading ? (
-        <LoadingPanel label={locale === "ru" ? "Загрузка" : "Loading"} />
+        <LoadingPanel
+          label={locale === "ru" ? "Загрузка" : translate(locale, "Loading")}
+        />
       ) : !groups.length ? (
         <Text color="secondary">
-          {ru ? "Модели не найдены" : "No models found"}
+          {ru ? "Модели не найдены" : translate(locale, "No models found")}
         </Text>
       ) : (
         modelList
@@ -552,7 +587,7 @@ export function ModelSettings({
               <ImageModelSettings
                 model={editing}
                 value={draft.images}
-                ru={ru}
+                locale={locale}
                 onChange={(v) =>
                   setDraft((d) => {
                     const next = { ...d };
@@ -566,8 +601,8 @@ export function ModelSettings({
             <Field
               required={false}
               maxLength={100}
-              label={ru ? "Группа" : "Group"}
-              help={modelHelp("group", ru)}
+              label={ru ? "Группа" : translate(locale, "Group")}
+              help={modelHelp("group", locale)}
               value={draft.group ?? ""}
               placeholder={
                 editing
@@ -582,7 +617,11 @@ export function ModelSettings({
             />
             <NumericField
               required={false}
-              label={ru ? "Контекст модели, токенов" : "Model context tokens"}
+              label={
+                ru
+                  ? "Контекст модели, токенов"
+                  : translate(locale, "Model context tokens")
+              }
               value={contextLimit}
               onChange={setContextLimit}
               placeholder={String(
@@ -595,20 +634,28 @@ export function ModelSettings({
               help={
                 ru
                   ? "Укажите общий размер окна для входа и ответа в токенах. Пустое поле использует каталог. Для совместимого API Runóza также проверит справочник. Если данных нет, Runóza примет размер окна за 131 072 токена."
-                  : "Enter the total token window for input and output together. Leave blank for the catalog value. For compatible APIs, Runóza also checks the reference data. If unknown, Runóza assumes 131,072 tokens."
+                  : translate(
+                      locale,
+                      "Enter the total token window for input and output together. Leave blank for the catalog value. For compatible APIs, Runóza also checks the reference data. If unknown, Runóza assumes 131,072 tokens.",
+                    )
               }
               error={
                 invalidContextLimit
                   ? ru
                     ? "Введите целое число от 1024 до 2 147 483 647."
-                    : "Enter a whole number from 1024 to 2,147,483,647."
+                    : translate(
+                        locale,
+                        "Enter a whole number from 1024 to 2,147,483,647.",
+                      )
                   : undefined
               }
             />
             <NumericField
               required={false}
               label={
-                ru ? "Максимальный ответ, токенов" : "Maximum output tokens"
+                ru
+                  ? "Максимальный ответ, токенов"
+                  : translate(locale, "Maximum output tokens")
               }
               value={outputLimit}
               onChange={setOutputLimit}
@@ -617,37 +664,51 @@ export function ModelSettings({
                   ? String(editing.metadata.maxOutputTokens)
                   : ru
                     ? "Определяет провайдер"
-                    : "Provider default"
+                    : translate(locale, "Provider default")
               }
               description={
                 editing?.metadata.maxOutputTokens
-                  ? `${ru ? "Из каталога" : "Catalog limit"}: ${editing.metadata.maxOutputTokens}`
+                  ? `${ru ? "Из каталога" : translate(locale, "Catalog limit")}: ${editing.metadata.maxOutputTokens}`
                   : ru
                     ? "Провайдер не сообщил лимит ответа."
-                    : "No output limit reported by the provider."
+                    : translate(
+                        locale,
+                        "No output limit reported by the provider.",
+                      )
               }
               help={
                 ru
                   ? "Укажите лимит ответа в токенах, оставив место для вопроса и истории. Пустое поле берёт лимит из каталога. Если он неизвестен, длину определит провайдер. Рассуждения могут входить в лимит."
-                  : "Set a token limit for the answer, leaving room for the question and history. Leave blank for the catalog limit. If unknown, the provider determines the length. Reasoning may count toward the limit."
+                  : translate(
+                      locale,
+                      "Set a token limit for the answer, leaving room for the question and history. Leave blank for the catalog limit. If unknown, the provider determines the length. Reasoning may count toward the limit.",
+                    )
               }
               error={
                 invalidOutputLimit
                   ? ru
                     ? "Введите положительное целое число."
-                    : "Enter a positive whole number."
+                    : translate(locale, "Enter a positive whole number.")
                   : undefined
               }
             />
             <FieldLabel
-              label={ru ? "Профиль рассуждений" : "Reasoning profile"}
-              help={modelHelp("profile", ru)}
+              label={
+                ru
+                  ? "Профиль рассуждений"
+                  : translate(locale, "Reasoning profile")
+              }
+              help={modelHelp("profile", locale)}
             />
             {editing && (
               <Text color="secondary">{sources[editing.reasoningSource]}</Text>
             )}
             <Select
-              aria-label={ru ? "Профиль рассуждений" : "Reasoning profile"}
+              aria-label={
+                ru
+                  ? "Профиль рассуждений"
+                  : translate(locale, "Reasoning profile")
+              }
               value={[
                 draft.reasoning === undefined
                   ? "auto"
@@ -658,15 +719,21 @@ export function ModelSettings({
               options={[
                 {
                   value: "auto",
-                  content: ru ? "Определять автоматически" : "Automatic",
+                  content: ru
+                    ? "Определять автоматически"
+                    : translate(locale, "Automatic"),
                 },
                 {
                   value: "none",
-                  content: ru ? "Не поддерживаются" : "Not supported",
+                  content: ru
+                    ? "Не поддерживаются"
+                    : translate(locale, "Not supported"),
                 },
                 {
                   value: "manual",
-                  content: ru ? "Настроить вручную" : "Manual configuration",
+                  content: ru
+                    ? "Настроить вручную"
+                    : translate(locale, "Manual configuration"),
                 },
               ]}
               onUpdate={(v) =>
@@ -688,15 +755,22 @@ export function ModelSettings({
             {profile && (
               <>
                 <FieldLabel
-                  label={ru ? "Способ передачи" : "Request format"}
+                  label={
+                    ru ? "Способ передачи" : translate(locale, "Request format")
+                  }
                   help={
                     ru
                       ? "Выберите формат, который принимает API подключения. LiteLLM обычно использует reasoning_effort. Бюджет thinking должен быть меньше лимита ответа."
-                      : "Choose the format accepted by your endpoint. LiteLLM usually accepts reasoning_effort. Thinking budget must be smaller than the output limit."
+                      : translate(
+                          locale,
+                          "Choose the format accepted by your endpoint. LiteLLM usually accepts reasoning_effort. Thinking budget must be smaller than the output limit.",
+                        )
                   }
                 />
                 <Select
-                  aria-label={ru ? "Способ передачи" : "Request format"}
+                  aria-label={
+                    ru ? "Способ передачи" : translate(locale, "Request format")
+                  }
                   value={[profile.transport]}
                   options={[
                     "openrouter",
@@ -715,15 +789,23 @@ export function ModelSettings({
                   }
                 />
                 <FieldLabel
-                  label={ru ? "Доступные уровни" : "Available levels"}
-                  help={modelHelp("levels", ru)}
+                  label={
+                    ru
+                      ? "Доступные уровни"
+                      : translate(locale, "Available levels")
+                  }
+                  help={modelHelp("levels", locale)}
                 />
                 <Flex gap="spacing-3" wrap="wrap">
                   {reasoningLevels.map((level) => (
                     <Checkbox
                       key={level}
                       content={
-                        level === "none" ? (ru ? "Выключено" : "Off") : level
+                        level === "none"
+                          ? ru
+                            ? "Выключено"
+                            : translate(locale, "Off")
+                          : level
                       }
                       checked={profile.levels.includes(level)}
                       onUpdate={(v) =>
@@ -745,18 +827,26 @@ export function ModelSettings({
                   ))}
                 </Flex>
                 <FieldLabel
-                  label={ru ? "Уровень по умолчанию" : "Default level"}
-                  help={modelHelp("defaultLevel", ru)}
+                  label={
+                    ru
+                      ? "Уровень по умолчанию"
+                      : translate(locale, "Default level")
+                  }
+                  help={modelHelp("defaultLevel", locale)}
                 />
                 <Select
-                  aria-label={ru ? "Уровень по умолчанию" : "Default level"}
+                  aria-label={
+                    ru
+                      ? "Уровень по умолчанию"
+                      : translate(locale, "Default level")
+                  }
                   value={[profile.defaultLevel ?? ""]}
                   options={[
                     {
                       value: "",
                       content: ru
                         ? "По умолчанию провайдера"
-                        : "Provider default",
+                        : translate(locale, "Provider default"),
                     },
                     ...profile.levels.map((value) => ({
                       value,
@@ -779,8 +869,8 @@ export function ModelSettings({
                     .map((level) => (
                       <Field
                         key={level}
-                        label={`${level} · ${ru ? "бюджет токенов" : "token budget"} (≥1024)`}
-                        help={modelHelp("budget", ru)}
+                        label={`${level} · ${ru ? "бюджет токенов" : translate(locale, "token budget")} (≥1024)`}
+                        help={modelHelp("budget", locale)}
                         value={String(profile.budgets?.[level] ?? 2048)}
                         onChange={(v) =>
                           setDraft((d) => ({
@@ -800,11 +890,15 @@ export function ModelSettings({
             )}
             {draft.reasoning === undefined && editing?.reasoning && (
               <Text color="secondary">
-                {ru ? "Доступные уровни" : "Available levels"}:{" "}
-                {editing.reasoning.levels.join(", ")}.{" "}
-                {ru ? "По умолчанию" : "Default"}:{" "}
+                {ru
+                  ? "Доступные уровни"
+                  : translate(locale, "Available levels")}
+                : {editing.reasoning.levels.join(", ")}.{" "}
+                {ru ? "По умолчанию" : translate(locale, "Default")}:{" "}
                 {editing.reasoning.defaultLevel ??
-                  (ru ? "на стороне провайдера" : "provider default")}
+                  (ru
+                    ? "на стороне провайдера"
+                    : translate(locale, "provider default"))}
                 .
               </Text>
             )}
@@ -812,14 +906,17 @@ export function ModelSettings({
               <Text color="secondary">
                 {ru
                   ? "Автоматические параметры берутся из каталога провайдера, затем из встроенного справочника. Неизвестные уровни не предлагаются в чате."
-                  : "Automatic settings use provider metadata, then the built-in registry. Unknown levels are not offered in chat."}
+                  : translate(
+                      locale,
+                      "Automatic settings use provider metadata, then the built-in registry. Unknown levels are not offered in chat.",
+                    )}
               </Text>
             )}
           </Flex>
         </Dialog.Body>
         <Dialog.Footer
-          textButtonCancel={ru ? "Отмена" : "Cancel"}
-          textButtonApply={ru ? "Сохранить" : "Save"}
+          textButtonCancel={ru ? "Отмена" : translate(locale, "Cancel")}
+          textButtonApply={ru ? "Сохранить" : translate(locale, "Save")}
           loading={busy}
           propsButtonApply={{
             disabled:
@@ -855,21 +952,26 @@ export function ModelSettings({
       </Dialog>
       <Dialog open={manual} onOpenChange={setManual}>
         <Dialog.Header
-          caption={ru ? "Добавить модель по ID" : "Add model by ID"}
+          caption={
+            ru ? "Добавить модель по ID" : translate(locale, "Add model by ID")
+          }
         />
         <Dialog.Body>
           <Flex direction="column" gap="spacing-3">
             <Text color="secondary">
               {ru
                 ? "Для подключений, которые не возвращают список моделей. Новая модель будет выключена."
-                : "For endpoints without model discovery. The new model starts disabled."}
+                : translate(
+                    locale,
+                    "For endpoints without model discovery. The new model starts disabled.",
+                  )}
             </Text>
             <FieldLabel
-              label={ru ? "Подключение" : "Connection"}
-              help={modelHelp("connection", ru)}
+              label={ru ? "Подключение" : translate(locale, "Connection")}
+              help={modelHelp("connection", locale)}
             />
             <Select
-              aria-label={ru ? "Подключение" : "Connection"}
+              aria-label={ru ? "Подключение" : translate(locale, "Connection")}
               value={[manualProvider]}
               options={catalog.providers.map((p) => ({
                 value: p.id,
@@ -878,8 +980,8 @@ export function ModelSettings({
               onUpdate={(v) => setManualProvider(v[0] ?? "")}
             />
             <Field
-              label={ru ? "ID модели" : "Model ID"}
-              help={modelHelp("modelId", ru)}
+              label={ru ? "ID модели" : translate(locale, "Model ID")}
+              help={modelHelp("modelId", locale)}
               value={manualId}
               maxLength={200}
               onChange={setManualId}
@@ -888,8 +990,8 @@ export function ModelSettings({
           </Flex>
         </Dialog.Body>
         <Dialog.Footer
-          textButtonCancel={ru ? "Отмена" : "Cancel"}
-          textButtonApply={ru ? "Добавить" : "Add"}
+          textButtonCancel={ru ? "Отмена" : translate(locale, "Cancel")}
+          textButtonApply={ru ? "Добавить" : translate(locale, "Add")}
           loading={busy}
           propsButtonApply={{ disabled: !manualId.trim() || !manualProvider }}
           onClickButtonCancel={() => setManual(false)}
