@@ -34,6 +34,8 @@ for (const locale of ["ru", "en"] as const)
             imageAttempts: 6,
           },
           max_parallel_runs: 10,
+          dictation_model: "TinyASR",
+          dictation_provider_id: "Speech",
           vision_model: null,
           vision_provider_id: null,
         };
@@ -46,6 +48,9 @@ for (const locale of ["ru", "en"] as const)
         const request = vi.fn(
           async (_path: string, _method?: string, body?: object) => ({
             settings: body ?? settings,
+            dictationProviders: [
+              { id: "Speech", name: "LiteLLM", kind: "compatible" },
+            ],
             models,
             autoSelected: null,
             selected: null,
