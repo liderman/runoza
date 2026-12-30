@@ -1,12 +1,14 @@
 ---
 title: Account, team access and SSO
+sidebar:
+  label: Accounts and sign-in
 ---
 
 Open **Settings** using the gear in the sidebar. **Account** controls your data and sign-in. **Administration** changes settings for the organization. If the latter is missing, contact an administrator.
 
 ## First sign-in and roles
 
-After [installation](guide:), open the address in `PUBLIC_ORIGIN`. Enter your name, organization name, the value of `BOOTSTRAP_TOKEN` from `.env`, your email and a new 12–128 character password. Select **Create workspace**. The first user becomes both system and organization administrator. Use your email and password for subsequent sign-ins.
+After [installation](guide:install/), open the address in `PUBLIC_ORIGIN`. Enter your name, organization name, the value of `BOOTSTRAP_TOKEN` from `.env`, your email and a new 12–128 character password. Select **Create workspace**. The first user becomes both system and organization administrator. Use your email and password for subsequent sign-ins.
 
 | Access needed | What to select |
 | --- | --- |

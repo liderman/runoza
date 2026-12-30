@@ -1,5 +1,7 @@
 ---
 title: Automatic action approval
+sidebar:
+  label: Auto-approval
 ---
 
 In **Approve for me** mode, a separate reviewer model compares proposed actions with the user’s request. For example, when investigating a failure it might approve reading files and leave you to decide whether to run a test with network access.

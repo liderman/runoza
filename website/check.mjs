@@ -61,9 +61,33 @@ try {
       );
       assert.ok(existsSync(target), file + " links to missing " + href);
     }
-    for (const width of [390, 820, 1440]) {
+    for (const width of path.endsWith("/capabilities/")
+      ? [320, 390, 820, 1440]
+      : [390, 820, 1440]) {
       await page.setViewportSize({ width, height: 900 });
       await page.evaluate(() => document.fonts.ready);
+      if (path.endsWith("/capabilities/")) {
+        const columns = await page
+          .locator(".model-capabilities tbody tr")
+          .evaluateAll((rows) =>
+            rows.map((row) =>
+              [...row.cells].slice(1).map((cell) => {
+                const rect = cell.getBoundingClientRect();
+                const table = cell.closest("table").getBoundingClientRect();
+                return (
+                  rect.left >= table.left - 1 &&
+                  rect.right <= table.right + 1 &&
+                  cell.scrollWidth <= cell.clientWidth
+                );
+              }),
+            ),
+          );
+        assert.ok(
+          columns.length &&
+            columns.every((row) => row.length === 2 && row.every(Boolean)),
+          path + " hides a provider at " + width,
+        );
+      }
       assert.ok(
         await page.evaluate(
           () => document.documentElement.scrollWidth <= innerWidth,
@@ -223,12 +247,29 @@ try {
     await page.locator(".lang a:not([aria-current])").click();
     await page.waitForURL(origin + (base === "/" ? "/ru/" : "/") + "features/");
     await page.goto(origin + base + "docs/");
+    const docs = base + "docs/";
+    const guides = [...targets.keys()].filter(
+      (path) => path.startsWith(docs) && path !== docs,
+    );
+    for (const selector of [".guide-index", ".top-level"]) {
+      const links = await page
+        .locator(selector + " a[href]")
+        .evaluateAll((anchors) => anchors.map((a) => a.pathname));
+      for (const guide of guides)
+        assert.ok(links.includes(guide), selector + " is missing " + guide);
+    }
     await page.locator("site-search button[data-open-modal]").click();
-    await page.locator("site-search input").fill(query);
-    await page
-      .locator("site-search dialog a[href*='/docs/models/']")
-      .first()
-      .waitFor({ timeout: 10000 });
+    for (const [term, slug] of [
+      [query, "models"],
+      [lang === "ru" ? "диктовка" : "dictation", "dictation"],
+      [lang === "ru" ? "матрица" : "matrix", "capabilities"],
+    ]) {
+      await page.locator("site-search input").fill(term);
+      await page
+        .locator(`site-search dialog a[href*='${docs}${slug}/']`)
+        .first()
+        .waitFor({ timeout: 10000 });
+    }
   }
   for (const [platform, architecture, expected] of [
     ["Windows", "x86", "win-x64"],

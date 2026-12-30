@@ -1,5 +1,7 @@
 ---
 title: Chats, queue and context
+sidebar:
+  label: Chat and context
 ---
 
 ## Send a first request
@@ -19,11 +21,9 @@ The **+** menu also offers [attachments and project search](guide:projects/), [s
 
 ## Dictate a message
 
-Click **Dictate** beside Send and allow microphone access. In a browser, use HTTPS or localhost. If dictation is off, ask a system administrator to [choose a model](guide:assistant/#dictation).
+Select **Dictate** beside Send and allow microphone access. Wait for the timer, say a phrase and select **Done**. Review the draft before sending it. Select the cross to cancel recording.
 
-Start speaking when the timer and audio level bars appear. Click **Done** to append the transcript to your draft. Review and send it when ready. Click the cross to cancel recording. Switching chats also stops dictation.
-
-Runóza streams audio to server memory in chunks and waits for **Done** before forwarding it to the provider. Recording stops after 10 minutes. Click **Done** within two minutes before the server discards inactive recordings.
+[How dictation works](guide:dictation/) · [Enable for your organization](guide:dictation/#organization-setup) · [Troubleshoot the microphone](guide:dictation/#troubleshooting)
 
 ## Clarify a task or queue a request
 

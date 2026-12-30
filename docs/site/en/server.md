@@ -2,7 +2,7 @@
 title: Server configuration
 ---
 
-Start with [installation](guide:). A standard deployment requires the six secrets in `.env`. These additional settings apply to the release `compose.yaml`. Edit them in the installation directory. See [roles](guide:team/) for access to web settings.
+Start with [installation](guide:install/). A standard deployment requires the six secrets in `.env`. These additional settings apply to the release `compose.yaml`. Edit them in the installation directory. See [roles](guide:team/) for access to web settings.
 
 ## Address and connectivity
 

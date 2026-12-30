@@ -28,13 +28,15 @@ export default {
   source: "Source code",
   sidebar: {
     start: "Get started",
-    use: "Using Runóza",
+    use: "Chat and files",
+    agent: "Working with agents",
+    models: "Models and APIs",
     admin: "Administration",
   },
   privacy: {
     title: "What leaves your server?",
     local:
-      "Runóza stores conversations and files in your infrastructure. If documents must stay on the company network, use local models for chat, action review and image tools. For chat titles, choose a local model or disable the extra request.",
+      "Runóza stores conversations and files in your infrastructure. If documents must stay on the company network, use local models for chat, dictation, action review and image tools. For chat titles, choose a local model or disable the extra request.",
     cloud:
       "A cloud provider receives the context of each request. This can include chat history, file excerpts and command output. Review search and MCP connections too, and restrict outbound traffic.",
     link: "Plan a pilot deployment",
@@ -98,7 +100,7 @@ export default {
       title: "Conversations",
       hint: "One history across web and desktop",
       caption:
-        "Planning a private beta with local Qwen3. The same conversation is available in the desktop app.",
+        "Planning a private beta with a local model. The same conversation is available in the desktop app.",
     },
     models: {
       title: "Models",
@@ -173,6 +175,10 @@ export default {
     extensions: {
       title: "MCP tools",
       text: "Connect a remote HTTP service or a local stdio process. Configure credentials, select tools and respond to questions in chat. Administrators control access to internal addresses.",
+    },
+    dictation: {
+      title: "Message dictation",
+      text: "Use the microphone to turn speech into a draft you can edit. Administrators choose a speech recognition service independently of the chat model.",
     },
     messages: {
       title: "Chats and drafts",

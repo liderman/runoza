@@ -1,5 +1,7 @@
 ---
 title: Plans, activity and recovery
+sidebar:
+  label: Planning and execution
 ---
 
 To agree on changes in advance, select **Agent mode → Plan mode** beside the message. Use a [conversation](guide:chat/) for ordinary questions or create a [task](guide:schedules/) for scheduled work.

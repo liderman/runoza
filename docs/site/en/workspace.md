@@ -1,5 +1,7 @@
 ---
 title: Workspace, terminal and change history
+sidebar:
+  label: Files and terminal
 ---
 
 Ask an administrator to enable **Administration → Available features → Code**. Start with a disposable copy of a project without live secrets. In a new conversation choose **Work in** before the first run. Start a separate conversation to change locations later.

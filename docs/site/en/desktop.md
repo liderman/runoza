@@ -2,7 +2,7 @@
 title: Desktop app
 ---
 
-First [start the server](guide:). Runóza Desktop connects to that installation and opens your conversations and models. The app supports local folders, the [embedded browser](guide:browser/) and, on Mac, native app windows.
+First [start the server](guide:install/). Runóza Desktop connects to that installation and opens your conversations and models. The app supports local folders, the [embedded browser](guide:browser/) and, on Mac, native app windows.
 
 ## Choose a build
 

@@ -1,62 +1,53 @@
 # Models and reasoning
 
-**Settings → Model Providers** shows the endpoint, API key configuration, and connection status. On save, Runóza requests `/models` and caches the response in PostgreSQL. A failed discovery request leaves the connection and the last successful catalog intact.
+See [Connect a model](https://runoza.app/docs/models/), the [capability matrix](https://runoza.app/docs/capabilities/) and [dictation setup](https://runoza.app/docs/dictation/) for user-facing instructions.
 
-System administrators can manage models in **Settings → Models**:
+System administrators save connections in **Settings → Model providers**. The [save handler](../apps/server/src/chat.ts) stores the connection before requesting `/models`. A failed discovery request leaves the connection and the last successful catalog intact. **Test saved connection** queries discovery without updating the catalog or calling a model.
 
-- Search by name, ID, group, or connection. Bulk selection includes all search results, including rows outside the visible page.
-- Enable or disable individual models or whole groups. When a search filter is active, group actions apply to matching models.
-- Enabled models and groups with enabled models appear first. Grouping uses the vendor prefix and known vendor names. OpenRouter aliases such as `~vendor/...` are grouped under the vendor without inheriting an exact-match profile.
-- Refresh the catalog manually, by saving a connection, or by opening the section when the cache is older than 24 hours. Discovered models start disabled. Refreshing preserves enabled states, overrides, and previously discovered IDs.
-- Use **Add by ID** for servers without model discovery. Manually added models start disabled.
-
-Clicking on the name opens the group and reasoning settings. Protecting unsaved changes works when closing and navigating. Detect automatically removes manual override; Unsupported hides control in the chat, but doesn't tell the provider to turn off its own reasoning.
+In **Settings → Models**, search by name, ID, group or connection. Group actions apply to matching results, including rows outside the visible area. **Add by ID** creates a disabled entry for a server without discovery. Refreshing the catalog preserves enabled states, overrides and previously discovered IDs.
 
 ## Capability detection
 
-Order: manual override → metadata `/models` → exact built-in profile → unknown. Built-in directory is in `packages/contracts/src/models.ts`; partial matches and assumptions on user aliases are not used.
+The [catalog refresh](../apps/server/src/models.ts) interprets `reasoning.supported_efforts` as follows.
 
-OpenRouter reports `reasoning.supported_efforts`, `default_effort`, `mandatory`. `null` in supported_efforts means that all gateway levels are permissible, no field means support for all levels. When mandatory=true level none is excluded. When default_enabled=false, the default value becomes none if disconnection is allowed. Individual models can only support budgets: if effort levels are not declared and there is no known profile, manual adjustment is required.
-
-Supported modes of transmission:
-
-| Format | Body of request |
+| Value | Runóza behavior |
 | --- | --- |
-| OpenRouter | `reasoning.effort`, for none - `reasoning.enabled=false` |
-| OpenAI-compatible / LiteLLM | `reasoning_effort` |
-| Thinking budget | `thinking.type=enabled` + `budget_tokens`; none → disabled |
-| Enable thinking | `chat_template_kwargs.enable_thinking` - Binary Flag |
+| List | Keep recognized effort levels. |
+| Explicit `null` | Start with every level Runóza recognizes. |
+| Missing field or no usable levels | Try matching provider reference data for OpenRouter, then a built-in ID profile. The level selector stays hidden if neither provides levels. |
 
-For a binary format, different non-zero levels have the same meaning of "on." The format is chosen for a specific endpoint, not just the trade name of the model. LiteLLM is able to convert reasoning_effort; the completeness of discovery depends on its configuration.
+For a list or explicit `null`, `mandatory: true` removes `none`. With `default_enabled: false`, the default is `none` only if allowed. Otherwise a supported `default_effort` can set the initial level when reasoning is enabled by default.
 
-In the chat, the discrete slider contains "Default" and only the allowed levels. In the absence of a configured default, the parameter is not transmitted; if default is set by a profile, it is used. "Off" and "Default" are different. Change the model resets the slider to default. The server revalidates the selection, includes it in the idempotency test and saves an effective launch payload. The client cannot replace the arbitrary API query fields.
+[Model details](../packages/contracts/src/models.ts) prefer a manual override over catalog metadata and built-in profiles. A manual `null` hides the control. Built-in lookup removes a leading `openai/` and checks the remaining ID exactly. A custom alias may need a manual profile.
+
+| Transport | Request for an enabled level | Off |
+| --- | --- | --- |
+| `openrouter` | `reasoning.effort` | `reasoning.enabled=false` |
+| `reasoning_effort` | `reasoning_effort` | `reasoning_effort="none"` |
+| `thinking_budget` | `thinking.type="enabled"` and `thinking.budget_tokens` | `thinking.type="disabled"` |
+| `enable_thinking` | `chat_template_kwargs.enable_thinking=true` | `chat_template_kwargs.enable_thinking=false` |
+
+Automatic profiles use the first transport for OpenRouter and the second for compatible connections. Choose a manual transport according to the API actually serving the model. The binary switch treats all enabled levels alike.
 
 ## Response token limit
 
-Each model has a "Maximum Response, Tokens" field in its settings. Priority: manual value → directory limit → provider-side default value. Clear the field to remove the override. The catalog value appears under the field when available.
+A manual limit takes precedence over the stored catalog limit. Discovery checks `top_provider.max_completion_tokens`, `max_output_tokens` and `max_completion_tokens` in that order. If the result is missing or invalid, a [reference match](../packages/providers/src/catalog.ts) on both provider and ID can supply the limit. A model-only match on a custom endpoint cannot set it.
 
-For OpenRouter, `top_provider.max_completion_tokens` is used; for compatible directories, `max_output_tokens` and `max_completion_tokens` are also recognized. Positive integers are accepted. Context size is not used instead of the response limit. With no output limit in the catalog or override, Runóza omits `max_tokens` and clears the SDK default. It still reserves up to 8192 tokens locally for context accounting. The provider may enforce its own limit.
+If no limit is known, Runóza omits `max_tokens` on the main chat request. For local [context accounting](../packages/providers/src/context-budget.ts), it reserves the smaller of 8,192 tokens and one quarter of the context window. The separate safety margin is 1% of the window rounded up, with a minimum of 128 tokens.
 
-The limit is fixed along with the launch parameters in the existing `reasoning_config` JSON snapshot, applies to both the chat and all model calls in the agent. The change of settings affects the next launches. No additional database migration is required. After updating the old installation, update the directory to fill in new metadata.
-
-Manual thinking budget must be at least 1024 and strictly below the known effective response limit; fixed ceiling 3072 no longer. Provider can take into account the reasoning in output tokens. Catalog maximum does not guarantee such a response length: the remaining context, the limitations of a particular endpoint and the natural completion of generation.
+The [run configuration](../packages/chat/src/index.ts) stores the selected reasoning parameters and any effective output limit in `reasoning_config`. A manual thinking budget must be at least 1,024 tokens and strictly below the output limit when one is known. Providers may count reasoning against the output limit.
 
 ## Current boundaries
 
-- Chat uses Chat Completions. Administrators select [image generation and editing](chat.md#image-generation-and-editing) models independently. The Responses API is unavailable.
-- When the effective limit is exhausted, the agent informs OUTPUT_LIMIT. The override does not override the physical limitations of the model or provider.
-- A large directory is shown in groups, within a group in portions of 30. The server limits the discovery of 2000 ID and the response to 4 million characters. It is not a limit on the length of the files that the agent writes.
-- The administrator is responsible for the compatibility of the manual profile with the endpoint. An unsupported format may be rejected by the provider. The presence of a model in the directory does not guarantee access to it at this tariff / key.
+- Chat uses streaming Chat Completions. A server exposing only the Responses API needs a gateway for chat.
+- [Image generation and editing](chat.md#image-generation-and-editing) use the configured [image protocol](../packages/providers/src/images.ts).
+- [Dictation](../apps/server/src/dictation.ts) uses the enabled connection and a separate model ID. The [transcription request](../packages/providers/src/index.ts) posts the recorded file to `/audio/transcriptions`. No chat catalog lookup is required.
+- [Discovery](../packages/providers/src/index.ts) accepts up to 8,000,000 bytes for the main catalog. The optional [image metadata request](../packages/providers/src/image-catalog.ts) has its own 6,000,000-byte limit. Discovery returns up to 2,000 distinct IDs per connection. The [catalog UI](../packages/app/src/CatalogRows.tsx) virtualizes groups with more than 100 entries.
 
-Sources: [OpenRouter reasoning](https://openrouter.ai/docs/guides/best-practices/reasoning-tokens), [OpenRouter models](https://openrouter.ai/docs/api/api-reference/models/list-all-models-and-their-properties), [LiteLLM reasoning](https://docs.litellm.ai/docs/reasoning_content).
+For provider details, see [OpenRouter reasoning](https://openrouter.ai/docs/guides/best-practices/reasoning-tokens), [OpenRouter models](https://openrouter.ai/docs/api/api-reference/models/list-all-models-and-their-properties), [LiteLLM reasoning](https://docs.litellm.ai/docs/reasoning_content).
 
+## Model selection and effort
 
-## Model selection and effort (6.2)
+The [chat picker](../packages/app/src/ComposerModelPicker.tsx) groups models and lets users filter by provider. The [effort control](../packages/app/src/ReasoningControl.tsx) shows the supported levels and adds **Auto** when there is no configured default. Without a selected level or a profile default, Runóza leaves the reasoning parameter out of the request. **Off** explicitly requests disabled reasoning when supported.
 
-In the chat, models are grouped with unselectable titles; provider filters are available above the search. Next to the model, the actual level of effort is shown, without a separate reasoning label. The slider starts with the recommended level of the model; it can be restored with a separate button. If the provider does not report a value, the interface honestly shows "Auto" without guessing the level. The top level for profiles longer than three options is accompanied by a brief highlight and an explanation of cost; the animation respects the system setting for reduced motion.
-
-The administrative directory sorts the models that are turned on and the groups above when you open them, and the switches don't change the order, and they don't fold the last group that's turned off while you're working; the next sorting happens when you reopen them, and the lines are highlighted when you hover and focus.
-
-### Compact menus (2026-11-12)
-
-The recommended level is marked with a neutral label; the title is secondary, the value is highlighted. The slider does not reserve space for the duplicate tooltip. The height of the model selection is limited, scrolling the list does not take the filters of the providers to the area of drag and drop windows. Details: [UI check](research/ui-brand-and-header.md).
+The [admin catalog](../packages/app/src/ModelSettings.tsx) sorts by initial enabled state so toggling an entry keeps its position while the page is open. See the [UI check](research/ui-brand-and-header.md) for the original design notes.

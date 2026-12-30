@@ -1,5 +1,7 @@
 ---
 title: Web and desktop tools
+sidebar:
+  label: Search, browser and windows
 ---
 
 The chat’s web search and page reader require a search provider. You can use them in the web and desktop apps. To share a page with the agent and work in the same tab, open the embedded browser in the [desktop app](guide:desktop/). On Mac, you can also share individual app windows.

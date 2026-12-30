@@ -1,8 +1,12 @@
 ---
 title: Generating and editing images
+sidebar:
+  label: Working with images
 ---
 
 Runóza can describe a photo, generate an image from text or edit an existing image. A system administrator assigns a model to each operation separately. Editing works without image analysis. Automatic draft checks require an analysis model too.
+
+[Provide source images](#3-prepare-the-inputs) · [Limit the edit area](#4-restrict-the-edit-area-if-needed) · [Compare APIs](guide:capabilities/#connection-matrix)
 
 ## 1. Check model capabilities
 

@@ -4,41 +4,18 @@ title: Connect a model
 
 A system administrator connects an API and selects the models available to the organization. For the first reply, enable both a connection and at least one chat model. Open **Settings** in the sidebar.
 
-## Model capability matrix
-
-Choose **OpenAI-compatible / LiteLLM** for LiteLLM, direct OpenAI access and other compatible servers. Choose **OpenRouter** for a direct OpenRouter connection. If you reach OpenRouter through LiteLLM, use the LiteLLM column.
-
-The table lists API requirements and model examples for Runóza. Each feature depends on the selected model ID, server configuration and API key permissions.
-
-<div class="model-capabilities">
-
-| Capability | LiteLLM | OpenAI and compatible APIs | OpenRouter |
-| --- | --- | --- | --- |
-| Chat | Streaming | Streaming | Streaming |
-| Agent tool calls | `tools` | `tools` | `tools` |
-| [Reasoning effort](#configure-reasoning) | For example, `reasoning_effort` | For example, `reasoning_effort` | `reasoning.effort` |
-| Photo and screenshot analysis | Vision | Vision | Vision |
-| Image generation | `/images/generations` | `/images/generations` | `/images` |
-| Editing a source image | `/images/edits` | `/images/edits` | `/images` with references |
-| PNG mask | Via `mask` if supported | Via `mask` if supported | Local masking only |
-| [Dictation](guide:assistant/#dictation) | TinyASR | Transcription model | Whisper Large V3 Turbo |
-| Image catalog | `/model/info` | `/model/info` if available | `/images/models` |
-
-</div>
-
-- **Chat and agents.** Chat requires streaming `/chat/completions`. A model available only via the Responses API needs a compatible gateway. For files, MCP and window control, choose a model that can call tools. Configure [action permissions](guide:permissions/) separately.
-- **Images.** Analysis requires a model that accepts images and returns text. To compare photos, it must accept multiple images per request. For a generator or editor that uses chat, select **Chat Completions · modalities** instead of the endpoint in the table. When the API cannot accept a mask, Runóza can protect pixels outside the selection locally. [Configure and test images](guide:images/)
-- **Dictation.** All three options require `/audio/transcriptions`. A separate model handles transcription. For example, you can chat through OpenRouter and dictate through a local TinyASR model on LiteLLM. Only the selected transcription service receives the audio. The chat model receives the text when you send the message.
-
-To check a specific ID, open **Settings → Models**, click the model name and review input types, output types and tool support. The connection test queries the catalog. To verify a feature, try a sample task such as asking the agent to read the labels in a test image.
+<span id="model-capability-matrix">[Model capability matrix and API comparison](guide:capabilities/)</span> · [Dictation setup](guide:dictation/#organization-setup) · [Image tools](guide:images/)
 
 ## Add a connection
 
 1. Select **Model providers → Add provider**. If available, a models.dev preset fills in the name, type and URL. You can also enter them manually. Give the connection a recognizable name of up to 120 characters, such as Local GPU. Your team sees it when selecting a model.
-2. Choose the type and API base URL. For **OpenRouter**, keep `https://openrouter.ai/api/v1`. For **OpenAI-compatible / LiteLLM**, enter the base URL of a Chat Completions API, usually ending in `/v1`. Use the final HTTP or HTTPS address without redirects. Omit `/models`, `/chat/completions`, credentials, query parameters and fragments.
+2. For **OpenRouter**, keep `https://openrouter.ai/api/v1`. For **OpenAI-compatible / LiteLLM**, enter the API base URL, usually ending in `/v1`. Use the final HTTP or HTTPS address without redirects, credentials, query parameters or fragments. Runóza appends the operation path, such as `/chat/completions` for chat or `/audio/transcriptions` for dictation.
 3. Verify the URL and paste the **API key** from your provider. Choose the preset and type first, since switching either clears the key field. For a compatible server that accepts requests without a key, explicitly select **This server does not require authentication**.
-4. Leave **Enabled** checked and select **Save provider**. The Runóza server requests the `/models` catalog. Runóza also looks up image capabilities at `/images/models` for OpenRouter or `/model/info` for compatible servers. **Test saved connection** repeats discovery without updating the catalog. Save pending changes first. Test an actual reply in chat.
-5. Close the dialog, choose **Manage models** and enable one model. Start a [chat](guide:chat/), select it by name and provider and ask for a summary of a short sample paragraph.
+4. Leave **Enabled** checked and select **Save provider**. Runóza requests the `/models` catalog. The connection is saved even if discovery fails. **Test saved connection** repeats discovery without updating the catalog.
+
+**For chat**, close the dialog, choose **Manage models** and enable a model. If the provider has no catalog, [add the model by ID](#curate-the-catalog). Start a [chat](guide:chat/), choose that model and ask for a summary of a short sample paragraph.
+
+**For dictation**, go straight to [speech recognition settings](guide:dictation/#organization-setup). A connection used only for dictation needs just the `/audio/transcriptions` operation.
 
 **For Docker Desktop.** If the API runs on your host and Runóza runs in a container, try `http://host.docker.internal:11434/v1` with your own port. Check that the API accepts connections from the container. Inside a container, `localhost` refers to that container.
 
@@ -67,13 +44,13 @@ Click the model name. Where available, the dialog lists supported input and outp
 | Model context tokens | The total input and output window, from 1,024 to 2,147,483,647 tokens. Enter the actual window for a local alias. Leave blank for the catalog value. For compatible APIs, Runóza also checks the reference data. If unknown, Runóza assumes 131,072 tokens. |
 | Maximum output tokens | A positive integer. Leave room for the question, history, tools and a safety margin. Reasoning may count toward the output. Clear the field to restore the catalog limit. |
 
-If the output limit is unknown, the provider determines the response length. Runóza reserves up to 8192 tokens, at most a quarter of the window, when calculating available context. Runóza also reserves 1% of the window, rounded up to at least 128 tokens. An output limit that fills the remaining window leaves no room for input. Reference prices and reference output limits are informational.
+If the output limit is unknown, the provider determines the response length. Runóza reserves up to 8192 tokens, at most a quarter of the window, when calculating available context. Runóza also reserves 1% of the window, rounded up to at least 128 tokens. An output limit that fills the remaining window leaves no room for input. If the provider omits the output limit, Runóza can use a reference value when both provider and ID match. Reference prices are estimates.
 
 Open **Images** to configure [generation, editing and masks](guide:images/). Image-only models may be absent from the chat picker. Save changes in the model dialog.
 
 ## Configure reasoning
 
-Start with **Automatic**. Runóza checks provider metadata, then a built-in profile for the exact ID. Unknown levels stay hidden in chat. **Not supported** hides the control. The model may still reason internally.
+Start with **Automatic**. Runóza checks levels in the catalog. For OpenRouter it can fill in missing levels from matching provider reference data. If levels are still unknown, Runóza checks the built-in profile for the exact ID. Unknown levels stay hidden in chat. **Not supported** hides the control. The model may still reason internally.
 
 For a local alias with a known API, choose **Manual configuration** and select a request format.
 
@@ -92,6 +69,6 @@ Check at least one supported level from **Off**, `minimal`, `low`, `medium`, `hi
 - **Listed only in the catalog.** Check both the connection and model switches. Check **Images → Show as a chat model** in the model dialog. Clear search and provider filters in chat.
 - **Discovery works but replies fail.** Check key access and remaining quota. Restore automatic reasoning and compare context and output settings with the actual server limits.
 
-Before using sensitive information, review the providers for [titles and image analysis](guide:assistant/), [auto-approval](guide:review/) and [browser checks](guide:browser/#captcha). Each may use a different provider from the chat model.
+Before using sensitive information, review the providers for [titles and image analysis](guide:assistant/), [dictation](guide:dictation/), [auto-approval](guide:review/) and [browser checks](guide:browser/#captcha). Each may use a different provider from the chat model.
 
 [Technical reference on GitHub](https://github.com/liderman/runoza/blob/main/docs/models.md)

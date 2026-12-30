@@ -1,5 +1,7 @@
 ---
 title: Agent modes and saved permissions
+sidebar:
+  label: Agent permissions
 ---
 
 For a first task, select a [test folder](guide:workspace/) and **Ask me**. Try “Find the command for running tests in the README. Don’t edit anything or run the tests.” This lets you see which files the agent uses before granting longer access.

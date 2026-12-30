@@ -4,19 +4,19 @@ import { copyFileSync } from "node:fs";
 import starlight from "@astrojs/starlight";
 import { locales, repo } from "./src/locales.ts";
 const groups = {
-  start: ["", "pilot", "models", "desktop"],
-  use: [
-    "chat",
+  start: ["", "install", "desktop", "pilot"],
+  use: ["chat", "dictation", "projects", "images"],
+  agent: [
     "agents",
-    "projects",
-    "images",
+    "permissions",
     "workspace",
     "browser",
     "skills",
     "extensions",
     "schedules",
   ],
-  admin: ["team", "assistant", "permissions", "review", "server", "upgrades"],
+  models: ["models", "capabilities", "assistant", "review"],
+  admin: ["team", "server", "upgrades"],
 };
 export default defineConfig({
   site: "https://runoza.app",

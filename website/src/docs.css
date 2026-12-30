@@ -28,11 +28,81 @@ h2,
 starlight-lang-select select {
   width: 9em;
 }
-@media (max-width: 48rem) {
-  .model-capabilities :is(th, td):first-child {
-    position: sticky;
-    inset-inline-start: 0;
-    background: var(--sl-color-bg);
-    border-inline-end: 1px solid var(--sl-color-gray-5);
+.model-capabilities {
+  container-type: inline-size;
+}
+/* Sidebars can also leave a narrow column on a wide screen. */
+@container (max-width: 38rem) {
+  .model-capabilities table {
+    overflow: visible;
+    font-size: var(--sl-text-sm);
   }
+  .model-capabilities :is(tbody, tr, td, th) {
+    margin-block-start: 0;
+  }
+  .model-capabilities :is(thead, tbody) {
+    display: block;
+  }
+  .model-capabilities thead {
+    position: sticky;
+    top: calc(var(--sl-nav-height) + var(--sl-mobile-toc-height));
+    background: var(--sl-color-bg);
+  }
+  .model-capabilities tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 0.75rem;
+  }
+  .model-capabilities :is(th, td) {
+    overflow-wrap: anywhere;
+    padding: 0.45rem 0;
+  }
+  .model-capabilities th:first-child {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  .model-capabilities td:first-child {
+    grid-column: 1 / -1;
+    color: var(--sl-color-white);
+    font-weight: 600;
+    padding-bottom: 0;
+    border-bottom: none;
+  }
+  .model-capabilities td code {
+    padding-inline: 0;
+    font-size: 0.75rem;
+  }
+}
+.guide-index {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
+  gap: 1.25rem 1.75rem;
+}
+.guide-index section {
+  margin-block-start: 0;
+  border-block-start: 2px solid var(--sl-color-accent-low);
+  padding-block-start: 1rem;
+}
+.guide-index .sl-heading-wrapper {
+  margin-block-start: 0;
+}
+.guide-index h2 {
+  font-size: var(--sl-text-xl);
+}
+.guide-index ul {
+  padding: 0;
+  list-style: none;
+  margin-block-start: 0.6rem;
+}
+.guide-index li a {
+  display: block;
+  line-height: 1.4;
+  padding-block: 0.25rem;
+  text-decoration: none;
+}
+.guide-index li a:is(:hover, :focus-visible) {
+  text-decoration: underline;
 }

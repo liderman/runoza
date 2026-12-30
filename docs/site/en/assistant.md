@@ -1,12 +1,14 @@
 ---
 title: Assistant behavior
+sidebar:
+  label: Assistant settings
 ---
 
 As a system administrator, open **Settings → Administration → Assistant**. Choose supporting models and set organization-wide limits. Start with the existing values. After making changes, select **Save** at the bottom of the page.
 
 ## Conversation titles
 
-- **Auto · fast model** picks an enabled chat model. It checks model IDs for Gemini Flash Lite, GPT Nano, Haiku, GPT Mini, Gemini Flash and then small Qwen models in that order. Without a match, it uses the first available model. The selected destination appears below the field and can change when you update the catalog.
+- **Auto · fast model** checks enabled chat models against a built-in priority list of ID patterns. If none match, it uses the first available chat model. Runóza does not benchmark response speed. Check the destination below the field, as it can change when you update the catalog.
 - Selecting a specific model pins one connection for titles. For example, choose a local model for conversations that must stay in-house.
 - **Off · question excerpt** uses up to 80 characters from the first question without an extra model call.
 
@@ -14,14 +16,7 @@ Automatic and manual model selection can send up to 4,000 characters of the firs
 
 ## Dictation
 
-Dictation is off by default. A system administrator selects a transcription service for the organization. When you select **Done**, the service receives the complete recording. Review the provider's audio processing terms and prices before choosing an external service.
-
-1. Under **Settings → Model providers**, [add or enable a connection](guide:models/#add-a-connection). For a local TinyASR model, choose **OpenAI-compatible / LiteLLM** and enter the LiteLLM base URL reachable from the Runóza server. Runóza appends `/audio/transcriptions` automatically.
-2. Open **Settings → Administration → Assistant → Dictation** and select the connection. Switching providers resets the **Model ID** field. Check it before saving.
-3. For [LiteLLM](https://docs.litellm.ai/docs/audio_transcription), enter `TinyASR` if the model is served under that name. If you configured another alias, enter it instead. For [OpenRouter](https://openrouter.ai/docs/guides/overview/multimodal/stt), you can use `openai/whisper-large-v3-turbo`. For [OpenAI](https://developers.openai.com/api/docs/guides/speech-to-text/) or another compatible API, enter a transcription model ID. You can skip adding it to the chat catalog.
-4. Select **Save**. In chat, select **[Dictate](guide:chat/#dictate-a-message)**, allow microphone access, say a short phrase and select **Done**. The text should appear in your draft without sending a message.
-
-If recording fails to start, check system and browser microphone permissions. The web client requires HTTPS or localhost. If the error occurs after **Done**, verify the ID and the key's access to `/audio/transcriptions`. The server must accept a file via `multipart/form-data` and return JSON with a `text` string. [Compare connection capabilities](guide:models/#model-capability-matrix)
+Dictation is off by default. Choose an enabled connection, enter the transcription **Model ID** and select **Save**. When the user selects **Done**, this provider receives the complete recording. [Set up and test dictation](guide:dictation/#organization-setup)
 
 ## Images
 
