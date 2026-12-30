@@ -8,6 +8,7 @@ Inicie com [instalação](guide:install/). Uma implantação padrão requer os s
 
 - `BIND_ADDRESS` e `PORT` definem a vinculação do host. Use `127.0.0.1` e `3000` para trabalho local ou um proxy no mesmo host. Se o port estiver ocupado, altere-o e verifique a configuração do proxy.
 - Defina `PUBLIC_ORIGIN` como a origem exata do navegador, incluindo esquema e qualquer porta não padrão, sem caminho ou barra final. HTTP é aceito apenas para `localhost`, `127.0.0.1` e `[::1]`. Para outros hosts use HTTPS, por exemplo `https://ai.example.org`. Encaminhe solicitações para a porta Runóza. Verifique uma resposta em streaming e conexão terminal. Desabilite o buffer do proxy para fluxos de eventos HTTP para que as respostas apareçam conforme são geradas.
+- Para [Artefatos](guide:artifacts/), use o mesmo `PUBLIC_ORIGIN` na API e no worker. Encaminhe `/a/` para a API sem cache e preserve os cabeçalhos de segurança. Não registre URLs temporárias de arquivos.
 - Para um erro de origem, compare a barra de endereço com `PUBLIC_ORIGIN`. Após alterá-lo, verifique também o [callback OIDC](guide:team/). Mantenha `OIDC_ALLOW_INSECURE_HTTP=false` em produção.
 
 ## Banco de dados e arquivos

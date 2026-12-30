@@ -17,7 +17,9 @@ Puedes pedirle al agente que encuentre e instale una habilidad o un conjunto y u
 
 ## Explora el catálogo integrado
 
-Las nuevas instalaciones incluyen seis conjuntos instalados y anclados que contienen 21 habilidades. Un administrador puede ajustar estos valores predeterminados.
+Las nuevas instalaciones incluyen seis conjuntos instalados y anclados que contienen 22 habilidades. Un administrador puede ajustar estos valores predeterminados.
+
+El conjunto de ingeniería de software incluye [artifacts](guide:artifacts/) con seis herramientas fijadas.
 
 | Conjunto | Ejemplos |
 | --- | --- |

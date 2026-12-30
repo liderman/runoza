@@ -36,6 +36,7 @@ tableOfContents: false
 ## 处理文件和来源
 
 - [创建项目并搜索文档](guide:projects/)
+- [发布并分享静态网页应用](guide:artifacts/)
 - [读取或编辑图像](guide:images/)
 - [搜索网络并使用应用窗口](guide:browser/)
 - [打开文件、终端并更改历史记录](guide:workspace/)

@@ -14,12 +14,12 @@
 - Личная настройка важнее значения по умолчанию. На одном уровне настройка конкретного скилла важнее настройки набора. Кнопка **По умолчанию** возвращает наследование.
 - **Администрирование → Скиллы и наборы** задаёт автоматическую установку и закрепление для новых и существующих пользователей. Исключение из автоматической установки оставляет скилл в каталоге. Глобальный выключатель и запреты организации сохраняют силу.
 
-По умолчанию включены шесть наборов с 21 скиллом на английском языке.
+По умолчанию включены шесть наборов с 22 скиллами на английском языке.
 
 | Набор | Скиллы |
 |---|---|
 | Офисные документы | xlsx, pptx, docx, pdf |
-| Разработка ПО | code-research, bug-fix, code-review, software-testing, behavior-reconstruction, test-environments, software-architecture |
+| Разработка ПО | code-research, bug-fix, code-review, software-testing, behavior-reconstruction, test-environments, software-architecture, [artifacts](site/ru/artifacts.md) |
 | Исследования | web-search, hypothesis-research |
 | Изображения | image-creation, visual-analysis, image-processing |
 | Браузер и компьютер | runoza-browser, runoza-computer |

@@ -23,6 +23,7 @@ test("web deep links serve the application while unknown APIs and assets stay 40
       "/chats/fixture",
       "/projects/fixture",
       "/admin/sso",
+      "/artifacts",
       "/models",
     ]) {
       const result = await app.inject({ url });

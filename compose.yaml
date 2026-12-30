@@ -134,6 +134,7 @@ services:
     environment:
       <<: *environment
       PROVIDER_SECRETS_KEY: ${PROVIDER_SECRETS_KEY:?Set PROVIDER_SECRETS_KEY}
+      PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:-http://127.0.0.1:3000}
       SHARED_TERMINAL_URL: ${SHARED_TERMINAL_URL-http://terminal:8000}
       SHARED_TERMINAL_API_KEY: ${SHARED_TERMINAL_API_KEY:-}
       SHARED_TERMINAL_KEY_FILE: /run/runoza-terminal/key

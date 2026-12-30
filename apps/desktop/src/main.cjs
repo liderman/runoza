@@ -107,7 +107,11 @@ function trusted(e, connection = false) {
       ).href
     )
       throw Error("IPC_DENIED");
-  } else if (!config.server || new URL(u).origin !== config.server)
+  } else if (
+    !config.server ||
+    new URL(u).origin !== config.server ||
+    new URL(u).pathname.startsWith("/a/")
+  )
     throw Error("IPC_DENIED");
 }
 const { createFolderTrust } = require("./folder-trust.cjs");
@@ -414,7 +418,11 @@ app.whenReady().then(async () => {
     return { action: "deny" };
   });
   win.webContents.on("will-navigate", (event, url) => {
-    if (config.server && new URL(url).origin !== config.server) {
+    if (
+      config.server &&
+      (new URL(url).origin !== config.server ||
+        new URL(url).pathname.startsWith("/a/"))
+    ) {
       event.preventDefault();
       if (/^https?:/.test(url)) void shell.openExternal(url);
     }

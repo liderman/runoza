@@ -52,7 +52,11 @@ export function parseDestination(href: string): AppDestination {
   if (page === "projects") return { page: "resources", projectId: id ?? "" };
   if (page === "account" || page === "admin")
     return { page, section: id ?? (page === "admin" ? "users" : "profile") };
-  if (["extensions", "schedules", "providers", "models"].includes(page ?? ""))
+  if (
+    ["artifacts", "extensions", "schedules", "providers", "models"].includes(
+      page ?? "",
+    )
+  )
     return { page: page as AppPage };
   return { page: "chat", projectId: url.searchParams.get("project") ?? "" };
 }
@@ -76,6 +80,7 @@ export function createAppRouter(
     "/admin/$section",
     "/extensions",
     "/schedules",
+    "/artifacts",
     "/providers",
     "/models",
   ] as const;

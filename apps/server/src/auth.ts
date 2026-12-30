@@ -11,6 +11,7 @@ import { registerExtensions } from "./extensions.ts";
 import { registerDesktop } from "./desktop.ts";
 import { registerWorkspace } from "./workspace.ts";
 import type { StorageService } from "@runoza/storage";
+import { registerWebArtifacts } from "./web-artifacts.ts";
 import { registerResources } from "./resources.ts";
 import type { FastifyInstance, FastifyRequest, FastifyReply } from "fastify";
 import cookie from "@fastify/cookie";
@@ -530,5 +531,6 @@ export async function registerAuth(
   registerBrowserRoutes(app, context);
   await registerSchedules(app, context);
   await registerWorkspace(app, context, storage);
+  if (storage) registerWebArtifacts(app, context, storage);
   await registerResources(app, context, storage);
 }

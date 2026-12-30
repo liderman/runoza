@@ -117,7 +117,13 @@ export function skillLoader(
       : [];
     const pinned: unknown[] = tools
       .filter((t) => allowedTools.includes(t.name))
-      .map((t) => ({ name: t.name, description: t.description }));
+      .map((t) => ({
+        name: t.name,
+        description: t.description,
+        ...(t.name.startsWith("artifact_")
+          ? { inputSchema: t.parameters }
+          : {}),
+      }));
     if (
       allowedTools.length &&
       connections.length &&
@@ -165,7 +171,7 @@ export function skillLoader(
         skillFileContext(versionId, value.files ?? []) + value.instructions,
       allowedTools,
       pinned: pinned.length
-        ? "Skill tools (existing permissions still apply, use mcp_call for MCP)\n" +
+        ? "Skill tools (existing permissions still apply, call named tools directly, use mcp_call only for connectionId entries)\n" +
           encode(pinned)
         : "",
     };

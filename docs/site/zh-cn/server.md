@@ -8,6 +8,7 @@ title: "服务器配置"
 
 - `BIND_ADDRESS` 和 `PORT` 设置主机绑定。使用 `127.0.0.1` 和 `3000` 进行本地工作或同一主机的代理。如果端口被占用，请更改它并检查代理配置。
 - 将 `PUBLIC_ORIGIN` 设置为精确的浏览器源，包括方案和非标准端口，不包含路径或尾随斜杠。HTTP 仅接受 `localhost`、`127.0.0.1` 和 `[::1]`。对于其他主机请使用 HTTPS，例如 `https://ai.example.org`。将请求转发到 Runóza 端口。检查流式回复和终端连接。禁用 HTTP 事件流的代理缓冲，以便回复在生成时立即出现。
+- 使用[作品](guide:artifacts/)时，API 和工作进程须使用相同的 `PUBLIC_ORIGIN`。将 `/a/` 转发到 API，保留安全响应头，禁用缓存。请勿记录临时文件链接。
 - 对于源错误，请将地址栏与 `PUBLIC_ORIGIN` 进行比较。更改后，也检查 [OIDC 回调](guide:team/)。在生产环境中保留 `OIDC_ALLOW_INSECURE_HTTP=false`。
 
 ## 数据库和文件

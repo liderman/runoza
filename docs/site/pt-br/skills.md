@@ -17,7 +17,9 @@ Você pode pedir ao agente para encontrar e instalar uma habilidade ou conjunto 
 
 ## Explore o catálogo incorporado
 
-As novas instalações vêm com seis conjuntos instalados e pinados contendo 21 habilidades. Um administrador pode ajustar esses padrões.
+As novas instalações vêm com seis conjuntos instalados e pinados contendo 22 habilidades. Um administrador pode ajustar esses padrões.
+
+O conjunto de engenharia de software inclui [artifacts](guide:artifacts/) com seis ferramentas fixadas.
 
 | Conjunto | Exemplos |
 | --- | --- |

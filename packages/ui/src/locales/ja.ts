@@ -1078,6 +1078,8 @@ export default {
   "Generate competing explanations, seek disconfirming evidence, and weigh conflicting findings to answer why something happened.":
     "競合する説明を生成し、否定する証拠を探し、矛盾する結果を評価して、何が起こったかを答えます。",
   "Generate image": "画像を生成する",
+  "Create, update and publish static web apps in Runóza Artifacts. Upload multiple files, reuse an existing URL and manage read access.":
+    "Runóza のアーティファクトで静的ウェブアプリを作成、更新、公開します。複数ファイルのアップロード、既存 URL の再利用、閲覧権限の管理に対応します。",
   "Generate images, compose multiple references, replace objects, preserve a scene and repair visual defects using Runóza image tools.":
     "Runóza の画像ツールを使用して、画像を生成し、複数の参照を作成し、オブジェクトを置き換え、シーンを保持し、視覚的な欠陥を修復します。",
   "Generating response…": "応答の生成中…",

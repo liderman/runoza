@@ -2,6 +2,7 @@ import type { Language } from "@runoza/ui/language";
 import { translate } from "@runoza/ui/language";
 import { LanguagePicker } from "@runoza/ui";
 import { FieldHelp } from "@runoza/ui";
+import { artifactLabels } from "./artifact-labels.ts";
 import { HistoryControls } from "./HistoryControls.tsx";
 import { brandMark } from "./BrandLogo.tsx";
 import { ConversationHeader } from "./ConversationHeader.tsx";
@@ -14,6 +15,7 @@ import {
   type AsideHeaderItem,
 } from "@gravity-ui/navigation";
 import {
+  Layers,
   Comments,
   Clock,
   PencilToSquare,
@@ -47,6 +49,7 @@ type NavigationItem = Omit<AsideHeaderItem, "onItemClick"> & {
 };
 export type AppPage =
   | "chat"
+  | "artifacts"
   | "extensions"
   | "schedules"
   | "resources"
@@ -111,6 +114,11 @@ export function AppShell({
     rt = resourceText(locale),
     u = uxText(locale);
   const pages = [
+    {
+      id: "artifacts" as const,
+      title: artifactLabels[locale].title,
+      icon: Layers,
+    },
     {
       id: "schedules" as const,
       title: locale === "ru" ? "Задания" : translate(locale, "Tasks"),
@@ -332,6 +340,13 @@ export function AppShell({
     },
   ];
   primary.push({
+    id: "artifacts",
+    title: artifactLabels[locale].title,
+    icon: Layers,
+    current: page === "artifacts",
+    onItemClick: () => onNavigate("artifacts"),
+  });
+  primary.push({
     id: "extensions",
     title: ru ? "Расширения" : translate(locale, "Extensions"),
     icon: Cpu,
@@ -408,7 +423,13 @@ export function AppShell({
         {pages
           .filter(
             (p) =>
-              !["chat", "resources", "extensions", "schedules"].includes(p.id),
+              ![
+                "chat",
+                "resources",
+                "artifacts",
+                "extensions",
+                "schedules",
+              ].includes(p.id),
           )
           .map((p) => (
             <MenuItem
@@ -480,7 +501,7 @@ export function AppShell({
           maxWidth="76rem"
           marginInline="auto"
         >
-          {!["extensions", "schedules"].includes(page) && (
+          {!["artifacts", "extensions", "schedules"].includes(page) && (
             <Flex direction="column" gap="spacing-2">
               <Text as="h1" variant="header-2">
                 {pages.find((p) => p.id === page)?.title}

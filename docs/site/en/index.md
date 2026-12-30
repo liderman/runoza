@@ -36,6 +36,7 @@ tableOfContents: false
 ## Work with files and sources
 
 - [Create a project and search documents](guide:projects/)
+- [Publish and share a static web app](guide:artifacts/)
 - [Read or edit an image](guide:images/)
 - [Search the web and use app windows](guide:browser/)
 - [Open files, terminal and change history](guide:workspace/)

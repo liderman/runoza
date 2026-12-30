@@ -36,6 +36,7 @@ tableOfContents: false
 ## ファイルとソースを扱う
 
 - [プロジェクトを作成し、ドキュメントを検索](guide:projects/)
+- [静的ウェブアプリを公開して共有する](guide:artifacts/)
 - [画像を読み取りまたは編集](guide:images/)
 - [ウェブを検索し、アプリウィンドウを使用](guide:browser/)
 - [ファイル、ターミナルを開き、履歴を変更](guide:workspace/)

@@ -16,6 +16,7 @@
   },
   "dependencies": {
     "@modelcontextprotocol/client": "2.6.0",
+    "@modelcontextprotocol/server": "2.6.0",
     "@runoza/auth": "0.0.0",
     "@runoza/db": "0.0.0",
     "@runoza/telemetry": "0.0.0",

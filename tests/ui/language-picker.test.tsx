@@ -1,8 +1,49 @@
 import { test, expect, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Provider } from "@gravity-ui/uikit";
 import { LanguagePicker, languages } from "@runoza/ui";
+
+test("compact language menu sizes to its options after switching Arabic to Russian", async () => {
+  const user = userEvent.setup();
+  const onChange = vi.fn();
+  const picker = (locale: "ru" | "ar") => (
+    <Provider
+      theme="dark"
+      lang={locale}
+      direction={locale === "ar" ? "rtl" : "ltr"}
+    >
+      <LanguagePicker locale={locale} onChange={onChange} compact />
+    </Provider>
+  );
+
+  // jsdom has no layout. Give the two-letter trigger its measured width.
+  const rect = vi
+    .spyOn(HTMLElement.prototype, "getBoundingClientRect")
+    .mockReturnValue(new DOMRect(10, 10, 40, 28));
+  try {
+    const { rerender } = render(picker("ru"));
+    await user.click(screen.getByLabelText("Язык · Русский"));
+    await user.click(await screen.findByText("العربية"));
+    expect(onChange).toHaveBeenLastCalledWith("ar");
+    rerender(picker("ar"));
+    await user.click(screen.getByLabelText("اللغة · العربية"));
+    await user.click(await screen.findByText("Русский"));
+    expect(onChange).toHaveBeenLastCalledWith("ru");
+    rerender(picker("ru"));
+    await user.click(screen.getByLabelText("Язык · Русский"));
+    const longest = await screen.findByText("Português (Brasil)");
+    await waitFor(() => {
+      const popup = longest.closest<HTMLElement>(
+        "[data-floating-ui-placement]",
+      );
+      expect(popup?.style.minWidth).toBeTruthy();
+      expect(popup?.style.width).not.toMatch(/^[\d.]+px$/);
+    });
+  } finally {
+    rect.mockRestore();
+  }
+});
 
 for (const theme of ["light", "dark"] as const)
   test(

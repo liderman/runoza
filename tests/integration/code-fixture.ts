@@ -31,13 +31,16 @@ export function codeFixture(app: FastifyInstance) {
       (m) =>
         m.role === "user" && String(m.content).includes("TRANSCRIBE_FIXTURE"),
     );
+    const webApp = body.messages.some(
+      (m) => m.role === "user" && String(m.content).includes("WEB_APP_FIXTURE"),
+    );
     const tool =
       String(body.tool_choice) !== "none" &&
       !refused &&
       !body.messages.some(
         (m) => m.role === "user" && String(m.content).includes("NO_TOOLS"),
       ) &&
-      step < (transcription ? 1 : cycle ? 8 : display ? 1 : 2)
+      step < (webApp ? 3 : transcription ? 1 : cycle ? 8 : display ? 1 : 2)
         ? {
             id: "call_" + step,
             type: "function",
@@ -77,6 +80,29 @@ export function codeFixture(app: FastifyInstance) {
     const readRecovery = body.messages.some(
       (m) => m.role === "user" && String(m.content).includes("READ_RECOVERY"),
     );
+    if (tool && webApp) {
+      const first = body.messages.find((m) => m.role === "tool");
+      const ref = String(first?.content).match(
+        /[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}/i,
+      )?.[0];
+      tool.function = {
+        name: ["artifact_create", "artifact_upload", "artifact_publish"][step]!,
+        arguments: JSON.stringify(
+          step === 0
+            ? { name: "Sky demo", description: "Demo app" }
+            : step === 1
+              ? {
+                  ref,
+                  revision: 0,
+                  files: [
+                    { source: "index.html", path: "index.html" },
+                    { source: "app.js", path: "js/app.js" },
+                  ],
+                }
+              : { ref, revision: 1 },
+        ),
+      };
+    }
     if (tool && transcription) {
       tool.function = {
         name: "transcribe_audio",

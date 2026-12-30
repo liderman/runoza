@@ -18,7 +18,18 @@ test("Every bundled skill has valid English metadata, belongs to a set, and can 
   );
   const members = new Set(entries.flatMap((e) => e.members ?? []));
   assert.equal(entries.filter((x) => x.members).length, 6);
-  assert.equal(members.size, 21);
+  assert.equal(members.size, 22);
+  assert.deepEqual(
+    entries.find((e) => e.name === "artifacts")?.doc?.manifest.allowedTools,
+    [
+      "artifact_list",
+      "artifact_create",
+      "artifact_read",
+      "artifact_upload",
+      "artifact_publish",
+      "artifact_visibility",
+    ],
+  );
   for (const entry of entries) {
     const candidate = { ...entry, source: "builtin" };
     assert.match(localizedSkillDescription(candidate, "ru"), /[а-яё]/i);

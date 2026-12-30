@@ -17,7 +17,9 @@ You can ask the agent to find and install a skill or set and use it in the same 
 
 ## Explore the built-in catalog
 
-New installations come with six installed and pinned sets containing 21 skills. An administrator can adjust these defaults.
+New installations come with six installed and pinned sets containing 22 skills. An administrator can adjust these defaults.
+
+The Software engineering set includes [artifacts](guide:artifacts/) with six pinned tools.
 
 | Set | Examples |
 | --- | --- |

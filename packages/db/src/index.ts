@@ -1,3 +1,4 @@
+import { webArtifactsMigration } from "./web-artifacts-migration.ts";
 import { localeMigration } from "./locale-migration.ts";
 import { dictationMigration } from "./dictation-migration.ts";
 import { skillAssetsMigration } from "./skill-assets-migration.ts";
@@ -63,7 +64,7 @@ import { agentTeamMigration } from "./agent-team-migration.ts";
 import { runLimitsMigration } from "./run-limits-migration.ts";
 import { deliveryMigration } from "./delivery-migration.ts";
 import { attachmentOrderMigration } from "./attachment-order-migration.ts";
-export const SCHEMA_VERSION = "065_locales";
+export const SCHEMA_VERSION = "066_web_artifacts";
 export function createDatabase(connectionString: string) {
   const pool = new Pool({
     connectionString,
@@ -165,6 +166,7 @@ export const migrations: Record<string, Migration> = {
   "063_skill_assets": skillAssetsMigration,
   "064_dictation": dictationMigration,
   "065_locales": localeMigration,
+  "066_web_artifacts": webArtifactsMigration,
 };
 export function migrator(db: Database) {
   return new Migrator({

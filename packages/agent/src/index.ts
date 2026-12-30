@@ -1,3 +1,9 @@
+import {
+  artifactSchema,
+  artifactTool,
+  artifactTools,
+  runArtifactTool,
+} from "./artifact-tools.ts";
 import { audioRequest, transcribeRecording } from "./transcription.ts";
 import { dictationConfig } from "@runoza/db";
 import { delivery } from "@runoza/execution";
@@ -1007,6 +1013,7 @@ export class PiAgentRuntime implements AgentRuntime {
     const tools: AgentTool[] = [
       ...(initialScope.mode === "code" && initialScope.flags.code
         ? [
+            ...(initialScope.flags.mcp ? artifactTools.map((t) => t.name) : []),
             "workspace_list",
             ...(config?.structuredTools ? ["workspace_search"] : []),
             "read_file",
@@ -1286,13 +1293,16 @@ export class PiAgentRuntime implements AgentRuntime {
                           required: [name === "execute" ? "command" : "path"],
                           additionalProperties: false,
                         },
+      ...artifactSchema(name),
       replay: "never",
       execute: async (_toolCallId, args) =>
         inSpan(
           "agent.tool",
           { "runoza.tool": name, "runoza.run_id": input.id },
           async () => {
-            await authorized(name.startsWith("mcp_") ? "mcp" : "code");
+            const builtin = artifactTool(name);
+            const actionTool = builtin ? "mcp_call" : name;
+            await authorized(actionTool.startsWith("mcp_") ? "mcp" : "code");
             const owner = executionScope.getStore()?.name;
             args = revisions.resolve(
               owner,
@@ -1429,8 +1439,15 @@ export class PiAgentRuntime implements AgentRuntime {
                 details: { actionId: action.id },
               };
             }
-            const value =
-              name === "transcribe_audio" && speech
+            const value = builtin
+              ? JSON.stringify({
+                  connection: "Runóza Artifacts",
+                  connectionId: "runoza-artifacts",
+                  transport: "internal",
+                  tool: name,
+                  arguments: args,
+                })
+              : name === "transcribe_audio" && speech
                 ? audioRequest(localPath!, speech)
                 : deviceTool
                   ? JSON.stringify(args)
@@ -1623,16 +1640,16 @@ export class PiAgentRuntime implements AgentRuntime {
             const a = (
               await sql<{
                 id: string;
-              }>`INSERT INTO code_actions(run_id,tool,input,check_label,agent_name) VALUES (${input.id}::uuid,${name},${value},${checkLabel},${executionScope.getStore()?.name ?? null}) RETURNING id`.execute(
+              }>`INSERT INTO code_actions(run_id,tool,input,check_label,agent_name) VALUES (${input.id}::uuid,${actionTool},${value},${checkLabel},${executionScope.getStore()?.name ?? null}) RETURNING id`.execute(
                 db,
               )
             ).rows[0]!;
             const actionId = a.id;
             if (!computer) await input.onTool?.(a.id);
-            const reviewed = await reviewAction(a.id, name);
+            const reviewed = await reviewAction(a.id, actionTool);
             if (computer) await input.onTool?.(a.id);
             let waiting = false;
-            const capability = name.startsWith("mcp_")
+            const capability = actionTool.startsWith("mcp_")
               ? "mcp"
               : name === "skills_copy"
                 ? "skills"
@@ -1705,7 +1722,7 @@ export class PiAgentRuntime implements AgentRuntime {
               | { name: string; kind: string; size: number }
               | undefined;
             try {
-              if (!mc && !deviceTool) await acquire();
+              if (!mc && !deviceTool && !builtin) await acquire();
               await state("running");
               if (deviceTool) {
                 const scope = await authorized("code");
@@ -1872,6 +1889,31 @@ export class PiAgentRuntime implements AgentRuntime {
                     captchaEnabled: captchaSetting,
                   },
                 };
+              }
+              if (builtin) {
+                const check = async () => {
+                  await authorized("code");
+                  await authorized("mcp");
+                };
+                const result = await runArtifactTool(
+                  db,
+                  this.storage,
+                  {
+                    id: initialScope.owner_id,
+                    organization_id: initialScope.organization_id,
+                  },
+                  name,
+                  args as Record<string, unknown>,
+                  signal,
+                  acquire,
+                  check,
+                );
+                await check();
+                const block = dataBlock(result);
+                await sql`UPDATE code_actions SET status='completed',output=${block.text} WHERE id=${a.id}::uuid`.execute(
+                  db,
+                );
+                return { content: [block], details: { actionId: a.id } };
               }
               if (mc) {
                 mutationStarted = name === "mcp_call";

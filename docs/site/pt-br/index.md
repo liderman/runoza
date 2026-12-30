@@ -36,6 +36,7 @@ tableOfContents: false
 ## Trabalhe com arquivos e fontes
 
 - [Crie um projeto e pesquise documentos](guide:projects/)
+- [Publicar e compartilhar um aplicativo web estático](guide:artifacts/)
 - [Leia ou edite uma imagem](guide:images/)
 - [Pesquise na web e use janelas do aplicativo](guide:browser/)
 - [Abra arquivos, terminal e altere o histórico](guide:workspace/)

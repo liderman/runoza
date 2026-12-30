@@ -1059,6 +1059,8 @@ export default {
   "Generate competing explanations, seek disconfirming evidence, and weigh conflicting findings to answer why something happened.":
     "أنتج تفسيرات متنافسة، وابحث عن أدلة تنفي، وقارن النتائج المتضاربة للإجابة على سبب حدوث شيء ما.",
   "Generate image": "توليد صورة",
+  "Create, update and publish static web apps in Runóza Artifacts. Upload multiple files, reuse an existing URL and manage read access.":
+    "أنشئ تطبيقات ويب ثابتة وحدّثها وانشرها في مخرجات Runóza. ارفع عدة ملفات وأعد استخدام الروابط وأدر صلاحيات القراءة.",
   "Generate images, compose multiple references, replace objects, preserve a scene and repair visual defects using Runóza image tools.":
     "أنتج صوراً، وجمع عدة إشارات مرجعية، واستبدل أجساماً، واحفظ مشهداً، وصحح عيوب بصرية باستخدام أدوات Runóza للصورة.",
   "Generating response…": "جاري توليد الاستجابة…",

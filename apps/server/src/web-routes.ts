@@ -9,6 +9,7 @@ export function registerWebRoutes(app: FastifyInstance) {
     "/admin/:section",
     "/extensions",
     "/schedules",
+    "/artifacts",
     "/providers",
     "/models",
   ])

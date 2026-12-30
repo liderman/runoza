@@ -35,7 +35,6 @@ export function LanguagePicker({
       value={[locale]}
       options={options}
       disabled={disabled}
-      popupWidth="fit"
       onUpdate={([value]) => {
         if (value && Object.hasOwn(languages, value))
           onChange(value as Language);

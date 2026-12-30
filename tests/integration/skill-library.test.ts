@@ -130,11 +130,11 @@ test(
       await symlink(tmp, join(tmp, "loop"));
       assert.deepEqual((await syncSkillLibrary(db, org, [tmp])).errors, []);
       const initial = await list();
-      assert.equal(initial.length, 29);
+      assert.equal(initial.length, 30);
       assert.equal(
         initial.filter((x) => x.source === "builtin" && x.enabled && x.pinned)
           .length,
-        27,
+        28,
       );
       const office = await item("Office documents"),
         pdf = await item("pdf");

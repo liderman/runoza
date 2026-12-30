@@ -326,3 +326,11 @@ overwritten, their commands/hooks are not automatically triggered.
 User defaults and preferences of a particular conversation are stored in PostgreSQL. UI drafts
 are isolated by org/user/conversation and do not record prompts in localStorage. URL is the only
 source of the selected screen; browser/hash history shares one contract. [Extensions Guide](extensions-guide.md), [Verifications and Operation](operations.md).
+
+## Static web artifacts
+
+The Code agent uses six built-in tools with an in-memory MCP transport. The server and worker derive the actor from the current session or run. The agent cannot create grants to individual users or enable anonymous access. The gallery API handles listing, owner controls and deletion. See [the user guide](site/en/artifacts.md).
+
+Migration `066_web_artifacts` stores metadata, individual grants and versioned file references. Immutable S3 objects under `files/artifacts/` can be referenced by both draft and live manifests. A PostgreSQL transaction swaps the live manifest on publication. Draft changes use optimistic revision checks. The file sweep retains both manifests and retries orphan cleanup. Restore S3 and PostgreSQL together. A down migration discards all artifact metadata.
+
+Serve `/a/` through the API. Preserve the sandbox CSP on **all** types including SVG. Never add `allow-same-origin`. Private documents use a scoped, encrypted, one-hour URL base for relative resources in an opaque browser origin. Each file request rechecks the live revision, session and grants. Treat these URLs as temporary read credentials. Disable proxy caching and omit asset paths from logs. Expose the same PUBLIC_ORIGIN to the API and worker.

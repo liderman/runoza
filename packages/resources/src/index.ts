@@ -1,3 +1,4 @@
+export * from "./web-artifacts.ts";
 export { readRunPlan, writeRunPlan } from "./run-plan.ts";
 import { isImageAttachment } from "@runoza/contracts";
 import { sql, type Database } from "@runoza/db";
@@ -148,8 +149,11 @@ export async function cleanupFiles(
   for await (const o of storage.objects())
     if (
       o.at.getTime() < now - 86400000 &&
-      !(await sql`SELECT id FROM files WHERE object_key=${o.key}`.execute(db))
-        .rows.length
+      !(
+        await sql`SELECT 1 FROM files WHERE object_key=${o.key} UNION ALL SELECT 1 FROM web_artifact_files WHERE object_key=${o.key}`.execute(
+          db,
+        )
+      ).rows.length
     )
       await storage.remove(o.key);
 }

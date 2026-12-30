@@ -5,7 +5,7 @@ import starlight from "@astrojs/starlight";
 import { locales, repo } from "./src/locales.ts";
 const groups = {
   start: ["", "install", "desktop", "pilot"],
-  use: ["chat", "dictation", "projects", "images"],
+  use: ["chat", "dictation", "projects", "artifacts", "images"],
   agent: [
     "agents",
     "permissions",

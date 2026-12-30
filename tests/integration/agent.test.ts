@@ -245,6 +245,87 @@ test(
         );
       }
       await t.test(
+        "built-in MCP publishes a multi-file app without an external connection",
+        async () => {
+          await sql`UPDATE feature_flags SET flags=flags||'{"mcp":true}' WHERE organization_id=${org}::uuid`.execute(
+            db,
+          );
+          const workspace = new FakeExecutor();
+          await workspace.writeFile(
+            "index.html",
+            '<script src="js/app.js"></script>',
+            null,
+          );
+          await workspace.writeFile("app.js", 'document.title="Sky";', null);
+          const agent = new PiAgentRuntime(
+            db,
+            new PostgresEnvironmentProvider(db, [config], () => workspace),
+            storage,
+            key,
+          );
+          try {
+            await replenish();
+            const r = await run(
+              "full",
+              "WEB_APP_FIXTURE Publish the static app in Artifacts.",
+            );
+            const before = modelPayloads.length;
+            await executeRun(db, key, r.id, agent);
+            const actions = (
+              await sql<{
+                status: string;
+                output: string;
+              }>`SELECT status,output FROM code_actions WHERE run_id=${r.id} AND tool='mcp_call' ORDER BY created_at`.execute(
+                db,
+              )
+            ).rows;
+            assert.deepEqual(
+              actions.map((a) => a.status),
+              ["completed", "completed", "completed"],
+              JSON.stringify(actions),
+            );
+            checkToolDescriptions(modelPayloads[before].tools as unknown[]);
+            const [site] = (await call("/artifacts")).artifacts;
+            assert.match(site.url, /\/a\/sky-demo-[a-f0-9]{20}\/$/);
+            const root = new URL(site.url).pathname;
+            const html = await app.inject({
+              url: root,
+              headers: alice.headers,
+            });
+            assert.equal(html.statusCode, 200, html.body);
+            assert.match(html.body, /js\/app.js/);
+            assert.equal(
+              (
+                await app.inject({
+                  url: root + "js/app.js",
+                  headers: alice.headers,
+                })
+              ).body,
+              'document.title="Sky";',
+            );
+            assert.equal(
+              (await app.inject({ url: root, headers: bob.headers }))
+                .statusCode,
+              404,
+            );
+            assert.equal(
+              (
+                await app.inject({
+                  url: "/api/v1/artifacts/" + site.id,
+                  method: "DELETE",
+                  headers: alice.headers,
+                })
+              ).statusCode,
+              200,
+            );
+          } finally {
+            await sql`UPDATE feature_flags SET flags=flags-'mcp' WHERE organization_id=${org}::uuid`.execute(
+              db,
+            );
+          }
+        },
+      );
+      await t.test(
         "agent sends an approved audio file only to the selected provider and returns text",
         async () => {
           const recording = "RIFF1234WAVEfmt recording";

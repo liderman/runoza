@@ -1,3 +1,4 @@
+export { callBuiltinMcp, type BuiltinTool } from "./builtin-mcp.ts";
 export {
   mcpAllowedOrigins,
   mcpNetworkSettings,

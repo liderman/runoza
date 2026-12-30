@@ -8,6 +8,7 @@ Start with [installation](guide:install/). A standard deployment requires the si
 
 - `BIND_ADDRESS` and `PORT` set the host binding. Use `127.0.0.1` and `3000` for local work or a proxy on the same host. If the port is taken, change it and check the proxy configuration.
 - Set `PUBLIC_ORIGIN` to the exact browser origin, including scheme and any nonstandard port, without a path or trailing slash. HTTP is accepted only for `localhost`, `127.0.0.1` and `[::1]`. For other hosts use HTTPS, for example `https://ai.example.org`. Forward requests to the Runóza port. Check a streamed reply and terminal connection. Disable proxy buffering for HTTP event streams so replies appear as they are generated.
+- For [Artifacts](guide:artifacts/), use the same `PUBLIC_ORIGIN` for API and worker. Proxy `/a/` to the API without caching or stripping security headers. Keep temporary asset URLs out of access logs.
 - For an origin error, compare the address bar with `PUBLIC_ORIGIN`. After changing it, check the [OIDC callback](guide:team/) too. Keep `OIDC_ALLOW_INSECURE_HTTP=false` in production.
 
 ## Database and files

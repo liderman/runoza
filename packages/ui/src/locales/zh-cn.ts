@@ -1036,6 +1036,8 @@ export default {
   "Generate competing explanations, seek disconfirming evidence, and weigh conflicting findings to answer why something happened.":
     "生成竞争性解释，寻求证伪证据，并权衡相互冲突的发现，以回答某事发生的原因。",
   "Generate image": "生成图像",
+  "Create, update and publish static web apps in Runóza Artifacts. Upload multiple files, reuse an existing URL and manage read access.":
+    "在 Runóza 的“作品”中创建、更新和发布静态网页应用。支持多文件上传、沿用原链接和管理读取权限。",
   "Generate images, compose multiple references, replace objects, preserve a scene and repair visual defects using Runóza image tools.":
     "使用 Runóza 图像工具生成图像、组合多个引用、替换对象、保留场景并修复视觉缺陷。",
   "Generating response…": "生成响应…",

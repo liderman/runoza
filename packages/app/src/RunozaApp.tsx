@@ -1,3 +1,4 @@
+import { Artifacts } from "./Artifacts.tsx";
 import { translate } from "@runoza/ui/language";
 import { languageFor, LanguagePicker } from "@runoza/ui";
 import { SkillLibrary } from "./SkillLibrary.tsx";
@@ -686,7 +687,9 @@ function RunozaAppContent({
         </Panel>
       ) : (
         <>
-          {tab === "schedules" ? (
+          {tab === "artifacts" ? (
+            <Artifacts api={api} locale={locale} userId={session.user.id} />
+          ) : tab === "schedules" ? (
             <Schedules
               api={api}
               locale={locale}

@@ -36,6 +36,7 @@ tableOfContents: false
 ## Trabajar con archivos y fuentes
 
 - [Crear un proyecto y buscar documentos](guide:projects/)
+- [Publicar y compartir una aplicación web estática](guide:artifacts/)
 - [Leer o editar una imagen](guide:images/)
 - [Buscar en la web y usar ventanas de la aplicación](guide:browser/)
 - [Abrir archivos, terminal y cambiar el historial](guide:workspace/)
