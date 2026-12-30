@@ -1,3 +1,10 @@
+import { ProviderChecks } from "./ProviderChecks.tsx";
+import {
+  addressFields,
+  presetAddress,
+  presetHint,
+  type Preset,
+} from "./provider-presets.ts";
 import { modelHelp } from "./model-help.ts";
 import { LoadingPanel } from "@runoza/ui";
 import { useForm, useStore } from "@tanstack/react-form";
@@ -14,7 +21,7 @@ import {
   Card,
   Label,
   Dialog,
-  Loader,
+  Link,
   Box,
 } from "@gravity-ui/uikit";
 import { Field, FieldHelp, FieldLabel } from "@runoza/ui";
@@ -58,7 +65,10 @@ export function ProviderSettings({
     t = chatText(locale),
     u = uxText(locale),
     [id, setId] = useState(""),
+    [presetId, setPresetId] = useState("openrouter"),
+    [part, setPart] = useState(""),
     [editing, setEditing] = useState(false),
+    [checking, setChecking] = useState(false),
     [error, setError] = useState(""),
     [notice, setNotice] = useState<{
       theme: "success" | "warning";
@@ -92,12 +102,7 @@ export function ProviderSettings({
     queryKey: ["admin", "provider-presets"],
     queryFn: ({ signal }) =>
       api.request<{
-        presets: {
-          id: string;
-          name: string;
-          baseUrl: string;
-          kind: "openrouter" | "compatible";
-        }[];
+        presets: Preset[];
       }>("/admin/provider-presets", "GET", undefined, { signal }),
     staleTime: Infinity,
   });
@@ -111,15 +116,31 @@ export function ProviderSettings({
   const original = providers.find((p) => p.id === id),
     dirty = editing && !atBaseline;
   const changed = providerForm(draft, original).changed;
-  const keyDescription = draft.noAuth
-    ? modelHelp("noAuth", ru)
-    : id && !changed
-      ? u("keyKeep")
-      : draft.kind === "openrouter"
-        ? u("keyNew")
-        : changed
-          ? u("keyChanged")
-          : u("keyLocal");
+  const preset = presets.find(
+    (p) => p.id === (id ? original?.providerBrand : presetId),
+  );
+  const service = changed ? undefined : preset;
+  const parameter =
+    !id && preset?.parameter ? addressFields[preset.parameter] : undefined;
+  const hint = service && presetHint(service.id, ru);
+  const presetOptions = (known: boolean) =>
+    presets
+      .filter((p) => Boolean(p.docs) === known)
+      .map((p) => ({ value: p.id, content: p.name }));
+  const keyDescription =
+    service?.id === "google-vertex" && (!id || changed)
+      ? ru
+        ? "Введите токен без префикса Bearer."
+        : "Paste the token without the Bearer prefix."
+      : draft.noAuth
+        ? modelHelp("noAuth", ru)
+        : id && !changed
+          ? u("keyKeep")
+          : draft.kind === "openrouter" || service?.docs
+            ? u("keyNew")
+            : changed
+              ? u("keyChanged")
+              : u("keyLocal");
   const update = (patch: Partial<ProviderDraft>) => {
     for (const key of Object.keys(patch) as (keyof ProviderDraft)[]) {
       form.setFieldValue(key, patch[key]!);
@@ -148,10 +169,13 @@ export function ProviderSettings({
   }
   function open(p?: ProviderView, close = false) {
     const d = draftFor(p);
+    setPart("");
+    setPresetId(p?.providerBrand ?? "openrouter");
     setDefaults(d);
     form.reset(d);
     setId(p?.id ?? "");
     setEditing(!close);
+    setChecking(false);
     setError("");
     setNotice(undefined);
     setErrors({});
@@ -168,7 +192,7 @@ export function ProviderSettings({
       const { models: _models, ...payload } = validated.payload;
       const result = await api.request<{
         id: string;
-        catalog?: { error?: string };
+        catalog?: { error?: string; manual?: boolean; count?: number };
       }>(
         "/admin/providers" + (id ? "/" + id : ""),
         id ? "PUT" : "POST",
@@ -178,10 +202,33 @@ export function ProviderSettings({
       await queryClient.invalidateQueries({ queryKey: ["admin", "models"] });
       await queryClient.invalidateQueries({ queryKey: ["models"] });
       open(all.find((p) => p.id === result.id));
+      setChecking(true);
+      const code = result.catalog?.error;
       setNotice(
-        result.catalog?.error
-          ? { theme: "warning", message: modelHelp("catalogFailed", ru) }
-          : { theme: "success", message: u("providerSaved") },
+        code
+          ? {
+              theme: "warning",
+              message: [
+                "PROVIDER_AUTH",
+                "PROVIDER_REGION",
+                "PROVIDER_TRANSIENT",
+              ].includes(code)
+                ? u("providerSaved") + " " + t(code)
+                : modelHelp("catalogFailed", ru),
+            }
+          : {
+              theme: result.catalog?.count === 0 ? "warning" : "success",
+              message:
+                u("providerSaved") +
+                " " +
+                (result.catalog?.manual || result.catalog?.count === 0
+                  ? ru
+                    ? "Добавьте модель по ID в разделе «Модели»."
+                    : "Add a model by ID under Models."
+                  : ru
+                    ? "Включите нужные модели в разделе «Модели»."
+                    : "Enable the models you need under Models."),
+            },
       );
     });
   }
@@ -240,15 +287,26 @@ export function ProviderSettings({
                       {p.models.length}
                     </Text>
                   </Flex>
-                  <Button
-                    view={
-                      p.id === id && editing ? "outlined-action" : "outlined"
-                    }
-                    disabled={busy}
-                    onClick={() => choose(p)}
-                  >
-                    {u("edit")}
-                  </Button>
+                  <Flex gap="spacing-2" wrap="wrap">
+                    <Button
+                      disabled={busy}
+                      onClick={() => {
+                        open(p);
+                        setChecking(true);
+                      }}
+                    >
+                      {ru ? "Проверить" : "Test"}
+                    </Button>
+                    <Button
+                      view={
+                        p.id === id && editing ? "outlined-action" : "outlined"
+                      }
+                      disabled={busy}
+                      onClick={() => choose(p)}
+                    >
+                      {u("edit")}
+                    </Button>
+                  </Flex>
                 </Flex>
               </Card>
             ))}
@@ -283,212 +341,336 @@ export function ProviderSettings({
               >
                 <Dialog.Header
                   caption={
-                    id ? t("edit") + " · " + draft.name : t("addProvider")
+                    checking
+                      ? draft.name
+                      : id
+                        ? t("edit") + " · " + draft.name
+                        : t("addProvider")
                   }
                 />
                 <Dialog.Body>
                   <Flex direction="column" gap="spacing-5">
                     {error && <Alert theme="danger" message={t(error)} />}{" "}
                     {notice && <Alert {...notice} />}
-                    <Flex
-                      as="form"
-                      noValidate
-                      direction="column"
-                      gap="spacing-5"
-                      onSubmit={(e) => {
-                        e.preventDefault();
-                        void save();
-                      }}
-                    >
-                      {!id && presets.length > 0 && (
-                        <Flex direction="column" gap="spacing-2">
-                          <FieldLabel
-                            label={
-                              locale === "ru"
-                                ? "Шаблон провайдера"
-                                : "Provider preset"
-                            }
-                            help={modelHelp("preset", ru)}
-                          />
-                          <Select
-                            aria-label={
-                              locale === "ru"
-                                ? "Шаблон провайдера"
-                                : "Provider preset"
-                            }
+                    {checking ? (
+                      <>
+                        <ProviderChecks
+                          key={id}
+                          id={id}
+                          api={api}
+                          locale={locale}
+                          manual={!!preset?.manual}
+                          busy={busy}
+                          onModels={onModels}
+                          action={action}
+                        />
+                        <Flex
+                          justifyContent="space-between"
+                          gap="spacing-2"
+                          wrap="wrap"
+                        >
+                          <Button
                             size="l"
-                            filterable
-                            placeholder={
-                              locale === "ru"
-                                ? "Выберите или настройте вручную"
-                                : "Choose a preset or configure manually"
+                            disabled={busy}
+                            onClick={() => open(original)}
+                          >
+                            {u("edit")}
+                          </Button>
+                          <Button
+                            size="l"
+                            view="action"
+                            disabled={busy}
+                            onClick={() => choose(undefined, true)}
+                          >
+                            {ru ? "Готово" : "Done"}
+                          </Button>
+                        </Flex>
+                      </>
+                    ) : (
+                      <Flex
+                        as="form"
+                        noValidate
+                        direction="column"
+                        gap="spacing-5"
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          void save();
+                        }}
+                      >
+                        {!id && presetsQuery.isError && (
+                          <Alert
+                            theme="warning"
+                            message={
+                              ru
+                                ? "Список шаблонов не загрузился. Введите адрес вручную."
+                                : "Could not load presets. Enter the endpoint manually."
                             }
-                            options={presets.map((p) => ({
-                              value: p.id,
-                              content: p.name,
-                            }))}
-                            onUpdate={(values) => {
-                              const p = presets.find((p) => p.id === values[0]);
-                              if (p)
+                          />
+                        )}
+                        {!id && presets.length > 0 && (
+                          <Flex direction="column" gap="spacing-2">
+                            <FieldLabel
+                              label={
+                                locale === "ru"
+                                  ? "Шаблон провайдера"
+                                  : "Provider preset"
+                              }
+                              help={modelHelp("preset", ru)}
+                            />
+                            <Select
+                              aria-label={
+                                locale === "ru"
+                                  ? "Шаблон провайдера"
+                                  : "Provider preset"
+                              }
+                              size="l"
+                              width="max"
+                              popupWidth="fit"
+                              filterable
+                              disabled={busy}
+                              filterPlaceholder={
+                                ru
+                                  ? "Найти по названию или адресу"
+                                  : "Search by name or URL"
+                              }
+                              value={[presetId]}
+                              filterOption={(option, filter) =>
+                                [
+                                  option.content,
+                                  option.value,
+                                  presets.find((p) => p.id === option.value)
+                                    ?.baseUrl,
+                                ]
+                                  .join(" ")
+                                  .toLowerCase()
+                                  .includes(filter.trim().toLowerCase())
+                              }
+                              options={[
+                                {
+                                  value: "custom",
+                                  content: ru
+                                    ? "Свой сервер / LiteLLM"
+                                    : "Custom server / LiteLLM",
+                                },
+                                {
+                                  label: ru ? "Облачные API" : "Cloud APIs",
+                                  options: presetOptions(true),
+                                },
+                                {
+                                  label: "models.dev",
+                                  options: presetOptions(false),
+                                },
+                              ]}
+                              onUpdate={(values) => {
+                                const p = presets.find(
+                                  (p) => p.id === values[0],
+                                );
+                                setPresetId(p?.id ?? "custom");
+                                setPart("");
                                 update({
-                                  name: p.name,
-                                  kind: p.kind,
-                                  baseUrl: p.baseUrl,
+                                  name: p?.name ?? "",
+                                  kind: p?.kind ?? "compatible",
+                                  baseUrl: p ? presetAddress(p, "") : "",
                                   key: "",
                                   noAuth: false,
                                 });
-                            }}
-                          />
-                        </Flex>
-                      )}
-                      <Field
-                        label={t("providerName")}
-                        help={modelHelp("providerName", ru)}
-                        value={draft.name}
-                        onChange={(name) => update({ name })}
-                        maxLength={120}
-                        error={errors.name ? u(errors.name) : undefined}
-                        disabled={busy}
-                      />
-                      <Flex direction="column" gap="spacing-2">
-                        <FieldLabel
-                          label={u("providerType")}
-                          help={modelHelp("providerType", ru)}
-                        />
-                        <Select
-                          aria-label={u("providerType")}
-                          size="l"
-                          disabled={busy}
-                          value={[draft.kind]}
-                          options={[
-                            { value: "openrouter", content: "OpenRouter" },
-                            {
-                              value: "compatible",
-                              content: "OpenAI-compatible / LiteLLM",
-                            },
-                          ]}
-                          onUpdate={(v) => {
-                            const kind = v[0] as ProviderDraft["kind"];
-                            update({
-                              kind,
-                              baseUrl:
-                                kind === "openrouter"
-                                  ? "https://openrouter.ai/api/v1"
-                                  : "http://host.docker.internal:11434/v1",
-                              key: "",
-                              noAuth: false,
-                            });
-                          }}
-                        />
-                      </Flex>
-                      <Field
-                        label={t("endpoint")}
-                        value={draft.baseUrl}
-                        onChange={(baseUrl) => update({ baseUrl })}
-                        maxLength={2048}
-                        type="url"
-                        help={
-                          draft.kind === "openrouter"
-                            ? u("openrouterUrl")
-                            : u("endpointHelp")
-                        }
-                        error={errors.baseUrl ? u(errors.baseUrl) : undefined}
-                        disabled={busy}
-                      />
-                      <Field
-                        label={u("providerKey")}
-                        value={draft.key}
-                        onChange={(key) => update({ key })}
-                        type="password"
-                        autoComplete="new-password"
-                        maxLength={4096}
-                        required={!draft.noAuth && (!id || changed)}
-                        disabled={busy || draft.noAuth}
-                        help={modelHelp(
-                          draft.kind === "openrouter"
-                            ? "routerKey"
-                            : "providerKey",
-                          ru,
+                              }}
+                            />
+                          </Flex>
                         )}
-                        description={keyDescription}
-                        error={errors.key ? u(errors.key) : undefined}
-                      />
-                      {draft.kind === "compatible" && (
+                        {service?.docs && (
+                          <Flex direction="column" gap="spacing-1">
+                            {hint && <Text color="secondary">{hint}</Text>}
+                            <Link
+                              href={service.docs}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                            >
+                              {ru
+                                ? "Документация провайдера"
+                                : "Provider documentation"}
+                            </Link>
+                          </Flex>
+                        )}
+                        <Field
+                          label={t("providerName")}
+                          help={modelHelp("providerName", ru)}
+                          value={draft.name}
+                          onChange={(name) => update({ name })}
+                          maxLength={120}
+                          error={errors.name ? u(errors.name) : undefined}
+                          disabled={busy}
+                        />
+                        {(!preset || id) && (
+                          <Flex direction="column" gap="spacing-2">
+                            <FieldLabel
+                              label={u("providerType")}
+                              help={modelHelp("providerType", ru)}
+                            />
+                            <Select
+                              aria-label={u("providerType")}
+                              size="l"
+                              disabled={busy}
+                              value={[draft.kind]}
+                              options={[
+                                { value: "openrouter", content: "OpenRouter" },
+                                {
+                                  value: "compatible",
+                                  content: "OpenAI-compatible / LiteLLM",
+                                },
+                              ]}
+                              onUpdate={(v) => {
+                                const kind = v[0] as ProviderDraft["kind"];
+                                update({
+                                  kind,
+                                  baseUrl:
+                                    kind === "openrouter"
+                                      ? "https://openrouter.ai/api/v1"
+                                      : "http://host.docker.internal:11434/v1",
+                                  key: "",
+                                  noAuth: false,
+                                });
+                              }}
+                            />
+                          </Flex>
+                        )}
+                        {parameter && preset && (
+                          <Field
+                            label={parameter[locale]}
+                            value={part}
+                            onChange={(v) => {
+                              setPart(v);
+                              update({
+                                baseUrl: presetAddress(preset, v),
+                                key: "",
+                              });
+                            }}
+                            disabled={busy}
+                            placeholder={parameter.placeholder}
+                            help={
+                              (ru ? "Пример — " : "Example — ") +
+                              parameter.placeholder
+                            }
+                            error={
+                              errors.baseUrl
+                                ? (ru
+                                    ? "Проверьте значение. Пример — "
+                                    : "Check this value. Example — ") +
+                                  parameter.placeholder
+                                : undefined
+                            }
+                          />
+                        )}
+                        {!id && preset?.docs ? (
+                          <Flex direction="column" gap="spacing-1" minWidth="0">
+                            <Text color="secondary">{t("endpoint")}</Text>
+                            <Text style={{ overflowWrap: "anywhere" }}>
+                              {draft.baseUrl || preset.baseUrl}
+                            </Text>
+                          </Flex>
+                        ) : (
+                          <Field
+                            label={t("endpoint")}
+                            value={draft.baseUrl}
+                            onChange={(baseUrl) => update({ baseUrl, key: "" })}
+                            placeholder="https://example.com/v1"
+                            maxLength={2048}
+                            type="url"
+                            help={
+                              draft.kind === "openrouter"
+                                ? u("openrouterUrl")
+                                : u("endpointHelp")
+                            }
+                            error={
+                              !parameter && errors.baseUrl
+                                ? u(errors.baseUrl)
+                                : undefined
+                            }
+                            disabled={busy}
+                          />
+                        )}
+                        <Field
+                          label={
+                            service?.id === "google-vertex"
+                              ? ru
+                                ? "Токен доступа OAuth"
+                                : "OAuth access token"
+                              : u("providerKey")
+                          }
+                          value={draft.key}
+                          onChange={(key) => update({ key })}
+                          type="password"
+                          autoComplete="new-password"
+                          maxLength={4096}
+                          required={!draft.noAuth && (!id || changed)}
+                          disabled={
+                            busy ||
+                            draft.noAuth ||
+                            Boolean(parameter && !draft.baseUrl)
+                          }
+                          help={modelHelp(
+                            draft.kind === "openrouter"
+                              ? "routerKey"
+                              : "providerKey",
+                            ru,
+                          )}
+                          description={keyDescription}
+                          error={errors.key ? u(errors.key) : undefined}
+                        />
+                        {draft.kind === "compatible" && !service?.docs && (
+                          <Flex alignItems="center" gap="spacing-2">
+                            <Checkbox
+                              checked={draft.noAuth}
+                              disabled={busy}
+                              onUpdate={(noAuth) => update({ noAuth, key: "" })}
+                              content={u("noAuth")}
+                            />
+                            <FieldHelp
+                              label={u("noAuth")}
+                              help={modelHelp("noAuth", ru)}
+                            />
+                          </Flex>
+                        )}
+                        {!id && (
+                          <Text color="secondary">
+                            {preset?.manual
+                              ? ru
+                                ? "После сохранения добавьте модель по ID."
+                                : "After saving, add a model by ID."
+                              : ru
+                                ? "При сохранении Runóza запросит каталог. Новые модели нужно включить отдельно."
+                                : "Saving requests the catalog. New models start disabled."}
+                          </Text>
+                        )}
                         <Flex alignItems="center" gap="spacing-2">
                           <Checkbox
-                            checked={draft.noAuth}
+                            checked={draft.enabled}
+                            onUpdate={(enabled) => update({ enabled })}
+                            content={t("enabled")}
                             disabled={busy}
-                            onUpdate={(noAuth) => update({ noAuth, key: "" })}
-                            content={u("noAuth")}
                           />
                           <FieldHelp
-                            label={u("noAuth")}
-                            help={modelHelp("noAuth", ru)}
+                            label={t("enabled")}
+                            help={modelHelp("providerEnabled", ru)}
                           />
                         </Flex>
-                      )}
-                      <Text color="secondary">
-                        {locale === "ru"
-                          ? "При сохранении Runóza запросит каталог. Включите нужные модели в разделе «Модели»."
-                          : "Saving requests the catalog. Enable models in the Models section."}
-                      </Text>
-                      <Flex alignItems="center" gap="spacing-2">
-                        <Checkbox
-                          checked={draft.enabled}
-                          onUpdate={(enabled) => update({ enabled })}
-                          content={t("enabled")}
-                          disabled={busy}
-                        />
-                        <FieldHelp
-                          label={t("enabled")}
-                          help={modelHelp("providerEnabled", ru)}
-                        />
-                      </Flex>
-                      <Flex gap="spacing-3" wrap="wrap">
-                        <Button
-                          type="submit"
-                          view="action"
-                          size="l"
-                          loading={busy}
-                        >
-                          {u("saveProvider")}
-                        </Button>
-                        <Button
-                          size="l"
-                          disabled={busy}
-                          onClick={() => choose(undefined, true)}
-                        >
-                          {u("cancel")}
-                        </Button>
-                      </Flex>
-                    </Flex>
-                    {id && (
-                      <Flex
-                        direction="column"
-                        gap="spacing-3"
-                        alignItems="flex-start"
-                      >
-                        <Button
-                          disabled={busy || dirty}
-                          onClick={() =>
-                            void action(async () => {
-                              await api.request<{ models: string[] }>(
-                                "/admin/providers/" + id + "/test",
-                                "POST",
-                              );
-
-                              setNotice({
-                                theme: "success",
-                                message: modelHelp("catalogTest", ru),
-                              });
-                            })
-                          }
-                        >
-                          {u("savedTest")}
-                        </Button>
-                        {dirty && (
-                          <Text color="secondary">{u("saveBeforeTest")}</Text>
-                        )}
+                        <Flex gap="spacing-3" wrap="wrap">
+                          <Button
+                            type="submit"
+                            view="action"
+                            size="l"
+                            loading={busy}
+                          >
+                            {u("saveProvider")}
+                          </Button>
+                          <Button
+                            size="l"
+                            disabled={busy}
+                            onClick={() => choose(undefined, true)}
+                          >
+                            {u("cancel")}
+                          </Button>
+                        </Flex>
                       </Flex>
                     )}
                   </Flex>

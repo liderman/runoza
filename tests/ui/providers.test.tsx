@@ -26,12 +26,56 @@ for (const theme of ["light", "dark"] as const)
       const writes: { method: string; body: Record<string, unknown> }[] = [];
       const transport: typeof fetch = async (url, options) => {
         const path = new URL(String(url)).pathname;
+        if (path === "/api/v1/admin/provider-presets")
+          return Response.json({
+            presets: [
+              {
+                id: "openrouter",
+                name: "OpenRouter",
+                kind: "openrouter",
+                baseUrl: "https://openrouter.ai/api/v1",
+                docs: "https://openrouter.ai/docs/quickstart",
+              },
+              {
+                id: "google-vertex",
+                name: "Google Vertex AI",
+                kind: "compatible",
+                parameter: "project",
+                manual: true,
+                docs: "https://docs.cloud.google.com/",
+                baseUrl:
+                  "https://aiplatform.googleapis.com/v1/projects/{project}/locations/global/endpoints/openapi",
+              },
+            ],
+          });
+        if (path === "/api/v1/admin/models")
+          return Response.json({ providers: [], models: [] });
+        if (path.endsWith("/test-chat")) {
+          writes.push({
+            method: "test-chat",
+            body: JSON.parse(String(options?.body)),
+          });
+          return Response.json({ ok: true });
+        }
         if (!path.startsWith("/api/v1/admin/providers"))
           throw Error("Unexpected request");
         if (options?.method && options.method !== "GET") {
           const body = JSON.parse(String(options.body));
           writes.push({ method: options.method, body });
-          providers = [{ ...providers[0]!, name: body.name }];
+          providers = [
+            {
+              id: "provider-test",
+              name: body.name,
+              kind: body.kind,
+              base_url: body.baseUrl,
+              enabled: body.enabled,
+              models: [],
+              hasSecret: true,
+              providerBrand: body.baseUrl.includes("googleapis.com")
+                ? "google-vertex"
+                : "openrouter",
+            },
+          ];
           return Response.json({
             id: "provider-test",
             catalog: { error: catalogError },
@@ -54,6 +98,72 @@ for (const theme of ["light", "dark"] as const)
       );
       return { writes };
     }
+    test(`${theme}/${locale}: switching to Vertex clears secrets, builds the URL and tests the saved model only on request`, async () => {
+      const ru = locale === "ru";
+      const { writes } = fixture(false);
+      const user = userEvent.setup();
+      await user.click(
+        await screen.findByRole("button", {
+          name: ru ? "Добавить провайдера" : "Add provider",
+        }),
+      );
+      const key = () =>
+        screen.getByLabelText(
+          ru
+            ? /^(API-ключ|Токен доступа OAuth)/
+            : /^(API key|OAuth access token)/,
+          {
+            selector: "input",
+          },
+        ) as HTMLInputElement;
+      await user.type(key(), "previous-key");
+      await user.click(
+        await screen.findByLabelText(
+          ru ? "Шаблон провайдера" : "Provider preset",
+        ),
+      );
+      await user.click(await screen.findByText("Google Vertex AI"));
+      expect(key().value).toBe("");
+      expect(key().disabled).toBe(true);
+      const field = screen.getByRole("textbox", {
+        name: ru ? "ID проекта Google Cloud" : "Google Cloud project ID",
+      });
+      await user.type(field, "my-project-123");
+      await user.type(key(), "new-key");
+      await user.click(
+        screen.getByRole("button", {
+          name: ru ? "Сохранить провайдера" : "Save provider",
+        }),
+      );
+      const model = await screen.findByRole("textbox", {
+        name: ru ? "ID модели" : "Model ID",
+      });
+      expect(writes).toHaveLength(1);
+      expect(writes[0]!.body).toMatchObject({
+        baseUrl:
+          "https://aiplatform.googleapis.com/v1/projects/my-project-123/locations/global/endpoints/openapi",
+        apiKey: "new-key",
+        kind: "compatible",
+      });
+      expect(
+        screen.queryByRole("button", {
+          name: ru ? "Проверить каталог" : "Test catalog",
+        }),
+      ).toBeNull();
+      await user.type(model, "google/example");
+      await user.click(
+        screen.getByRole("button", {
+          name: ru ? "Проверить ответ" : "Test reply",
+        }),
+      );
+      await screen.findByText(
+        ru ? /Получен текстовый ответ/ : /Text reply received/,
+      );
+      expect(writes[1]).toEqual({
+        method: "test-chat",
+        body: { model: "google/example" },
+      });
+    }, 15000);
     test(`${theme}/${locale}: a saved provider can still fail discovery`, async () => {
       const ru = locale === "ru";
       fixture(true, "PROVIDER_UNAVAILABLE");

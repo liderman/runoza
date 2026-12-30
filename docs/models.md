@@ -2,7 +2,10 @@
 
 See [Connect a model](https://runoza.app/docs/models/), the [capability matrix](https://runoza.app/docs/capabilities/) and [dictation setup](https://runoza.app/docs/dictation/) for user-facing instructions.
 
-System administrators save connections in **Settings → Model providers**. The [save handler](../apps/server/src/chat.ts) stores the connection before requesting `/models`. A failed discovery request leaves the connection and the last successful catalog intact. **Test saved connection** queries discovery without updating the catalog or calling a model.
+System administrators save connections in **Settings → Model providers**. The [save handler](../apps/server/src/chat.ts) stores the connection before discovery. A failed request leaves the last successful catalog intact. The [provider directory](site/en/providers.md) lists the curated [presets](../packages/providers/src/services.ts). Static presets from models.dev supplement these routes. The server matches the normalized API URL, independent of the display name.
+
+- **Test catalog** reads the provider list without changing stored entries. Google Gemini, Cohere, Cloudflare and Mistral use [service-specific catalogs](../packages/providers/src/discovery.ts). Vertex AI, Azure OpenAI and Bedrock Runtime use manual IDs. The Vertex AI preset accepts a short-lived access token without automatic renewal.
+- **Test reply** calls `POST /api/v1/admin/providers/:id/test-chat` with `{"model":"…"}`. Only a system administrator in the connection's organization may run it. Both tests share a limit of 10 requests per administrator per minute. This explicit action sends one potentially billable streaming request, even for a disabled connection or a model outside the catalog. It uses the saved credential and a fixed prompt, no tools, a 256-token limit and a 45-second deadline. It returns a success flag or an error code. It does not expose the response, enable a model or test specialized features.
 
 In **Settings → Models**, search by name, ID, group or connection. Group actions apply to matching results, including rows outside the visible area. **Add by ID** creates a disabled entry for a server without discovery. Refreshing the catalog preserves enabled states, overrides and previously discovered IDs.
 
@@ -33,7 +36,7 @@ Automatic profiles use the first transport for OpenRouter and the second for com
 
 A manual limit takes precedence over the stored catalog limit. Discovery checks `top_provider.max_completion_tokens`, `max_output_tokens` and `max_completion_tokens` in that order. If the result is missing or invalid, a [reference match](../packages/providers/src/catalog.ts) on both provider and ID can supply the limit. A model-only match on a custom endpoint cannot set it.
 
-If no limit is known, Runóza omits `max_tokens` on the main chat request. For local [context accounting](../packages/providers/src/context-budget.ts), it reserves the smaller of 8,192 tokens and one quarter of the context window. The separate safety margin is 1% of the window rounded up, with a minimum of 128 tokens.
+OpenAI and Azure OpenAI presets send `max_completion_tokens`. Other Chat Completions routes use `max_tokens`. If no limit is known, Runóza omits both on the main chat request. For local [context accounting](../packages/providers/src/context-budget.ts), it reserves the smaller of 8,192 tokens and one quarter of the context window. The separate safety margin is 1% of the window rounded up, with a minimum of 128 tokens.
 
 The [run configuration](../packages/chat/src/index.ts) stores the selected reasoning parameters and any effective output limit in `reasoning_config`. A manual thinking budget must be at least 1,024 tokens and strictly below the output limit when one is known. Providers may count reasoning against the output limit.
 

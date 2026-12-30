@@ -39,7 +39,9 @@ export function providerForm(
       url.username ||
       url.password ||
       url.search ||
-      url.hash
+      url.hash ||
+      /\{|\}|%7b|%7d/i.test(d.baseUrl) ||
+      /\/chat\/completions\/?$/.test(url.pathname)
     )
       errors.baseUrl = "urlInvalid";
     else if (

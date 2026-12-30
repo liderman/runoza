@@ -1,9 +1,13 @@
+import { catalogRows, catalogRequest } from "./discovery.ts";
+import { manualCatalog } from "./services.ts";
+export { manualCatalog };
 import { providerHeaders } from "./identity.ts";
 import { extendImageCatalog, boundedJson } from "./image-catalog.ts";
 import { addMessageTimes } from "./message-times.ts";
 export { addMessageTimes };
 import {
   managedStream,
+  singleGeneration,
   generationError,
   MODEL_REQUEST_TIMEOUT_MS,
   type GenerationControl,
@@ -78,7 +82,9 @@ export function validateEndpoint(base: string, kind: string) {
     u.username ||
     u.password ||
     u.search ||
-    u.hash
+    u.hash ||
+    /\{|\}|%7b|%7d/i.test(base) ||
+    /\/chat\/completions\/?$/.test(u.pathname)
   )
     throw new ProviderError("PROVIDER_URL_INVALID");
   if (
@@ -96,20 +102,35 @@ export function validateEndpoint(base: string, kind: string) {
 }
 export async function discoverCatalog(c: Connection) {
   try {
-    const r = await fetch(c.base_url + "/models", {
-      headers: providerHeaders(c),
+    if (manualCatalog(c.base_url)) throw new ProviderError("PROVIDER_MANUAL");
+    const { url, headers, service } = catalogRequest(c);
+    const r = await fetch(url, {
+      headers,
       redirect: "error",
       signal: AbortSignal.timeout(15000),
     });
-    if (!r.ok)
+    if (!r.ok) {
+      await r.body?.cancel();
       throw new ProviderError(
         r.status === 401 || r.status === 403
           ? "PROVIDER_AUTH"
-          : "PROVIDER_UNAVAILABLE",
+          : r.status === 451
+            ? "PROVIDER_REGION"
+            : r.status === 429
+              ? "PROVIDER_TRANSIENT"
+              : "PROVIDER_UNAVAILABLE",
       );
-    const body = (await boundedJson(r, 8_000_000)) as { data?: unknown };
-    if (!Array.isArray(body?.data)) throw new ProviderError("PROVIDER_INVALID");
-    return (await extendImageCatalog(c, body.data)).map(({ row, images }) => {
+    }
+    const rows = catalogRows(c.base_url, await boundedJson(r, 8_000_000));
+    if (!rows) throw new ProviderError("PROVIDER_INVALID");
+    const models = await extendImageCatalog(
+      c,
+      rows,
+      !service || service.id === "openrouter",
+    );
+    if (rows.length && !models.length)
+      throw new ProviderError("PROVIDER_INVALID");
+    return models.map(({ row, images }) => {
       const m = row as DiscoveredModel;
       const reference = referenceModel(c.base_url, m.id);
       return {
@@ -304,6 +325,51 @@ export async function* generate(...args: Parameters<typeof generateInternal>) {
   } finally {
     span.end();
   }
+}
+
+// Explicit, billable administrator action. No history, tools or automatic
+// retries. Never return provider text, headers or debugging bodies to the UI.
+export async function testChatReply(connection: Connection, model: string) {
+  const signal = AbortSignal.timeout(45_000);
+  let status = 0;
+  let received = false;
+  try {
+    for await (const event of generate(
+      connection,
+      model,
+      [{ role: "user", content: "Reply with OK." }],
+      signal,
+      undefined,
+      { max_tokens: 256 },
+      undefined,
+      undefined,
+      {
+        ...singleGeneration(signal),
+        onHttpStatus(value) {
+          status = value;
+        },
+      },
+    )) {
+      if (event.type === "delta" && event.text.trim()) received = true;
+    }
+  } catch (e) {
+    if (signal.aborted) throw new ProviderError("PROVIDER_CONNECTION_FAILED");
+    const code =
+      status === 401 || status === 403
+        ? "PROVIDER_AUTH"
+        : status === 451
+          ? "PROVIDER_REGION"
+          : status === 429
+            ? "PROVIDER_TRANSIENT"
+            : status === 402
+              ? "PROVIDER_CREDIT"
+              : [400, 404, 422].includes(status)
+                ? "PROVIDER_MODEL_REJECTED"
+                : undefined;
+    if (code) throw new ProviderError(code);
+    throw e;
+  }
+  if (!received) throw new ProviderError("PROVIDER_NO_TEXT");
 }
 
 export { microcompact, type SavedResult } from "./microcompaction.ts";

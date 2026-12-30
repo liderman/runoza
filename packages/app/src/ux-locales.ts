@@ -35,15 +35,12 @@ const en = {
   keyRequired: "Enter an API key.",
   valueTooLong: "This value is too long.",
   urlInvalid:
-    "Enter an HTTP(S) address without credentials, query or fragment.",
+    "Enter the HTTP(S) base URL without /chat/completions, placeholders, credentials, query or fragment.",
   openrouterUrl: "For OpenRouter use https://openrouter.ai/api/v1.",
   saveProvider: "Save provider",
   providerSaved: "Provider saved.",
-  savedTest: "Test saved connection",
-  saveBeforeTest: "Save your changes before testing the connection.",
   noProviders: "No providers yet",
-  noProvidersHint:
-    "Add OpenRouter or connect your own OpenAI-compatible service.",
+  noProvidersHint: "Choose a cloud provider or connect your own server.",
   selectProvider: "Select a provider to edit its connection.",
   optional: "Optional",
   instructionsHelp:
@@ -148,15 +145,12 @@ const ru: Record<keyof typeof en, string> = {
   keyRequired: "Введите API-ключ.",
   valueTooLong: "Слишком длинное значение.",
   urlInvalid:
-    "Введите HTTP(S)-адрес без логина, пароля, параметров и фрагмента.",
+    "Укажите базовый HTTP(S)-адрес без /chat/completions, шаблонов, логина, пароля, параметров и фрагмента.",
   openrouterUrl: "Для OpenRouter используйте https://openrouter.ai/api/v1.",
   saveProvider: "Сохранить провайдера",
   providerSaved: "Провайдер сохранён.",
-  savedTest: "Проверить сохранённое подключение",
-  saveBeforeTest: "Сначала сохраните изменения, затем проверьте подключение.",
   noProviders: "Провайдеров пока нет",
-  noProvidersHint:
-    "Добавьте OpenRouter или подключите свой OpenAI-совместимый сервис.",
+  noProvidersHint: "Выберите облачного провайдера или подключите свой сервер.",
   selectProvider: "Выберите провайдера, чтобы изменить подключение.",
   optional: "Необязательно",
   instructionsHelp:

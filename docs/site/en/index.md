@@ -23,6 +23,7 @@ tableOfContents: false
 ## Set up models
 
 - [Connect a provider and model](guide:models/)
+- [Find a provider’s endpoint and settings](guide:providers/)
 - [Compare API capabilities](guide:capabilities/)
 - [Enable dictation](guide:dictation/#organization-setup)
 - [Choose assistant models and limits](guide:assistant/)

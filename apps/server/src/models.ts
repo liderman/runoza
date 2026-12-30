@@ -2,6 +2,7 @@ import { sql } from "@runoza/db";
 import { fail, requireSystem, secretBox, audit, rateLimit } from "@runoza/auth";
 import {
   discoverCatalog,
+  manualCatalog,
   ProviderError,
   providerPresets,
   catalogSnapshot,
@@ -39,6 +40,7 @@ export async function refreshCatalog(
     )
   ).rows[0];
   if (!p) fail(404, "NOT_FOUND");
+  if (manualCatalog(p.base_url)) return { manual: true };
   if (!config.providerEncryptionKey) fail(503, "PROVIDERS_NOT_CONFIGURED");
   try {
     const discovered = await discoverCatalog({
@@ -180,6 +182,7 @@ export async function registerModels(app: FastifyInstance, ctx: AuthContext) {
       providers: providers.map(({ base_url, ...provider }) => ({
         ...provider,
         providerBrand: referenceProviderId(base_url),
+        manualCatalog: manualCatalog(base_url),
       })),
       snapshot: catalogSnapshot,
       models: rows.map((m) => {

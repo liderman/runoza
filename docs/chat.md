@@ -6,8 +6,8 @@ Step 3 added text chat; step 4 supplemented it with [projects and file attachmen
 
 1. Create a first administrator on the initial setup page using `BOOTSTRAP_TOKEN` from local `.env`, or sign in to an existing account.
 2. Open **Settings → Model Providers** at the bottom of the sidebar. This section is available to the system administrator.
-3. For OpenRouter, specify `https://openrouter.ai/api/v1`, your own API key. For a compatible server, specify the base address with `/v1`. For a service on a Docker Desktop host, use the `host.docker.internal`, not the `localhost` container.
-4. Save the connection: the server will download the directory. Open **Settings → Models** and enable the desired models or groups. Here you can search, bulk operations and reasoning settings. For an API without `/models`, use Add by ID.
+3. Choose a [provider preset](site/en/providers.md) or enter the API base URL manually. For a service on a Docker Desktop host, use `host.docker.internal` and the service port.
+4. Save the connection. In **Settings → Models**, enable the desired models or groups. If discovery is unavailable, use **Add by ID**.
 5. Click **New Conversation** in the sidebar, select a model next to the input field, write a message, and click **Send. **The conversation is created at the first message. **New Conversation ** opens an empty dialogue.
 
 The story is in the sidebar: project conversations are embedded in projects, personal ones are shown separately. Renaming and deleting - the chat header is in the menu. **Generating a different answer creates a neighboring answer to the same question. To change and create a branch preserves the old history and creates a new way. Versions of the response switch directly to the message. The branch button below the message creates a separate conversation in the same project. The reboot restores the last selected conversation for the current user. EN/RU themes and language are available in the sidebar.
@@ -20,7 +20,7 @@ You can't delete a conversation during generation: first, stop the answer. Delet
 
 Apply migrations with a separate migrate service before launching the updated API and worker. Key requirements and update procedure are given in [Developer Guide](development.md).
 
-HTTP/private endpoints are intentionally supported for local models. Therefore, the connections are managed only by system admin; it is a trusted role that selects network addresses available from API/worker. Unsupported arbitrary headers. OpenRouter is tied to the official endpoint, the key is never returned to the client, the endpoint change requires re-entering the key. Connection verification does not start generation.
+HTTP/private endpoints are intentionally supported for local models. Therefore, the connections are managed only by system admin; it is a trusted role that selects network addresses available from API/worker. Unsupported arbitrary headers. OpenRouter is tied to the official endpoint, the key is never returned to the client, the endpoint change requires re-entering the key. **Test catalog** only reads the list. **Test reply** sends a potentially billable [chat request](models.md).
 
 ## Implementation and rehabilitation
 

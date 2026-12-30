@@ -1,3 +1,4 @@
+import { chatCompatibility } from "./chat-compat.ts";
 import { providerIdentity } from "./identity.ts";
 import { randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
@@ -38,6 +39,7 @@ export interface GenerationControl {
   kind?: "model" | "summary";
   recover?: boolean;
   singleAttempt?: boolean;
+  onHttpStatus?: (status: number) => void;
   /** Avoid continuing an internal transcript suffix hidden from the user. */
   isHistoryEcho?: (text: string) => boolean;
   /** A safe, journalled round can dispatch the last retry on a new worker. */
@@ -264,28 +266,39 @@ export function managedStream(
                 : control.retryWithTool?.startsWith("computer_")
                   ? "COMPUTER_TOOL_REQUIRED"
                   : "BROWSER_TOOL_REQUIRED";
+        const compat = chatCompatibility(model, ctx);
         const raw = streamSimple(model, ctx, {
           ...options,
           identity: providerIdentity(model.baseUrl),
+          fetch: async (url, init) => {
+            const result = await (options?.fetch ?? fetch)(url, {
+              ...init,
+              redirect: "error",
+            });
+            control.onHttpStatus?.(result.status);
+            return result;
+          },
+          onProviderStreamEvent: (chunk, m) => {
+            compat.google?.observe(chunk);
+            return options?.onProviderStreamEvent?.(chunk, m);
+          },
           signal,
           maxRetries: 0,
           onPayload: async (payload, m) => {
             const changed = (await options?.onPayload?.(payload, m)) ?? payload;
-            if (forceTool && control.retryWithTool)
-              return {
-                ...(changed as Record<string, unknown>),
-                tool_choice: {
-                  type: "function",
-                  function: { name: control.retryWithTool },
-                },
-              };
-            if (!textOnly) return changed;
             const body = { ...(changed as Record<string, unknown>) };
-            delete body.tools;
-            delete body.functions;
-            delete body.function_call;
-            delete body.tool_choice;
-            return body;
+            if (forceTool && control.retryWithTool)
+              body.tool_choice = {
+                type: "function",
+                function: { name: control.retryWithTool },
+              };
+            else if (textOnly) {
+              delete body.tools;
+              delete body.functions;
+              delete body.function_call;
+              delete body.tool_choice;
+            }
+            return compat.payload(body);
           },
         });
         for await (const event of raw) {
@@ -302,6 +315,7 @@ export function managedStream(
           }
           if (event.type === "done" || event.type === "error") {
             final = event.type === "done" ? event.message : event.error;
+            if (event.type === "done") compat.google?.save(final);
             continue;
           }
           if (forwarding) {

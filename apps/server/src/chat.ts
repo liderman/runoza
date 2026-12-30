@@ -62,6 +62,7 @@ import {
 import {
   validateEndpoint,
   discoverModels,
+  testChatReply,
   ProviderError,
   referenceProviderId,
   withCatalogReference,
@@ -425,31 +426,53 @@ edit_model=CASE WHEN ${edit} THEN EXCLUDED.edit_model ELSE assistant_settings.ed
         return { id, catalog };
       },
     });
+  async function savedConnection(
+    req: Parameters<typeof ctx.identity>[0],
+    id: string,
+  ) {
+    const u = await ctx.identity(req, true);
+    requireSystem(u);
+    await rateLimit(db, "provider-test:" + u.id, 10, 60);
+    const p = (
+      await sql<{
+        id: string;
+        base_url: string;
+        kind: string;
+        secret_ciphertext: string;
+      }>`SELECT * FROM provider_connections WHERE id=${id}::uuid AND organization_id=${u.organization_id}::uuid`.execute(
+        db,
+      )
+    ).rows[0];
+    if (!p) fail(404, "NOT_FOUND");
+    return { ...p, key: box().open(p.secret_ciphertext, "provider:" + p.id) };
+  }
   app.post<{ Params: { id: string } }>(
     "/api/v1/admin/providers/:id/test",
     { schema: { params: idParams } },
     async (req) => {
-      const u = await ctx.identity(req, true);
-      requireSystem(u);
-      await rateLimit(db, "provider-test:" + u.id, 10, 60);
-      const p = (
-        await sql<{
-          id: string;
-          base_url: string;
-          kind: string;
-          secret_ciphertext: string;
-        }>`SELECT * FROM provider_connections WHERE id=${req.params.id}::uuid AND organization_id=${u.organization_id}::uuid`.execute(
-          db,
-        )
-      ).rows[0];
-      if (!p) fail(404, "NOT_FOUND");
+      const connection = await savedConnection(req, req.params.id);
       try {
-        return {
-          models: await discoverModels({
-            ...p,
-            key: box().open(p.secret_ciphertext, "provider:" + p.id),
-          }),
-        };
+        return { models: await discoverModels(connection) };
+      } catch (e) {
+        fail(502, e instanceof ProviderError ? e.code : "PROVIDER_UNAVAILABLE");
+      }
+    },
+  );
+  app.post<{ Params: { id: string }; Body: { model: string } }>(
+    "/api/v1/admin/providers/:id/test-chat",
+    {
+      schema: {
+        params: idParams,
+        body: object({ model: str(200) }, ["model"]),
+      },
+    },
+    async (req) => {
+      const connection = await savedConnection(req, req.params.id);
+      const model = req.body.model.trim();
+      if (!model) fail(400, "PROVIDER_MODEL_REJECTED");
+      try {
+        await testChatReply(connection, model);
+        return { ok: true };
       } catch (e) {
         fail(502, e instanceof ProviderError ? e.code : "PROVIDER_UNAVAILABLE");
       }

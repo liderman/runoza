@@ -233,6 +233,19 @@ test("chat: owner ACL, durable runs, branching, streaming and provider controls"
             .models.length,
           3,
         );
+        const check = "/admin/providers/" + provider + "/test-chat";
+        await call(alice, check, "POST", { model: "fixture" }, 403);
+        await call(orgAdmin, check, "POST", { model: "fixture" }, 403);
+        await call(admin, check, "POST", { model: "  " }, 400);
+        assert.deepEqual(
+          await call(admin, check, "POST", { model: "fixture" }),
+          { ok: true },
+        );
+        assert.deepEqual(contexts.pop(), [
+          { role: "user", content: "Reply with OK." },
+        ]);
+        assert.equal(payloads.pop()?.max_tokens, 256);
+        calls--;
         assert.equal((await call(alice, "/models")).models.length, 3);
         const { apiKey: _omitted, ...unchanged } = body;
         await call(admin, "/admin/providers/" + provider, "PUT", {

@@ -36,8 +36,8 @@ The cells show paths relative to the base URL and request parameters. Verify the
 | Generation via Images | `/images/generations` | `/images` |
 | Editing via Images | `/images/edits` | `/images` with references |
 | PNG mask via Images | `mask` if the editor accepts it | Applied by Runóza |
-| Model catalog | `/models` | `/models` |
-| Image model metadata | `/model/info` if available | `/images/models` |
+| Model catalog | Usually `/models`, [varies by API](guide:providers/) | `/models` |
+| Image model metadata | `/model/info` on custom servers if available | `/images/models` |
 
 </div>
 
@@ -49,7 +49,7 @@ The cells show paths relative to the base URL and request parameters. Verify the
 
 1. Open **Settings → Models** and click the model name. Where available, compare input types, output types and tool support with your server's documentation.
 2. Under **Settings → Administration → Assistant**, [assign models](guide:assistant/) to the operations you need. Select the chat model in the conversation.
-3. Try the operation with sample data. For example, ask the agent to read the labels in a chart or dictate a short phrase. **Test saved connection** queries the catalog without running those operations.
+3. Try the operation with sample data. For example, ask the agent to read the labels in a chart or dictate a short phrase. **Test catalog** requests the list and **Test reply** checks text chat only.
 
 If you only have the Responses API, you need a server that supports Chat Completions for chat. If the catalog is empty, see [connection troubleshooting](guide:models/#troubleshoot-a-missing-model).
 

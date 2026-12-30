@@ -15,7 +15,7 @@ const groups = {
     "extensions",
     "schedules",
   ],
-  models: ["models", "capabilities", "assistant", "review"],
+  models: ["models", "providers", "capabilities", "assistant", "review"],
   admin: ["team", "server", "upgrades"],
 };
 export default defineConfig({

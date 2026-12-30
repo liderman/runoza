@@ -253,7 +253,7 @@ Electron uses a common web UI; the platform bridge is limited to the input and s
 
 ## Catalogue of models and reasoning - clarification 6.1
 
-`provider_models` stores metadata, separate administrative overrides, and availability. The `/models` update does not change administrator choices; new models are turned off. `provider_connections.models` remains a transactionally updated permissioned checklist. The cache is updated when a worker maintains a connection, explicitly or when a directory is opened over 24 hours.
+`provider_models` stores metadata, separate administrative overrides, and availability. The [provider catalog refresh](models.md) does not change administrator choices; new models are turned off. `provider_connections.models` remains a transactionally updated permissioned checklist. For connections with discovery, the cache is updated on save, explicit refresh or opening Models with missing or stale data (older than 24 hours).
 
 Priority: manual profile → provider metadata → exact match with the built-in directory. Unknown profile does not generate fictitious levels. Transmitted parameters are limited to known formats; arbitrary change of the body of the LLM request from the client is prohibited. `chat_runs.reasoning_config` captures an effective payload, equally used by Pi chat and Pi agent through onPayload. See [models.md](models.md).
 

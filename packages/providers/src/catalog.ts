@@ -1,3 +1,4 @@
+import { services, serviceFor } from "./services.ts";
 import snapshot from "./models-dev.snapshot.json" with { type: "json" };
 type ReferenceModel = {
   name: string;
@@ -38,9 +39,10 @@ export const catalogSnapshot = {
 export function referenceProviderId(baseUrl: string) {
   const url = endpoint(baseUrl);
   if (!url) return undefined;
-  return url === "https://api.openai.com/v1"
-    ? "openai"
-    : Object.keys(providers).find((key) => providers[key]?.api === url);
+  return (
+    serviceFor(url)?.id ??
+    Object.keys(providers).find((key) => providers[key]?.api === url)
+  );
 }
 type CatalogEntry = { providerId: string; id: string; model: ReferenceModel };
 const modelsByCanonicalId = new Map<string, CatalogEntry>();
@@ -120,38 +122,39 @@ export function withCatalogReference<Metadata extends object>(
   };
 }
 export function providerPresets() {
-  return Object.entries(providers)
-    .map(
+  const ids = new Set<string>(services.map((p) => p.id));
+  const known = services
+    .map((p) => ({
+      ...p,
+      kind:
+        p.id === "openrouter"
+          ? ("openrouter" as const)
+          : ("compatible" as const),
+      protocol: "openai-completions" as const,
+      certification: p.id === "openrouter" ? "tested" : "compatible-preset",
+    }))
+    .sort(
+      (a, b) =>
+        Number(b.id === "openrouter") - Number(a.id === "openrouter") ||
+        a.name.localeCompare(b.name),
+    );
+  const extra = Object.entries(providers)
+    .filter(
       ([id, p]) =>
-        [
-          id,
-          {
-            ...p,
-            api:
-              p.api ??
-              (id === "openai" ? "https://api.openai.com/v1" : undefined),
-          },
-        ] as const,
+        !ids.has(id) &&
+        p.compatible &&
+        p.api &&
+        !/\$|\{|%7b/i.test(p.api) &&
+        !serviceFor(p.api),
     )
-    .filter(([, p]) => p.compatible && p.api)
     .map(([id, p]) => ({
       id,
       name: p.name,
       baseUrl: p.api!,
-      kind:
-        id === "openrouter" ? ("openrouter" as const) : ("compatible" as const),
+      kind: "compatible" as const,
       protocol: "openai-completions" as const,
-      certification: id === "openrouter" ? "tested" : "compatible-preset",
+      certification: "compatible-preset",
     }))
-    .sort((a, b) => {
-      const priority = (id: string) =>
-        id === "openrouter"
-          ? 0
-          : id === "openai"
-            ? 1
-            : id === "deepseek"
-              ? 2
-              : 3;
-      return priority(a.id) - priority(b.id) || a.name.localeCompare(b.name);
-    });
+    .sort((a, b) => a.name.localeCompare(b.name));
+  return [...known, ...extra];
 }

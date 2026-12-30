@@ -5,7 +5,7 @@ import { CatalogRows } from "./CatalogRows.tsx";
 import { ModelFacts, ModelLogo, modelSummary } from "./ModelFacts.tsx";
 import { useForm, useStore } from "@tanstack/react-form";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Accordion,
   Alert,
@@ -42,6 +42,7 @@ type Catalog = {
     catalog_synced_at: string | null;
     providerBrand?: string;
     catalog_error: string | null;
+    manualCatalog?: boolean;
   }[];
 };
 const key = (m: CatalogModel) => JSON.stringify([m.providerId, m.id]);
@@ -96,11 +97,6 @@ export function ModelSettings({
   const catalogQuery = useQuery({ queryKey, queryFn });
   const catalog = catalogQuery.data ?? { models: [], providers: [] };
   const initialEnabled = useRef(new Map<string, boolean>());
-  for (const m of catalog.models)
-    if (!initialEnabled.current.has(key(m)))
-      initialEnabled.current.set(key(m), m.enabled);
-  const initiallyOn = (m: CatalogModel) =>
-    initialEnabled.current.get(key(m)) ?? false;
   const guard = useNavigationGuard();
   const dirty = Boolean(editing && !atBaseline);
   const invalidOutputLimit =
@@ -138,51 +134,77 @@ export function ModelSettings({
       setLoading(false);
       for (const p of first.providers)
         if (
-          !p.catalog_synced_at ||
-          Date.now() - new Date(p.catalog_synced_at).getTime() > 86400000
+          !p.manualCatalog &&
+          (!p.catalog_synced_at ||
+            Date.now() - new Date(p.catalog_synced_at).getTime() > 86400000)
         )
           await api.request("/admin/providers/" + p.id + "/catalog", "POST");
       await load();
     }).finally(() => setLoading(false));
   }, []);
-  const filtered = catalog.models.filter((m) =>
-    [
-      m.id,
-      m.name,
-      m.group,
-      m.group === "Other" && ru ? "Другие" : "",
-      m.reasoning ? (ru ? "Рассуждения" : "Reasoning") : "",
-      m.providerName,
-      ...imageSummary(
-        imageProfile(
-          m.kind ?? "compatible",
-          m.metadata.images,
-          m.override.images,
-        ),
-        ru,
-      ),
-      ...modelSummary(m.metadata.reference, locale),
-    ]
-      .join(" ")
-      .toLocaleLowerCase()
-      .includes(query.trim().toLocaleLowerCase()),
+  // Build once per catalog. Editing a model should not rebuild the search
+  // index or change which entries were enabled when this screen opened.
+  const index = useMemo(
+    () =>
+      catalog.models.map((m) => {
+        const id = key(m);
+        if (!initialEnabled.current.has(id))
+          initialEnabled.current.set(id, m.enabled);
+        return {
+          m,
+          id,
+          initial: initialEnabled.current.get(id)!,
+          text: [
+            m.id,
+            m.name,
+            m.group,
+            m.group === "Other" && ru ? "Другие" : "",
+            m.reasoning ? (ru ? "Рассуждения" : "Reasoning") : "",
+            m.providerName,
+            ...imageSummary(
+              imageProfile(
+                m.kind ?? "compatible",
+                m.metadata.images,
+                m.override.images,
+              ),
+              ru,
+            ),
+            ...modelSummary(m.metadata.reference, locale),
+          ]
+            .join(" ")
+            .toLocaleLowerCase(),
+        };
+      }),
+    [catalog.models, locale],
   );
-  const groups = [...new Set(filtered.map((m) => m.group))]
-    .map((name) => ({
-      name,
-      models: filtered
-        .filter((m) => m.group === name)
-        .sort(
-          (a, b) =>
-            Number(initiallyOn(b)) - Number(initiallyOn(a)) ||
-            a.name.localeCompare(b.name),
-        ),
-    }))
-    .sort(
+  const { filtered, groups } = useMemo(() => {
+    const term = query.trim().toLocaleLowerCase();
+    const filtered: CatalogModel[] = [];
+    const byGroup = new Map<string, typeof index>();
+    for (const entry of index) {
+      if (!entry.text.includes(term)) continue;
+      filtered.push(entry.m);
+      const group = byGroup.get(entry.m.group);
+      if (group) group.push(entry);
+      else byGroup.set(entry.m.group, [entry]);
+    }
+    const groups = Array.from(byGroup, ([name, items]) => {
+      items.sort(
+        (a, b) =>
+          Number(b.initial) - Number(a.initial) ||
+          a.m.name.localeCompare(b.m.name),
+      );
+      return {
+        name,
+        models: items.map((item) => item.m),
+        initial: items[0]!.initial,
+      };
+    }).sort(
       (a, b) =>
-        Number(b.models.some(initiallyOn)) -
-          Number(a.models.some(initiallyOn)) || a.name.localeCompare(b.name),
+        Number(b.initial) - Number(a.initial) || a.name.localeCompare(b.name),
     );
+    return { filtered, groups };
+  }, [index, query]);
   async function toggle(models: CatalogModel[], enabled: boolean) {
     if (models.length > 2000) {
       setError(modelHelp("bulkLimit", ru));
@@ -197,7 +219,12 @@ export function ModelSettings({
       await load();
     });
   }
-  const picked = catalog.models.filter((m) => selected.includes(key(m)));
+  const selection = useMemo(() => new Set(selected), [selected]);
+  const picked = useMemo(
+    () =>
+      index.filter((entry) => selection.has(entry.id)).map((entry) => entry.m),
+    [selection, index],
+  );
   const profile = draft.reasoning;
   const sources = {
     provider: ru ? "Данные провайдера" : "Provider metadata",
@@ -205,6 +232,148 @@ export function ModelSettings({
     manual: ru ? "Настроено вручную" : "Manual override",
     unknown: ru ? "Не определено" : "Unknown",
   };
+  // The dialog edits a private draft. Keep the underlying virtualized list
+  // mounted without redrawing its controls on every keystroke.
+  const modelList = useMemo(
+    () => (
+      <Accordion>
+        {groups.map((g) => (
+          <Accordion.Item
+            key={g.name}
+            value={g.name}
+            summary={`${g.name === "Other" && ru ? "Другие" : g.name} · ${g.models.filter((m) => m.enabled).length} / ${g.models.length}`}
+            expanded={expanded[g.name] ?? (Boolean(query) || g.initial)}
+            onUpdate={(v) => setExpanded((e) => ({ ...e, [g.name]: v }))}
+          >
+            <Flex direction="column" gap="spacing-3">
+              <Flex gap="spacing-2" wrap="wrap" alignItems="center">
+                <Button
+                  disabled={busy}
+                  onClick={() => void toggle(g.models, true)}
+                >
+                  {ru ? "Включить группу" : "Enable group"}
+                  {query ? (ru ? " (найденные)" : " (matching)") : ""}
+                </Button>
+                <Button
+                  disabled={busy}
+                  onClick={() => void toggle(g.models, false)}
+                >
+                  {ru ? "Выключить группу" : "Disable group"}
+                  {query ? (ru ? " (найденные)" : " (matching)") : ""}
+                </Button>
+                <FieldHelp
+                  label={g.name}
+                  help={modelHelp("groupActions", ru)}
+                />
+              </Flex>
+              <CatalogRows ids={g.models.map(key)} label={g.name}>
+                {(index) => {
+                  const m = g.models[index]!;
+                  return (
+                    <Flex
+                      key={key(m)}
+                      className="model-catalog-row"
+                      gap="spacing-3"
+                      alignItems="center"
+                      justifyContent="space-between"
+                    >
+                      <Checkbox
+                        disabled={busy}
+                        checked={selection.has(key(m))}
+                        controlProps={{
+                          "aria-label": (ru ? "Выбрать " : "Select ") + m.name,
+                        }}
+                        onUpdate={(v) =>
+                          setSelected((s) =>
+                            v ? [...s, key(m)] : s.filter((k) => k !== key(m)),
+                          )
+                        }
+                      />
+                      <Box flexGrow={1} minWidth="0">
+                        <Button
+                          view="flat"
+                          onClick={() => {
+                            setEditing(m);
+                            const values = {
+                              override: structuredClone(m.override),
+                              contextLimit: String(
+                                m.override.contextLength ?? "",
+                              ),
+                              outputLimit: String(
+                                m.override.maxOutputTokens ?? "",
+                              ),
+                            };
+                            setDefaults(values);
+                            form.reset(values);
+                          }}
+                        >
+                          <Flex
+                            as="span"
+                            alignItems="center"
+                            gap="spacing-2"
+                            minWidth="0"
+                          >
+                            <ModelLogo
+                              brand={m.metadata.reference?.modelBrand}
+                              fallback={m.providerBrand}
+                            />
+                            <Text as="span" ellipsis>
+                              {m.name}
+                            </Text>
+                          </Flex>
+                        </Button>
+                        <Text
+                          as="div"
+                          variant="caption-2"
+                          color="secondary"
+                          ellipsis
+                        >
+                          {[
+                            m.id,
+                            m.providerName,
+                            ...imageSummary(
+                              imageProfile(
+                                m.kind ?? "compatible",
+                                m.metadata.images,
+                                m.override.images,
+                              ),
+                              ru,
+                            ),
+                            ...modelSummary(m.metadata.reference, locale),
+                          ].join(" · ")}
+                        </Text>
+                      </Box>
+                      {m.reasoning && (
+                        <Label>{ru ? "Рассуждения" : "Reasoning"}</Label>
+                      )}
+                      <Flex alignItems="center" gap="spacing-2">
+                        <Switch
+                          checked={m.enabled}
+                          disabled={busy}
+                          controlProps={{
+                            "aria-label":
+                              (ru ? "Доступность " : "Availability ") + m.name,
+                          }}
+                          onUpdate={(v) => void toggle([m], v)}
+                        />
+                        <FieldHelp
+                          label={
+                            (ru ? "Доступность " : "Availability ") + m.name
+                          }
+                          help={modelHelp("availability", ru)}
+                        />
+                      </Flex>
+                    </Flex>
+                  );
+                }}
+              </CatalogRows>
+            </Flex>
+          </Accordion.Item>
+        ))}
+      </Accordion>
+    ),
+    [groups, expanded, selection, query, locale, busy, api, queryClient, form],
+  );
   return (
     <Flex direction="column" gap="spacing-5">
       <Flex direction="column" gap="spacing-2">
@@ -215,48 +384,62 @@ export function ModelSettings({
         </Text>
       </Flex>
       <Flex gap="spacing-2" wrap="wrap">
-        {catalog.providers.map((p) => (
-          <Flex key={p.id} alignItems="center" gap="spacing-2" wrap="wrap">
+        {catalog.providers.map((p) =>
+          p.manualCatalog ? (
             <Button
+              key={p.id}
               disabled={busy}
-              onClick={() =>
-                void action(async () => {
-                  await api.request(
-                    "/admin/providers/" + p.id + "/catalog",
-                    "POST",
-                  );
-                  await load();
-                })
-              }
+              onClick={() => {
+                setManualProvider(p.id);
+                setManualId("");
+                setManual(true);
+              }}
             >
-              <Flex as="span" alignItems="center" gap="spacing-2">
-                <ModelLogo brand={p.providerBrand} />
-                <span>
-                  {ru ? "Обновить" : "Refresh"} {p.name}
-                </span>
-              </Flex>
+              {ru ? "Добавить по ID" : "Add by ID"} · {p.name}
             </Button>
-            <Text
-              variant="caption-2"
-              color={p.catalog_error ? "danger" : "secondary"}
-            >
-              {p.catalog_error
-                ? ru
-                  ? "Не удалось обновить каталог. Прежние записи сохранены."
-                  : "Refresh failed. Existing entries are preserved."
-                : p.catalog_synced_at
-                  ? new Date(p.catalog_synced_at).toLocaleString(locale)
-                  : ru
-                    ? "Ещё не загружен"
-                    : "Not loaded"}
-              {!p.enabled
-                ? ru
-                  ? " · подключение выключено"
-                  : " · connection disabled"
-                : ""}
-            </Text>
-          </Flex>
-        ))}
+          ) : (
+            <Flex key={p.id} alignItems="center" gap="spacing-2" wrap="wrap">
+              <Button
+                disabled={busy}
+                onClick={() =>
+                  void action(async () => {
+                    await api.request(
+                      "/admin/providers/" + p.id + "/catalog",
+                      "POST",
+                    );
+                    await load();
+                  })
+                }
+              >
+                <Flex as="span" alignItems="center" gap="spacing-2">
+                  <ModelLogo brand={p.providerBrand} />
+                  <span>
+                    {ru ? "Обновить" : "Refresh"} {p.name}
+                  </span>
+                </Flex>
+              </Button>
+              <Text
+                variant="caption-2"
+                color={p.catalog_error ? "danger" : "secondary"}
+              >
+                {p.catalog_error
+                  ? ru
+                    ? "Не удалось обновить каталог. Прежние записи сохранены."
+                    : "Refresh failed. Existing entries are preserved."
+                  : p.catalog_synced_at
+                    ? new Date(p.catalog_synced_at).toLocaleString(locale)
+                    : ru
+                      ? "Ещё не загружен"
+                      : "Not loaded"}
+                {!p.enabled
+                  ? ru
+                    ? " · подключение выключено"
+                    : " · connection disabled"
+                  : ""}
+              </Text>
+            </Flex>
+          ),
+        )}
       </Flex>
       {error && <Alert theme="danger" message={error} />}
       <Flex gap="spacing-3" wrap="wrap" alignItems="center">
@@ -300,11 +483,11 @@ export function ModelSettings({
             disabled={busy || !filtered.length}
             checked={
               filtered.length > 0 &&
-              filtered.every((m) => selected.includes(key(m)))
+              filtered.every((m) => selection.has(key(m)))
             }
             indeterminate={
               selected.length > 0 &&
-              !filtered.every((m) => selected.includes(key(m)))
+              !filtered.every((m) => selection.has(key(m)))
             }
             onUpdate={(v) => setSelected(v ? filtered.map(key) : [])}
             content={`${ru ? "Выбрать найденные" : "Select matching"} (${filtered.length})`}
@@ -337,148 +520,7 @@ export function ModelSettings({
           {ru ? "Модели не найдены" : "No models found"}
         </Text>
       ) : (
-        <Accordion>
-          {groups.map((g) => (
-            <Accordion.Item
-              key={g.name}
-              value={g.name}
-              summary={`${g.name === "Other" && ru ? "Другие" : g.name} · ${g.models.filter((m) => m.enabled).length} / ${g.models.length}`}
-              expanded={
-                expanded[g.name] ??
-                (Boolean(query) || g.models.some(initiallyOn))
-              }
-              onUpdate={(v) => setExpanded((e) => ({ ...e, [g.name]: v }))}
-            >
-              <Flex direction="column" gap="spacing-3">
-                <Flex gap="spacing-2" wrap="wrap" alignItems="center">
-                  <Button
-                    disabled={busy}
-                    onClick={() => void toggle(g.models, true)}
-                  >
-                    {ru ? "Включить группу" : "Enable group"}
-                    {query ? (ru ? " (найденные)" : " (matching)") : ""}
-                  </Button>
-                  <Button
-                    disabled={busy}
-                    onClick={() => void toggle(g.models, false)}
-                  >
-                    {ru ? "Выключить группу" : "Disable group"}
-                    {query ? (ru ? " (найденные)" : " (matching)") : ""}
-                  </Button>
-                  <FieldHelp
-                    label={g.name}
-                    help={modelHelp("groupActions", ru)}
-                  />
-                </Flex>
-                <CatalogRows ids={g.models.map(key)} label={g.name}>
-                  {(index) => {
-                    const m = g.models[index]!;
-                    return (
-                      <Flex
-                        key={key(m)}
-                        className="model-catalog-row"
-                        gap="spacing-3"
-                        alignItems="center"
-                        justifyContent="space-between"
-                      >
-                        <Checkbox
-                          disabled={busy}
-                          checked={selected.includes(key(m))}
-                          controlProps={{
-                            "aria-label":
-                              (ru ? "Выбрать " : "Select ") + m.name,
-                          }}
-                          onUpdate={(v) =>
-                            setSelected((s) =>
-                              v
-                                ? [...s, key(m)]
-                                : s.filter((k) => k !== key(m)),
-                            )
-                          }
-                        />
-                        <Box flexGrow={1} minWidth="0">
-                          <Button
-                            view="flat"
-                            onClick={() => {
-                              setEditing(m);
-                              const values = {
-                                override: structuredClone(m.override),
-                                contextLimit: String(
-                                  m.override.contextLength ?? "",
-                                ),
-                                outputLimit: String(
-                                  m.override.maxOutputTokens ?? "",
-                                ),
-                              };
-                              setDefaults(values);
-                              form.reset(values);
-                            }}
-                          >
-                            <Flex
-                              as="span"
-                              alignItems="center"
-                              gap="spacing-2"
-                              minWidth="0"
-                            >
-                              <ModelLogo
-                                brand={m.metadata.reference?.modelBrand}
-                                fallback={m.providerBrand}
-                              />
-                              <Text as="span" ellipsis>
-                                {m.name}
-                              </Text>
-                            </Flex>
-                          </Button>
-                          <Text
-                            as="div"
-                            variant="caption-2"
-                            color="secondary"
-                            ellipsis
-                          >
-                            {[
-                              m.id,
-                              m.providerName,
-                              ...imageSummary(
-                                imageProfile(
-                                  m.kind ?? "compatible",
-                                  m.metadata.images,
-                                  m.override.images,
-                                ),
-                                ru,
-                              ),
-                              ...modelSummary(m.metadata.reference, locale),
-                            ].join(" · ")}
-                          </Text>
-                        </Box>
-                        {m.reasoning && (
-                          <Label>{ru ? "Рассуждения" : "Reasoning"}</Label>
-                        )}
-                        <Flex alignItems="center" gap="spacing-2">
-                          <Switch
-                            checked={m.enabled}
-                            disabled={busy}
-                            controlProps={{
-                              "aria-label":
-                                (ru ? "Доступность " : "Availability ") +
-                                m.name,
-                            }}
-                            onUpdate={(v) => void toggle([m], v)}
-                          />
-                          <FieldHelp
-                            label={
-                              (ru ? "Доступность " : "Availability ") + m.name
-                            }
-                            help={modelHelp("availability", ru)}
-                          />
-                        </Flex>
-                      </Flex>
-                    );
-                  }}
-                </CatalogRows>
-              </Flex>
-            </Accordion.Item>
-          ))}
-        </Accordion>
+        modelList
       )}
       <Dialog
         open={Boolean(editing)}

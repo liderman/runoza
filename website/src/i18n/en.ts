@@ -286,7 +286,7 @@ export default {
     },
     providers: {
       title: "API connections",
-      text: "Use a models.dev preset or enter an endpoint manually. Test the connection, rotate a key or temporarily disable the provider while keeping its model settings.",
+      text: "Choose a cloud API or enter an endpoint manually. Test the catalog and a model reply, rotate a key or temporarily disable the provider while keeping its model settings.",
     },
     "model-options": {
       title: "Per-model settings",

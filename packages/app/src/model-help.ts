@@ -91,16 +91,16 @@ const hints = {
     "Provider saved, but the catalog did not load. Check the URL and key. If the server lacks /models, use Add by ID under Models.",
   ],
   catalogTest: [
-    "Сервер ответил на запрос списка моделей. Для обновления каталога откройте «Модели». Проверьте ответ модели в чате.",
-    "The server answered the model discovery request. Open Models to refresh the catalog. Test an actual reply in chat.",
+    "Сервер ответил на запрос списка моделей. Для обновления каталога откройте «Модели». Проверьте ответ модели отдельно.",
+    "The server answered the model discovery request. Open Models to refresh the catalog. Test the model reply separately.",
   ],
   bulkLimit: [
     "За один раз можно изменить до 2000 моделей. Уточните поиск или отметьте меньше строк.",
     "You can change up to 2,000 models at a time. Narrow the search or select fewer rows.",
   ],
   preset: [
-    "Шаблон из models.dev подставит название, тип и адрес, а поле ключа очистит. Проверьте адрес перед вводом ключа. Можно заполнить всё вручную.",
-    "A models.dev preset fills the name, type and URL and clears the key field. Check the URL before entering a key. You can also enter everything manually.",
+    "Шаблон подставит название, тип и адрес, а поле ключа очистит. Проверьте адрес перед вводом ключа. Можно заполнить всё вручную.",
+    "A preset fills the name, type and URL and clears the key field. Check the URL before entering a key. You can also enter everything manually.",
   ],
   providerName: [
     "Это имя увидит команда при выборе модели. Дайте подключениям разные понятные названия, например «Локальный GPU» и «Облачный API».",

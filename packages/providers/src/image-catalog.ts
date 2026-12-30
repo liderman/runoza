@@ -128,32 +128,37 @@ export async function boundedJson(r: Response, max: number): Promise<unknown> {
 
 // LiteLLM's model info may include connection settings. Only normalized
 // capability flags leave discovery. A missing optional endpoint is harmless.
-export async function extendImageCatalog(c: Connection, models: unknown[]) {
+export async function extendImageCatalog(
+  c: Connection,
+  models: unknown[],
+  includeExtra = true,
+) {
   const router =
     c.kind === "openrouter" || new URL(c.base_url).hostname === "openrouter.ai";
   const more = new Map<string, Fields>();
-  try {
-    const response = await fetch(
-      c.base_url + (router ? "/images/models" : "/model/info"),
-      {
-        headers: providerHeaders(c),
-        redirect: "error",
-        signal: AbortSignal.timeout(6000),
-      },
-    );
-    if (response.ok) {
-      const list = object(await boundedJson(response, 6_000_000)).data;
-      if (Array.isArray(list))
-        for (const item of list.slice(0, 2000)) {
-          const row = object(item);
-          const id = router ? row.id : row.model_name;
-          if (typeof id === "string" && id.length > 0 && id.length <= 200)
-            more.set(id, router ? row : object(row.model_info));
-        }
-    } else await response.body?.cancel();
-  } catch {
-    /* Older compatible deployments may only expose /models. */
-  }
+  if (includeExtra)
+    try {
+      const response = await fetch(
+        c.base_url + (router ? "/images/models" : "/model/info"),
+        {
+          headers: providerHeaders(c),
+          redirect: "error",
+          signal: AbortSignal.timeout(6000),
+        },
+      );
+      if (response.ok) {
+        const list = object(await boundedJson(response, 6_000_000)).data;
+        if (Array.isArray(list))
+          for (const item of list.slice(0, 2000)) {
+            const row = object(item);
+            const id = router ? row.id : row.model_name;
+            if (typeof id === "string" && id.length > 0 && id.length <= 200)
+              more.set(id, router ? row : object(row.model_info));
+          }
+      } else await response.body?.cancel();
+    } catch {
+      /* Older compatible deployments may only expose /models. */
+    }
   const entries = new Map<string, Fields>();
   for (const raw of models) {
     const row = object(raw);

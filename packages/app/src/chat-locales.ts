@@ -179,7 +179,7 @@ export const chatDictionaries = {
     providers: "Model providers",
     addProvider: "Add provider",
     providerName: "Connection name",
-    endpoint: "API base URL (including /v1)",
+    endpoint: "API base URL",
     key: "API key (leave blank to keep the existing key)",
     allowed: "Allowed model IDs, one per line",
     enabled: "Enabled",
@@ -209,6 +209,13 @@ export const chatDictionaries = {
       "The connection to the model provider failed or timed out. History is preserved. Retry the request or compact the context.",
     PROVIDER_UNAVAILABLE:
       "The provider is unavailable or rejected the request. Check the connection and try again.",
+    PROVIDER_REGION: "The provider restricts access from the server’s region.",
+    PROVIDER_CREDIT: "Check your provider balance and billing settings.",
+    PROVIDER_MANUAL: "This provider uses manual model IDs.",
+    PROVIDER_MODEL_REJECTED:
+      "Check the endpoint, model ID, access and support for streaming Chat Completions.",
+    PROVIDER_NO_TEXT:
+      "No text returned within 256 tokens. Try a full chat request or another model.",
     PROVIDER_AUTH: "The provider rejected the API key.",
     PROVIDER_INVALID: "The provider returned an invalid response.",
     PROVIDER_URL_INVALID:
@@ -483,7 +490,7 @@ export const chatDictionaries = {
     providers: "Провайдеры моделей",
     addProvider: "Добавить провайдера",
     providerName: "Название подключения",
-    endpoint: "Базовый URL API (включая /v1)",
+    endpoint: "Базовый URL API",
     key: "API-ключ (оставьте пустым, чтобы сохранить прежний)",
     allowed: "Разрешённые ID моделей, по одному на строку",
     enabled: "Включён",
@@ -513,6 +520,13 @@ export const chatDictionaries = {
       "Соединение с провайдером модели прервано или истекло время ожидания. История сохранена. Повторите запрос или сожмите контекст.",
     PROVIDER_UNAVAILABLE:
       "Провайдер недоступен или отклонил запрос. Проверьте подключение и повторите попытку.",
+    PROVIDER_REGION: "Провайдер ограничивает доступ из региона сервера.",
+    PROVIDER_CREDIT: "Проверьте баланс и настройки оплаты у провайдера.",
+    PROVIDER_MANUAL: "Для этого провайдера ID модели указывается вручную.",
+    PROVIDER_MODEL_REJECTED:
+      "Проверьте адрес, ID модели, доступ к ней и поддержку потокового Chat Completions.",
+    PROVIDER_NO_TEXT:
+      "В пределах 256 токенов текст не получен. Попробуйте обычный чат или другую модель.",
     PROVIDER_AUTH: "Провайдер отклонил API-ключ.",
     PROVIDER_INVALID: "Провайдер вернул некорректный ответ.",
     PROVIDER_URL_INVALID:

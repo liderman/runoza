@@ -4,22 +4,22 @@ title: Connect a model
 
 A system administrator connects an API and selects the models available to the organization. For the first reply, enable both a connection and at least one chat model. Open **Settings** in the sidebar.
 
-<span id="model-capability-matrix">[Model capability matrix and API comparison](guide:capabilities/)</span> · [Dictation setup](guide:dictation/#organization-setup) · [Image tools](guide:images/)
+[Provider setup and endpoints](guide:providers/) · <span id="model-capability-matrix">[Model capability matrix and API comparison](guide:capabilities/)</span> · [Dictation setup](guide:dictation/#organization-setup) · [Image tools](guide:images/)
 
 ## Add a connection
 
-1. Select **Model providers → Add provider**. If available, a models.dev preset fills in the name, type and URL. You can also enter them manually. Give the connection a recognizable name of up to 120 characters, such as Local GPU. Your team sees it when selecting a model.
+1. Select **Model providers → Add provider**. Search **Provider preset** by name or URL. A preset fills in the name, type and URL. Some services [require additional fields](guide:providers/). Choose **Custom server / LiteLLM** for manual setup. Give the connection a recognizable name of up to 120 characters, such as Local GPU. Your team sees it when selecting a model.
 2. For **OpenRouter**, keep `https://openrouter.ai/api/v1`. For **OpenAI-compatible / LiteLLM**, enter the API base URL, usually ending in `/v1`. Use the final HTTP or HTTPS address without redirects, credentials, query parameters or fragments. Runóza appends the operation path, such as `/chat/completions` for chat or `/audio/transcriptions` for dictation.
 3. Verify the URL and paste the **API key** from your provider. Choose the preset and type first, since switching either clears the key field. For a compatible server that accepts requests without a key, explicitly select **This server does not require authentication**.
-4. Leave **Enabled** checked and select **Save provider**. Runóza requests the `/models` catalog. The connection is saved even if discovery fails. **Test saved connection** repeats discovery without updating the catalog.
+4. Leave **Enabled** checked and select **Save provider**. Runóza saves the connection and requests the catalog where supported. **Test catalog** repeats discovery without updating the list. **Test reply** sends a short message to the selected model. [Testing a reply may incur charges](guide:providers/#connect-and-test).
 
-**For chat**, close the dialog, choose **Manage models** and enable a model. If the provider has no catalog, [add the model by ID](#curate-the-catalog). Start a [chat](guide:chat/), choose that model and ask for a summary of a short sample paragraph.
+**For chat**, choose **Manage models** and enable a model. If the provider has no catalog, [add the model by ID](#curate-the-catalog). Start a [chat](guide:chat/), choose that model and ask for a summary of a short sample paragraph.
 
 **For dictation**, go straight to [speech recognition settings](guide:dictation/#organization-setup). A connection used only for dictation needs just the `/audio/transcriptions` operation.
 
 **For Docker Desktop.** If the API runs on your host and Runóza runs in a container, try `http://host.docker.internal:11434/v1` with your own port. Check that the API accepts connections from the container. Inside a container, `localhost` refers to that container.
 
-**To replace a key**, choose **Edit**, enter the new key and save. Leaving it blank at the same URL keeps the encrypted key. Changing the URL requires entering the key again. Saving with the no-authentication option clears the old key. The box starts unchecked each time you open the form. Leave the key blank to retain the current setup at the same address. To suspend all models on the connection, clear **Enabled** and save. Model settings are retained. Even a disabled connection can still receive catalog requests. The count on its card shows how many models are enabled, including image-only models.
+**To replace a key**, choose **Edit**, enter the new key and save. Leaving it blank at the same URL keeps the encrypted key. Changing the URL requires entering the key again. Saving with the no-authentication option clears the old key. The box starts unchecked each time you open the form. Leave the key blank to retain the current setup at the same address. To suspend all models on the connection, clear **Enabled** and save. Model settings are retained. Administrators can still test the catalog and model replies on disabled connections. The count on its card shows how many models are enabled, including image-only models.
 
 Runóza identifies model and catalog requests using `User-Agent` with the value `Runoza (+https://runoza.app)`. Direct OpenRouter requests also include `HTTP-Referer` set to `https://runoza.app` and `X-OpenRouter-Title` set to `Runoza`. OpenRouter can aggregate usage across installations on a [public app page](https://openrouter.ai/docs/app-attribution). These headers contain no installation URL, user name or conversation ID. A proxy controls which headers reach its upstream provider.
 

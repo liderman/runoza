@@ -61,11 +61,26 @@ try {
       );
       assert.ok(existsSync(target), file + " links to missing " + href);
     }
-    for (const width of path.endsWith("/capabilities/")
+    for (const width of path.endsWith("/capabilities/") ||
+    path.endsWith("/providers/")
       ? [320, 390, 820, 1440]
       : [390, 820, 1440]) {
       await page.setViewportSize({ width, height: 900 });
       await page.evaluate(() => document.fonts.ready);
+      if (path.endsWith("/providers/")) {
+        const rows = page.locator(".provider-directory tbody tr");
+        assert.ok((await rows.count()) >= 30);
+        assert.ok(
+          await rows.evaluateAll((items) =>
+            items.every((row) =>
+              [...row.cells].every(
+                (cell) => cell.scrollWidth <= cell.clientWidth + 1,
+              ),
+            ),
+          ),
+          path + " truncates provider setup at " + width,
+        );
+      }
       if (path.endsWith("/capabilities/")) {
         const columns = await page
           .locator(".model-capabilities tbody tr")
@@ -261,6 +276,7 @@ try {
     await page.locator("site-search button[data-open-modal]").click();
     for (const [term, slug] of [
       [query, "models"],
+      ["Cloudflare", "providers"],
       [lang === "ru" ? "диктовка" : "dictation", "dictation"],
       [lang === "ru" ? "матрица" : "matrix", "capabilities"],
     ]) {

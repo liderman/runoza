@@ -65,10 +65,15 @@ test("Qwen4 aliases share model facts and OpenRouter variants retain exact prici
   assert.ok(tee?.cost);
   assert.notDeepEqual(standard.cost, tee.cost);
 });
-test("compatible presets do not advertise native-only protocols", () => {
+test("connection presets use Chat Completions routes and exclude unresolved snapshot variables", () => {
   const presets = providerPresets();
   assert.ok(presets.some((p) => p.id === "openai"));
   assert.ok(presets.some((p) => p.id === "openrouter"));
-  assert.ok(!presets.some((p) => p.id === "anthropic"));
+  assert.equal(
+    presets.find((p) => p.id === "anthropic")?.baseUrl,
+    "https://api.anthropic.com/v1",
+  );
+  assert.ok(!presets.some((p) => /\$|%7b/i.test(p.baseUrl)));
+  assert.equal(new Set(presets.map((p) => p.id)).size, presets.length);
   assert.ok(presets.every((p) => new URL(p.baseUrl).protocol === "https:"));
 });
