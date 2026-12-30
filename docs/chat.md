@@ -49,9 +49,25 @@ For a comparison, `analyze_image` accepts a subject `imageId` and an ordered `re
 
 For small text, request a closer look. The optional `crop` uses original pixels
 from the top left (`x`, `y`, `width`, `height`). Runóza crops before applying
-`zoom` (1–4) and limiting the longest side to 2,048 pixels. No remote URL input
+`zoom` (1–4) and limiting the longest side to 2,048 pixels. For sideways text or displays the agent can use `rotate` after cropping
+or request `orientations: true` to show the same region at 0°, 90°, 180° and
+270° in one provider call. This requires multi-image support and may cost
+more visual tokens. The four views share the pixel budget and cannot be
+combined with a separate rotation or reference images. For small details the agent
+can instead use `focus` to name one target. The configured model locates it in
+four rotated previews. If it returns a center and rotation, a second request
+reads the full view together with a crop from the original. Each request counts towards the run budget and
+may be billed. The location and the transcription can both be wrong. No remote URL input
 is accepted. Migration `055_vision` adds the selection to assistant settings.
 Rolling it back removes the selection and leaves stored files intact.
+
+When an enlargement reaches the pixel limit, `zoomLimited` indicates that
+raising the zoom again would send identical pixels. With the loop guard
+enabled, the agent receives a reminder on repeated single-image inspections
+across a run. If it keeps asking the same question about an image or
+repeating a batch, the model can be offered other tools for one turn
+before inspecting more images. The original images and results remain
+available under the same access checks.
 
 ## Image generation and editing
 

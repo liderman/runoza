@@ -17,6 +17,14 @@ On wide screens, expand the sidebar to see search. Search covers the loaded list
 
 The **+** menu also offers [attachments and project search](guide:projects/), [skills](guide:skills/) and [MCP](guide:extensions/). Remove unwanted chips before sending. Type `/` and choose an available skill to start with saved instructions.
 
+## Dictate a message
+
+Click **Dictate** beside Send and allow microphone access. In a browser, use HTTPS or localhost. If dictation is off, ask a system administrator to [choose a model](guide:assistant/).
+
+Start speaking when the timer and audio level bars appear. Click **Done** to append the transcript to your draft. Review and send it when ready. Click the cross to cancel recording. Switching chats also stops dictation.
+
+Runóza streams audio to server memory in chunks and waits for **Done** before forwarding it to the provider. Recording stops after 10 minutes. Click **Done** within two minutes before the server discards inactive recordings.
+
 ## Clarify a task or queue a request
 
 While the agent works, send a clarification such as “Flag contracts with no end date separately.” The person who started the run can send a text-only update between steps with the same model, settings and tools. Attachments, change references, project search and model changes require a separate run. Updates cannot skip earlier requests in the queue. If the agent is waiting for an answer or approval, respond in its card.

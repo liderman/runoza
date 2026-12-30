@@ -28,6 +28,7 @@ export class WindowTools {
   acceptsWindow(tool: "computer_select" | "computer_launch", id: string) {
     return this.choices.get(id) === (tool === "computer_launch");
   }
+  private awaitingObservation = false;
   private misses = 0;
   private stalled = new Map<string, number>();
 
@@ -39,6 +40,8 @@ export class WindowTools {
     | "stale"
     | "screen"
     | "declined"
+    | "expired"
+    | "accessibility"
     | "access"
     | "restart";
   get refreshing() {
@@ -47,6 +50,9 @@ export class WindowTools {
   record(tool: string, failed: boolean, output: string) {
     if (!isComputerTool(tool) || this.stop) return;
     this.latest = undefined;
+    if (!failed && tool === "computer_request_access")
+      this.awaitingObservation = true;
+    if (!failed && observations.has(tool)) this.awaitingObservation = false;
     if (
       tool === "computer_request_access" ||
       tool === "computer_launch" ||
@@ -100,11 +106,10 @@ export class WindowTools {
       )
         this.stop = "declined";
       else if (code === "COMPUTER_SCREEN_PERMISSION") this.stop = "screen";
-      else if (
-        code === "COMPUTER_ACCESS_DENIED" ||
-        code === "COMPUTER_ACCESSIBILITY_REQUIRED"
-      )
-        this.stop = "access";
+      else if (code === "COMPUTER_SESSION_EXPIRED") this.stop = "expired";
+      else if (code === "COMPUTER_ACCESSIBILITY_REQUIRED")
+        this.stop = "accessibility";
+      else if (code === "COMPUTER_ACCESS_DENIED") this.stop = "access";
       else if (
         [
           "COMPUTER_STALE_SNAPSHOT",
@@ -130,7 +135,11 @@ export class WindowTools {
     try {
       const data = JSON.parse(output);
       if (!data.effect) return;
-      if (tool === "computer_fill" && data.effect === "valueVerified")
+      if (
+        tool === "computer_fill" &&
+        data.effect === "valueVerified" &&
+        data.fileDialog !== "path"
+      )
         this.verifiedFill = true;
       if (data.snapshot && Array.isArray(data.elements))
         this.latest = { tool, output };
@@ -175,6 +184,7 @@ export class WindowTools {
   }
   restrict(tools: Entry[]) {
     const previous = this.latest;
+    let pathEntry = false;
     let snapshot: string | undefined,
       frontmost: boolean | undefined,
       elements: Array<Record<string, unknown> & { ref: number }> = [];
@@ -184,6 +194,7 @@ export class WindowTools {
         if (typeof row.snapshot === "string") {
           snapshot = row.snapshot;
           frontmost = row.frontmost;
+          pathEntry = row.fileDialog === "path";
           if (Array.isArray(row.elements))
             elements = row.elements.filter(
               (e: { ref: number }) =>
@@ -197,6 +208,8 @@ export class WindowTools {
       const def = entry.function ?? entry;
       const name = def.name;
       if (!isComputerTool(name)) return [entry];
+      if (this.awaitingObservation && name === "computer_request_access")
+        return [];
       if (name === "computer_select" || name === "computer_launch") {
         const ids = [...this.choices.keys()].filter((id) =>
           this.acceptsWindow(name, id),
@@ -222,10 +235,21 @@ export class WindowTools {
       if (!("snapshot" in schema)) return [entry];
       if (!snapshot || (frontmost === false && name !== "computer_read"))
         return [];
+      // Go to Folder accepts a complete value via AX, then a single
+      // confirmation or dismissal. Typing into the host can miss the sheet.
+      if (
+        pathEntry &&
+        !["computer_fill", "computer_key", "computer_read"].includes(name)
+      )
+        return [];
       const matching =
         "ref" in schema
           ? elements
-              .filter((e) => validWindowElement(name, e))
+              .filter(
+                (e) =>
+                  (!pathEntry || (e.pathField && e.focused)) &&
+                  validWindowElement(name, e),
+              )
               .map((e) => e.ref)
           : undefined;
       if (
@@ -259,6 +283,9 @@ export class WindowTools {
               type: "string",
               enum: [snapshot],
             },
+            ...(pathEntry && name === "computer_key"
+              ? { key: { type: "string", enum: ["Enter", "Escape"] } }
+              : {}),
             ...(actions
               ? {
                   action: {
@@ -307,7 +334,15 @@ export class WindowTools {
         return ru
           ? "Доступ не предоставлен. Я остановился и не буду повторять запрос."
           : "Access was declined. I stopped without requesting it again.";
+      case "expired":
+        return ru
+          ? "Истекли 15 минут доступа к окну. Напишите «Продолжи», чтобы заново подключить приложение и проверить его состояние."
+          : "The 15-minute window sharing session expired. Say “Continue” to reconnect and inspect the app again.";
       case "access":
+        return ru
+          ? "Нет доступа к окну. Подключите окно в Runóza и напишите «Продолжи»."
+          : "Window access is unavailable. Share the window in Runóza and say “Continue”.";
+      case "accessibility":
         return ru
           ? "Не удаётся подключиться к окну. Проверьте универсальный доступ для Runóza и напишите «Продолжи», чтобы заново подключить приложение."
           : "Window access is unavailable. Check Accessibility for Runóza and say “Continue” to reconnect.";

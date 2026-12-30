@@ -308,3 +308,40 @@ export async function* generate(...args: Parameters<typeof generateInternal>) {
 
 export { microcompact, type SavedResult } from "./microcompaction.ts";
 export * from "./search.ts";
+
+export async function transcribeAudio(
+  connection: Connection,
+  model: string,
+  audio: Blob,
+  signal: AbortSignal,
+) {
+  const format = audio.type.split("/")[1];
+  const body = new FormData();
+  body.set("model", model);
+  body.set("response_format", "json");
+  body.set("file", audio, "dictation." + (format === "mp4" ? "m4a" : format));
+  const result = await fetch(
+    validateEndpoint(connection.base_url, connection.kind) +
+      "/audio/transcriptions",
+    {
+      method: "POST",
+      headers: providerHeaders(connection),
+      body,
+      redirect: "error",
+      signal,
+    },
+  );
+  if (!result.ok) {
+    await result.body?.cancel();
+    throw new ProviderError("TRANSCRIPTION_FAILED");
+  }
+  const value = await boundedJson(result, 1024 * 1024);
+  if (
+    !value ||
+    typeof value !== "object" ||
+    !("text" in value) ||
+    typeof value.text !== "string"
+  )
+    throw new ProviderError("TRANSCRIPTION_FAILED");
+  return value.text.trim();
+}

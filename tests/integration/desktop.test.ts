@@ -474,8 +474,9 @@ test("desktop linking, ownership, queue fencing, offline and revocation", async 
         assert.ok(
           !tools.some((t) => t.function.name === "computer_screenshot"),
         );
-        assert.ok(
+        assert.equal(
           tools.some((t) => t.function.name === "computer_request_access"),
+          step !== 1,
         );
         assert.equal(
           tools.some((t) => t.function.name === "computer_click"),

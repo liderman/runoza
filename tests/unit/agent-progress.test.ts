@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import {
   ActionCycles,
+  imageAdvisory,
   shellAdvisory,
 } from "../../packages/agent/src/loop-guard.ts";
 import type { Message } from "@earendil-works/pi-ai";
@@ -180,5 +181,142 @@ test("plan changes, explicit waits, and failed actions break a successful cycle"
   assert.match(
     h.feedback("plan_update", {}, "c", false, true)!,
     /plan has not changed/,
+  );
+});
+
+test("repeated image questions across rotated crops prompt a review without blocking new evidence", () => {
+  const view = (
+    id: string,
+    imageId = "first",
+    question = "read the gauge",
+    referenceIds: string[] = [],
+  ) =>
+    [
+      {
+        role: "assistant",
+        content: [
+          {
+            type: "toolCall",
+            id,
+            name: "analyze_image",
+            arguments: {
+              imageId,
+              question,
+              referenceIds,
+              rotate: id === "a" ? 180 : 0,
+              crop: { x: id === "b" ? 10 : 0 },
+            },
+          },
+        ],
+      },
+      {
+        role: "toolResult",
+        toolName: "analyze_image",
+        toolCallId: id,
+        isError: false,
+        content: [{ type: "text", text: id }],
+      },
+    ] as unknown as Message[];
+  const pair = [...view("a"), ...view("b")];
+  assert.equal(imageAdvisory(pair), undefined);
+  assert.match(
+    imageAdvisory([...pair, ...view("c")])!,
+    /scale and orientation/,
+  );
+  for (const other of [
+    view("c", "second"),
+    view("c", "first", "read label"),
+    view("c", "first", "read the gauge", ["second"]),
+  ]) {
+    assert.equal(imageAdvisory([...pair, ...other]), undefined);
+  }
+  const batch = (id: string) => {
+    const [a, r] = view(id);
+    const [b, other] = view("alt" + id, "second");
+    if (a.role !== "assistant" || b.role !== "assistant") throw Error();
+    return [
+      { ...a, content: [...a.content, ...b.content] },
+      r,
+      other,
+    ] as Message[];
+  };
+  assert.match(
+    imageAdvisory([...batch("a"), ...batch("b"), ...batch("c")])!,
+    /scale and orientation/,
+  );
+  const changing = ["a", "b", "c", "d", "e"].flatMap((id) =>
+    view(id, "first", "question " + id),
+  );
+  assert.match(imageAdvisory(changing)!, /Stop sweeping/);
+  assert.equal(imageAdvisory([...changing, ...view("f", "second")]), undefined);
+  assert.equal(
+    imageAdvisory([
+      ...pair,
+      ...view("c"),
+      ...view("d", "first", "check another label"),
+    ]),
+    undefined,
+  );
+  const pass = (question: string) =>
+    ["one", "two", "three"].map((id, i) => view(question + i, id, question));
+  const batchOfThree = (question: string) => {
+    const rows = pass(question);
+    return [
+      {
+        role: "assistant",
+        content: rows.flatMap(([m]) =>
+          m.role === "assistant" ? m.content : [],
+        ),
+      },
+      ...rows.map((r) => r[1]),
+    ] as Message[];
+  };
+  assert.match(
+    imageAdvisory([...batchOfThree("read"), ...batchOfThree("verify")])!,
+    /entire batch/,
+  );
+  const tool = { function: { name: "analyze_image" } };
+  const next = { function: { name: "mcp_call" } };
+  const tools = [tool, next];
+  const request = { tools };
+  const streak = [...pair, ...view("c")];
+  assert.match(imageAdvisory(streak, request)!, /paused for this turn/);
+  assert.deepEqual(request.tools, [next]);
+  assert.equal(tools.length, 2);
+  const forced = {
+    tools,
+    tool_choice: { type: "function", function: { name: "analyze_image" } },
+  };
+  imageAdvisory(streak, forced);
+  assert.deepEqual(forced.tools, tools);
+  const only = { tools: [tool] };
+  imageAdvisory(streak, only);
+  assert.deepEqual(only.tools, [tool]);
+  const resumed = { tools };
+  imageAdvisory(
+    [...streak, { role: "user", timestamp: 1, content: "Try once more" }],
+    resumed,
+  );
+  assert.deepEqual(resumed.tools, tools);
+  const repeatedBatch = { tools };
+  imageAdvisory(
+    [
+      ...batchOfThree("read"),
+      ...batchOfThree("verify"),
+      ...batchOfThree("measure"),
+    ],
+    repeatedBatch,
+  );
+  assert.deepEqual(repeatedBatch.tools, [next]);
+  const failed = view("c");
+  if (failed[1]?.role === "toolResult") failed[1].isError = true;
+  assert.equal(imageAdvisory([...pair, ...failed]), undefined);
+  assert.equal(
+    imageAdvisory([
+      ...pair,
+      { role: "user", timestamp: 1, content: "Try once more" },
+      ...view("c"),
+    ]),
+    undefined,
   );
 });

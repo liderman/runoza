@@ -43,13 +43,13 @@ struct Target {
   let process: NSRunningApplication
   let app: AXUIElement
   let window: AXUIElement
+  var panel: AXUIElement?
   var label: String { (process.localizedName ?? "App") + " — " + string(window, "AXTitle") }
   func check() throws {
     guard !process.isTerminated, !process.isHidden,
       let windows = attribute(app, "AXWindows") as? [AXUIElement],
       windows.contains(where: { CFEqual($0, window) }),
       (attribute(window, "AXMinimized") as? Bool) != true,
-      (attribute(window, "AXSheets") as? [AXUIElement] ?? []).isEmpty,
       let frame = rect(window), !frame.isEmpty
     else { throw Failure.unavailable }
   }
@@ -122,7 +122,7 @@ func describe(_ node: AXUIElement) -> Object? {
 }
 
 final class Session {
-  let target: Target
+  var target: Target
   let control: Bool
   var visual: WindowImage?
   var visualTargets: [PixelTarget] = []
@@ -149,6 +149,7 @@ final class Session {
     #endif
     event.postToPid(target.process.processIdentifier)
   }
+  var selections: [PanelSelection] = []
   var focus: AXUIElement?
   var observedTitle: String?
   var observedValue: SHA256.Digest?
@@ -159,10 +160,35 @@ final class Session {
     self.target = target
     self.control = control
   }
+  func describeObserved(_ node: AXUIElement) -> Object? {
+    guard var row = describe(node) else { return nil }
+    if let panel = target.panel {
+      if CFEqual(panel, node) { row["modal"] = true }
+      if row["role"] as? String == "AXTextField" && target.pathEntry
+        && string(node, "AXIdentifier") == "PathTextField"
+      {
+        row["pathField"] = true
+      }
+      if row["role"] as? String == "AXImage", row["selected"] != nil,
+        row["disabled"] == nil, row["title"] != nil, row["click"] == nil,
+        FileIcon(node, in: target) != nil
+      {
+        row["click"] = true
+        row["selectOnly"] = true
+      }
+      // File browser cells may all report AXFocused=true simultaneously.
+      row["focused"] = focus == node ? true : nil
+    }
+    return row
+  }
+
   func snapshot(_ query: String? = nil) throws -> Object {
     refs.removeAll()
     webButtons.removeAll()
     webEditors.removeAll()
+    selections.removeAll()
+    try target.check()
+    target.panel = try target.currentPanel()
     rememberFocus()
     var rows: [Object] = []
     var visited = 0
@@ -172,10 +198,23 @@ final class Session {
     stateRows = []
     let deadline = Date(timeIntervalSinceNow: 6)
     var remaining = 36000
+    // A file browser can contain thousands of items. Visit the dialog's
+    // controls before the files, and the places sidebar last.
+    var collections: [() -> Void] = []
+    var outlines: [() -> Void] = []
+    defer {
+      collections.removeAll()
+      outlines.removeAll()
+    }
+    let enteringPath = target.pathEntry
     func visit(
       _ node: AXUIElement, _ depth: Int, _ web: Bool = false, _ parent: Int? = nil,
       _ hint: Bool = false
     ) {
+      // Go to Folder also contains a list of unrelated recent paths.
+      if enteringPath && depth > 0 && string(node, "AXIdentifier") != "PathTextField" {
+        return
+      }
       // Skip just the deep branch. Chromium may embed an entire SVG tree
       // before a sibling button. One deep node must not abort the window.
       if depth > 40 {
@@ -191,7 +230,13 @@ final class Session {
         return
       }
       visited += 1
-      guard let row = describe(node), row["hidden"] as? Bool != true else { return }
+      guard let row = describeObserved(node), row["hidden"] as? Bool != true else { return }
+      if target.panel != nil, let role = row["role"] as? String,
+        ["AXList", "AXOutline", "AXTable"].contains(role),
+        let selection = PanelSelection(node, role: role)
+      {
+        selections.append(selection)
+      }
       let advisory = hint || row["hintOnly"] != nil
       if !advisory && stateRows.count < 500 { stateRows.append(row) }
       var container = parent
@@ -231,26 +276,51 @@ final class Session {
           }
         }
       }
-      var children: CFArray?
-      if AXUIElementCopyAttributeValues(
-        node, "AXChildren" as CFString, 0, query == nil ? 501 : 1501, &children)
-        == .success
-      {
+      func visitChildren() {
+        var children: CFArray?
+        guard
+          AXUIElementCopyAttributeValues(
+            node, "AXChildren" as CFString, 0, query == nil ? 501 : 1501, &children)
+            == .success
+        else { return }
         for child in children as? [AXUIElement] ?? [] {
           if exhausted { break }
           visit(child, depth + 1, web || row["role"] as? String == "AXWebArea", container, advisory)
         }
       }
+      if target.panel != nil && row["role"] as? String == "AXOutline" {
+        outlines.append(visitChildren)
+      } else if target.panel != nil
+        && ["AXList", "AXTable", "AXBrowser", "AXGrid"].contains(row["role"] as? String ?? "")
+      {
+        collections.append(visitChildren)
+      } else {
+        visitChildren()
+      }
     }
-    visit(target.window, 0)
-    try target.check()
-    let frontmost =
-      target.process.isActive
-      && equal(attribute(target.app, "AXFocusedWindow"), target.window)
+    visit(target.surface, 0)
+    while !exhausted && (!collections.isEmpty || !outlines.isEmpty) {
+      // Icon view's places sidebar duplicates many AX cells. Keep it
+      // searchable but omit it once the file list supplies the target.
+      if collections.isEmpty
+        && stateRows.contains(where: {
+          $0["subrole"] as? String == "AXCollectionList"
+        }) && (query == nil || rows.contains(where: { $0["selectOnly"] != nil }))
+      {
+        truncated = true
+        break
+      }
+      let next = collections.isEmpty ? outlines.removeFirst() : collections.removeFirst()
+      next()
+    }
+    try target.checkSurface()
+    for selection in selections { try selection.check() }
+    let frontmost = target.process.isActive && target.focusedSurface
     var result: Object = [
       "window": target.label, "frontmost": frontmost, "elements": rows, "truncated": truncated,
     ]
-    result["modal"] = stateRows.contains { $0["modal"] as? Bool == true }
+    result["fileDialog"] = target.panelKind
+    result["modal"] = target.panel != nil || stateRows.contains { $0["modal"] as? Bool == true }
     result["menuOpen"] = stateRows.contains { row in
       row["hintOnly"] == nil
         && (row["role"] as? String == "AXMenu"
@@ -272,6 +342,14 @@ final class Session {
     if control {
       if !frontmost {
         result["hint"] = "Use computer_focus and inspect again before input."
+      } else if target.pathEntry {
+        result["hint"] =
+          "Go to Folder. Use computer_fill on the focused pathField with the absolute Mac path. Verify valueVerified, then computer_key Enter once. Check the selection before Open."
+      } else if let dialog = target.panelKind {
+        result["hint"] =
+          dialog == "open"
+          ? "Attached Open dialog. For an absolute Mac path use computer_key Meta+Shift+g, then inspect the focused pathField. Otherwise use computer_find for an exact filename. computer_click on selectOnly selects without opening. Verify selected:true and the enabled Open button before confirming."
+          : "Attached Save dialog. Use computer_key Meta+Shift+g for a destination folder. Check the filename and destination. Cancel if unintended. Do not overwrite without authorization."
       } else if truncated {
         result["hint"] =
           "Partial controls. Use computer_find for a specific label. Only click refs with click:true. For window keys use computer_key without a ref."
@@ -318,6 +396,7 @@ final class Session {
     }
     if tool == "computer_screenshot" || tool == "computer_view" {
       refs.removeAll()
+      target.panel = try target.currentPanel()
       rememberFocus()
       let frame = try capture(target)
       visual = frame
@@ -335,10 +414,13 @@ final class Session {
       focus = nil
       observedTitle = nil
     }
+    if tool == "computer_focus" { target.panel = try target.currentPanel() }
+    try target.checkSurface()
     if control && tool == "computer_focus" {
       try target.raise()
       return ["active": true]
     }
+    for selection in selections { try selection.check() }
     if control && ["computer_pointer", "computer_drag", "computer_wheel"].contains(tool) {
       try pointer(tool, args)
       return ["dispatched": true]
@@ -356,8 +438,8 @@ final class Session {
     {
       try target.resumeAfterApproval()
     }
-    guard equal(attribute(node, "AXWindow"), target.window),
-      let row = describe(node), NSDictionary(dictionary: before).isEqual(to: row),
+    guard target.contains(node),
+      let row = describeObserved(node), NSDictionary(dictionary: before).isEqual(to: row),
       knownValue == fingerprint(node)
     else { throw Failure.stale }
     if tool == "computer_read" {
@@ -381,6 +463,12 @@ final class Session {
       else { throw Failure.unsupported }
       status = AXUIElementPerformAction(node, name as CFString)
     case "computer_click" where row["click"] != nil:
+      if row["selectOnly"] != nil {
+        guard let icon = FileIcon(node, in: target) else { throw Failure.stale }
+        try target.requireFocus()
+        try icon.select()
+        return ["dispatched": true, "method": "selectFile"]
+      }
       if row["sortable"] != nil || row["role"] as? String == "AXPopUpButton" {
         try target.resumeAfterApproval()
         try clickSortable(node, before, knownValue)
@@ -394,10 +482,19 @@ final class Session {
             "Check the new heading or content with computer_snapshot. A dispatched click does not prove a change. Do not retry on uncertain state.",
         ]
       }
+      // Presenting an AppKit file panel can synchronously start a view
+      // service. Allow the press to return without replaying it on timeout.
+      AXUIElementSetMessagingTimeout(node, 4)
       status = AXUIElementPerformAction(node, "AXPress" as CFString)
+      AXUIElementSetMessagingTimeout(node, 0.5)
+      if status == .cannotComplete { return ["delivery": "unknown", "retry": "reobserve"] }
     case "computer_fill" where row["fill"] != nil:
       guard let text = args["text"] as? String, text.utf16.count <= 4000 else {
         throw Failure.unsupported
+      }
+      if target.pathEntry {
+        guard row["pathField"] != nil, focus == node else { throw Failure.stale }
+        try confirmFocus()
       }
       // Some Chromium editors accept AXValue but silently discard it. Pick
       // the keyboard path before dispatch only for a proven empty editor.
@@ -427,9 +524,13 @@ final class Session {
         let up = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: false)
       else { throw Failure.unsupported }
       try target.resumeAfterApproval()
-      guard equal(attribute(target.app, "AXFocusedWindow"), target.window),
+      guard target.focusedSurface,
         equal(attribute(target.app, "AXFocusedUIElement"), node), knownValue == fingerprint(node)
       else { throw Failure.stale }
+      if target.pathEntry {
+        try keyboard("computer_key", ["key": key])
+        return ["dispatched": true]
+      }
       down.flags = key == "Shift+Tab" ? .maskShift : []
       up.flags = down.flags
 

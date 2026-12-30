@@ -101,13 +101,13 @@ struct WindowImage {
 
 func capture(_ target: Target) throws -> WindowImage {
   guard CGPreflightScreenCaptureAccess() else { throw Failure.screen }
-  try target.check()
-  guard let frame = rect(target.window) else { throw Failure.unavailable }
+  try target.checkSurface()
+  guard let frame = rect(target.surface) else { throw Failure.unavailable }
   let pid = target.process.processIdentifier
-  let title = string(target.window, "AXTitle")
+  let title = string(target.surface, "AXTitle")
   let result = try captureImage(pid, frame, title)
-  try target.check()
-  guard rect(target.window) == frame, string(target.window, "AXTitle") == title else {
+  try target.checkSurface()
+  guard rect(target.surface) == frame, string(target.surface, "AXTitle") == title else {
     throw Failure.stale
   }
   return result

@@ -25,6 +25,12 @@ Search long or truncated trees with `computer_find` using a substring of the lab
 - For a requested chat test, verify an empty focused editor, enter the exact prompt, recheck draft and enabled send control, submit once and read until a new assistant message completes. Never resend because a reply is slow.
 - Use `computer_scroll` only on a scrollbar with `scroll`. For an opaque canvas use `computer_view` when available. Inspect OCR centers or use `analyze_image` with the returned imageId. For `computer_pointer`, `computer_drag` and `computer_wheel` use the latest visual snapshot and its original image pixels from the top left. Never guess or use crop coordinates. Reserve `computer_screenshot` for requested chat attachments.
 
+## Mac file dialogs
+
+When `fileDialog` is `open` or `save`, the shared window has an attached panel. Work with its fresh refs. Never repeat the original Open or Save command. If the task calls for creating a new document and an unrelated Open dialog appeared after your click, dismiss it with Cancel or Escape and verify the original window before continuing.
+
+Use only the requested Mac file or folder. Search for the exact name with `computer_find`. On an icon with `selectOnly:true`, use `computer_click` to select it once. Verify `selected:true` on the exact file and an enabled Open button before clicking that button. Focusing the icon does not select it. For a known absolute Mac path use `computer_key` with `Meta+Shift+g`. Wait for `fileDialog:"path"` and a focused `pathField:true`. Use `computer_fill` on that ref with the entire absolute path, verify `valueVerified`, then use `computer_key` with Enter once. Inspect the selection and destination before confirming the panel. Server paths are not Mac paths. Never guess a file or confirm an overwrite, upload or permission prompt without authorization. Check the resulting document after the panel closes.
+
 ## Check the effect
 
 Choose a concrete success signal for each step. A dispatch acknowledgement, focus, tooltip or `effect:changed` alone cannot establish arrival or a saved change. Check destination-specific controls or values. Use `computer_wait` for known text. Even a timeout includes a fresh observation.

@@ -31,6 +31,8 @@ export interface AssistantSettings {
   title_mode: "auto" | "manual" | "off";
   title_provider_id: string | null;
   title_model: string | null;
+  dictation_provider_id: string | null;
+  dictation_model: string | null;
   vision_provider_id: string | null;
   vision_model: string | null;
   generation_provider_id: string | null;
@@ -62,13 +64,15 @@ export async function assistantSettings(db: Database, org: string) {
         : defaultLimits.depth,
   };
   const settings = (
-    await sql<AssistantSettings>`SELECT title_mode,title_provider_id,title_model,vision_provider_id,vision_model,generation_provider_id,generation_model,edit_provider_id,edit_model,max_agent_steps,max_parallel_runs, agent_limits FROM assistant_settings WHERE organization_id=${org}::uuid`.execute(
+    await sql<AssistantSettings>`SELECT title_mode,title_provider_id,title_model,dictation_provider_id,CASE WHEN dictation_provider_id IS NOT NULL THEN dictation_model END AS dictation_model,vision_provider_id,vision_model,generation_provider_id,generation_model,edit_provider_id,edit_model,max_agent_steps,max_parallel_runs, agent_limits FROM assistant_settings WHERE organization_id=${org}::uuid`.execute(
       db,
     )
   ).rows[0] ?? {
     title_mode: "auto" as const,
     title_provider_id: null,
     title_model: null,
+    dictation_provider_id: null,
+    dictation_model: null,
     vision_provider_id: null,
     vision_model: null,
     generation_model: null,

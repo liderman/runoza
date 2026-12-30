@@ -106,6 +106,10 @@ const paths = await packager({
   icon: resolve(
     `apps/desktop/assets/icon.${process.platform === "darwin" ? "icns" : process.platform === "win32" ? "ico" : "png"}`,
   ),
+  extendInfo: {
+    NSMicrophoneUsageDescription:
+      "Runóza uses the microphone to transcribe your speech into a message draft.",
+  },
   appBundleId: "app.runoza.desktop",
   appCategoryType: "public.app-category.productivity",
 });

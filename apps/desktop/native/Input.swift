@@ -22,7 +22,7 @@ extension Target {
   // Never steal focus back from a third app or a different window of the target.
   func resumeAfterApproval() throws {
     if !process.isActive, NSWorkspace.shared.frontmostApplication?.processIdentifier == getppid(),
-      equal(attribute(app, "AXFocusedWindow"), window)
+      focusedSurface
     {
       try raise()
       // Check the restored window again once Chromium has processed activation.
@@ -33,14 +33,14 @@ extension Target {
     try requireFocus()
   }
   func requireFocus() throws {
-    try check()
-    guard process.isActive, equal(attribute(app, "AXFocusedWindow"), window) else {
+    try checkSurface()
+    guard process.isActive, focusedSurface else {
       throw Failure.stale
     }
   }
 
   func raise() throws {
-    try check()
+    try checkSurface()
     if !process.isActive {
       _ = process.activate(options: [])
       _ = AXUIElementSetAttributeValue(app, "AXFrontmost" as CFString, kCFBooleanTrue)
@@ -54,7 +54,7 @@ extension Target {
     throw Failure.focusRequired
   }
   func hit(_ point: CGPoint, in frame: WindowImage) throws {
-    guard rect(window) == frame.frame, frame.frame.contains(point),
+    guard rect(surface) == frame.frame, frame.frame.contains(point),
       let list = CGWindowListCopyWindowInfo(
         [.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [Object]
     else { throw Failure.stale }
@@ -92,7 +92,7 @@ extension Session {
   func clickSortable(_ node: AXUIElement, _ before: Object, _ value: SHA256.Digest?) throws {
     try target.resumeAfterApproval()
     try requireEventAccess()
-    guard let bounds = rect(node), !bounds.isEmpty, let frame = rect(target.window),
+    guard let bounds = rect(node), !bounds.isEmpty, let frame = rect(target.surface),
       attribute(node, "AXHidden") as? Bool != true
     else { throw Failure.stale }
     let point = CGPoint(x: bounds.midX, y: bounds.midY)
@@ -111,10 +111,10 @@ extension Session {
         entry[kCGWindowOwnerPID as String] as? pid_t == target.process.processIdentifier,
         let data = entry[kCGWindowBounds as String] as? Object,
         CGRect(dictionaryRepresentation: data as CFDictionary) == frame,
-        rect(target.window) == frame, rect(node) == bounds,
+        rect(target.surface) == frame, rect(node) == bounds,
         observedTitle == string(target.window, "AXTitle"),
-        equal(attribute(node, "AXWindow"), target.window),
-        let row = describe(node), NSDictionary(dictionary: before).isEqual(to: row),
+        target.contains(node),
+        let row = describeObserved(node), NSDictionary(dictionary: before).isEqual(to: row),
         fingerprint(node) == value
       else { throw Failure.stale }
       var element: AXUIElement?
@@ -168,7 +168,7 @@ extension Session {
         else { throw Failure.stale }
       }
       guard observedTitle == string(target.window, "AXTitle"),
-        equal(attribute(node, "AXWindow"), target.window),
+        target.contains(node),
         var fresh = describe(node), value == fingerprint(node)
       else { throw Failure.stale }
       var expected = before
@@ -178,7 +178,7 @@ extension Session {
       if focused {
         guard equal(attribute(target.app, "AXFocusedUIElement"), node),
           attribute(node, "AXFocused") as? Bool == true,
-          let frame = rect(target.window), let bounds = rect(node), !bounds.isEmpty,
+          let frame = rect(target.surface), let bounds = rect(node), !bounds.isEmpty,
           frame.intersects(bounds), attribute(node, "AXHidden") as? Bool != true
         else { throw Failure.stale }
         // Keyboard delivery follows the verified focused element, independent
@@ -209,7 +209,7 @@ extension Session {
       CFGetTypeID(current) == AXUIElementGetTypeID()
     {
       let node = current as! AXUIElement
-      guard string(node, "AXSubrole") != "AXSecureTextField",
+      guard target.contains(node), string(node, "AXSubrole") != "AXSecureTextField",
         string(node, "AXRole") != "AXSecureTextField"
       else { return }
       focus = node
@@ -220,7 +220,7 @@ extension Session {
     try target.requireFocus()
     guard let focus, observedTitle == string(target.window, "AXTitle"),
       equal(attribute(target.app, "AXFocusedUIElement"), focus),
-      CFEqual(focus, target.window) || equal(attribute(focus, "AXWindow"), target.window),
+      target.contains(focus),
       string(focus, "AXSubrole") != "AXSecureTextField",
       string(focus, "AXRole") != "AXSecureTextField"
     else { throw Failure.stale }
@@ -229,6 +229,13 @@ extension Session {
     try target.resumeAfterApproval()
     try confirmFocus()
     guard let focus, observedValue == fingerprint(focus) else { throw Failure.stale }
+    let key = args["key"] as? String
+    let pathKey = target.pathEntry
+    if pathKey {
+      guard tool == "computer_key", key == "Enter" || key == "Escape",
+        string(focus, "AXIdentifier") == "PathTextField"
+      else { throw Failure.unsupported }
+    }
     try requireEventAccess()
     func press(_ code: CGKeyCode, flags: CGEventFlags = [], units: [UniChar] = []) throws {
       guard let down = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: true),
@@ -239,8 +246,15 @@ extension Session {
       if !units.isEmpty {
         down.keyboardSetUnicodeString(stringLength: units.count, unicodeString: units)
       }
-      post(down)
-      post(up)
+      if pathKey || (target.panel != nil && key == "Meta+Shift+g") {
+        let pid = try target.pathService(for: focus)
+        guard observedValue == fingerprint(focus) else { throw Failure.stale }
+        down.postToPid(pid)
+        up.postToPid(pid)
+      } else {
+        post(down)
+        post(up)
+      }
     }
     if tool == "computer_type" {
       guard let text = args["text"] as? String, !text.isEmpty, text.utf16.count <= 1000,
@@ -261,7 +275,7 @@ extension Session {
         }
       }
     } else {
-      guard let key = args["key"] as? String,
+      guard let key,
         !startsSort(focus, key),
         shortcuts.contains(key) || (key.count > 1 && keyCodes[key] != nil),
         let code = keyCodes[key == "Meta++" ? "+" : String(key.split(separator: "+").last ?? "")]

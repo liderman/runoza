@@ -125,7 +125,7 @@ export const computerControlTools = {
     },
   ),
   computer_click: tool(
-    "Activate one button marked click in the selected window. Focus the window first if needed. Verify the destination by heading or changed content, not by the sidebar label.",
+    "Activate one control marked click in the selected window. A selectOnly file icon selects the file without opening it. Focus the window first if needed. Verify the destination by heading or changed content, not by the sidebar label.",
     { snapshot, ref },
   ),
   computer_fill: tool(
@@ -166,7 +166,7 @@ export const computerControlTools = {
     { snapshot, text: text(1000, 1) },
   ),
   computer_key: tool(
-    "Press a supported keyboard shortcut in the focused shared window. Meta is Command. Never submit without explicit user intent.",
+    "Press a supported keyboard shortcut in the focused shared window. Meta is Command. In a Mac file dialog use Meta+Shift+g for an absolute path, computer_fill on the focused pathField, then Enter after verifying the value. Never submit without explicit user intent.",
     { snapshot, key: { enum: shortcuts } },
   ),
 };

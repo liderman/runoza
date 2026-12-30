@@ -37,6 +37,8 @@ Use PNG, JPEG or still WebP. Each file can be up to 10 MiB and 20 megapixels, wi
 
 For analysis, you can ask for a close-up of a region on the first image, with up to 4× zoom. Reference images stay whole. A comparison supports one main image and up to 16 distinct references, with a total limit of 32 MiB both before and after preparation. If the text is hard to read, ask about a smaller area or compare fewer files.
 
+For fine print, the agent can first ask the model to locate a target. If the model identifies its center and orientation, the agent sends both the full view and an enlarged crop of the original in a second request. To read rotated labels or instrument displays, the agent can show the same image or crop at four orientations in one request. The provider must support multiple images. This may use more tokens. Verify uncertain readings against a scale or another photo.
+
 ## 4. Restrict the edit area if needed
 
 Masks start off. Try the instructions and source images first. If the editor changes too much, enable **Images → Use masks** in the model dialog and save. This lets the agent and its children select a region. For precise boundaries, attach a PNG mask matching the dimensions of the first image and identify it by name. Transparent pixels indicate the edit area. The mask must contain at least one fully transparent pixel. Keep the output aspect ratio the same as the first image.

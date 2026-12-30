@@ -6,6 +6,7 @@ const {
   shell,
   session,
   safeStorage,
+  systemPreferences,
   Menu,
 } = require("electron");
 const path = require("node:path"),
@@ -421,6 +422,10 @@ app.whenReady().then(async () => {
     session.defaultSession,
     win.webContents,
     () => config.server,
+    () =>
+      process.platform === "darwin"
+        ? systemPreferences.askForMediaAccess("microphone")
+        : true,
   );
   ipcMain.handle("desktop:status", (e) => {
     if (

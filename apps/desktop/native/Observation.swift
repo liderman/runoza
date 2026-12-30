@@ -44,17 +44,22 @@ func signature(_ rows: [Object]) -> String {
 
 extension Session {
   func addPointerTargets(_ view: inout Object, _ frame: WindowImage) throws {
+    let capturedPanel = target.panel
     let state = try snapshot()
+    guard capturedPanel == target.panel else { throw Failure.stale }
     view["frontmost"] = state["frontmost"]
     view["modal"] = state["modal"]
+    view["fileDialog"] = state["fileDialog"]
+    view["hint"] = state["hint"]
     visualTargets = []
     let sx = CGFloat(frame.image.width) / frame.frame.width
     let sy = CGFloat(frame.image.height) / frame.frame.height
     for (i, entry) in refs.enumerated() {
       let (node, row, value) = entry
-      guard row["click"] != nil, lastRows[i]["hintOnly"] == nil, let bounds = rect(node),
+      guard row["click"] != nil, row["selectOnly"] == nil, lastRows[i]["hintOnly"] == nil,
+        let bounds = rect(node),
         !bounds.isEmpty, frame.frame.contains(bounds),
-        equal(attribute(node, "AXWindow"), target.window)
+        target.contains(node)
       else { continue }
       var region = row.filter {
         ["role", "title", "label", "sortable", "click", "expanded"].contains($0.key)
@@ -90,9 +95,9 @@ extension Session {
 
   func validatePixelTarget(_ point: CGPoint, _ args: Object) throws {
     guard let t = pixelTarget(args) else { return }
-    guard let row = describe(t.node), NSDictionary(dictionary: t.before).isEqual(to: row),
+    guard let row = describeObserved(t.node), NSDictionary(dictionary: t.before).isEqual(to: row),
       fingerprint(t.node) == t.value, rect(t.node) == t.bounds, t.bounds.contains(point),
-      equal(attribute(t.node, "AXWindow"), target.window)
+      target.contains(t.node)
     else { throw Failure.stale }
     var hit: AXUIElement?
     guard
@@ -131,9 +136,13 @@ extension Session {
     let pixel = pixelTarget(args)
     let element = refs.indices.contains(index) ? refs[index].0 : pixel?.node
     let initial = element.flatMap { describe($0) }
-    if lastFrontmost && target.process.isActive
-      && !equal(attribute(target.app, "AXFocusedWindow"), target.window)
-    {
+    if tool == "computer_focus" {
+      target.panel = try target.currentPanel()
+    } else {
+      try target.checkSurface()
+    }
+    let oldPanel = target.panel
+    if lastFrontmost && target.process.isActive && !target.focusedSurface {
       paused = true
     }
     if tool != "computer_focus" {
@@ -154,6 +163,7 @@ extension Session {
       try target.hit(point, in: image)
       try validatePixelTarget(point, args)
       guard image.matches(try capture(target), near: point) else { throw Failure.stale }
+      for selection in selections { try selection.check() }
       try clickSortable(t.node, t.before, t.value)
       receipt = ["dispatched": true, "method": "pixelAccessibilityPress"]
       visual = nil
@@ -168,6 +178,7 @@ extension Session {
       receipt["targetName"] = row["title"] ?? row["label"] ?? row["placeholder"]
     }
     var stable: String?
+    var previousPanel: AXUIElement?
     // A cross-process AX scan alone can take over one second. A single
     // sample never establishes stability, even if it took the entire budget.
     let deadline = Date(timeIntervalSinceNow: 3.2)
@@ -175,6 +186,13 @@ extension Session {
     repeat {
       RunLoop.main.run(until: Date(timeIntervalSinceNow: stable == nil ? 0.13 : 0.17))
       guard let state = try? snapshot() else {
+        // AppKit briefly detaches the old surface while presenting or
+        // closing a sheet. Retry only the read, never the input event.
+        if Date() < deadline {
+          stable = nil
+          previousPanel = nil
+          continue
+        }
         return receipt.merging([
           "effect": "unknown", "retry": "reobserve",
           "verify": "Observation unavailable after dispatch. Do not replay.",
@@ -190,13 +208,21 @@ extension Session {
           && !old.contains { $0["role"] as? String == row["role"] as? String }
       }
       var effect = next == previous ? "unchanged" : "changed"
-      if tool == "computer_focus" && lastFrontmost {
+      if receipt["delivery"] as? String == "unknown" {
+        // Only a newly attached file panel gives a safe place to continue
+        // after a timed-out press. A disappearing panel proves no outcome.
+        effect = oldPanel == nil && target.panel != nil ? "changed" : "unknown"
+      } else if oldPanel != target.panel {
+        effect = "changed"
+      } else if tool == "computer_focus" && lastFrontmost {
         effect = "focused"
       } else if tool == "computer_fill", let node = element, let text = args["text"] as? String,
-        equal(attribute(node, "AXWindow"), target.window),
+        target.contains(node),
         attribute(node, "AXValue") as? String == text
       {
         effect = "valueVerified"
+      } else if receipt["method"] as? String == "selectFile" {
+        effect = after?["selected"] as? Bool == true ? "selected" : "unchanged"
       } else if after?["selected"] as? Bool == true && initial?["selected"] as? Bool == false {
         effect = "selected"
       } else if (after?["expanded"] as? Bool == true && initial?["expanded"] as? Bool == false)
@@ -209,25 +235,36 @@ extension Session {
       {
         effect = "focused"
       }
-      let sample = next + effect
+      let sample = next + effect + (target.panelKind ?? "")
       if stable != nil
         && ((sample == stable && (effect != "unchanged" || Date() >= unchangedDeadline))
           || Date() >= deadline)
       {
-        if sample != stable || !lastFrontmost { effect = "unknown" }
+        // Recents can regroup or load thumbnails long after a sheet opens.
+        // Two observations of the same newly focused sheet establish the
+        // transition only. Closing a panel or editing it still needs the
+        // normal checks. Each following action revalidates its own control.
+        let attached = target.panel != nil && previousPanel == target.panel
+          && oldPanel != target.panel && effect == "changed"
+        if !lastFrontmost || (sample != stable && !attached) { effect = "unknown" }
         receipt["effect"] = effect
         receipt["retry"] = "reobserve"
         receipt["beforeState"] = previous
         receipt["afterState"] = next
         receipt["verify"] =
           "Check the returned controls against the goal. Movement, hover, delivery and unrelated changes do not prove success. Never replay a possibly sent edit."
-        for k in ["window", "frontmost", "focus", "truncated", "menuOpen", "modal"] {
+        for k in ["window", "frontmost", "focus", "truncated", "menuOpen", "modal", "fileDialog"] {
           receipt[k] = state[k]
         }
-        if (tool == "computer_focus" && effect == "focused")
+        if target.panel != nil || (tool == "computer_focus" && effect == "focused")
           || (effect == "valueVerified" && compactForm(state))
         {
           receipt["elements"] = lastRows
+          receipt["hint"] = state["hint"]
+          if target.pathEntry && effect == "valueVerified" {
+            receipt["hint"] =
+              "Path verified. Use computer_key Enter once to navigate. Check the resulting selection before confirming Open."
+          }
           receipt["partial"] = state["truncated"]
           return receipt
         }
@@ -261,6 +298,7 @@ extension Session {
           "Fresh changed and focused controls only. Use computer_find for missing targets."
         return receipt
       }
+      previousPanel = lastFrontmost ? target.panel : nil
       stable = sample
     } while true
   }

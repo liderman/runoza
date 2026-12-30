@@ -46,6 +46,8 @@ Computer use requires macOS 14 or newer. For a first check, open a blank documen
 4. Leave **Control** off to view open windows. Enable it for clicks, typing, scrolling, dragging and app launches. A **Launch** entry allows opening the selected app and using its first window. **Visual access** allows images of shared windows and recognized text to be sent without prompts for individual frames. Saving a screenshot as a chat attachment requires separate confirmation. Choose **Share**.
 5. Check the window name and mode on the monitor button. Routine actions follow the [conversation mode](guide:permissions/). If the agent requests another app, review its name, number of windows and reason in the local dialog. Accepting grants control of the listed windows for the rest of the session.
 
+If a shared window opens an attached **Open** or **Save** panel, the agent can see file and folder names there. With Control enabled it can work inside that panel. To help it choose the right file, provide its absolute Mac path. The agent can use Go to Folder (⌘⇧G) and verify the selected file before opening it.
+
 Sharing lasts up to 15 minutes. Click the monitor again or press **Command + Shift + period** to stop immediately. Leaving the conversation, locking the screen or putting the Mac to sleep also ends access.
 
 If you had to enable Screen Recording during a run and restart the app, return to that chat within 30 minutes. Choose **Continue** if shown and grant window access again. Runóza does not repeat the previous click automatically after a restart.

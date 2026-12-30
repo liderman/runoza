@@ -10,7 +10,7 @@ import type { Model, Usage, UserMessage } from "@earendil-works/pi-ai";
 import { ExecutionError } from "@runoza/execution";
 import { excludesShell } from "@runoza/permissions";
 import { changeGuidance } from "./prompt.ts";
-import { shellAdvisory } from "./loop-guard.ts";
+import { imageAdvisory, shellAdvisory } from "./loop-guard.ts";
 import {
   requestMeter,
   messageTokens,
@@ -594,7 +594,8 @@ export class AgentTeam {
                     withEnvironment(sourcePages(body.messages), environment),
                     { ...o.workspaceState?.(), clock: clock() },
                     o.loopGuard && !policy.final
-                      ? shellAdvisory(context.messages)
+                      ? (imageAdvisory(context.messages, body) ??
+                          shellAdvisory(context.messages))
                       : undefined,
                   ),
                   box.status() + (o.listImages?.() ?? ""),

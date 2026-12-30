@@ -2,7 +2,14 @@ import { modelHelp } from "./model-help.ts";
 import { imageFacts } from "./ImageModelSettings.tsx";
 import type { ImageProfile } from "@runoza/contracts";
 import { useEffect, useState } from "react";
-import { Alert, Button, Flex, Select, Text } from "@gravity-ui/uikit";
+import {
+  Alert,
+  Button,
+  Flex,
+  Select,
+  Text,
+  TextInput,
+} from "@gravity-ui/uikit";
 import { FieldLabel, NumericField, LoadingPanel } from "@runoza/ui";
 import { useDirtyGuard } from "./NavigationGuard.tsx";
 import type { IdentityClient } from "@runoza/api-client";
@@ -47,7 +54,10 @@ const labels: Record<keyof AgentLimits, [string, string]> = {
 };
 const fields = (limits: AgentLimits) =>
   Object.fromEntries(limitKeys.map((key) => [key, String(limits[key])]));
+type SpeechProvider = { id: string; name: string; kind: string };
 type Config = {
+  dictation_provider_id: string | null;
+  dictation_model: string | null;
   agent_limits: AgentLimits;
   title_mode: "auto" | "manual" | "off";
   title_provider_id: string | null;
@@ -81,6 +91,7 @@ export function AssistantSettings({
     [imageModels, setImageModels] = useState<
       (Model & { images: ImageProfile })[]
     >([]),
+    [speech, setSpeech] = useState<SpeechProvider[]>([]),
     [models, setModels] = useState<Model[]>([]),
     [auto, setAuto] = useState<Model | null>(null),
     [steps, setSteps] = useState(String(defaultMainSteps)),
@@ -91,12 +102,16 @@ export function AssistantSettings({
     [reload, setReload] = useState(0);
   const apply = (data: {
     settings: Config;
+    dictationProviders?: SpeechProvider[];
     models: Model[];
     imageModels?: (Model & { images: ImageProfile })[];
     selected: Model | null;
     autoSelected: Model | null;
   }) => {
+    setSpeech(data.dictationProviders ?? []);
     const clean: Config = {
+      dictation_provider_id: data.settings.dictation_provider_id ?? null,
+      dictation_model: data.settings.dictation_model ?? null,
       agent_limits: { ...defaultLimits, ...data.settings.agent_limits },
       title_mode: data.settings.title_mode,
       title_provider_id: data.settings.title_provider_id,
@@ -124,6 +139,7 @@ export function AssistantSettings({
     void api
       .request<{
         settings: Config;
+        dictationProviders?: SpeechProvider[];
         models: Model[];
         imageModels?: (Model & { images: ImageProfile })[];
         selected: Model | null;
@@ -175,6 +191,7 @@ export function AssistantSettings({
     ) : (
       <LoadingPanel label={s("Загрузка настроек", "Loading settings")} />
     );
+  const provider = speech.find((p) => p.id === draft.dictation_provider_id);
   const titleMissing =
     draft.title_mode === "manual" &&
     !models.some(
@@ -361,6 +378,69 @@ export function AssistantSettings({
         </Text>
       </Flex>
       <Flex direction="column" gap="spacing-2">
+        <Text variant="subheader-2">{s("Диктовка", "Dictation")}</Text>
+        <Select
+          aria-label={s(
+            "Провайдер распознавания речи",
+            "Speech recognition provider",
+          )}
+          disabled={busy}
+          value={[draft.dictation_provider_id ?? "off"]}
+          options={[
+            { value: "off", content: s("Отключено", "Off") },
+            ...(!provider && draft.dictation_provider_id
+              ? [
+                  {
+                    value: draft.dictation_provider_id,
+                    content: s(
+                      "Подключение недоступно",
+                      "Connection unavailable",
+                    ),
+                    disabled: true,
+                  },
+                ]
+              : []),
+            ...speech.map((p) => ({ value: p.id, content: p.name })),
+          ]}
+          onUpdate={([id]) => {
+            const next = speech.find((p) => p.id === id);
+            if (next?.id !== provider?.id || !next)
+              setDraft({
+                ...draft,
+                dictation_provider_id: next?.id ?? null,
+                dictation_model: next
+                  ? next.kind === "openrouter"
+                    ? "openai/whisper-large-v3-turbo"
+                    : "TinyASR"
+                  : null,
+              });
+          }}
+        />
+        {provider && (
+          <TextInput
+            value={draft.dictation_model ?? ""}
+            disabled={busy}
+            controlProps={{
+              "aria-label": s(
+                "Модель распознавания речи",
+                "Speech recognition model",
+              ),
+              maxLength: 512,
+            }}
+            label={s("ID модели", "Model ID")}
+            onUpdate={(dictation_model) =>
+              setDraft({ ...draft, dictation_model })
+            }
+          />
+        )}
+        <Text color="secondary">
+          {s(
+            "Выберите подключение LiteLLM, OpenRouter или другой совместимый сервер и укажите ID модели для /audio/transcriptions. По кнопке «Готово» запись передаётся этому провайдеру. Текст остаётся в черновике.",
+            "Choose LiteLLM, OpenRouter or another compatible connection and enter a model ID for /audio/transcriptions. Done sends the recording to this provider and inserts the text into your draft.",
+          )}
+        </Text>
+      </Flex>
+      <Flex direction="column" gap="spacing-2">
         <FieldLabel
           label={s("Распознавание изображений", "Image analysis")}
           help={modelHelp("vision", ru)}
@@ -520,6 +600,8 @@ export function AssistantSettings({
             limitKeys.some(badLimit) ||
             invalidParallel ||
             titleMissing ||
+            (!!draft.dictation_provider_id &&
+              (!provider || !draft.dictation_model?.trim())) ||
             visionMissing ||
             imageFields.some((f) => f.missing)
           }
@@ -529,6 +611,7 @@ export function AssistantSettings({
             void api
               .request<{
                 settings: Config;
+                dictationProviders?: SpeechProvider[];
                 models: Model[];
                 imageModels?: (Model & { images: ImageProfile })[];
                 selected: Model | null;

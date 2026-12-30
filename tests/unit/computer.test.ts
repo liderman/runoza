@@ -1551,3 +1551,170 @@ test("later reads keep the inputs to a verified calculation without stale contro
   w.record("computer_select", false, "{}");
   assert.equal(w.verifiedFill, false);
 });
+
+test("Mac sharing requires observation before another access request", () => {
+  const window = new WindowTools();
+  const defs = ["computer_request_access", "computer_snapshot"].map((name) => ({
+    name,
+  }));
+  window.record("computer_request_access", false, '{"control":true}');
+  window.record("skills_read", false, "{}");
+  assert.deepEqual(window.restrict(defs), [defs[1]]);
+  window.record("computer_snapshot", false, '{"elements":[]}');
+  assert.deepEqual(window.restrict(defs), defs);
+});
+
+test("sharing timeout, revocation and missing macOS permission have distinct advice", async (t) => {
+  t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: 1 });
+  for (const demand of [false, true]) {
+    const { broker, job, stopped } = await fixture(true, false, demand);
+    if (demand)
+      await broker.action(
+        job("computer_request_access", { app: "Viewer", purpose: "Inspect" }),
+      );
+    t.mock.timers.tick(900000);
+    assert.ok(stopped());
+    await assert.rejects(
+      broker.action(job("computer_snapshot")),
+      /COMPUTER_SESSION_EXPIRED/,
+    );
+    await assert.rejects(
+      broker.action(job("computer_snapshot", {}, randomUUID())),
+      /COMPUTER_ACCESS_DENIED/,
+    );
+  }
+  for (const code of [
+    "SESSION_EXPIRED",
+    "ACCESS_DENIED",
+    "ACCESSIBILITY_REQUIRED",
+  ]) {
+    const w = new WindowTools();
+    w.record("computer_windows", true, "COMPUTER_" + code + ". Stop");
+    assert.equal(
+      w.notice(true)?.includes("15 минут"),
+      code === "SESSION_EXPIRED",
+    );
+    assert.equal(
+      w.notice(false)?.includes("Accessibility"),
+      code === "ACCESSIBILITY_REQUIRED",
+    );
+  }
+});
+
+test("the assistant can select an icon then confirm the current panel without inheriting navigation consent", () => {
+  const tools = new WindowTools();
+  const defs = [
+    { name: "computer_click", parameters: { properties: { ref: {} } } },
+  ];
+  for (const [effect, ref] of [
+    ["changed", 19],
+    ["selected", 16],
+  ] as const) {
+    const snapshot = randomUUID();
+    const output = JSON.stringify({
+      windowScope: randomUUID(),
+      window: "Fixture",
+      frontmost: true,
+      modal: true,
+      fileDialog: "open",
+      snapshot,
+      effect,
+      elements: [
+        {
+          role: "AXImage",
+          title: "Example.txt",
+          ref: 19,
+          click: true,
+          selectOnly: true,
+          selected: effect === "selected",
+        },
+        {
+          role: "AXButton",
+          title: "Open",
+          ref: 16,
+          click: effect === "selected",
+          disabled: effect !== "selected",
+        },
+      ],
+    });
+    tools.record("computer_click", false, output);
+    assert.equal(tools.stop, undefined);
+    assert.deepEqual(tools.restrict(defs)[0]?.parameters?.properties?.ref, {
+      type: "integer",
+      enum: effect === "selected" ? [19, 16] : [19],
+    });
+    assert.ok(
+      windowObservationValid(
+        "computer_click",
+        { snapshot, ref },
+        { tool: "computer_click", output },
+      ),
+    );
+    assert.equal(
+      assessComputer(
+        "computer_click",
+        JSON.stringify({ snapshot, ref }),
+        output,
+      ),
+      undefined,
+    );
+  }
+});
+
+test("Go to Folder offers a focused path field, then a fresh Enter or Escape", () => {
+  const w = new WindowTools();
+  const defs = [
+    "computer_type",
+    "computer_key",
+    "computer_press",
+    "computer_fill",
+    "computer_action",
+    "computer_click",
+  ].map((name) => ({ name, parameters: { properties: { key: {}, ref: {} } } }));
+  for (const [tool, effect] of [
+    ["computer_key", "changed"],
+    ["computer_fill", "valueVerified"],
+  ] as const) {
+    const snapshot = randomUUID();
+    const output = JSON.stringify({
+      snapshot,
+      frontmost: true,
+      modal: true,
+      fileDialog: "path",
+      effect,
+      elements: [
+        {
+          role: "AXTextField",
+          ref: 2,
+          fill: true,
+          focused: true,
+          pathField: true,
+        },
+        { role: "AXTextField", ref: 3, fill: true, subrole: "AXSearchField" },
+        { role: "AXButton", ref: 4, click: true, title: "Open" },
+      ],
+    });
+    w.record(tool, false, output);
+    const scoped = w.restrict(defs);
+    assert.deepEqual(
+      scoped.map((t) => t.name),
+      ["computer_key", "computer_fill"],
+    );
+    assert.deepEqual(scoped[0]?.parameters?.properties?.key, {
+      type: "string",
+      enum: ["Enter", "Escape"],
+    });
+    assert.deepEqual(scoped[1]?.parameters?.properties?.ref, {
+      type: "integer",
+      enum: [2],
+    });
+    assert.deepEqual(scoped[0]?.parameters?.properties?.snapshot, {
+      type: "string",
+      enum: [snapshot],
+    });
+    assert.equal(w.verifiedFill, false);
+    assert.ok(
+      windowObservationValid("computer_key", { snapshot }, { tool, output }),
+    );
+  }
+});

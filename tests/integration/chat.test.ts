@@ -30,6 +30,17 @@ test("chat: owner ACL, durable runs, branching, streaming and provider controls"
   const contexts: unknown[] = [];
   const payloads: Record<string, unknown>[] = [];
   const fixture = Fastify();
+  const audioRequests: Buffer[] = [];
+  fixture.addContentTypeParser(
+    /^multipart\/form-data/,
+    { parseAs: "buffer" },
+    (_req, body, done) => done(null, body),
+  );
+  fixture.post("/v1/audio/transcriptions", async (req) => {
+    assert.equal(req.headers.authorization, "Bearer fixture-secret");
+    audioRequests.push(req.body as Buffer);
+    return { text: " Проверка! " };
+  });
   fixture.get("/v1/models", async () => ({
     data: [
       { id: "fixture", top_provider: { max_completion_tokens: 32768 } },
@@ -263,6 +274,82 @@ test("chat: owner ACL, durable runs, branching, streaming and provider controls"
           )
         ).rows[0]!.secret_ciphertext;
         assert.equal(secretBox(key).open(noAuth, "provider:" + local), "");
+      },
+    );
+    await t.test(
+      "dictation uses ordered chunks scoped to the current session and rechecks the selected provider",
+      async () => {
+        const begin = () =>
+          call(alice, "/dictation", "POST", { mime: "audio/webm" });
+        await call(alice, "/dictation", "POST", { mime: "audio/webm" }, 409);
+        const configure = (model: string | null, id = provider) =>
+          call(admin, "/admin/assistant-settings", "PUT", {
+            title_mode: "off",
+            max_agent_steps: 96,
+            dictation_provider_id: model ? id : null,
+            dictation_model: model,
+          });
+        const saved = await configure("TinyASR");
+        assert.equal(saved.settings.dictation_model, "TinyASR");
+        assert.ok(
+          saved.dictationProviders.some(
+            (item: { id: string }) => item.id === provider,
+          ),
+        );
+        assert.ok(
+          !JSON.stringify(saved.dictationProviders).includes("fixture-secret"),
+        );
+        const part = async (
+          id: string,
+          index: number,
+          payload: string,
+          status = 200,
+          actor = alice,
+        ) => {
+          const result = await app.inject({
+            url: "/api/v1/dictation/" + id + "/" + index,
+            method: "PUT",
+            headers: {
+              ...actor.headers,
+              "content-type": "application/octet-stream",
+            },
+            payload: Buffer.from(payload),
+          });
+          assert.equal(result.statusCode, status, result.body);
+        };
+        const { id } = await begin();
+        const path = "/dictation/" + id;
+        await part(id, 0, "private", 404, bob);
+        await part(id, 1, "end", 409);
+        await part(id, 0, "first");
+        await part(id, 0, "duplicate", 409);
+        await part(id, 1, "last");
+        await call(alice, path + "/finish", "POST", { chunks: 1 }, 409);
+        await call(bob, path + "/finish", "POST", { chunks: 2 }, 404);
+        assert.equal(audioRequests.length, 0);
+        assert.deepEqual(
+          await call(alice, path + "/finish", "POST", { chunks: 2 }),
+          { text: "Проверка!" },
+        );
+        assert.ok(audioRequests[0].includes("firstlast"));
+        assert.ok(audioRequests[0].includes("TinyASR"));
+        assert.ok(audioRequests[0].includes("dictation.webm"));
+        await call(alice, path + "/finish", "POST", { chunks: 2 }, 404);
+        const cancelled = await begin();
+        await call(alice, "/dictation/" + cancelled.id, "DELETE");
+        await part(cancelled.id, 0, "test", 404);
+        const next = await begin();
+        await part(next.id, 0, "hello");
+        await configure("Other");
+        await call(
+          alice,
+          "/dictation/" + next.id + "/finish",
+          "POST",
+          { chunks: 1 },
+          409,
+        );
+        assert.equal(audioRequests.length, 1);
+        await configure(null);
       },
     );
     await t.test(

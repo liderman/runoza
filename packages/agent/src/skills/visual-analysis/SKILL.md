@@ -13,7 +13,13 @@ Ask `analyze_image` a focused `question`. For comparisons use the candidate as i
 
 ## Read difficult text
 
-Locate the text in the whole scene. Reinspect the original with a tight `crop` such as `{"x":120,"y":80,"width":240,"height":64}` and integer `zoom` from 1 to 4. Use actual in-bounds pixel coordinates from the top left. Only image 1 is cropped. Allow a margin for the first and last characters.
+For fine detail such as an instrument display, set `focus` to a short description of the target without suggesting the expected answer. The first request locates the target in four rotations. When a center and orientation are found, the second reads a close-up from the original together with the full scene in the selected orientation. Check that the crop contains the requested subject. Do not mix focus with a manual crop, zoom, rotation or comparisons.
+
+For a known crop with unknown orientation, use `orientations: true` on one image. The vision model receives four views of the same pixels. Omit `rotate` and `referenceIds` in this mode. If a provider rejects multiple views, use a single view. Prefer concise English questions for internal checks, retaining original spelling and units. Answer the user in their language.
+
+Ask for literal characters, signs, units and decimal marks separately from interpretation. Confirm which edges or surfaces the instrument touches. Check the reading against any independent markings or another photo. Identify repeated views of one measurement before combining results. Do not average incompatible readings.
+
+If the location is known, reinspect the original with a tight `crop` such as `{"x":120,"y":80,"width":240,"height":64}` and integer `zoom` from 1 to 4. Use original in-bounds pixels from the top left. Leave a margin for the first and last characters. For a known angle, apply `rotate` (90, 180 or 270 degrees clockwise) after cropping. Only image 1 changes. Avoid sweeping arbitrary rectangles. If a targeted check still conflicts, preserve the uncertainty and proceed with the remaining work.
 
 For a license plate, label or serial number, ask for a literal transcription with line breaks, uncertain characters marked `?` and plausible alternatives. Read independently before comparing with an expected value. Check ambiguous pairs like O/0 and B/8 against the original. A regional format can flag an inconsistency but cannot recover a hidden character. If glare, blur or occlusion prevents a reliable reading, report the visible fragment and identify the view needed.
 

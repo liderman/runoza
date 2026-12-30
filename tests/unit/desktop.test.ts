@@ -406,3 +406,50 @@ test("workspace review on desktop handles new files without following links", as
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test("desktop grants only the configured main frame audio capture and rechecks navigation after the OS prompt", async () => {
+  const {
+    configureClipboard,
+  } = require("../../apps/desktop/src/clipboard-permission.cjs");
+  const url = "https://app.example";
+  const contents = { mainFrame: { url }, isDestroyed: () => false };
+  let check: Function, request: Function;
+  let prompts = 0;
+  configureClipboard(
+    {
+      setPermissionCheckHandler: (fn: Function) => (check = fn),
+      setPermissionRequestHandler: (fn: Function) => (request = fn),
+    },
+    contents,
+    () => url,
+    async () => {
+      prompts++;
+      return true;
+    },
+  );
+  const details = {
+    isMainFrame: true,
+    requestingUrl: url + "/chat",
+    mediaType: "audio",
+  };
+  assert.equal(check!(contents, "media", url, details), true);
+  assert.equal(
+    check!(contents, "media", url, { ...details, mediaType: "video" }),
+    false,
+  );
+  const ask = (mediaTypes: string[], extra = {}) =>
+    new Promise((resolve) =>
+      request(contents, "media", resolve, { ...details, mediaTypes, ...extra }),
+    );
+  assert.equal(await ask(["audio", "video"]), false);
+  assert.equal(await ask(["audio"], { isMainFrame: false }), false);
+  assert.equal(
+    await ask(["audio"], { requestingUrl: "https://other.invalid" }),
+    false,
+  );
+  assert.equal(prompts, 0);
+  assert.equal(await ask(["audio"]), true);
+  const pending = ask(["audio"]);
+  contents.mainFrame.url = "https://other.invalid";
+  assert.equal(await pending, false);
+});

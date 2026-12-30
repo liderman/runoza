@@ -1,3 +1,4 @@
+import { registerDictation } from "./dictation.ts";
 import { runExtensionsSnapshot } from "./run-extensions.ts";
 import { registerRollbackPreview } from "./rollback-preview.ts";
 import { workspaceOwner } from "@runoza/execution";
@@ -85,6 +86,21 @@ export async function registerChat(
 ) {
   const { db, config } = ctx;
   await registerModels(app, ctx);
+  registerDictation(app, ctx);
+  const dictationProviders = async (org: string) =>
+    (
+      await sql<{
+        id: string;
+        name: string;
+        kind: string;
+      }>`SELECT id,name,kind FROM provider_connections WHERE organization_id=${org}::uuid AND enabled ORDER BY name,id`.execute(
+        db,
+      )
+    ).rows;
+  const adminSettings = async (org: string) => ({
+    ...(await assistantSettings(db, org)),
+    dictationProviders: await dictationProviders(org),
+  });
   await registerRollbackPreview(app, ctx);
   await registerPermissions(app, ctx);
   registerSearch(app, ctx);
@@ -92,13 +108,15 @@ export async function registerChat(
   app.get("/api/v1/admin/assistant-settings", async (req) => {
     const u = await ctx.identity(req);
     requireSystem(u);
-    return assistantSettings(db, u.organization_id);
+    return adminSettings(u.organization_id);
   });
   app.put<{
     Body: {
       title_mode: "auto" | "manual" | "off";
       title_provider_id?: string | null;
       title_model?: string | null;
+      dictation_provider_id?: string | null;
+      dictation_model?: string | null;
       vision_provider_id?: string | null;
       vision_model?: string | null;
       generation_provider_id?: string | null;
@@ -118,6 +136,8 @@ export async function registerChat(
             title_mode: { enum: ["auto", "manual", "off"] },
             title_provider_id: { anyOf: [uuid, { type: "null" }] },
             title_model: { anyOf: [str(200), { type: "null" }] },
+            dictation_provider_id: { anyOf: [uuid, { type: "null" }] },
+            dictation_model: { anyOf: [str(512), { type: "null" }] },
             vision_provider_id: { anyOf: [uuid, { type: "null" }] },
             vision_model: { anyOf: [str(512), { type: "null" }] },
             generation_provider_id: { anyOf: [uuid, { type: "null" }] },
@@ -184,6 +204,18 @@ export async function registerChat(
         )
           fail(400, "MODEL_UNAVAILABLE");
       }
+      const updateDictation =
+        b.dictation_model !== undefined ||
+        b.dictation_provider_id !== undefined;
+      if (
+        updateDictation &&
+        !(b.dictation_model === null && b.dictation_provider_id === null) &&
+        (!b.dictation_model?.trim() ||
+          !(await dictationProviders(u.organization_id)).some(
+            (p) => p.id === b.dictation_provider_id,
+          ))
+      )
+        fail(400, "MODEL_UNAVAILABLE");
       const updateVision =
         b.vision_model !== undefined || b.vision_provider_id !== undefined;
       if (
@@ -195,18 +227,20 @@ export async function registerChat(
         )
       )
         fail(400, "MODEL_UNAVAILABLE");
-      await sql`INSERT INTO assistant_settings(organization_id,title_mode,title_provider_id,title_model,max_agent_steps,max_parallel_runs,vision_provider_id,vision_model,generation_provider_id,generation_model,edit_provider_id,edit_model,agent_limits) VALUES (${u.organization_id}::uuid,${b.title_mode},${b.title_provider_id ?? null}::uuid,${b.title_model ?? null},${b.max_agent_steps},${b.max_parallel_runs ?? 10},${b.vision_provider_id ?? null}::uuid,${b.vision_model ?? null},${b.generation_provider_id ?? null}::uuid,${b.generation_model ?? null},${b.edit_provider_id ?? null}::uuid,${b.edit_model ?? null},${JSON.stringify(b.agent_limits ?? {})}::jsonb) ON CONFLICT(organization_id) DO UPDATE SET agent_limits=assistant_settings.agent_limits || EXCLUDED.agent_limits,
+      await sql`INSERT INTO assistant_settings(organization_id,title_mode,title_provider_id,title_model,max_agent_steps,max_parallel_runs,dictation_provider_id,dictation_model,vision_provider_id,vision_model,generation_provider_id,generation_model,edit_provider_id,edit_model,agent_limits) VALUES (${u.organization_id}::uuid,${b.title_mode},${b.title_provider_id ?? null}::uuid,${b.title_model ?? null},${b.max_agent_steps},${b.max_parallel_runs ?? 10},${b.dictation_provider_id ?? null}::uuid,${b.dictation_model?.trim() ?? null},${b.vision_provider_id ?? null}::uuid,${b.vision_model ?? null},${b.generation_provider_id ?? null}::uuid,${b.generation_model ?? null},${b.edit_provider_id ?? null}::uuid,${b.edit_model ?? null},${JSON.stringify(b.agent_limits ?? {})}::jsonb) ON CONFLICT(organization_id) DO UPDATE SET agent_limits=assistant_settings.agent_limits || EXCLUDED.agent_limits,
 generation_provider_id=CASE WHEN ${generation} THEN EXCLUDED.generation_provider_id ELSE assistant_settings.generation_provider_id END,
 generation_model=CASE WHEN ${generation} THEN EXCLUDED.generation_model ELSE assistant_settings.generation_model END,
 edit_provider_id=CASE WHEN ${edit} THEN EXCLUDED.edit_provider_id ELSE assistant_settings.edit_provider_id END,
 edit_model=CASE WHEN ${edit} THEN EXCLUDED.edit_model ELSE assistant_settings.edit_model END,
+        dictation_provider_id=CASE WHEN ${updateDictation} THEN EXCLUDED.dictation_provider_id ELSE assistant_settings.dictation_provider_id END,
+        dictation_model=CASE WHEN ${updateDictation} THEN EXCLUDED.dictation_model ELSE assistant_settings.dictation_model END,
         vision_provider_id=CASE WHEN ${updateVision} THEN EXCLUDED.vision_provider_id ELSE assistant_settings.vision_provider_id END,
         vision_model=CASE WHEN ${updateVision} THEN EXCLUDED.vision_model ELSE assistant_settings.vision_model END,
         title_mode=EXCLUDED.title_mode,title_provider_id=EXCLUDED.title_provider_id,title_model=EXCLUDED.title_model,max_agent_steps=EXCLUDED.max_agent_steps,max_parallel_runs=EXCLUDED.max_parallel_runs`.execute(
         db,
       );
       await audit(db, u, "assistant.settings.updated", u.organization_id);
-      return assistantSettings(db, u.organization_id);
+      return adminSettings(u.organization_id);
     },
   );
   app.post<{ Params: { id: string } }>(

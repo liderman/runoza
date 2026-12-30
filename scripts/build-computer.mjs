@@ -5,6 +5,8 @@ if (process.platform === "darwin") {
   const mode = process.argv[2] ?? "build";
   const fixtures = new Map([
     ["--test", "Fixture"],
+    ["--panel", "Panel"],
+    ["--panel-live", "PanelLive"],
     ["--capture", "Capture"],
     ["--live", "Live"],
     ["--navigation", "Navigation"],
@@ -14,9 +16,13 @@ if (process.platform === "darwin") {
   const dir = "work/computer/src-" + (test ?? "release");
   const main = dir + "/main.swift";
   const source = "apps/desktop/native/Computer.swift";
-  const support = ["Windows", "Visual", "Input", "Observation"].map(
-    (name) => "apps/desktop/native/" + name + ".swift",
-  );
+  const support = [
+    "Windows",
+    "Visual",
+    "Input",
+    "Observation",
+    "FilePanels",
+  ].map((name) => "apps/desktop/native/" + name + ".swift");
   const dest = test
     ? "work/computer/" +
       (test === "Fixture" ? "fixture" : "check-" + test.toLowerCase())

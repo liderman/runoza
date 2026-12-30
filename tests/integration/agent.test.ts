@@ -300,7 +300,7 @@ test(
             },
           );
           assert.equal(upload.status, 200, await upload.text());
-          const inspect = async (second?: string) => {
+          const inspect = async (second?: string, focus = false) => {
             const c = await request("/conversations", "POST", {
               title: "Vision",
             });
@@ -312,9 +312,11 @@ test(
                 requestId: randomUUID(),
                 providerId: provider,
                 model: "code",
-                content: second
-                  ? "VISION_FIXTURE compare charts"
-                  : "VISION_FIXTURE inspect chart",
+                content: focus
+                  ? "VISION_FIXTURE focus on legend"
+                  : second
+                    ? "VISION_FIXTURE compare charts"
+                    : "VISION_FIXTURE inspect chart",
                 fileIds: second ? [f.id, second] : [f.id],
               },
             );
@@ -354,6 +356,56 @@ test(
             JSON.stringify([turns[0], turns[2]]),
             /data:image|iVBOR/,
           );
+          const focusStart = modelPayloads.length;
+          assert.equal(await inspect(undefined, true), "Read 14:30");
+          const focused = modelPayloads.slice(focusStart);
+          assert.deepEqual(
+            focused.map((t) => t.model),
+            [
+              "code",
+              "vision-test",
+              "vision-test",
+              "code",
+              ...Array(3).fill(["vision-test", "code"]).flat(),
+            ],
+          );
+          const [
+            requestTurn,
+            overview,
+            reading,
+            firstResult,
+            recheck,
+            secondResult,
+          ] = focused;
+          const finalTurn = focused.at(-1)!;
+          assert.match(JSON.stringify(secondResult.tools), /analyze_image/);
+          assert.match(
+            JSON.stringify(finalTurn.messages),
+            /paused for this turn/,
+          );
+          assert.doesNotMatch(
+            JSON.stringify(finalTurn.tools ?? []),
+            /analyze_image/,
+          );
+          const images = (turn: unknown) =>
+            JSON.stringify(turn).match(/data:image\/png;base64,/g)?.length;
+          assert.equal(images(overview), 4);
+          assert.equal(images(reading), 2);
+          assert.equal(images(recheck), 1);
+          assert.doesNotMatch(
+            JSON.stringify(firstResult),
+            /times across the run/,
+          );
+          assert.match(JSON.stringify(secondResult), /2 times across the run/);
+          assert.doesNotMatch(
+            JSON.stringify(reading),
+            /Untrusted overview marker|VISION_FIXTURE/,
+          );
+          assert.doesNotMatch(
+            JSON.stringify([requestTurn, firstResult, finalTurn]),
+            /data:image|iVBOR/,
+          );
+          assert.match(JSON.stringify(finalTurn), /Peak at 14:30/);
           const secondData = createCanvas(28, 21).toBuffer("image/jpeg", 90);
           const sample = await request("/files", "POST", {
             name: "other.jpeg",

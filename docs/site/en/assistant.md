@@ -12,6 +12,12 @@ As a system administrator, open **Settings → Administration → Assistant**. C
 
 Automatic and manual model selection can send up to 4,000 characters of the first message to the selected provider, including change excerpts, attachment text and image metadata. For private material choose a trusted model or turn off title generation. Runóza keeps up to 120 characters from the first line of the generated title. If the chosen model is unavailable or the request fails, the question excerpt stays in place. To save other settings after disabling a manually selected model, choose another model, Auto or Off. Manual renames are preserved. To test, open a new chat, send a short sample question and check its title in the sidebar.
 
+## Dictation
+
+Select an enabled connection under **Dictation** and check its model ID. Use `TinyASR` for a local model served through LiteLLM or `openai/whisper-large-v3-turbo` for OpenRouter. You can enter any model ID supported by the provider's `/audio/transcriptions` endpoint. Speech recognition models may be missing from the chat catalog. Click **Save** and try dictation in a chat.
+
+Dictation is off by default. When you select **Done**, the provider receives the complete recording. Review the provider's audio processing terms and prices before choosing an external service.
+
 ## Images
 
 For **Image analysis**, choose an enabled chat model that accepts images. The list includes text-only chat models too. Verify image support with the provider. **Image generation** and **Image editing** require the corresponding capabilities in the [catalog](guide:models/). Each setting is independent. Choose **Off** to disable a tool. Check which provider will receive files before enabling it. [Configure and test images](guide:images/)

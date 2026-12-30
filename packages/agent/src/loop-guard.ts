@@ -103,6 +103,85 @@ function repeatedObservation(messages: readonly Message[], end: number) {
   );
 }
 
+// A single batch is not a loop. Count at most one visit to each source per
+// turn. Give renamed questions more latitude than exact repetitions.
+export function imageAdvisory(
+  messages: readonly Message[],
+  payload?: Record<string, unknown>,
+) {
+  const counts = new Map<string, number>();
+  const questions = new Map<string, number>();
+  let end = messages.length;
+  const start = Math.max(0, end - 48);
+  while (end > start) {
+    const latest = end === messages.length;
+    const results = new Map<string, string>();
+    while (end > start) {
+      const result = messages[end - 1];
+      if (result?.role !== "toolResult" || result.isError) break;
+      results.set(result.toolCallId, result.toolName);
+      end--;
+    }
+    const request = messages[--end];
+    if (!results.size || request?.role !== "assistant") break;
+    const calls = request.content.filter((part) => part.type === "toolCall");
+    if (
+      calls.length !== results.size ||
+      calls.some((call) => results.get(call.id) !== call.name)
+    )
+      break;
+    const visited = new Set<string>();
+    const asked = new Set<string>();
+    for (const call of calls) {
+      if (call.name !== "analyze_image") continue;
+      const { imageId, question, referenceIds, focus } = call.arguments;
+      if (typeof imageId !== "string" || typeof question !== "string") continue;
+      const source = JSON.stringify([imageId, referenceIds ?? []]);
+      const exact = JSON.stringify([source, question.trim(), focus]);
+      if (!latest && !counts.has(source)) continue;
+      if (!visited.has(source))
+        counts.set(source, (counts.get(source) ?? 0) + 1);
+      if (!asked.has(exact) && (latest || questions.has(exact)))
+        questions.set(exact, (questions.get(exact) ?? 0) + 1);
+      visited.add(source);
+      asked.add(exact);
+    }
+    // A user turn, failure, or a full turn without analysis breaks the streak.
+    if (!calls.some((c) => c.name === "analyze_image")) break;
+  }
+  const totals = [...counts.values()];
+  const repeated = totals.some((n) => n >= 5);
+  const sameQuestion = [...questions.values()].some((total) => total >= 3);
+  const sameBatch = totals.length >= 3 && totals.every((n) => n >= 3);
+  if (repeated || sameQuestion || sameBatch) {
+    const advice = repeated
+      ? "Repeated inspection of the same source. Stop sweeping arbitrary crops. Consolidate supported observations now, identify unresolved details and continue independent work. Do not select a disputed reading by guesswork."
+      : "Several views of the same source have been inspected. Reconcile the evidence now. Check units, scale and orientation. If inconclusive, mark it uncertain and move on to other sources or the next task. Avoid blind crop searches.";
+    // Modify only this provider request. A new task, any intervening
+    // non-vision turn or failed tool restores the full catalog. Never remove
+    // a required tool or leave an empty catalog.
+    if (
+      payload &&
+      (!payload.tool_choice || payload.tool_choice === "auto") &&
+      Array.isArray(payload.tools)
+    ) {
+      const remaining = payload.tools.filter(
+        (t) => (t?.function?.name ?? t?.name) !== "analyze_image",
+      );
+      if (remaining.length && remaining.length < payload.tools.length) {
+        payload.tools = remaining;
+        return (
+          advice +
+          " Image analysis is paused for this turn. Do not delegate a repeat. Use the existing observations or report what could not be verified."
+        );
+      }
+    }
+    return advice;
+  }
+  if (totals.filter((n) => n >= 2).length >= 3)
+    return "Multiple sources have already had a second inspection. Reconcile their results before more calls. Do not repeat the entire batch. Check only a specific disputed detail that changes the outcome. Keep assumptions explicit and proceed with the remaining work.";
+}
+
 export function shellAdvisory(messages: readonly Message[]) {
   // A stall may start at any point in a long sequence. Advise on its
   // leading edge and once more after three further low-novelty turns.

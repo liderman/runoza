@@ -1,3 +1,4 @@
+import { useDictation } from "./Dictation.tsx";
 import { approvalClient } from "./approval-session.ts";
 import { RunPlanProgress } from "./RunPlan.tsx";
 import type { RunPlan } from "@runoza/contracts";
@@ -353,6 +354,18 @@ export function ChatWorkspace({
   const readOnly =
     snapshot?.conversation.accessRole === "viewer" ||
     (!id && projects.find((p) => p.id === projectId)?.role === "viewer");
+  const dictation = useDictation(
+    api,
+    locale,
+    draftKey,
+    readOnly || busy || !selected,
+    (text) => {
+      setPrompt((old) => old + (old && !/\s$/.test(old) ? " " : "") + text);
+      requestAnimationFrame(() =>
+        promptControl.current?.focus({ preventScroll: true }),
+      );
+    },
+  );
   const [panelOpen, setPanelOpen] = useConversationDraft(
     draftKey + ":panel",
     false,
@@ -1846,6 +1859,17 @@ export function ChatWorkspace({
                     }
                   />
                 )}
+                {prompt.length > 32000 && (
+                  <Alert
+                    theme="warning"
+                    message={
+                      locale === "ru"
+                        ? "Сократите сообщение до 32 000 символов перед отправкой."
+                        : "Shorten your message to 32,000 characters before sending."
+                    }
+                  />
+                )}
+                {dictation.error}
                 <TextArea
                   controlRef={promptControl}
                   value={prompt}
@@ -1861,6 +1885,15 @@ export function ChatWorkspace({
                     maxLength: 32000,
                   }}
                   onKeyDown={(e) => {
+                    if (
+                      (dictation.active || prompt.length > 32000) &&
+                      e.key === "Enter" &&
+                      !e.shiftKey &&
+                      !e.nativeEvent.isComposing
+                    ) {
+                      e.preventDefault();
+                      return;
+                    }
                     if (commands.onKeyDown(e)) return;
                     if (
                       e.key === "Enter" &&
@@ -1872,149 +1905,159 @@ export function ChatWorkspace({
                     }
                   }}
                 />
-                <div className="agent-composer-toolbar">
-                  <ComposerAddMenu
-                    locale={locale}
-                    onSearchProject={
-                      scopeProject &&
-                      capabilities.flags.projectSearch !== false &&
-                      !searchProject
-                        ? () => {
-                            setCollection("");
-                            setSearchProject(true);
-                          }
-                        : undefined
-                    }
-                    attachmentCount={fileIds.length}
-                    disabled={readOnly || busy}
-                    onChoose={(item) => {
-                      if (item === "attachments") {
-                        setAttachmentError("");
-                        setShowFiles(true);
-                      } else setExtensionKind(item);
-                    }}
-                  />
-                  {(executionEnabled ||
-                    codeEnabled ||
-                    capabilities.flags.mcp === true) && (
-                    <>
-                      <ComposerModeMenu
-                        locale={locale}
-                        approval={
-                          active?.approval_mode ?? effectiveApprovalMode
-                        }
-                        arbiterEnabled={
-                          permissionOptions.data?.arbiterEnabled === true
-                        }
-                        planAvailable={executionEnabled}
-                        planning={executionEnabled && planning}
-                        canSetApproval={
-                          !active && (!id || snapshot?.conversation.id === id)
-                        }
-                        disabled={
-                          busy ||
-                          readOnly ||
-                          (!executionEnabled &&
-                            (Boolean(active) ||
-                              Boolean(id && snapshot?.conversation.id !== id)))
-                        }
-                        onPlanToggle={() => setPlanning(!planning)}
-                        onApproval={(value) => {
-                          if (
-                            value === effectiveApprovalMode &&
-                            value === approvalMode
-                          )
-                            setPlanning(false);
-                          else if (value === "full") setConfirmFullAccess(true);
-                          else chooseApproval(value);
-                        }}
-                      />
-                      <FieldHelp
-                        label={locale === "ru" ? "Режим агента" : "Agent mode"}
-                        help={
-                          locale === "ru"
-                            ? "«Спрашивать» оставляет решение за вами. Арбитр проверяет действия за вас, а полный доступ снимает обычные запросы согласия в беседе. В режиме плана агент изучает задачу без записи файлов и запуска команд."
-                            : "Ask me leaves approvals to you. A reviewer can decide for you, while Full access skips routine prompts in this chat. Plan mode explores the task without writing files or running commands."
-                        }
-                      />
-                    </>
-                  )}
-                  <div className="agent-composer-actions">
-                    <ComposerModelPicker
+                {dictation.bar ?? (
+                  <div className="agent-composer-toolbar">
+                    <ComposerAddMenu
                       locale={locale}
-                      models={models}
-                      selectedModel={selectedModel}
-                      reasoning={reasoning}
-                      disabled={busy || readOnly}
-                      onModel={({ providerId, id: model }) => {
-                        setSelected(JSON.stringify([providerId, model]));
-                        setReasoning("default");
-                        persistChoice({
-                          providerId,
-                          model,
-                          reasoning: "default",
-                        });
-                      }}
-                      onReasoning={(value) => {
-                        setReasoning(value);
-                        persistChoice({ reasoning: value });
+                      onSearchProject={
+                        scopeProject &&
+                        capabilities.flags.projectSearch !== false &&
+                        !searchProject
+                          ? () => {
+                              setCollection("");
+                              setSearchProject(true);
+                            }
+                          : undefined
+                      }
+                      attachmentCount={fileIds.length}
+                      disabled={readOnly || busy}
+                      onChoose={(item) => {
+                        if (item === "attachments") {
+                          setAttachmentError("");
+                          setShowFiles(true);
+                        } else setExtensionKind(item);
                       }}
                     />
-                    {active && (
-                      <Tooltip content={t("stop")}>
-                        <Button
-                          className="agent-composer-submit"
-                          view={prompt.trim() ? "flat-secondary" : "action"}
-                          size="m"
-                          aria-label={t("stop")}
-                          disabled={readOnly || busy}
-                          onClick={() =>
-                            void action(async () => {
-                              await api.request(
-                                "/runs/" + active.id + "/cancel",
-                                "POST",
-                              );
-                              if (id) await load(id);
-                            })
+                    {(executionEnabled ||
+                      codeEnabled ||
+                      capabilities.flags.mcp === true) && (
+                      <>
+                        <ComposerModeMenu
+                          locale={locale}
+                          approval={
+                            active?.approval_mode ?? effectiveApprovalMode
                           }
-                        >
-                          <Icon data={CircleStop} />
-                        </Button>
-                      </Tooltip>
+                          arbiterEnabled={
+                            permissionOptions.data?.arbiterEnabled === true
+                          }
+                          planAvailable={executionEnabled}
+                          planning={executionEnabled && planning}
+                          canSetApproval={
+                            !active && (!id || snapshot?.conversation.id === id)
+                          }
+                          disabled={
+                            busy ||
+                            readOnly ||
+                            (!executionEnabled &&
+                              (Boolean(active) ||
+                                Boolean(
+                                  id && snapshot?.conversation.id !== id,
+                                )))
+                          }
+                          onPlanToggle={() => setPlanning(!planning)}
+                          onApproval={(value) => {
+                            if (
+                              value === effectiveApprovalMode &&
+                              value === approvalMode
+                            )
+                              setPlanning(false);
+                            else if (value === "full")
+                              setConfirmFullAccess(true);
+                            else chooseApproval(value);
+                          }}
+                        />
+                        <FieldHelp
+                          label={
+                            locale === "ru" ? "Режим агента" : "Agent mode"
+                          }
+                          help={
+                            locale === "ru"
+                              ? "«Спрашивать» оставляет решение за вами. Арбитр проверяет действия за вас, а полный доступ снимает обычные запросы согласия в беседе. В режиме плана агент изучает задачу без записи файлов и запуска команд."
+                              : "Ask me leaves approvals to you. A reviewer can decide for you, while Full access skips routine prompts in this chat. Plan mode explores the task without writing files or running commands."
+                          }
+                        />
+                      </>
                     )}
-                    {(!active || Boolean(prompt.trim())) && (
-                      <Tooltip
-                        content={
-                          active && !isCompactionPrompt
-                            ? followupLabel
-                            : t("send")
-                        }
-                      >
-                        <Button
-                          className="agent-composer-submit"
-                          view="action"
-                          size="m"
-                          aria-label={
+                    <div className="agent-composer-actions">
+                      <ComposerModelPicker
+                        locale={locale}
+                        models={models}
+                        selectedModel={selectedModel}
+                        reasoning={reasoning}
+                        disabled={busy || readOnly}
+                        onModel={({ providerId, id: model }) => {
+                          setSelected(JSON.stringify([providerId, model]));
+                          setReasoning("default");
+                          persistChoice({
+                            providerId,
+                            model,
+                            reasoning: "default",
+                          });
+                        }}
+                        onReasoning={(value) => {
+                          setReasoning(value);
+                          persistChoice({ reasoning: value });
+                        }}
+                      />
+                      {active && (
+                        <Tooltip content={t("stop")}>
+                          <Button
+                            className="agent-composer-submit"
+                            view={prompt.trim() ? "flat-secondary" : "action"}
+                            size="m"
+                            aria-label={t("stop")}
+                            disabled={readOnly || busy}
+                            onClick={() =>
+                              void action(async () => {
+                                await api.request(
+                                  "/runs/" + active.id + "/cancel",
+                                  "POST",
+                                );
+                                if (id) await load(id);
+                              })
+                            }
+                          >
+                            <Icon data={CircleStop} />
+                          </Button>
+                        </Tooltip>
+                      )}
+                      {dictation.button}
+                      {(!active || Boolean(prompt.trim())) && (
+                        <Tooltip
+                          content={
                             active && !isCompactionPrompt
                               ? followupLabel
                               : t("send")
                           }
-                          disabled={
-                            readOnly ||
-                            busy ||
-                            Boolean(queueSubmission.pending) ||
-                            !modelAvailable ||
-                            approvalUnavailable ||
-                            !prompt.trim()
-                          }
-                          onClick={() => void send(prompt)}
                         >
-                          <Icon data={ArrowUp} />
-                        </Button>
-                      </Tooltip>
-                    )}
+                          <Button
+                            className="agent-composer-submit"
+                            view="action"
+                            size="m"
+                            aria-label={
+                              active && !isCompactionPrompt
+                                ? followupLabel
+                                : t("send")
+                            }
+                            disabled={
+                              readOnly ||
+                              busy ||
+                              dictation.active ||
+                              prompt.length > 32000 ||
+                              Boolean(queueSubmission.pending) ||
+                              !modelAvailable ||
+                              approvalUnavailable ||
+                              !prompt.trim()
+                            }
+                            onClick={() => void send(prompt)}
+                          >
+                            <Icon data={ArrowUp} />
+                          </Button>
+                        </Tooltip>
+                      )}
+                    </div>
                   </div>
-                </div>
+                )}
               </Flex>
             </Card>
             <Flex

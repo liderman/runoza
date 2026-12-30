@@ -63,8 +63,11 @@ function nativeDriver(
                   : ["computer_view", "computer_screenshot"].includes(
                         payload.tool,
                       )
-                    ? 22000
-                    : 12000,
+                    ? // Capture + OCR + AX scan can use 4 + 13 + 6 seconds.
+                      30000
+                    : // A verified action takes at least two AX samples, each
+                      // with a six-second budget. Stay within the device job.
+                      24000,
           ),
         };
         if (payload) child.stdin.write(JSON.stringify(payload) + "\n");
@@ -84,6 +87,15 @@ function createComputer(
   settings,
 ) {
   let active;
+  let expiredGrant;
+  function startTimer(session) {
+    session.expires = Date.now() + 900000;
+    session.timer = setTimeout(() => {
+      if (session !== active) return;
+      expiredGrant = { grant: session.grant, id: session.id };
+      close();
+    }, 900000);
+  }
   // A prepared route can only present a local consent dialog. There is no
   // native session, access to window data or control until the user accepts.
   let prepared;
@@ -182,8 +194,7 @@ function createComputer(
       session.visual = result.visual === true;
       session.count = result.count ?? 1;
       session.label = result.label;
-      session.expires = Date.now() + 900000;
-      session.timer = setTimeout(close, 900000);
+      startTimer(session);
       return state(id);
     } finally {
       if (active === session && !session.grant) close();
@@ -266,8 +277,7 @@ function createComputer(
         throw Error("COMPUTER_ACCESS_DENIED");
       if (initial) {
         prepared = undefined;
-        session.expires = Date.now() + 900000;
-        session.timer = setTimeout(close, 900000);
+        startTimer(session);
       }
       session.control = true;
       session.visual = result.visual === true;
@@ -287,6 +297,15 @@ function createComputer(
   async function action(job) {
     const { computerGrant, tool, args, nonInteractive } = job.payload;
     const request = tool === "computer_request_access";
+    if (
+      computerGrant &&
+      ((expiredGrant?.grant === computerGrant &&
+        expiredGrant.id === job.conversation_id) ||
+        (active?.grant === computerGrant &&
+          active.id === job.conversation_id &&
+          Date.now() >= active.expires))
+    )
+      throw Error("COMPUTER_SESSION_EXPIRED");
     const session = active ?? (request ? prepared : null);
     if (
       !session?.grant ||

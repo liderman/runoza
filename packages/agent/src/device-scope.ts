@@ -73,7 +73,7 @@ export async function deviceInstructions(
   if (!access) return "";
   const mode =
     access.canRequest && !access.control
-      ? "No app is shared yet. Work only with the app named in the user's task."
+      ? "The first tool result granting control means the app is shared. Immediately inspect it with computer_snapshot. Work only with apps named in the user's task."
       : access.control
         ? "Control enabled. Use only currently available operations."
         : "VIEW ONLY. No clicks, typing, launches or changes. Never attempt a workaround.";

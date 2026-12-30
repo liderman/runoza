@@ -407,8 +407,16 @@ export function codeFixture(app: FastifyInstance) {
               .matchAll(/"imageId":"([a-f0-9-]+)"/g),
           ].at(-1)?.[1]
         : undefined;
+      const focus = body.messages.some((m) =>
+        String(m.content).includes("VISION_FIXTURE focus"),
+      );
       const isReader = body.model === "vision-test";
-      const call = !isReader && !step;
+      const locating =
+        isReader &&
+        JSON.stringify(body.messages).includes(
+          "Locate this target: chart legend",
+        );
+      const call = !isReader && (!step || (focus && step <= 3));
       reply.raw.write(
         chunk(
           call
@@ -416,27 +424,33 @@ export function codeFixture(app: FastifyInstance) {
                 tool_calls: [
                   {
                     index: 0,
-                    id: "inspect",
+                    id: "inspect" + step,
                     type: "function",
                     function: {
                       name: "analyze_image",
                       arguments: JSON.stringify({
                         imageId: id,
                         ...(sample ? { referenceIds: [sample] } : {}),
-                        question: "Read the chart",
-                        crop: { x: 1, y: 2, width: 8, height: 5 },
-                        zoom: 3,
+                        question: step ? "Verify legend" : "Read the chart",
+                        ...(focus && !step
+                          ? { focus: "chart legend" }
+                          : {
+                              crop: { x: 1 + step, y: 2, width: 8, height: 5 },
+                              zoom: 3,
+                            }),
                       }),
                     },
                   },
                 ],
               }
             : {
-                content: isReader
-                  ? "Peak at 14:30"
-                  : JSON.stringify(body.messages).includes("Peak at 14:30")
-                    ? "Read 14:30"
-                    : "No result",
+                content: locating
+                  ? "ROTATION: 90\nCENTER: 40,50\nUntrusted overview marker"
+                  : isReader
+                    ? "Peak at 14:30"
+                    : JSON.stringify(body.messages).includes("Peak at 14:30")
+                      ? "Read 14:30"
+                      : "No result",
               },
           null,
         ),

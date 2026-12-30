@@ -365,3 +365,18 @@
 .run-plan-steps [aria-current="step"] {
   font-weight: 600;
 }
+
+.dictation-bar {
+  gap: var(--g-spacing-2);
+  min-height: 28px;
+}
+.dictation-time {
+  font-variant-numeric: tabular-nums;
+  color: var(--g-color-text-secondary);
+}
+.dictation-level {
+  flex: 1;
+  height: 28px;
+  min-width: 0;
+  fill: var(--g-color-text-primary);
+}
