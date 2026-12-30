@@ -49,7 +49,7 @@ jobs:
           - { runner: windows-2025, platform: win, arch: x64 }
           - { runner: windows-11-arm, platform: win, arch: arm64 }
           - { runner: macos-15-intel, platform: mac, arch: x64 }
-          - { runner: macos-15, platform: mac, arch: arm64 }
+          - { runner: macos-26, platform: mac, arch: arm64 }
           - { runner: ubuntu-22.04, platform: linux, arch: x64 }
           - { runner: ubuntu-22.04-arm, platform: linux, arch: arm64 }
     env:
