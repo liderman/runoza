@@ -1,3 +1,4 @@
+import { codingFoundation as ruFixture } from "./ru-locales.ts";
 import {
   requestsBareAnswer,
   initialWorkspaceTool,
@@ -34,22 +35,11 @@ import {
 import type { AgentTool } from "@earendil-works/pi-agent-core";
 
 test("browser implementation requests do not force a live browser operation", () => {
-  assert.equal(
-    requestsLiveBrowser("Доработай встроенный браузер и проверь тесты"),
-    false,
-  );
-  assert.equal(
-    requestsLiveBrowser(
-      "Открой сайт во встроенном браузере и проверь страницу",
-    ),
-    true,
-  );
-  assert.equal(repositoryTask("Проверь код в репозитории"), true);
-  assert.equal(repositoryTask("Не читай исходники"), false);
-  assert.equal(
-    repositoryTask("В репозитории прочитай только README.md"),
-    false,
-  );
+  assert.equal(requestsLiveBrowser(ruFixture.browserCode), false);
+  assert.equal(requestsLiveBrowser(ruFixture.browserAction), true);
+  assert.equal(repositoryTask(ruFixture.inspectRepo), true);
+  assert.equal(repositoryTask(ruFixture.skipSources), false);
+  assert.equal(repositoryTask(ruFixture.readRepo), false);
 });
 test("workspace instructions prefer AGENTS, respect a missing file and refuse symlinks", async () => {
   for (const [names, expected] of [
@@ -157,8 +147,8 @@ test("prompt is deterministic, capability scoped and preserves permission/recove
 });
 test("exact edit preserves BOM, CRLF and unicode and rejects stale/ambiguous intent", () => {
   assert.equal(
-    editContent("\ufeffone\r\n😀two\r\n", "😀two", "три"),
-    "\ufeffone\r\nтри\r\n",
+    editContent("\ufeffone\r\n😀two\r\n", "😀two", ruFixture.third),
+    ruFixture.modified,
   );
   assert.throws(() => editContent("aaa", "aa", "b"), /FILE_EDIT_AMBIGUOUS/);
   assert.throws(() => editContent("hello", "missing", "x"), /FILE_EDIT_MATCH/);
@@ -459,15 +449,15 @@ test("Git blob and worktree variants keep the same inspection history", () => {
 });
 test("bare response requests are distinct from restrictions on actions", () => {
   for (const text of [
-    "Если его нет, верни только номер порта.",
-    "Назови только дату.",
+    ruFixture.fallback,
+    ruFixture.dateOnly,
     "Read config.json and return only the number.",
     "Reply with just the code.",
   ])
     assert.equal(requestsBareAnswer(text), true, text);
   for (const text of [
-    "Исправь только функцию sum.",
-    "Только прочитай README.md.",
+    ruFixture.editFunction,
+    ruFixture.readOnly,
     "Read only the first file.",
     "Check the output for errors.",
   ])
@@ -475,12 +465,12 @@ test("bare response requests are distinct from restrictions on actions", () => {
 });
 
 test("workspace search counts text files and preserves long literal matches", async () => {
-  const query = "ю".repeat(610);
+  const query = ruFixture.letter.repeat(610);
   const files = new Map([
     ["a.txt", "prefix " + query],
     ["b.txt", "unrelated"],
     ["c.js", query],
-    ["nested/д.txt", query],
+    [ruFixture.fileName, query],
   ]);
   const executor = {
     async listFiles(dir: string) {
@@ -516,7 +506,7 @@ test("workspace search counts text files and preserves long literal matches", as
   assert.equal(r.truncated, false);
   assert.deepEqual(
     r.matches.map((m) => m.path),
-    ["a.txt", "nested/д.txt"],
+    ["a.txt", ruFixture.fileName],
   );
   assert.ok(r.matches.every((m) => m.text.includes(query)));
   assert.equal((await search("nested/?.txt")).scannedFiles, 1);
@@ -525,24 +515,24 @@ test("workspace search counts text files and preserves long literal matches", as
 
 test("initial workspace tools apply only to direct file or search requests", () => {
   for (const task of [
-    "Найди во всех *.txt файлах строку Подпись через workspace_search. Ничего не меняй.",
+    ruFixture.searchFiles,
     "Find the term using `workspace_search`.",
     "Use workspace_search to locate the references.",
   ])
     assert.equal(initialWorkspaceTool(task), "workspace_search", task);
   for (const task of [
-    "Прочитай notes.md, назови только дату.",
+    ruFixture.readNotes,
     "Read the file `example.config.json`.",
-    "Прочитайте файл Данные.csv",
+    ruFixture.readData,
   ])
     assert.equal(initialWorkspaceTool(task), "read_file", task);
   for (const task of [
-    "Прочитай инструкцию и выполни её.",
+    ruFixture.readInstructions,
     "Read https://example.test/data.json",
     "Read file.txt with bash.",
-    "Прочитай data.txt через терминал.",
-    "Расскажи о workspace_search",
-    "Найди строки, не используй workspace_search.",
+    ruFixture.readViaTool,
+    ruFixture.explainSearch,
+    ruFixture.skipSearch,
     "Find a way to avoid using workspace_search.",
     "First edit README.md, then use workspace_search.",
     "Find mentions of workspace_search in the docs.",
@@ -552,13 +542,13 @@ test("initial workspace tools apply only to direct file or search requests", () 
 
 test("only explicit skill reads take priority in live browser requests", () => {
   for (const task of [
-    "Сначала прочитай комплектный навык builtin:runoza-browser.",
+    ruFixture.readFirst,
     "Use the same tab and read builtin:runoza-browser before checking.",
     "Load the bundled browser skill `builtin:runoza-browser`.",
   ])
     assert.equal(requestsBrowserSkill(task), true, task);
   for (const task of [
-    "Не загрузи builtin:runoza-browser.",
+    ruFixture.skipSkill,
     "Do not read builtin:runoza-browser.",
     "Find mentions of builtin:runoza-browser on the current page.",
   ])

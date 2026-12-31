@@ -184,8 +184,7 @@ export function ConversationQueuePanel({
   submission: ReturnType<typeof useQueueSubmission>;
   selection?: Partial<QueuedInputContent>;
 }) {
-  const ru = locale === "ru",
-    text = chatText(locale),
+  const text = chatText(locale),
     q = queue.state;
   const [editing, setEditing] = useState<{
       item: ConversationQueuedInput;
@@ -229,7 +228,7 @@ export function ConversationQueuePanel({
       setBusy(false);
     }
   }
-  const title = `${ru ? "Следующие запросы" : translate(locale, "Next requests")}: ${pending.length}${q?.paused ? (ru ? " · пауза" : translate(locale, " · paused")) : ""}`;
+  const title = `${translate(locale, "Next requests")}: ${pending.length}${q?.paused ? translate(locale, " · paused") : ""}`;
   return (
     <>
       <Button
@@ -239,11 +238,8 @@ export function ConversationQueuePanel({
         onClick={() => setOpen(true)}
         aria-label={title}
       >
-        {ru
-          ? "Неотправленные сообщения"
-          : translate(locale, "Pending messages")}{" "}
-        {pending.length}
-        {q?.paused ? (ru ? " · пауза" : translate(locale, " · paused")) : ""}
+        {translate(locale, "Pending messages")} {pending.length}
+        {q?.paused ? translate(locale, " · paused") : ""}
         {submission.error ||
         submission.pending?.uncertain ||
         queue.query.isError
@@ -273,37 +269,31 @@ export function ConversationQueuePanel({
                 disabled={readOnly}
                 onClick={() => void submission.reconcile()}
               >
-                {ru ? "Проверить приём" : translate(locale, "Check receipt")}
+                {translate(locale, "Check receipt")}
               </Button>
               <Button
                 disabled={readOnly}
                 onClick={() => void submission.reconcile(true)}
               >
-                {ru
-                  ? "Повторить ту же отправку"
-                  : translate(locale, "Retry same submission")}
+                {translate(locale, "Retry same submission")}
               </Button>
             </Flex>
           )}
 
           <Flex direction="column" gap="spacing-2" paddingBlock="spacing-2">
             <Text variant="caption-2" color="secondary">
-              {ru
-                ? "Уточнения передаются агенту между шагами. Сообщения с другими настройками запускаются после завершения текущей работы."
-                : translate(
-                    locale,
-                    "Updates reach the agent between steps. Messages with different settings start after the current run.",
-                  )}
+              {translate(
+                locale,
+                "Updates reach the agent between steps. Messages with different settings start after the current run.",
+              )}
             </Text>
             {queue.query.isError && (
               <Flex gap="spacing-2">
                 <Text color="warning">
-                  {ru
-                    ? "Не удалось обновить очередь"
-                    : translate(locale, "Could not refresh the queue")}
+                  {translate(locale, "Could not refresh the queue")}
                 </Text>
                 <Button onClick={() => void queue.query.refetch()}>
-                  {ru ? "Обновить" : translate(locale, "Refresh")}
+                  {translate(locale, "Refresh")}
                 </Button>
               </Flex>
             )}
@@ -332,26 +322,20 @@ export function ConversationQueuePanel({
                 }
               >
                 {q.paused
-                  ? ru
-                    ? "Возобновить очередь"
-                    : translate(locale, "Resume queue")
-                  : ru
-                    ? "Приостановить очередь"
-                    : translate(locale, "Pause queue")}
+                  ? translate(locale, "Resume queue")
+                  : translate(locale, "Pause queue")}
               </Button>
             )}
             {!queue.items.length &&
               !queue.query.isLoading &&
               !queue.query.isError && (
                 <Text color="secondary">
-                  {ru ? "Очередь пуста" : translate(locale, "Queue is empty")}
+                  {translate(locale, "Queue is empty")}
                 </Text>
               )}
             <ol
               className="run-plan-steps"
-              aria-label={
-                ru ? "Очередь запросов" : translate(locale, "Request queue")
-              }
+              aria-label={translate(locale, "Request queue")}
             >
               {queue.items.map((item) => (
                 <li key={item.id} value={item.ordinal}>
@@ -364,44 +348,24 @@ export function ConversationQueuePanel({
                     >
                       {item.input.model} ·{" "}
                       {item.snapshot.desktopWorkspaceId
-                        ? ru
-                          ? "Локальная рабочая папка"
-                          : translate(locale, "Local workspace")
-                        : ru
-                          ? "Сервер"
-                          : translate(locale, "Server")}{" "}
+                        ? translate(locale, "Local workspace")
+                        : translate(locale, "Server")}{" "}
                       ·{" "}
                       {
                         {
-                          queued: ru
-                            ? "Принят в очередь"
-                            : translate(locale, "Accepted in queue"),
-                          needs_attention: ru
-                            ? "Требует внимания"
-                            : translate(locale, "Needs attention"),
+                          queued: translate(locale, "Accepted in queue"),
+                          needs_attention: translate(locale, "Needs attention"),
                           claimed: item.run_id
-                            ? ru
-                              ? "Запуск создан"
-                              : translate(locale, "Run created")
-                            : ru
-                              ? "Добавлено в текущую беседу"
-                              : translate(locale, "Added to the current chat"),
-                          cancelled: ru
-                            ? "Удалён из очереди"
-                            : translate(locale, "Removed from queue"),
+                            ? translate(locale, "Run created")
+                            : translate(locale, "Added to the current chat"),
+                          cancelled: translate(locale, "Removed from queue"),
                         }[item.status]
                       }
                     </Text>
                     {item.error_code && (
                       <Text color="warning">{text(item.error_code)}</Text>
                     )}
-                    <Disclosure
-                      summary={
-                        ru
-                          ? "Настройки запроса"
-                          : translate(locale, "Request settings")
-                      }
-                    >
+                    <Disclosure summary={translate(locale, "Request settings")}>
                       <Flex
                         direction="column"
                         gap="spacing-1"
@@ -409,73 +373,49 @@ export function ConversationQueuePanel({
                       >
                         <Text variant="caption-2">
                           {item.snapshot.mode === "code"
-                            ? ru
-                              ? "Код"
-                              : translate(locale, "Code")
-                            : ru
-                              ? "Чат"
-                              : translate(locale, "Chat")}{" "}
+                            ? translate(locale, "Code")
+                            : translate(locale, "Chat")}{" "}
                           ·{" "}
                           {item.snapshot.intent === "plan"
-                            ? ru
-                              ? "Планирование"
-                              : translate(locale, "Planning")
-                            : ru
-                              ? "Выполнение"
-                              : translate(locale, "Execution")}
+                            ? translate(locale, "Planning")
+                            : translate(locale, "Execution")}
                         </Text>
                         <Text variant="caption-2">
-                          {ru
-                            ? "Подтверждение действий: "
-                            : translate(locale, "Action approval: ")}
+                          {translate(locale, "Action approval: ")}
                           {
                             {
-                              ask: ru ? "Спрашивать" : translate(locale, "Ask"),
-                              arbiter: ru
-                                ? "Подтверждать за меня"
-                                : translate(locale, "Approve for me"),
-                              full: ru
-                                ? "Полный доступ"
-                                : translate(locale, "Full access"),
+                              ask: translate(locale, "Ask"),
+                              arbiter: translate(locale, "Approve for me"),
+                              full: translate(locale, "Full access"),
                             }[item.snapshot.approvalMode]
                           }
                         </Text>
                         <Text variant="caption-2">
-                          {ru
-                            ? "Рассуждения: "
-                            : translate(locale, "Reasoning: ")}
+                          {translate(locale, "Reasoning: ")}
                           {!item.input.reasoning ||
                           item.input.reasoning === "default"
-                            ? ru
-                              ? "По умолчанию"
-                              : translate(locale, "Default")
+                            ? translate(locale, "Default")
                             : item.input.reasoning}
                         </Text>
                         <Text variant="caption-2" className="agent-wrap">
-                          {ru ? "Скиллы: " : translate(locale, "Skills: ")}
+                          {translate(locale, "Skills: ")}
                           {item.snapshot.skills
                             .map((s) => `${s.name} · v${s.version}`)
                             .join(", ") || "—"}
                         </Text>
                         <Text variant="caption-2">
-                          {ru
-                            ? "Подключения MCP: "
-                            : translate(locale, "MCP connections: ")}
+                          {translate(locale, "MCP connections: ")}
                           {item.snapshot.mcpConnectionIds.length} ·{" "}
-                          {ru
-                            ? "Вложения: "
-                            : translate(locale, "Attachments: ")}
+                          {translate(locale, "Attachments: ")}
                           {item.input.fileIds?.length ?? 0} ·{" "}
-                          {ru
-                            ? "Ссылки на изменения: "
-                            : translate(locale, "Change references: ")}
+                          {translate(locale, "Change references: ")}
                           {item.input.revisionReferences?.length ?? 0}
                         </Text>
                       </Flex>
                     </Disclosure>
                     {item.run_id && (
                       <Button size="s" onClick={() => jumpToRun(item.run_id!)}>
-                        {ru ? "К запуску" : translate(locale, "Go to run")}
+                        {translate(locale, "Go to run")}
                       </Button>
                     )}
                     {["queued", "needs_attention"].includes(item.status) && (
@@ -487,7 +427,7 @@ export function ConversationQueuePanel({
                             setEditing({ item, content: item.input.content })
                           }
                         >
-                          {ru ? "Редактировать" : translate(locale, "Edit")}
+                          {translate(locale, "Edit")}
                         </Button>
                         <Button
                           size="s"
@@ -498,28 +438,18 @@ export function ConversationQueuePanel({
                             })
                           }
                         >
-                          {ru
-                            ? "Удалить из очереди"
-                            : translate(locale, "Remove from queue")}
+                          {translate(locale, "Remove from queue")}
                         </Button>
                       </Flex>
                     )}
                     {editing?.item.id === item.id && (
                       <Flex direction="column" gap="spacing-2">
                         <FieldLabel
-                          label={
-                            ru
-                              ? "Текст следующего запроса"
-                              : translate(locale, "Next request text")
-                          }
-                          help={
-                            ru
-                              ? "«Сохранить и перепроверить» проверит исходные настройки заново. Вариант с настройками композера заменит в том числе модель, режим, скиллы и MCP. Вложения и ссылки на изменения останутся у запроса."
-                              : translate(
-                                  locale,
-                                  "Save and revalidate checks the original settings again. Saving with composer settings replaces the model, mode, skills and MCP connections, among other choices. Attachments and change references stay with the request.",
-                                )
-                          }
+                          label={translate(locale, "Next request text")}
+                          help={translate(
+                            locale,
+                            "Save and revalidate checks the original settings again. Saving with composer settings replaces the model, mode, skills and MCP connections, among other choices. Attachments and change references stay with the request.",
+                          )}
                         />
                         <TextArea
                           value={editing.content}
@@ -530,9 +460,10 @@ export function ConversationQueuePanel({
                           maxRows={6}
                           disabled={busy}
                           controlProps={{
-                            "aria-label": ru
-                              ? "Текст следующего запроса"
-                              : translate(locale, "Next request text"),
+                            "aria-label": translate(
+                              locale,
+                              "Next request text",
+                            ),
                             maxLength: 32000,
                           }}
                         />
@@ -549,9 +480,7 @@ export function ConversationQueuePanel({
                               })
                             }
                           >
-                            {ru
-                              ? "Сохранить и перепроверить"
-                              : translate(locale, "Save and revalidate")}
+                            {translate(locale, "Save and revalidate")}
                           </Button>
                           {selection && (
                             <Button
@@ -567,19 +496,14 @@ export function ConversationQueuePanel({
                                 })
                               }
                             >
-                              {ru
-                                ? "Сохранить с настройками композера"
-                                : translate(
-                                    locale,
-                                    "Save with composer settings",
-                                  )}
+                              {translate(locale, "Save with composer settings")}
                             </Button>
                           )}
                           <Button
                             disabled={busy}
                             onClick={() => setEditing(null)}
                           >
-                            {ru ? "Отмена" : translate(locale, "Cancel")}
+                            {translate(locale, "Cancel")}
                           </Button>
                         </Flex>
                       </Flex>
@@ -593,7 +517,7 @@ export function ConversationQueuePanel({
                 loading={queue.query.isFetchingNextPage}
                 onClick={() => void queue.query.fetchNextPage()}
               >
-                {ru ? "Ещё записи" : translate(locale, "More entries")}
+                {translate(locale, "More entries")}
               </Button>
             )}
           </Flex>

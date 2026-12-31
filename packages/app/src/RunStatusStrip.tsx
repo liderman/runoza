@@ -22,17 +22,13 @@ export function RunStatusStrip({
     model.state === "running"
       ? model.action && ["running", "approved"].includes(model.action.status)
         ? codeActionTitle(model.action, locale)
-        : locale === "ru"
-          ? "Готовит следующий ответ"
-          : translate(locale, "Preparing the next response")
+        : translate(locale, "Preparing the next response")
       : undefined;
   if (!model.active) return null;
   return (
     <section
       className="run-status-strip"
-      aria-label={
-        locale === "ru" ? "Текущая работа" : translate(locale, "Current work")
-      }
+      aria-label={translate(locale, "Current work")}
     >
       <Button
         className="run-status-link"
@@ -41,13 +37,7 @@ export function RunStatusStrip({
         onClick={() => jumpToRun(run.id, model.action?.id)}
       >
         <Text className="run-status-link-label" color={model.tone}>
-          {[
-            model.label,
-            detail,
-            locale === "ru"
-              ? "Показать в истории"
-              : translate(locale, "Show in history"),
-          ]
+          {[model.label, detail, translate(locale, "Show in history")]
             .filter(Boolean)
             .join(" · ")}
         </Text>
@@ -60,9 +50,7 @@ export function RunStatusStrip({
             onClick={() => jumpToRun(run.id, model.uncertainAction?.id)}
           >
             <Text color="warning">
-              {locale === "ru"
-                ? "К неподтверждённому результату"
-                : translate(locale, "Go to unconfirmed result")}
+              {translate(locale, "Go to unconfirmed result")}
             </Text>
           </Button>
         )}

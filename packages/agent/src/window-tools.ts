@@ -1,3 +1,5 @@
+import { languagePatterns } from "./locales/patterns.ts";
+import { messages as localizedMessages } from "./locales/messages.ts";
 import {
   computerTools,
   isComputerTool,
@@ -163,9 +165,7 @@ export class WindowTools {
           data.effect === "unknown" ||
           ["Enter", "Shift+Enter", "Meta+Enter", "Space"].includes(data.key) ||
           /^(?:computer_fill|computer_type|computer_drag)$/.test(tool) ||
-          /send|save|delete|pay|publish|отправ|сохран|удал|оплат/iu.test(
-            data.targetName ?? "",
-          )
+          languagePatterns.sensitiveControl.test(data.targetName ?? "")
         ) {
           this.stop = "uncertain";
         } else if (n >= 2 || ++this.consecutive >= 3) this.stop = "noProgress";
@@ -308,43 +308,43 @@ export class WindowTools {
     switch (this.stop) {
       case "interrupted":
         return ru
-          ? "Ввод приостановлен. Активно другое окно. Вернитесь в нужное приложение и напишите «Продолжи»."
+          ? localizedMessages.inputPaused
           : "Input paused because another window is active. Return to the shared window and say “Continue”.";
       case "uncertain":
         return ru
-          ? "Действие могло выполниться, но результат не подтверждён. Повторять его не буду. Проверьте состояние окна."
+          ? localizedMessages.outcomeUnknown
           : "The action may have taken effect. I stopped to avoid repeating it. Check the window before continuing.";
       case "noProgress":
         return ru
-          ? "После повторной проверки окно не изменилось. Остановился, чтобы не повторять действие."
+          ? localizedMessages.windowChanged
           : "The window did not change after a second check. I stopped instead of repeating the action.";
       case "stale":
         return ru
-          ? "Остановился, чтобы не повторять неудачные действия. Не удалось подтвердить нужный элемент в текущем окне. Откройте нужный раздел и напишите «Продолжи». Я заново проверю окно."
+          ? localizedMessages.repeatStopped
           : "I stopped after repeated attempts to locate a valid control. Open the target section and say “Continue” to inspect it again.";
       case "restart":
         return ru
-          ? "Для просмотра окна нужен доступ к записи экрана. Разрешите его в macOS. После перезапуска откройте этот чат и нажмите «Продолжить». Я заново запрошу доступ к приложению и проверю его состояние."
+          ? localizedMessages.viewPermission
           : "Window images require Screen Recording. Allow it in macOS, then return to this chat after restarting and select Continue. I’ll request app access again and check the current state.";
       case "screen":
         return ru
-          ? "Для снимка окна требуется запись экрана. Проверьте разрешение Runóza в настройках macOS и перезапустите приложение, если потребуется. Затем напишите «Продолжи»."
+          ? localizedMessages.screenshotPermission
           : "Window images require Screen Recording. Check Runóza’s permission in macOS, restart if necessary, then say “Continue”.";
       case "declined":
         return ru
-          ? "Доступ не предоставлен. Я остановился и не буду повторять запрос."
+          ? localizedMessages.permissionDenied
           : "Access was declined. I stopped without requesting it again.";
       case "expired":
         return ru
-          ? "Истекли 15 минут доступа к окну. Напишите «Продолжи», чтобы заново подключить приложение и проверить его состояние."
+          ? localizedMessages.accessExpired
           : "The 15-minute window sharing session expired. Say “Continue” to reconnect and inspect the app again.";
       case "access":
         return ru
-          ? "Нет доступа к окну. Подключите окно в Runóza и напишите «Продолжи»."
+          ? localizedMessages.windowUnavailable
           : "Window access is unavailable. Share the window in Runóza and say “Continue”.";
       case "accessibility":
         return ru
-          ? "Не удаётся подключиться к окну. Проверьте универсальный доступ для Runóza и напишите «Продолжи», чтобы заново подключить приложение."
+          ? localizedMessages.connectionFailed
           : "Window access is unavailable. Check Accessibility for Runóza and say “Continue” to reconnect.";
     }
   }

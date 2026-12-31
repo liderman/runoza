@@ -1,3 +1,5 @@
+import { messagePair } from "@runoza/ui/language";
+import { ruCopy } from "./locales/ru-labels.ts";
 import type { Language } from "@runoza/ui/language";
 import { translate } from "@runoza/ui/language";
 import { ComposerModeMenu } from "./ComposerModeMenu.tsx";
@@ -104,76 +106,37 @@ export function Schedules({
     } | null>(null);
   const describe = (code: string | null) => {
     const labels: Record<string, [string, string]> = {
-      SCHEDULES_DISABLED: [
-        "Задания отключены администратором.",
+      SCHEDULES_DISABLED: messagePair(
         "Tasks are disabled by the administrator.",
-      ],
-      SCHEDULE_ACTIVE: [
-        "У задания уже есть активный запуск.",
-        "This task already has an active run.",
-      ],
-      SCHEDULE_INVALID: [
-        "Проверьте параметры задания и часовой пояс.",
-        "Check the task parameters and timezone.",
-      ],
-      WORKSPACE_CHANGED: [
-        "Рабочая область беседы изменилась. На шаге «Место» выберите другую беседу, затем снова нужную. Проверьте место выполнения и сохраните задание.",
+      ),
+      SCHEDULE_ACTIVE: messagePair("This task already has an active run."),
+      SCHEDULE_INVALID: messagePair("Check the task parameters and timezone."),
+      WORKSPACE_CHANGED: messagePair(
         "The conversation workspace changed. In Place, switch to another chat and back. Check the execution location and save the task.",
-      ],
-      DEVICE_OFFLINE: [
-        "Устройство не в сети. Откройте настольное приложение на компьютере с выбранной папкой.",
+      ),
+      DEVICE_OFFLINE: messagePair(
         "Device offline. Open the desktop app on the computer with the selected folder.",
-      ],
-      DEVICE_REVOKED: [
-        "Доступ к устройству отозван.",
-        "Device access was revoked.",
-      ],
-      ACCESS_REVOKED: [
-        "Доступ владельца отозван.",
-        "Owner access was revoked.",
-      ],
-      SCHEDULE_RUN_LIMIT: [
-        "Достигнуто заданное число запусков. Увеличьте или уберите ограничение.",
+      ),
+      DEVICE_REVOKED: messagePair("Device access was revoked."),
+      ACCESS_REVOKED: messagePair("Owner access was revoked."),
+      SCHEDULE_RUN_LIMIT: messagePair(
         "The configured run limit has been reached. Raise or remove it.",
-      ],
-      SCHEDULE_STOPPED_AFTER_FAILURE: [
-        "Расписание остановлено после ошибки.",
+      ),
+      SCHEDULE_STOPPED_AFTER_FAILURE: messagePair(
         "The schedule stopped after a failure.",
-      ],
-      ARBITER_UNAVAILABLE: [
-        "Модель-арбитр недоступна или отключена. Измените способ подтверждения.",
+      ),
+      ARBITER_UNAVAILABLE: messagePair(
         "The reviewer is unavailable or disabled. Change the approval mode.",
-      ],
-      WAIT_EXPIRED: ["Время ожидания истекло.", "The waiting period expired."],
-      MISFIRE: [
-        "Пропущен после простоя сервера.",
-        "Skipped after server downtime.",
-      ],
-      SCHEDULE_BUSY: [
-        "Предыдущий запуск ещё работает.",
-        "The previous run is still active.",
-      ],
-      COALESCED: [
-        "Уже есть ожидающий запуск.",
-        "A pending run already exists.",
-      ],
-      SCHEDULE_PAUSED: ["Расписание приостановлено.", "Schedule paused."],
-      SCHEDULE_CHANGED: [
-        "Настройки задания изменились.",
-        "Task settings changed.",
-      ],
-      RESULT_REMOVED: [
-        "Беседа с результатом удалена.",
-        "The result conversation was removed.",
-      ],
-      DISPATCH_FAILED: [
-        "Не удалось подготовить запуск.",
-        "Could not prepare the run.",
-      ],
-      SCHEDULE_LIMIT: [
-        "Доступно до 100 заданий на пользователя.",
-        "Up to 100 tasks per user.",
-      ],
+      ),
+      WAIT_EXPIRED: messagePair("The waiting period expired."),
+      MISFIRE: messagePair("Skipped after server downtime."),
+      SCHEDULE_BUSY: messagePair("The previous run is still active."),
+      COALESCED: messagePair("A pending run already exists."),
+      SCHEDULE_PAUSED: messagePair("Schedule paused."),
+      SCHEDULE_CHANGED: messagePair("Task settings changed."),
+      RESULT_REMOVED: messagePair("The result conversation was removed."),
+      DISPATCH_FAILED: messagePair("Could not prepare the run."),
+      SCHEDULE_LIMIT: messagePair("Up to 100 tasks per user."),
     };
     if (!code) return "";
     const text = labels[code];
@@ -344,13 +307,13 @@ export function Schedules({
   const targetOptions = [
     {
       value: "personal",
-      content: s("Новая беседа вне проекта", "New chat outside a project"),
+      content: translate(locale, "New chat outside a project"),
     },
     ...projects
       .filter((project) => project.role !== "viewer")
       .map((project) => ({
         value: "project:" + project.id,
-        content: s("Новая беседа · ", "New chat · ") + project.name,
+        content: translate(locale, "New chat · ") + project.name,
       })),
     ...chats
       .filter(
@@ -370,14 +333,14 @@ export function Schedules({
           timeStyle: "short",
           ...(zone ? { timeZone: zone } : {}),
         }).format(new Date(v))
-      : s("Не запланирован", "Not scheduled");
+      : translate(locale, "Not scheduled");
   const recurrence = (c: ScheduleConfig) => {
-    if (c.cadence === "manual") return s("Только вручную", "Manual only");
+    if (c.cadence === "manual") return translate(locale, "Manual only");
     if (c.cadence === "hourly")
-      return `${s("Каждый час, минута", "Every hour, minute")} ${String(c.minute).padStart(2, "0")} · ${c.timezone}`;
+      return `${translate(locale, "Every hour, minute")} ${String(c.minute).padStart(2, "0")} · ${c.timezone}`;
     const day =
       c.cadence === "daily"
-        ? s("Ежедневно", "Daily")
+        ? translate(locale, "Daily")
         : new Intl.DateTimeFormat(locale, {
             weekday: "long",
             timeZone: "UTC",
@@ -386,17 +349,17 @@ export function Schedules({
   };
   const status = (r: ScheduleRunView) =>
     r.status === "dispatched" && r.code_state === "waiting_approval"
-      ? s("Ждёт разрешения", "Awaiting approval")
+      ? translate(locale, "Awaiting approval")
       : {
-          pending: s("Ожидает запуска", "Pending"),
+          pending: s(ruCopy.Schedules.Pending, "Pending"),
           dispatched:
             r.chat_status === "queued"
-              ? s("В очереди", "Queued")
-              : s("Выполняется", "Running"),
-          completed: s("Выполнено", "Completed"),
-          failed: s("Ошибка", "Failed"),
-          cancelled: s("Отменено", "Cancelled"),
-          skipped: s("Пропущено", "Skipped"),
+              ? translate(locale, "Queued")
+              : translate(locale, "Running"),
+          completed: translate(locale, "Completed"),
+          failed: translate(locale, "Failed"),
+          cancelled: translate(locale, "Cancelled"),
+          skipped: translate(locale, "Skipped"),
         }[r.status];
   const task = tasks.find((t) => t.id === selected);
   useEffect(() => {
@@ -430,23 +393,23 @@ export function Schedules({
       >
         <Flex direction="column" gap="spacing-2">
           <Text as="h1" variant="header-2">
-            {s("Задания", "Tasks")}
+            {translate(locale, "Tasks")}
           </Text>
           <Text color="secondary">
-            {s(
-              "Запускайте запросы в фоне — вручную или по расписанию.",
+            {translate(
+              locale,
               "Run requests in the background, manually or on a schedule.",
             )}
           </Text>
         </Flex>
         <Button view="action" onClick={() => edit()} disabled={!models.length}>
-          {s("Создать задание", "Create task")}
+          {translate(locale, "Create task")}
         </Button>
       </Flex>
       {modelQuery.isSuccess && !models.length && (
         <Text color="secondary">
-          {s(
-            "Для создания задания нужна хотя бы одна доступная модель. Попросите администратора включить её в разделе «Модели».",
+          {translate(
+            locale,
             "To create a task, you need an available model. Ask an administrator to enable one under Models.",
           )}
         </Text>
@@ -454,10 +417,7 @@ export function Schedules({
       {(listUnavailable || (selected && historyUnavailable)) && !draft && (
         <Alert
           theme="warning"
-          message={s(
-            "Связь прервана. Повторяем загрузку…",
-            "Connection interrupted. Retrying…",
-          )}
+          message={translate(locale, "Connection interrupted. Retrying…")}
           onClose={() => {
             setListUnavailable(false);
             setHistoryUnavailable(false);
@@ -469,20 +429,19 @@ export function Schedules({
       )}
       {!models.length ? (
         <Text color="secondary">
-          {s(
-            "Для задания нужна включённая модель.",
-            "A task needs an enabled model.",
-          )}
+          {translate(locale, "A task needs an enabled model.")}
         </Text>
       ) : null}
       {task ? (
         <>
           <Flex gap="spacing-3" alignItems="center" wrap="wrap">
             <Button onClick={() => setSelected(null)}>
-              {s("Все задания", "All tasks")}
+              {translate(locale, "All tasks")}
             </Button>
             <Text variant="header-1">{task.name}</Text>
-            <Button onClick={() => edit(task)}>{s("Настроить", "Edit")}</Button>
+            <Button onClick={() => edit(task)}>
+              {s(ruCopy.Schedules.Edit, "Edit")}
+            </Button>
             <Button
               disabled={busy || task.active_count > 0}
               onClick={() =>
@@ -495,24 +454,22 @@ export function Schedules({
                 })
               }
             >
-              {s("Запустить сейчас", "Run now")}
+              {translate(locale, "Run now")}
             </Button>
           </Flex>
           <Text color="secondary">
             {recurrence(task.config)} ·{" "}
-            {s("Следующий запуск: ", "Next run: ") +
+            {translate(locale, "Next run: ") +
               date(task.next_run_at, task.config.timezone)}
           </Text>
           <Text color="secondary">
-            {s(
-              "Действия выполняются с выбранным режимом подтверждения. Запуск продолжается после закрытия этого экрана.",
+            {translate(
+              locale,
               "Actions use the selected approval mode. The run continues after closing this screen.",
             )}
           </Text>
           {!runs.length && (
-            <Text color="secondary">
-              {s("Запусков пока нет.", "No runs yet.")}
-            </Text>
+            <Text color="secondary">{translate(locale, "No runs yet.")}</Text>
           )}
           {runs.map((r) => {
             const result = r.conversation_id ?? r.config.conversationId;
@@ -546,16 +503,16 @@ export function Schedules({
                         </Text>
                         <Text color="secondary">
                           {r.source === "schedule"
-                            ? s("По расписанию", "Scheduled")
+                            ? translate(locale, "Scheduled")
                             : r.source === "retry"
-                              ? s("Повторный запуск", "Manual retry")
-                              : s("Вручную", "Manual")}
+                              ? translate(locale, "Manual retry")
+                              : translate(locale, "Manual")}
                         </Text>
                       </Flex>
                       <Flex gap="spacing-2" wrap="wrap">
                         {r.chat_run_id && result && (
                           <Button onClick={() => onOpenChat(result)}>
-                            {s("Открыть беседу", "Open conversation")}
+                            {translate(locale, "Open conversation")}
                           </Button>
                         )}
                         {["pending", "dispatched"].includes(r.status) ? (
@@ -574,7 +531,7 @@ export function Schedules({
                               })
                             }
                           >
-                            {s("Остановить", "Stop")}
+                            {translate(locale, "Stop")}
                           </Button>
                         ) : ["failed", "cancelled", "skipped"].includes(
                             r.status,
@@ -583,7 +540,7 @@ export function Schedules({
                             disabled={busy || task.active_count > 0}
                             onClick={() => setConfirm({ task, run: r })}
                           >
-                            {s("Повторить", "Retry")}
+                            {translate(locale, "Retry")}
                           </Button>
                         ) : null}
                       </Flex>
@@ -606,32 +563,32 @@ export function Schedules({
           <Flex alignItems="center" gap="spacing-2">
             <TextInput
               controlProps={{
-                "aria-label": s("Поиск заданий", "Search tasks"),
+                "aria-label": translate(locale, "Search tasks"),
               }}
-              placeholder={s("Поиск заданий…", "Search tasks…")}
+              placeholder={translate(locale, "Search tasks…")}
               value={query}
               onUpdate={setQuery}
             />
             <FieldHelp
-              label={s("Поиск заданий", "Search tasks")}
-              help={s(
-                "Введите часть названия. Очистите строку, чтобы увидеть все свои задания.",
+              label={translate(locale, "Search tasks")}
+              help={translate(
+                locale,
                 "Enter part of a task name. Clear the box to see all your tasks.",
               )}
             />
           </Flex>
           {!loaded ? (
-            <LoadingPanel label={s("Загрузка заданий", "Loading tasks")} />
+            <LoadingPanel label={translate(locale, "Loading tasks")} />
           ) : !tasks.length ? (
             <Card>
               <Box padding="spacing-5">
                 <Flex direction="column" gap="spacing-3">
                   <Text variant="subheader-2">
-                    {s("Ваши повторяющиеся задачи", "Your recurring tasks")}
+                    {translate(locale, "Your recurring tasks")}
                   </Text>
                   <Text color="secondary">
-                    {s(
-                      "Например: утренний обзор, проверка проекта или подготовка отчёта. Результат сохранится в выбранной беседе.",
+                    {translate(
+                      locale,
                       "For example: a morning summary, project check, or report. Results are saved in the selected conversation.",
                     )}
                   </Text>
@@ -667,29 +624,28 @@ export function Schedules({
                           }
                         >
                           {t.active_count
-                            ? s("Активных: ", "Active: ") + t.active_count
+                            ? translate(locale, "Active: ") + t.active_count
                             : t.enabled
-                              ? s("Включено", "Enabled")
-                              : s("На паузе", "Paused")}
+                              ? translate(locale, "Enabled")
+                              : translate(locale, "Paused")}
                         </Label>
                       </Flex>
                       <Text color="secondary">{recurrence(t.config)}</Text>
                       {Boolean(t.unread_count) && (
                         <Label theme="info">
-                          {s("Новые результаты: ", "New results: ") +
-                            t.unread_count}
+                          {translate(locale, "New results: ") + t.unread_count}
                         </Label>
                       )}
                       {t.config.maxRuns && (
                         <Text color="secondary">
-                          {s("Запусков: ", "Runs: ") +
+                          {translate(locale, "Runs: ") +
                             (t.run_count ?? 0) +
                             " / " +
                             t.config.maxRuns}
                         </Text>
                       )}
                       <Text color="secondary">
-                        {s("Следующий запуск: ", "Next run: ") +
+                        {translate(locale, "Next run: ") +
                           date(t.next_run_at, t.config.timezone)}
                       </Text>
                     </Flex>
@@ -707,13 +663,13 @@ export function Schedules({
                           })
                         }
                       >
-                        {s("Запустить", "Run")}
+                        {translate(locale, "Run")}
                       </Button>
                       <Button onClick={() => setSelected(t.id)}>
-                        {s("История", "History")}
+                        {translate(locale, "History")}
                       </Button>
                       <Button onClick={() => edit(t)}>
-                        {s("Настроить", "Edit")}
+                        {s(ruCopy.Schedules.Edit, "Edit")}
                       </Button>
                       <Button
                         disabled={busy}
@@ -728,8 +684,8 @@ export function Schedules({
                         }
                       >
                         {t.enabled
-                          ? s("Пауза", "Pause")
-                          : s("Возобновить", "Resume")}
+                          ? translate(locale, "Pause")
+                          : translate(locale, "Resume")}
                       </Button>
                     </Flex>
                   </Flex>
@@ -741,7 +697,7 @@ export function Schedules({
               t.name.toLocaleLowerCase().includes(query.toLocaleLowerCase()),
             ) && (
               <Text color="secondary">
-                {s("Ничего не найдено.", "No matching tasks.")}
+                {translate(locale, "No matching tasks.")}
               </Text>
             )}
         </>
@@ -759,8 +715,8 @@ export function Schedules({
         <Dialog.Header
           caption={
             draft?.id
-              ? s("Настроить задание", "Edit task")
-              : s("Новое задание", "New task")
+              ? translate(locale, "Edit task")
+              : translate(locale, "New task")
           }
         />
         <Dialog.Body>
@@ -781,11 +737,11 @@ export function Schedules({
               {step === 0 && (
                 <>
                   <Field
-                    label={s("Название", "Name")}
+                    label={s(ruCopy.Schedules.Name, "Name")}
                     inputRef={nameInput}
                     maxLength={100}
-                    help={s(
-                      "До 100 символов. По этому названию можно найти задание. Оно же станет заголовком новых бесед с результатом.",
+                    help={translate(
+                      locale,
                       "Use up to 100 characters. This searchable task name also becomes the title of each new result conversation.",
                     )}
                     value={draft.name}
@@ -793,28 +749,25 @@ export function Schedules({
                     required
                   />
                   {label(
-                    s("Что сделать", "What to do"),
+                    translate(locale, "What to do"),
                     <TextArea
                       controlProps={{
                         maxLength: 32000,
-                        "aria-label": s(
-                          "Инструкция задания",
-                          "Task instructions",
-                        ),
+                        "aria-label": translate(locale, "Task instructions"),
                       }}
                       value={draft.config.prompt}
                       onUpdate={(prompt) => update({ prompt })}
                       rows={4}
                     />,
-                    s(
-                      "Опишите задачу, источники и ожидаемый результат, до 32 000 символов. Каждый запуск отправляет этот запрос с учётом выбранной беседы и проекта.",
+                    translate(
+                      locale,
                       "Describe the task, sources and expected result in up to 32,000 characters. Each run sends this prompt with the selected chat and project context.",
                     ),
                   )}
                   {label(
-                    s("Модель", "Model"),
+                    translate(locale, "Model"),
                     <Select
-                      aria-label={s("Модель задания", "Task model")}
+                      aria-label={translate(locale, "Task model")}
                       filterable
                       value={[
                         JSON.stringify([
@@ -833,34 +786,31 @@ export function Schedules({
                         }
                       }}
                     />,
-                    s(
-                      "Выберите модель и провайдера для каждого запуска. Если модель отключат, выберите другую в настройках задания.",
+                    translate(
+                      locale,
                       "Choose the model and provider for each run. If the model is disabled, edit the task to select another one.",
                     ),
                   )}
                   {label(
-                    s("Инструменты", "Tools"),
+                    translate(locale, "Tools"),
                     <Select
-                      aria-label={s("Инструменты задания", "Task tools")}
+                      aria-label={translate(locale, "Task tools")}
                       value={[draft.config.mode]}
                       options={[
                         {
                           value: "chat",
-                          content: s(
-                            "Без команд в рабочей области",
-                            "No workspace commands",
-                          ),
+                          content: translate(locale, "No workspace commands"),
                           disabled: Boolean(draft.config.desktopWorkspaceId),
                         },
                         {
                           value: "code",
                           content: draft.config.desktopWorkspaceId
-                            ? s(
-                                "Команды на выбранном устройстве",
+                            ? translate(
+                                locale,
                                 "Commands on the selected device",
                               )
-                            : s(
-                                "Команды на сервере Runóza",
+                            : translate(
+                                locale,
                                 "Commands on the Runóza server",
                               ),
                         },
@@ -869,8 +819,8 @@ export function Schedules({
                         update({ mode: v[0] as "chat" | "code" })
                       }
                     />,
-                    s(
-                      "По умолчанию команды выключены. Подключения MCP по HTTP остаются доступны. Отключение команд возвращает режим «Спрашивать». Для локальной папки команды обязательны.",
+                    translate(
+                      locale,
                       "Commands are off by default. HTTP MCP connections remain available. Turning commands off resets approval to Ask me. Local folders require commands.",
                     ),
                   )}
@@ -889,12 +839,9 @@ export function Schedules({
               {step === 1 && (
                 <>
                   {label(
-                    s("Беседа для результата", "Result conversation"),
+                    translate(locale, "Result conversation"),
                     <Select
-                      aria-label={s(
-                        "Беседа для результата",
-                        "Result conversation",
-                      )}
+                      aria-label={translate(locale, "Result conversation")}
                       filterable
                       value={[targetKey]}
                       options={targetOptions}
@@ -915,12 +862,12 @@ export function Schedules({
                       }}
                     />,
                     draft.config.conversationId
-                      ? s(
-                          "Запуски продолжат эту беседу с её историей. Выбор беседы с локальной папкой включает команды на этом устройстве.",
+                      ? translate(
+                          locale,
                           "Runs continue this chat with its history. Selecting a chat with a local folder enables commands on that device.",
                         )
-                      : s(
-                          "Каждый запуск создаст отдельную беседу. Чтобы сохранить историю или использовать локальную папку, выберите существующую беседу.",
+                      : translate(
+                          locale,
                           "Each run creates a separate chat. Choose an existing chat to reuse its history or work in a local folder.",
                         ),
                   )}
@@ -929,35 +876,29 @@ export function Schedules({
                     <Box padding="spacing-4">
                       <Flex direction="column" gap="spacing-2">
                         <Text variant="subheader-2">
-                          {s("Работать в", "Work in")}
+                          {translate(locale, "Work in")}
                         </Text>
                         <Text>
                           {draft.config.mode === "chat"
-                            ? s(
-                                "Без команд в рабочей области",
-                                "No workspace commands",
-                              )
+                            ? translate(locale, "No workspace commands")
                             : draft.config.desktopWorkspaceId
                               ? (chats.find(
                                   (c) => c.id === draft.config.conversationId,
                                 )?.desktop_workspace_name ??
-                                s(
-                                  "Выбранная локальная папка",
-                                  "Selected local folder",
-                                ))
-                              : s(
-                                  "Сервер Runóza · рабочая область беседы",
+                                translate(locale, "Selected local folder"))
+                              : translate(
+                                  locale,
                                   "Runóza server · conversation workspace",
                                 )}
                         </Text>
                         <Text color="secondary">
                           {draft.config.conversationId
-                            ? s(
-                                "Чтобы сменить папку или устройство, измените «Работать в» в беседе, затем заново выберите беседу и сохраните задание.",
+                            ? translate(
+                                locale,
                                 "To change folders or devices, update Work in the chat, then reselect the chat and save the task.",
                               )
-                            : s(
-                                "У каждой новой беседы своя рабочая область на сервере.",
+                            : translate(
+                                locale,
                                 "Each new chat has its own server workspace.",
                               )}
                         </Text>
@@ -966,7 +907,7 @@ export function Schedules({
                   </Card>
                   {draft.config.mode === "code" &&
                     label(
-                      s("Подтверждение действий", "Action approval"),
+                      translate(locale, "Action approval"),
                       <ComposerModeMenu
                         context="task"
                         locale={locale}
@@ -986,8 +927,8 @@ export function Schedules({
                           }
                         }}
                       />,
-                      s(
-                        "Действует для всех запусков этого задания независимо от режима беседы. Если потребуется ваше решение, задание будет ждать ответа в беседе.",
+                      translate(
+                        locale,
                         "This applies to every run independently of the chat mode. If a decision is needed, the task waits for your response in the chat.",
                       ),
                     )}
@@ -997,18 +938,12 @@ export function Schedules({
                       onUpdate={(notifyOnCompletion) =>
                         update({ notifyOnCompletion })
                       }
-                      content={s(
-                        "Отмечать новые результаты в Runóza",
-                        "Mark new results in Runóza",
-                      )}
+                      content={translate(locale, "Mark new results in Runóza")}
                     />
                     <FieldHelp
-                      label={s(
-                        "Отмечать новые результаты в Runóza",
-                        "Mark new results in Runóza",
-                      )}
-                      help={s(
-                        "В списке заданий появится личная отметка об успехе или ошибке. Она исчезнет при открытии истории. При отключении история сохранится.",
+                      label={translate(locale, "Mark new results in Runóza")}
+                      help={translate(
+                        locale,
                         "The task list marks new successes and failures for you until you open the history. Turning this off keeps your history.",
                       )}
                     />
@@ -1019,29 +954,32 @@ export function Schedules({
                 <>
                   <Flex alignItems="center" gap="spacing-2">
                     <Text variant="subheader-2">
-                      {s("Когда запускать", "When to run")}
+                      {translate(locale, "When to run")}
                     </Text>
                     <FieldHelp
-                      label={s("Периодичность", "Frequency")}
-                      help={s(
-                        "По умолчанию запуск только вручную. Для автоматических запусков выберите период и проверьте ближайшее время.",
+                      label={translate(locale, "Frequency")}
+                      help={translate(
+                        locale,
                         "Tasks start manually by default. Choose a frequency for automatic runs and check the next run time.",
                       )}
                     />
                   </Flex>
                   <Select
-                    aria-label={s("Периодичность", "Frequency")}
+                    aria-label={translate(locale, "Frequency")}
                     value={[draft.config.cadence]}
                     options={[
                       {
                         value: "manual",
-                        content: s("Только вручную", "Manual only"),
+                        content: translate(locale, "Manual only"),
                       },
-                      { value: "hourly", content: s("Каждый час", "Hourly") },
-                      { value: "daily", content: s("Каждый день", "Daily") },
+                      { value: "hourly", content: translate(locale, "Hourly") },
+                      {
+                        value: "daily",
+                        content: s(ruCopy.Schedules.Daily, "Daily"),
+                      },
                       {
                         value: "weekly",
-                        content: s("Каждую неделю", "Weekly"),
+                        content: translate(locale, "Weekly"),
                       },
                     ]}
                     onUpdate={(v) =>
@@ -1051,9 +989,9 @@ export function Schedules({
                   {draft.config.cadence !== "manual" && (
                     <>
                       {label(
-                        s("Часовой пояс", "Timezone"),
+                        translate(locale, "Timezone"),
                         <Select
-                          aria-label={s("Часовой пояс", "Timezone")}
+                          aria-label={translate(locale, "Timezone")}
                           filterable
                           value={[draft.config.timezone]}
                           options={[
@@ -1065,17 +1003,17 @@ export function Schedules({
                           ].map((value) => ({ value, content: value }))}
                           onUpdate={(v) => update({ timezone: v[0]! })}
                         />,
-                        s(
-                          "Изначально выбран пояс устройства. Расписание сохраняет его при смене языка или поездке. При необходимости выберите другой город или UTC.",
+                        translate(
+                          locale,
                           "Defaults to your device’s time zone. The schedule keeps that zone when you travel or change language. Choose another city or UTC if needed.",
                         ),
                       )}
                       <Flex gap="spacing-3" alignItems="end" wrap="wrap">
                         {draft.config.cadence === "weekly" &&
                           label(
-                            s("День недели", "Weekday"),
+                            translate(locale, "Weekday"),
                             <Select
-                              aria-label={s("День недели", "Weekday")}
+                              aria-label={translate(locale, "Weekday")}
                               value={[String(draft.config.weekday)]}
                               options={[1, 2, 3, 4, 5, 6, 0].map((n) => ({
                                 value: String(n),
@@ -1088,16 +1026,16 @@ export function Schedules({
                                 update({ weekday: Number(v[0]) })
                               }
                             />,
-                            s(
-                              "Задание будет запускаться раз в неделю в этот день по выбранному часовому поясу.",
+                            translate(
+                              locale,
                               "Runs once a week on this day in the selected time zone.",
                             ),
                           )}
                         {draft.config.cadence !== "hourly" &&
                           label(
-                            s("Час", "Hour"),
+                            translate(locale, "Hour"),
                             <Select
-                              aria-label={s("Час", "Hour")}
+                              aria-label={translate(locale, "Hour")}
                               value={[String(draft.config.hour)]}
                               options={Array.from({ length: 24 }, (_, n) => ({
                                 value: String(n),
@@ -1105,15 +1043,15 @@ export function Schedules({
                               }))}
                               onUpdate={(v) => update({ hour: Number(v[0]) })}
                             />,
-                            s(
-                              "Укажите час от 00 до 23 по выбранному часовому поясу. Например, для семи вечера выберите 19.",
+                            translate(
+                              locale,
                               "Select 00–23 in the chosen time zone. For example, choose 19 for 7 pm.",
                             ),
                           )}
                         {label(
-                          s("Минута", "Minute"),
+                          translate(locale, "Minute"),
                           <Select
-                            aria-label={s("Минута", "Minute")}
+                            aria-label={translate(locale, "Minute")}
                             value={[String(draft.config.minute)]}
                             options={Array.from({ length: 60 }, (_, n) => ({
                               value: String(n),
@@ -1121,22 +1059,19 @@ export function Schedules({
                             }))}
                             onUpdate={(v) => update({ minute: Number(v[0]) })}
                           />,
-                          s(
-                            "Минута начала от 00 до 59. При ежечасном запуске значение 15 означает 09:15, 10:15 и так далее.",
+                          translate(
+                            locale,
                             "Start minute from 00 to 59. An hourly task set to 15 runs at 09:15, 10:15 and so on.",
                           ),
                         )}
                       </Flex>
                       <Text color={previewError ? "danger" : "secondary"}>
                         {previewError
-                          ? s(
-                              "Проверьте параметры расписания.",
-                              "Check schedule settings.",
-                            )
+                          ? translate(locale, "Check schedule settings.")
                           : preview
-                            ? s("Ближайший запуск: ", "Next run: ") +
+                            ? s(ruCopy.Schedules["Next run: "], "Next run: ") +
                               date(preview, draft.config.timezone)
-                            : s("Расчёт времени…", "Calculating…")}
+                            : translate(locale, "Calculating…")}
                       </Text>
                     </>
                   )}
@@ -1145,10 +1080,10 @@ export function Schedules({
               {step === 3 && (
                 <>
                   <Text variant="subheader-2">
-                    {s("Когда остановиться", "When to stop")}
+                    {translate(locale, "When to stop")}
                   </Text>
                   <NumericField
-                    label={s("Максимум запусков", "Maximum runs")}
+                    label={translate(locale, "Maximum runs")}
                     value={runLimit}
                     onChange={(v) => {
                       form.setFieldValue("runLimit", v);
@@ -1162,15 +1097,12 @@ export function Schedules({
                       (!/^\d+$/.test(runLimit) ||
                         Number(runLimit) < 1 ||
                         Number(runLimit) > 10000)
-                        ? s(
-                            "Введите число от 1 до 10000.",
-                            "Enter a number from 1 to 10000.",
-                          )
+                        ? translate(locale, "Enter a number from 1 to 10000.")
                         : undefined
                     }
                     required={false}
-                    help={s(
-                      "Пусто — без лимита. Можно задать от 1 до 10 000. Учитываются и ручные, и отменённые запуски за всё время. Пропуски не считаются. Правки не сбрасывают счётчик.",
+                    help={translate(
+                      locale,
                       "Leave blank for no limit or enter 1–10,000. Manual and cancelled runs count across the task’s lifetime. Skipped runs do not count. Editing keeps the total.",
                     )}
                   />
@@ -1178,18 +1110,18 @@ export function Schedules({
                     <Checkbox
                       checked={draft.config.stopOnFailure === true}
                       onUpdate={(stopOnFailure) => update({ stopOnFailure })}
-                      content={s(
-                        "Остановить расписание после ошибки",
+                      content={translate(
+                        locale,
                         "Stop the schedule after a failure",
                       )}
                     />
                     <FieldHelp
-                      label={s(
-                        "Остановить расписание после ошибки",
+                      label={translate(
+                        locale,
                         "Stop the schedule after a failure",
                       )}
-                      help={s(
-                        "После ошибки расписание встанет на паузу, а ожидающие запуски отменятся. Если выключить, следующая попытка пройдёт по расписанию.",
+                      help={translate(
+                        locale,
                         "A failure pauses the schedule and cancels pending runs. Leave off to continue at the next scheduled time.",
                       )}
                     />
@@ -1198,36 +1130,33 @@ export function Schedules({
                     <Box padding="spacing-4">
                       <Flex direction="column" gap="spacing-2">
                         <Text variant="subheader-2">
-                          {s("План работы", "Work plan")}
+                          {translate(locale, "Work plan")}
                         </Text>
                         <Text>
-                          {draft.name || s("Без названия", "Untitled")} ·{" "}
+                          {draft.name || translate(locale, "Untitled")} ·{" "}
                           {recurrence(draft.config)}
                         </Text>
                         <Text>
-                          {s("Результат: ", "Result: ") +
+                          {translate(locale, "Result: ") +
                             (targetOptions.find(
                               (option) => option.value === targetKey,
                             )?.content ?? "—")}
                         </Text>
                         <Text color="secondary">
                           {draft.config.mode === "chat"
-                            ? s(
-                                "Без команд в рабочей области",
-                                "No workspace commands",
-                              )
+                            ? translate(locale, "No workspace commands")
                             : draft.config.approvalMode === "arbiter"
-                              ? s(
-                                  "Инструменты с проверкой арбитра",
+                              ? translate(
+                                  locale,
                                   "Tools with reviewer approval",
                                 )
                               : draft.config.approvalMode === "full"
-                                ? s(
-                                    "Полный доступ · разрешённые действия автоматически",
+                                ? translate(
+                                    locale,
                                     "Full access · eligible actions approved automatically",
                                   )
-                                : s(
-                                    "Инструменты с вашим подтверждением и точными правилами",
+                                : translate(
+                                    locale,
                                     "Tools with your approval and exact saved rules",
                                   )}
                         </Text>
@@ -1235,7 +1164,7 @@ export function Schedules({
                     </Box>
                   </Card>
                   <Disclosure
-                    summary={s("Если запуск задержался", "If a run is delayed")}
+                    summary={translate(locale, "If a run is delayed")}
                   >
                     <Flex
                       direction="column"
@@ -1243,22 +1172,22 @@ export function Schedules({
                       paddingBlock="spacing-3"
                     >
                       {label(
-                        s("После простоя сервера", "After server downtime"),
+                        translate(locale, "After server downtime"),
                         <Select
-                          aria-label={s("Пропущенные запуски", "Missed runs")}
+                          aria-label={translate(locale, "Missed runs")}
                           value={[draft.config.misfire]}
                           options={[
                             {
                               value: "once",
-                              content: s(
-                                "Выполнить один пропущенный запуск",
+                              content: translate(
+                                locale,
                                 "Run once on recovery",
                               ),
                             },
                             {
                               value: "skip",
-                              content: s(
-                                "Пропустить, дождаться следующего",
+                              content: translate(
+                                locale,
                                 "Skip until next occurrence",
                               ),
                             },
@@ -1267,82 +1196,67 @@ export function Schedules({
                             update({ misfire: v[0] as "once" | "skip" })
                           }
                         />,
-                        s(
-                          "При задержке более двух минут можно выполнить один пропущенный запуск или дождаться следующего. Все пропущенные интервалы подряд не повторяются.",
+                        translate(
+                          locale,
                           "After a delay of over two minutes, run once on recovery or wait for the next scheduled time. Missed intervals never run back to back.",
                         ),
                       )}
                       {label(
-                        s(
-                          "Предыдущий запуск ещё работает",
-                          "Previous run still active",
-                        ),
+                        translate(locale, "Previous run still active"),
                         <Select
-                          aria-label={s(
-                            "Пересечение запусков",
-                            "Overlapping runs",
-                          )}
+                          aria-label={translate(locale, "Overlapping runs")}
                           value={[draft.config.concurrency]}
                           options={[
                             {
                               value: "wait",
-                              content: s(
-                                "Подождать — не более одного в очереди",
+                              content: translate(
+                                locale,
                                 "Wait — at most one pending run",
                               ),
                             },
                             {
                               value: "skip",
-                              content: s(
-                                "Пропустить новый запуск",
-                                "Skip the new run",
-                              ),
+                              content: translate(locale, "Skip the new run"),
                             },
                           ]}
                           onUpdate={(v) =>
                             update({ concurrency: v[0] as "wait" | "skip" })
                           }
                         />,
-                        s(
-                          "Если задание уже выполняется или беседа занята, можно пропустить новый запуск или оставить один в очереди до истечения времени ожидания. Остальные пересечения будут пропущены.",
+                        translate(
+                          locale,
                           "If the task is running or the conversation is busy, skip the new run or keep one pending until the wait limit. Further overlapping runs are skipped.",
                         ),
                       )}
                       {label(
-                        s("Устройство не в сети", "Device offline"),
+                        s(ruCopy.Schedules["Device offline"], "Device offline"),
                         <Select
                           aria-label={s(
-                            "Устройство не в сети",
+                            ruCopy.Schedules["Device offline"],
                             "Device offline",
                           )}
                           value={[draft.config.offline]}
                           options={[
                             {
                               value: "wait",
-                              content: s(
-                                "Дождаться подключения",
-                                "Wait for connection",
-                              ),
+                              content: translate(locale, "Wait for connection"),
                             },
                             {
                               value: "skip",
-                              content: s("Пропустить запуск", "Skip this run"),
+                              content: translate(locale, "Skip this run"),
                             },
                           ]}
                           onUpdate={(v) =>
                             update({ offline: v[0] as "wait" | "skip" })
                           }
                         />,
-                        s(
-                          "Для локальной папки выберите ожидание подключения или пропуск. Команды не переносятся на сервер.",
+                        translate(
+                          locale,
                           "For a local folder, wait for the device to reconnect or skip this run. Commands never switch to the server.",
                         ),
                       )}
                       <NumericField
-                        label={s(
-                          "Максимальное ожидание, минут",
-                          "Maximum wait, minutes",
-                        )}
+                        label={translate(locale, "Maximum wait, minutes")}
                         value={waitLimit}
                         onChange={(v) => {
                           form.setFieldValue("waitLimit", v);
@@ -1354,20 +1268,20 @@ export function Schedules({
                           !/^\d+$/.test(waitLimit) ||
                           Number(waitLimit) < 1 ||
                           Number(waitLimit) > 1440
-                            ? s(
-                                "Введите число от 1 до 1440.",
+                            ? translate(
+                                locale,
                                 "Enter a number from 1 to 1440.",
                               )
                             : undefined
                         }
-                        help={s(
-                          "От 1 до 1440 минут, по умолчанию 60. Если за это время запуск не начнётся из-за занятой беседы, лимита запросов или отключённого устройства, он завершится ошибкой.",
+                        help={translate(
+                          locale,
                           "1–1,440 minutes, default 60. If the chat, device or request capacity stays unavailable, the run fails. This only limits the wait before work starts.",
                         )}
                       />
                       <Text color="secondary">
-                        {s(
-                          "При переводе часов отсутствующее местное время пропускается; повторяющееся время запускается один раз.",
+                        {translate(
+                          locale,
                           "When clocks change, nonexistent local times are skipped; repeated times run once.",
                         )}
                       </Text>
@@ -1375,8 +1289,8 @@ export function Schedules({
                   </Disclosure>
                   {draft.id && (
                     <Text color="secondary">
-                      {s(
-                        "Сохранение отменит ожидающие запуски. Уже начатый запуск продолжит работу с прежними настройками. Приостановленное расписание останется на паузе.",
+                      {translate(
+                        locale,
                         "Saving cancels pending runs. A run in progress keeps its previous settings. A paused schedule stays paused.",
                       )}
                     </Text>
@@ -1387,9 +1301,9 @@ export function Schedules({
           )}
         </Dialog.Body>
         <Dialog.Footer
-          textButtonCancel={s("Отмена", "Cancel")}
+          textButtonCancel={translate(locale, "Cancel")}
           textButtonApply={
-            step < 3 ? s("Далее", "Next") : s("Сохранить", "Save")
+            step < 3 ? translate(locale, "Next") : translate(locale, "Save")
           }
           onClickButtonCancel={close}
           loading={busy}
@@ -1423,7 +1337,7 @@ export function Schedules({
         >
           {step > 0 && (
             <Button disabled={busy} onClick={() => setStep(step - 1)}>
-              {s("Назад", "Back")}
+              {translate(locale, "Back")}
             </Button>
           )}
         </Dialog.Footer>
@@ -1434,22 +1348,19 @@ export function Schedules({
         maxWidth="s"
       >
         <Dialog.Header
-          caption={s(
-            "Полный доступ для задания?",
-            "Full access for this task?",
-          )}
+          caption={translate(locale, "Full access for this task?")}
         />
         <Dialog.Body>
           <Text>
-            {s(
-              "При каждом запуске агент сможет выполнять доступные команды, менять файлы и вызывать инструменты MCP без вашего подтверждения.",
+            {translate(
+              locale,
               "On every run, the agent can execute available commands, modify files, and call MCP tools without your approval.",
             )}
           </Text>
         </Dialog.Body>
         <Dialog.Footer
-          textButtonCancel={s("Отмена", "Cancel")}
-          textButtonApply={s("Выбрать полный доступ", "Choose full access")}
+          textButtonCancel={translate(locale, "Cancel")}
+          textButtonApply={translate(locale, "Choose full access")}
           propsButtonApply={{ view: "outlined-danger" }}
           onClickButtonCancel={() => setConfirmFullAccess(false)}
           onClickButtonApply={() => {
@@ -1465,18 +1376,18 @@ export function Schedules({
         }}
         maxWidth="s"
       >
-        <Dialog.Header caption={s("Запустить повторно?", "Run again?")} />
+        <Dialog.Header caption={translate(locale, "Run again?")} />
         <Dialog.Body>
           <Text>
-            {s(
-              "Это новый запуск с текущими настройками задания. Предыдущий мог успеть изменить файлы или внешний сервис. Проверьте его результат перед повтором.",
+            {translate(
+              locale,
               "This creates a new run using current task settings. The previous run may have changed files or an external service. Check its result before retrying.",
             )}
           </Text>
         </Dialog.Body>
         <Dialog.Footer
-          textButtonCancel={s("Отмена", "Cancel")}
-          textButtonApply={s("Запустить повторно", "Run again")}
+          textButtonCancel={translate(locale, "Cancel")}
+          textButtonApply={translate(locale, "Run again")}
           onClickButtonCancel={() => setConfirm(null)}
           onClickButtonApply={() =>
             void act(async () => {

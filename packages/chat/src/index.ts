@@ -1,3 +1,4 @@
+import { messages as localizedMessages } from "./locales/messages.ts";
 import { pinnedSkillContext, skillFileContext } from "@runoza/contracts";
 import {
   dispatchConversationQueues,
@@ -1450,8 +1451,8 @@ async function executeRunInternal(
       );
       content =
         prepared === manualContext
-          ? "Compaction: context unchanged. / Контекст не изменён."
-          : "Compaction finished. Full history is preserved. / Сжатие контекста завершено. Полная история сохранена.";
+          ? localizedMessages.unchanged
+          : localizedMessages.compacted;
       await runEvent(
         db,
         id,

@@ -6,7 +6,7 @@ import { Alert, Button, Flex, Select, Text } from "@gravity-ui/uikit";
 import { Field, FieldLabel } from "@runoza/ui";
 import type { CatalogModel } from "@runoza/contracts";
 import { IdentityApiError, type IdentityClient } from "@runoza/api-client";
-import { modelHelp } from "./model-help.ts";
+import { modelHelp } from "./model-help-locales.ts";
 import { chatText } from "./chat-locales.ts";
 
 export function ProviderChecks({
@@ -26,7 +26,6 @@ export function ProviderChecks({
   onModels: () => void;
   action: (fn: () => Promise<void>) => Promise<void>;
 }) {
-  const ru = locale === "ru";
   const t = chatText(locale);
   const catalog = useQuery({
     queryKey: ["admin", "models"],
@@ -50,7 +49,7 @@ export function ProviderChecks({
     theme: "danger" | "success";
     message: string;
   }>();
-  const label = ru ? "ID модели" : translate(locale, "Model ID");
+  const label = translate(locale, "Model ID");
   const entry = typed || !models.length || (!!value && !models.includes(value));
   const update = (v: string) => {
     setResult(undefined);
@@ -69,12 +68,10 @@ export function ProviderChecks({
         setResult({
           theme: "success",
           message: chat
-            ? ru
-              ? "Получен текстовый ответ. Для работы в чате включите модель в разделе «Модели»."
-              : translate(
-                  locale,
-                  "Text reply received. Enable the model under Models to use it in chat.",
-                )
+            ? translate(
+                locale,
+                "Text reply received. Enable the model under Models to use it in chat.",
+              )
             : modelHelp("catalogTest", locale),
         });
       } catch (e) {
@@ -96,10 +93,10 @@ export function ProviderChecks({
         gap="spacing-2"
       >
         <Text variant="subheader-2">
-          {ru ? "Проверка подключения" : translate(locale, "Connection checks")}
+          {translate(locale, "Connection checks")}
         </Text>
         <Button view="flat" disabled={busy} onClick={onModels}>
-          {ru ? "Управлять моделями" : translate(locale, "Manage models")}
+          {translate(locale, "Manage models")}
         </Button>
       </Flex>
       {entry ? (
@@ -110,11 +107,7 @@ export function ProviderChecks({
           onChange={update}
           required={false}
           disabled={busy}
-          placeholder={
-            ru
-              ? "Введите точный ID из API"
-              : translate(locale, "Enter the exact API ID")
-          }
+          placeholder={translate(locale, "Enter the exact API ID")}
         />
       ) : (
         <>
@@ -126,11 +119,7 @@ export function ProviderChecks({
             popupWidth="fit"
             filterable
             disabled={busy}
-            placeholder={
-              ru
-                ? "Выберите модель чата"
-                : translate(locale, "Choose a chat model")
-            }
+            placeholder={translate(locale, "Choose a chat model")}
             value={value ? [value] : []}
             options={models.map((id) => ({ value: id, content: id }))}
             onUpdate={(v) => update(v[0] ?? "")}
@@ -148,22 +137,16 @@ export function ProviderChecks({
             }}
           >
             {typed
-              ? ru
-                ? "Выбрать из каталога"
-                : translate(locale, "Choose from catalog")
-              : ru
-                ? "Ввести ID вручную"
-                : translate(locale, "Enter ID manually")}
+              ? translate(locale, "Choose from catalog")
+              : translate(locale, "Enter ID manually")}
           </Button>
         </Flex>
       )}
       <Text color="secondary">
-        {ru
-          ? "Проверка ответа отправит «Reply with OK.» без истории чата. Провайдер может списать плату."
-          : translate(
-              locale,
-              "Testing a reply sends “Reply with OK.” without chat history. Your provider may charge for this request.",
-            )}
+        {translate(
+          locale,
+          "Testing a reply sends “Reply with OK.” without chat history. Your provider may charge for this request.",
+        )}
       </Text>
       <Flex wrap="wrap" gap="spacing-2">
         <Button
@@ -171,7 +154,7 @@ export function ProviderChecks({
           disabled={busy || !value.trim()}
           onClick={() => test(true)}
         >
-          {ru ? "Проверить ответ" : translate(locale, "Test reply")}
+          {translate(locale, "Test reply")}
         </Button>
         {!manual && (
           <Button
@@ -179,7 +162,7 @@ export function ProviderChecks({
             disabled={busy}
             onClick={() => test(false)}
           >
-            {ru ? "Проверить каталог" : translate(locale, "Test catalog")}
+            {translate(locale, "Test catalog")}
           </Button>
         )}
       </Flex>

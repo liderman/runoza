@@ -1,3 +1,4 @@
+import { russianLabels, runStatus as ruFixture } from "./ru-locales.ts";
 import { test, expect, vi } from "vitest";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -219,13 +220,18 @@ for (const theme of ["light", "dark"] as const)
         </ThemeProvider>,
       );
       const live = screen.getByRole("status");
-      const label = locale === "ru" ? "Ждёт разрешения" : "Awaiting approval";
+      const label =
+        locale === "ru"
+          ? russianLabels["Awaiting approval"]
+          : "Awaiting approval";
       await waitFor(() => expect(live.textContent).toBe(label));
       expect(calls).toBe(1);
       const trigger = screen.getByRole("button", {
         name:
           label +
-          (locale === "ru" ? " · Показать в истории" : " · Show in history"),
+          (locale === "ru"
+            ? russianLabels[" · Show in history"]
+            : " · Show in history"),
       });
       const anchor = document.getElementById(actionAnchor(action.id))!;
       anchor.scrollIntoView = scroll;
@@ -274,14 +280,16 @@ for (const theme of ["light", "dark"] as const)
       const details = screen.getByRole("button", {
         name:
           locale === "ru"
-            ? "Параметры и детали действия"
+            ? russianLabels["Action parameters and details"]
             : "Action parameters and details",
       });
       expect(details.getAttribute("aria-expanded")).toBe("false");
       expect(
         screen.getByText(
           locale === "ru"
-            ? "Только это действие с указанными параметрами. Разрешение не сохраняется."
+            ? russianLabels[
+                "Only this action with these parameters. No permission is saved."
+              ]
             : "Only this action with these parameters. No permission is saved.",
         ),
       ).toBeTruthy();
@@ -290,7 +298,7 @@ for (const theme of ["light", "dark"] as const)
       expect(details.getAttribute("aria-expanded")).toBe("true");
       await user.click(
         screen.getByRole("button", {
-          name: locale === "ru" ? "Разрешить один раз" : "Allow once",
+          name: locale === "ru" ? russianLabels["Allow once"] : "Allow once",
         }),
       );
       await waitFor(() =>
@@ -337,25 +345,28 @@ for (const theme of ["light", "dark"] as const)
         </ThemeProvider>,
       );
       const user = userEvent.setup();
-      await user.click(
-        screen.getByRole("button", { name: /^Контекст ≈|^Context ≈/ }),
-      );
+      await user.click(screen.getByRole("button", { name: ruFixture.context }));
       expect(screen.getByRole("meter").getAttribute("aria-valuenow")).toBe(
         "1200",
       );
       expect(
-        screen.getByText(/provider reported|данные провайдера/).textContent,
+        screen.getByText(ruFixture.providerReported).textContent,
       ).toContain((1100).toLocaleString(locale));
       expect(screen.queryByText(/900.?000/)).toBeNull();
       expect(
         screen.getByText(
-          locale === "ru" ? "Переменные и статусы" : "Environment and status",
+          locale === "ru"
+            ? russianLabels["Environment and status"]
+            : "Environment and status",
         ),
       ).toBeTruthy();
-      expect(screen.getByText(/Из кеша|Cached/).textContent).toContain("50%");
+      expect(screen.getByText(ruFixture.cached).textContent).toContain("50%");
       await user.click(
         screen.getByRole("button", {
-          name: locale === "ru" ? "Сжать контекст" : "Compact context",
+          name:
+            locale === "ru"
+              ? russianLabels["Compact context"]
+              : "Compact context",
         }),
       );
       expect(compact).toHaveBeenCalledTimes(1);
@@ -371,7 +382,10 @@ for (const theme of ["light", "dark"] as const)
       expect(
         (
           screen.getByRole("button", {
-            name: locale === "ru" ? "Сжать контекст" : "Compact context",
+            name:
+              locale === "ru"
+                ? russianLabels["Compact context"]
+                : "Compact context",
           }) as HTMLButtonElement
         ).disabled,
       ).toBe(true);
@@ -381,7 +395,7 @@ for (const theme of ["light", "dark"] as const)
         </ThemeProvider>,
       );
       expect(screen.queryByRole("meter")).toBeNull();
-      expect(screen.getByText(/Model changed|Модель изменена/)).toBeTruthy();
+      expect(screen.getByText(ruFixture.modelChanged)).toBeTruthy();
     });
   }
 
@@ -784,7 +798,7 @@ test.each(["en", "ru"] as const)(
     const button = await screen.findByRole("button", {
       name:
         locale === "ru"
-          ? "Навигация до отключения"
+          ? russianLabels["Navigation until disconnected"]
           : "Navigation until disconnected",
     });
     expect(requests).toEqual([]);

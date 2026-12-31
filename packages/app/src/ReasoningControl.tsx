@@ -1,3 +1,4 @@
+import { ruReasoningControl } from "./locales/ru-labels.ts";
 import type { Language } from "@runoza/ui/language";
 import { translate, localize } from "@runoza/ui/language";
 import { FieldHelp } from "@runoza/ui";
@@ -7,16 +8,7 @@ import { reasoningLevels, type ReasoningProfile } from "@runoza/contracts";
 import { useEventCallback } from "./useEventCallback.ts";
 
 const labels = localize({
-  ru: {
-    default: "Авто",
-    none: "Выключено",
-    minimal: "Минимально",
-    low: "Низко",
-    medium: "Средне",
-    high: "Высоко",
-    xhigh: "Очень высоко",
-    max: "Максимально",
-  },
+  ru: ruReasoningControl,
   en: {
     default: "Auto",
     none: "Off",
@@ -66,7 +58,7 @@ export function ReasoningControl({
   const titleId = useId();
   const control = useRef<HTMLInputElement>(null);
   const [preview, setPreview] = useState<number>();
-  const ru = locale === "ru";
+
   const { options, defaultLevel } = effortOptions(profile);
   const hasSlider = options.length > 1;
   const effective =
@@ -80,9 +72,7 @@ export function ReasoningControl({
   const label = labels[locale][level];
   const isMax =
     options.length > 1 && index === options.length - 1 && level !== "none";
-  const title = ru
-    ? "Усилие рассуждений"
-    : translate(locale, "Reasoning effort");
+  const title = translate(locale, "Reasoning effort");
   const commitEffort = useEventCallback((next: number) => {
     setPreview(undefined);
     const option = options[next];
@@ -114,14 +104,10 @@ export function ReasoningControl({
         </Text>
         <FieldHelp
           label={title}
-          help={
-            ru
-              ? "Чем выше уровень, тем больше времени и токенов модель может потратить на обдумывание. «По умолчанию» возвращает настройку модели."
-              : translate(
-                  locale,
-                  "Higher effort may use more time and tokens for reasoning. Default restores the model’s own setting.",
-                )
-          }
+          help={translate(
+            locale,
+            "Higher effort may use more time and tokens for reasoning. Default restores the model’s own setting.",
+          )}
         />
         {value !== "default" && (
           <Button
@@ -130,7 +116,7 @@ export function ReasoningControl({
             disabled={disabled}
             onClick={() => onChange("default")}
           >
-            {ru ? "По умолчанию" : translate(locale, "Default")}
+            {translate(locale, "Default")}
           </Button>
         )}
       </Flex>

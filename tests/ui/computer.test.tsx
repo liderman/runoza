@@ -1,3 +1,4 @@
+import { russianLabels, computer as ruFixture } from "./ru-locales.ts";
 import { ComputerResume } from "../../packages/app/src/ComputerResume.tsx";
 import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -51,7 +52,9 @@ for (const locale of ["ru", "en"] as const)
         );
         const button = screen.getByRole("button");
         expect(button.title).toContain(
-          locale === "ru" ? "запросит доступ" : "will ask for app access",
+          locale === "ru"
+            ? russianLabels["will ask for app access"]
+            : "will ask for app access",
         );
         await user.hover(button);
         await user.tab();
@@ -73,7 +76,7 @@ for (const locale of ["ru", "en"] as const)
           }),
         );
         expect(button.title).toContain(
-          locale === "ru" ? "Визуальный доступ" : "Visual access",
+          locale === "ru" ? russianLabels["Visual access"] : "Visual access",
         );
         expect(button.textContent).toContain("Editor +1");
         expect(button.title).not.toContain("Fixture");
@@ -112,16 +115,16 @@ for (const locale of ["ru", "en"] as const)
             </div>
           </ThemeProvider>,
         );
-        const allowed = locale === "ru" ? "Разрешено" : "Allowed";
+        const allowed = locale === "ru" ? russianLabels["Allowed"] : "Allowed";
         await screen.findByText(allowed);
         const buttons = screen.getAllByRole("button", {
-          name: locale === "ru" ? /^Открыть настройки · / : /^Open Settings · /,
+          name: locale === "ru" ? ruFixture.openSettings : /^Open Settings · /,
         });
         expect(buttons).toHaveLength(2);
         const help = screen.getByRole("button", {
           name:
             locale === "ru"
-              ? "Подсказка для «Универсальный доступ»"
+              ? russianLabels["Help for Accessibility"]
               : "Help for Accessibility",
         });
         await user.tab();
@@ -185,7 +188,10 @@ for (const locale of ["ru", "en"] as const)
         panel.rerender(view("original", true));
         await user.click(
           await screen.findByRole("button", {
-            name: locale === "ru" ? "Открыть настройки" : "Open Settings",
+            name:
+              locale === "ru"
+                ? russianLabels["Open Settings"]
+                : "Open Settings",
           }),
         );
         expect(openSettings).toHaveBeenCalledWith("screen", locale);
@@ -194,7 +200,7 @@ for (const locale of ["ru", "en"] as const)
           window.dispatchEvent(new Event("focus"));
         });
         const proceed = await screen.findByRole("button", {
-          name: locale === "ru" ? "Продолжить" : "Continue",
+          name: locale === "ru" ? russianLabels["Continue"] : "Continue",
         });
         await user.click(proceed);
         expect(resume).not.toHaveBeenCalled();

@@ -1,12 +1,11 @@
+import { languagePatterns } from "./locales/patterns.ts";
 import { isComputerTool, validComputerInput } from "@runoza/contracts";
 import { injectionSignal } from "./risk.ts";
 
 // UI labels come from the selected application, never from tool arguments.
 // Even a matching reference remains single-use and is checked again by the Mac.
-const navigation =
-  /^(?:settings|preferences|general|appearance|models?|model settings|providers?|model providers?|extensions|search|filter|back|next tab|sidebar|show sidebar|expand|collapse|details|help|about|настройки(?: моделей)?|общие|внешний вид|модели|провайдеры|расширения|поиск|фильтр|назад|развернуть|свернуть|подробнее|справка|о программе)$/iu;
-const sensitive =
-  /(?:delet|remov|trash|eras|clear|discard|reset|overwrite|replac|uninstall|instal|execut|(?<![\p{L}\p{M}\p{N}_])run(?![\p{L}\p{M}\p{N}_])|terminal|shell|command|send|submit|post\b|publish|upload|share\b|deploy|push\b|merge|purchas|checkout|order|buy|pay|billing|transfer|sign.in|log.in|log.out|passw|token|secret|credential|api.?key|security|access|permission|trust|grant|allow|authoriz|confirm|accept|save|connect|enable|disable|удал|очист|сброс|замен|установ|запуск|запуст|выполн|команд|терминал|отправ|публик|загруз|подел|оплат|купить|заказ|перевод|парол|секрет|ключ|токен|войти|выход|доступ|разреш|довер|подтверд|принять|сохран|подключ|безопас|отключ|включ)/iu;
+const navigation = languagePatterns.navigation;
+const sensitive = languagePatterns.sensitiveControl;
 type Target = {
   app: string;
   role: string;
@@ -46,12 +45,9 @@ type Control = {
   parent?: number;
 };
 
-const newChat =
-  /^(?:new (?:chat|task|conversation)|нов(?:ый чат|ая (?:задача|беседа)))$/iu;
-const submit =
-  /^(?:send(?: message| prompt)?|отправить(?: сообщение| запрос)?)$/iu;
-const editor =
-  /^(?:ask |message |send a message|type a message|введите (?:сообщение|запрос)|спросите )/iu;
+const newChat = languagePatterns.newChat;
+const submit = languagePatterns.submit;
+const editor = languagePatterns.editor;
 function usable(row: Control) {
   return !row.hidden && !row.disabled && !row.hintOnly && !row.sortable;
 }
@@ -127,9 +123,7 @@ function chatTarget(
         r.role === "AXPopUpButton" &&
         r.click &&
         r.parent &&
-        /^(?:choose model|выбрать модель|[\w.-]+\/[\w.:-]+(?: on)?)$/iu.test(
-          title(r),
-        ) &&
+        languagePatterns.picker.test(title(r)) &&
         !sensitive.test(title(r)),
     );
     if (pickers.length > 1) return;
@@ -446,9 +440,7 @@ export function assessComputer(
         ) ||
           (row.role === "AXButton" &&
             (navigation.test(label) ||
-              /^(back to workspace|к рабочей области|choose model|выбрать модель)$/iu.test(
-                label,
-              ))))
+              languagePatterns.backToWorkspace.test(label))))
       )
         return nav;
       if (pointer) return;

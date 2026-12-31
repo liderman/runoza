@@ -1,3 +1,4 @@
+import { operationPolicy as ruFixture } from "./ru-locales.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { analyzeShell } from "../../packages/permissions/src/command-effects.ts";
@@ -374,7 +375,7 @@ test("partial transformations with complete scratch source require independent r
   const content = "// local transform\n".repeat(50) + "console.log('end')";
   const command =
     'node "$RUNOZA_TMPDIR/transform.js" a.txt b.txt && mv a.txt "$RUNOZA_TMPDIR/a.txt"';
-  const task = "Замени заголовок. Остальное в документе не меняй.";
+  const task = ruFixture.replaceTitle;
   const check = (task: string, input = command, available = true) =>
     evaluateOperation({
       tool: "execute",
@@ -402,11 +403,11 @@ test("partial transformations with complete scratch source require independent r
     );
   }
   for (const text of [
-    "Ничего не меняй.",
-    "Остальное не меняй.",
-    task + " Не меняй файлы.",
-    task + " Не запускай скрипты.",
-    task + " Не трогай a.txt.",
+    ruFixture.noChanges,
+    ruFixture.preserveOthers,
+    task + ruFixture.skipFiles,
+    task + ruFixture.skipScripts,
+    task + ruFixture.skipFile,
     "Update the heading. Do not change anything.",
     "Edit a heading. Do not change the rest of the repository.",
   ])
@@ -455,7 +456,7 @@ test("protecting a workspace still requires review of scratch writes and explici
   }
   for (const task of [
     "Do not edit anything.",
-    "Ничего не меняй.",
+    ruFixture.noChanges,
     "Do not edit the project. Do not write files.",
     "Do not edit the project. Do not run any scripts.",
   ]) {

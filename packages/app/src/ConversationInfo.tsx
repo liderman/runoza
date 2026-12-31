@@ -27,9 +27,7 @@ export function ConversationInfo({
   locale: Language;
   onClose: () => void;
 }) {
-  const ru = locale === "ru",
-    s = (a: string, b: string) => (ru ? a : translate(locale, b)),
-    runs = snapshot?.runs ?? [],
+  const runs = snapshot?.runs ?? [],
     known = runs.filter((r) => r.usage && r.usage.reported !== false),
     last = runs.at(-1),
     format = (n: number) => n.toLocaleString(locale);
@@ -45,51 +43,48 @@ export function ConversationInfo({
         : undefined
     : selectedModel;
   const rows = [
-    [s("Сообщения", "Messages"), format(snapshot?.messages.length ?? 0)],
-    [s("Запуски", "Runs"), format(runs.length)],
+    [translate(locale, "Messages"), format(snapshot?.messages.length ?? 0)],
+    [translate(locale, "Runs"), format(runs.length)],
     [
-      s("Входные токены", "Input tokens"),
+      translate(locale, "Input tokens"),
       known.length
         ? format(known.reduce((n, r) => n + r.usage!.input, 0))
         : "—",
     ],
     [
-      s("Выходные токены", "Output tokens"),
+      translate(locale, "Output tokens"),
       known.length
         ? format(known.reduce((n, r) => n + r.usage!.output, 0))
         : "—",
     ],
     [
-      s("Всего учтено токенов", "Total reported tokens"),
+      translate(locale, "Total reported tokens"),
       known.length
         ? format(known.reduce((n, r) => n + r.usage!.totalTokens, 0))
         : "—",
     ],
     [
-      s(
-        "Шаги основного агента в последнем запуске",
-        "Main agent steps in last run",
-      ),
+      translate(locale, "Main agent steps in last run"),
       last?.main_steps === undefined
         ? "—"
         : format(last.main_steps) +
           (last.max_agent_steps ? " / " + format(last.max_agent_steps) : ""),
     ],
     [
-      s("Обращения к модели в последнем запуске", "Model calls in last run"),
+      translate(locale, "Model calls in last run"),
       last?.usage?.modelCalls ? format(last.usage.modelCalls) : "—",
     ],
     [
-      s("Контекст последнего обращения", "Last request context"),
+      translate(locale, "Last request context"),
       last?.usage?.reported && last.usage.lastInputTokens
-        ? format(last.usage.lastInputTokens) + " " + s("токенов", "tokens")
+        ? format(last.usage.lastInputTokens) + " " + translate(locale, "tokens")
         : "—",
     ],
   ];
   return (
     <section
       className="workspace-panel workspace-panel--info"
-      aria-label={s("Информация о беседе", "Conversation information")}
+      aria-label={translate(locale, "Conversation information")}
       onKeyDown={(e) => {
         if (e.key === "Escape") onClose();
       }}
@@ -99,11 +94,11 @@ export function ConversationInfo({
         alignItems="center"
         justifyContent="space-between"
       >
-        <Text variant="subheader-2">{s("Информация", "Information")}</Text>
+        <Text variant="subheader-2">{translate(locale, "Information")}</Text>
         <Button
           view="flat"
           autoFocus
-          aria-label={s("Закрыть информацию", "Close information")}
+          aria-label={translate(locale, "Close information")}
           onClick={onClose}
         >
           <Icon data={Xmark} />
@@ -114,8 +109,8 @@ export function ConversationInfo({
           <Flex direction="column" gap="spacing-2">
             <Text variant="subheader-2">
               {lastResponse
-                ? s("Модель последнего ответа", "Last response model")
-                : s("Выбранная модель", "Selected model")}
+                ? translate(locale, "Last response model")
+                : translate(locale, "Selected model")}
             </Text>
             <Flex alignItems="center" gap="spacing-2" wrap="wrap">
               <ModelLogo
@@ -148,8 +143,8 @@ export function ConversationInfo({
         )}
         <Divider />
         <Text color="secondary">
-          {s(
-            "Токены показаны по данным провайдера, включая вызовы инструментов агента. Если провайдер не передал расход, стоит «—». Сумма включает все ветки беседы.",
+          {translate(
+            locale,
             "Tokens come from provider usage, including agent tool calls. Missing usage is shown as “—”. Totals include all conversation branches.",
           )}
         </Text>

@@ -1,3 +1,4 @@
+import { russianLabels, permissions as ruFixture } from "./ru-locales.ts";
 import { test, expect } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -56,11 +57,11 @@ for (const theme of ["light", "dark"] as const)
         budget = await screen.findByRole("spinbutton", {
           name:
             locale === "ru"
-              ? "Проверок арбитра на запуск"
+              ? russianLabels["Reviewer calls per run"]
               : "Reviewer calls per run",
         }),
         save = screen.getByRole("button", {
-          name: locale === "ru" ? "Сохранить" : "Save",
+          name: locale === "ru" ? russianLabels["Save"] : "Save",
         });
       expect((save as HTMLButtonElement).disabled).toBe(true);
       expect(
@@ -68,7 +69,7 @@ for (const theme of ["light", "dark"] as const)
           screen.getByRole("spinbutton", {
             name:
               locale === "ru"
-                ? "Выходных токенов на проверку"
+                ? russianLabels["Output tokens per review"]
                 : "Output tokens per review",
           }) as HTMLInputElement
         ).value,
@@ -132,12 +133,12 @@ for (const theme of ["light", "dark"] as const)
         </ThemeProvider>,
       );
       const revoke = await screen.findByRole("button", {
-        name: locale === "ru" ? "Отозвать" : "Revoke",
+        name: locale === "ru" ? russianLabels["Revoke"] : "Revoke",
       });
       await userEvent.setup().click(revoke);
       await screen.findByText(
         locale === "ru"
-          ? "Сохранённых разрешений нет."
+          ? russianLabels["No saved permissions."]
           : "No saved permissions.",
       );
       expect(granted).toBe(false);
@@ -200,7 +201,7 @@ for (const theme of ["light", "dark"] as const)
       );
       await screen.findByText(
         locale === "ru"
-          ? "Арбитр проверяет действие…"
+          ? russianLabels["The reviewer is checking this action…"]
           : "The reviewer is checking this action…",
       );
       expect(screen.getByText(/^Bob · .*git diff --stat/)).toBeTruthy();
@@ -208,39 +209,47 @@ for (const theme of ["light", "dark"] as const)
       const user = userEvent.setup();
       await user.click(
         screen.getByRole("button", {
-          name: locale === "ru" ? "Решить самостоятельно" : "Review myself",
+          name:
+            locale === "ru" ? russianLabels["Review myself"] : "Review myself",
         }),
       );
       await user.click(
         screen.getByText(
-          locale === "ru" ? "Объяснить отказ" : "Explain a refusal",
+          locale === "ru"
+            ? russianLabels["Explain a refusal"]
+            : "Explain a refusal",
         ),
       );
       await user.type(
         await screen.findByPlaceholderText(
           locale === "ru"
-            ? "Почему не выполнять это действие?"
+            ? russianLabels["Why should the agent skip this?"]
             : "Why should the agent skip this?",
         ),
         "skip",
       );
       await user.click(
         screen.getByRole("button", {
-          name: locale === "ru" ? "Варианты разрешения" : "Approval options",
+          name:
+            locale === "ru"
+              ? russianLabels["Approval options"]
+              : "Approval options",
         }),
       );
       await user.click(
         await screen.findByRole("menuitemcheckbox", {
           name:
             locale === "ru"
-              ? "git diff … · в этой беседе"
+              ? russianLabels["git diff … · this conversation"]
               : "git diff … · this conversation",
         }),
       );
       await user.click(
         screen.getByRole("button", {
           name:
-            locale === "ru" ? "Разрешить и запомнить" : "Allow and remember",
+            locale === "ru"
+              ? russianLabels["Allow and remember"]
+              : "Allow and remember",
         }),
       );
       await waitFor(() =>
@@ -303,7 +312,10 @@ for (const theme of ["light", "dark"] as const)
       const user = userEvent.setup();
       await user.click(
         await screen.findByRole("button", {
-          name: locale === "ru" ? "Варианты разрешения" : "Approval options",
+          name:
+            locale === "ru"
+              ? russianLabels["Approval options"]
+              : "Approval options",
         }),
       );
 
@@ -313,12 +325,14 @@ for (const theme of ["light", "dark"] as const)
         }),
       );
       await screen.findByText(
-        locale === "ru" ? /Для кликов/ : /Clicks, typing/,
+        locale === "ru" ? ruFixture.clicks : /Clicks, typing/,
       );
       await user.click(
         screen.getByRole("button", {
           name:
-            locale === "ru" ? "Разрешить и запомнить" : "Allow and remember",
+            locale === "ru"
+              ? russianLabels["Allow and remember"]
+              : "Allow and remember",
         }),
       );
       await waitFor(() =>
@@ -374,7 +388,9 @@ for (const locale of ["ru", "en"] as const)
         );
         const summary = await screen.findByText(/Atlas/);
         expect(summary.textContent).toContain(
-          locale === "ru" ? "Нет выбранных прав" : "No permissions selected",
+          locale === "ru"
+            ? russianLabels["No permissions selected"]
+            : "No permissions selected",
         );
         await user.click(summary);
         expect(screen.queryByText(/Hidden/)).toBeNull();
@@ -383,13 +399,16 @@ for (const locale of ["ru", "en"] as const)
         await user.click(boxes[0]!);
         const save = () =>
           screen.getByRole("button", {
-            name: locale === "ru" ? "Сохранить права" : "Save permissions",
+            name:
+              locale === "ru"
+                ? russianLabels["Save permissions"]
+                : "Save permissions",
           });
         await user.click(save());
         await waitFor(() => expect(item.capabilities).toEqual(["read"]));
         await user.click(
           await screen.findByRole("button", {
-            name: locale === "ru" ? "Снять все" : "Clear all",
+            name: locale === "ru" ? russianLabels["Clear all"] : "Clear all",
           }),
         );
         await user.click(save());
@@ -455,17 +474,17 @@ for (const locale of ["en", "ru"] as const) {
       expect(screen.queryByRole("combobox")).toBeNull();
       await user.click(
         await screen.findByRole("button", {
-          name: ru ? "Варианты разрешения" : "Approval options",
+          name: ru ? russianLabels["Approval options"] : "Approval options",
         }),
       );
       await user.click(
         await screen.findByRole("menuitemcheckbox", {
-          name: ru ? "До конца запуска" : "This run",
+          name: ru ? russianLabels["This run"] : "This run",
         }),
       );
       await user.click(
         screen.getByRole("button", {
-          name: ru ? "Разрешить и запомнить" : "Allow and remember",
+          name: ru ? russianLabels["Allow and remember"] : "Allow and remember",
         }),
       );
       await waitFor(() =>
@@ -529,11 +548,11 @@ for (const locale of ["en", "ru"] as const) {
         await screen.findByRole("option", { name: /ARBITER_UNCERTAIN/ }),
       );
       expect(body).toBeUndefined();
-      screen.getByText(ru ? /8 000 первых символов/ : /first 8,000 characters/);
+      screen.getByText(ru ? ruFixture.sampleSize : /first 8,000 characters/);
       await user.click(
         screen.getByRole("button", {
           name: ru
-            ? "Отправить на повторную проверку"
+            ? russianLabels["Send for another review"]
             : "Send for another review",
         }),
       );

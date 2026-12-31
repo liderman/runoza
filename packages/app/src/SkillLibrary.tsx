@@ -1,3 +1,4 @@
+import { ruCopy } from "./locales/ru-labels.ts";
 import type { Language } from "@runoza/ui/language";
 import { translate } from "@runoza/ui/language";
 import { SkillPublicationDialog } from "./SkillPublicationDialog.tsx";
@@ -7,7 +8,7 @@ import {
   SkillDocumentView,
   type SkillVersionView,
 } from "./SkillDocumentView.tsx";
-import { extensionHelp } from "./extension-help.ts";
+import { extensionHelp } from "./extension-help-locales.ts";
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -178,8 +179,8 @@ export function SkillLibrary({
       await cache.invalidateQueries({ queryKey: ["extensions"] });
     } catch {
       setError(
-        t(
-          "Не удалось сохранить изменения. Проверьте поля и доступ к каталогу.",
+        translate(
+          locale,
           "Could not save changes. Check the fields and catalog access.",
         ),
       );
@@ -227,10 +228,10 @@ export function SkillLibrary({
   );
   const sourceName = (item: LibraryEntry) =>
     item.source === "builtin"
-      ? t("Встроенный", "Built-in")
+      ? translate(locale, "Built-in")
       : item.source === "server"
-        ? t("Сервер", "Server")
-        : t("Пользователь", "Community");
+        ? translate(locale, "Server")
+        : translate(locale, "Community");
   function actions(item: LibraryEntry) {
     const { enabled, pinned } = state(item);
     const disabled = !!busy || (!defaults && !item.available);
@@ -255,8 +256,8 @@ export function SkillLibrary({
             selected={item.liked}
             aria-label={
               (item.liked
-                ? t("Убрать лайк", "Unlike")
-                : t("Нравится", "Like")) +
+                ? translate(locale, "Unlike")
+                : translate(locale, "Like")) +
               " " +
               item.name
             }
@@ -273,7 +274,7 @@ export function SkillLibrary({
               disabled={disabled}
               onUpdate={(value) => update(item, value)}
             >
-              {t("Установить", "Install")}
+              {translate(locale, "Install")}
             </Switch>
           ) : (
             <Button
@@ -283,11 +284,13 @@ export function SkillLibrary({
               loading={busy === item.id}
               onClick={() => update(item, !enabled)}
             >
-              {enabled ? t("Отключить", "Disable") : t("Установить", "Install")}
+              {enabled
+                ? t(ruCopy.SkillLibrary.Disable, "Disable")
+                : translate(locale, "Install")}
             </Button>
           )}
           <FieldHelp
-            label={t("Установка ", "Install ") + item.name}
+            label={translate(locale, "Install ") + item.name}
             help={h(defaults ? "installDefault" : "install")}
           />
         </Flex>
@@ -300,10 +303,10 @@ export function SkillLibrary({
               onClick={() => update(item, true, !pinned)}
             >
               <Icon data={pinned ? PinSlash : Pin} />
-              {pinned ? t("Открепить", "Unpin") : t("Закрепить", "Pin")}
+              {pinned ? translate(locale, "Unpin") : translate(locale, "Pin")}
             </Button>
             <FieldHelp
-              label={t("Закрепление ", "Pin ") + item.name}
+              label={t(ruCopy.SkillLibrary["Pin "], "Pin ") + item.name}
               help={h("pinLibrary")}
             />
           </Flex>
@@ -317,33 +320,36 @@ export function SkillLibrary({
               onClick={() => update(item, null)}
             >
               {defaults
-                ? t("Как в наборе", "Use set default")
-                : t("По умолчанию", "Reset")}
+                ? translate(locale, "Use set default")
+                : translate(locale, "Reset")}
             </Button>
             <FieldHelp
-              label={t("Сброс настроек ", "Reset ") + item.name}
+              label={translate(locale, "Reset ") + item.name}
               help={h(defaults ? "resetDefault" : "reset")}
             />
           </Flex>
         )}
         {!item.available && (
           <Text color="secondary">
-            {t("Отключено администратором", "Disabled by administrator")}
+            {t(
+              ruCopy.SkillLibrary["Disabled by administrator"],
+              "Disabled by administrator",
+            )}
           </Text>
         )}
       </Flex>
     );
   }
   if (library.isLoading)
-    return <LoadingPanel label={t("Загрузка каталога", "Loading catalog")} />;
+    return <LoadingPanel label={translate(locale, "Loading catalog")} />;
   if (library.isError)
     return (
       <Alert
         theme="danger"
-        message={t("Каталог недоступен", "Catalog unavailable")}
+        message={translate(locale, "Catalog unavailable")}
         actions={
           <Button onClick={() => void library.refetch()}>
-            {t("Повторить", "Retry")}
+            {translate(locale, "Retry")}
           </Button>
         }
       />
@@ -353,25 +359,25 @@ export function SkillLibrary({
       <Flex direction="column" gap="spacing-2">
         <Text as="h2" variant="header-1">
           {defaults
-            ? t("Навыки по умолчанию", "Default skills")
+            ? translate(locale, "Default skills")
             : sets
-              ? t("Наборы навыков", "Skill sets")
-              : t("Навыки", "Skills")}
+              ? translate(locale, "Skill sets")
+              : translate(locale, "Skills")}
         </Text>
         <Text color="secondary">
           {defaults
-            ? t(
-                "Установите и закрепите навыки для всех. Личный выбор имеет приоритет. Отключённые здесь навыки остаются в каталоге.",
+            ? translate(
+                locale,
                 "Install and pin skills for everyone. Personal choices take precedence. Items switched off here stay in the catalog.",
               )
-            : t(
-                "Установленные навыки доступны агенту. Закрепите нужные, чтобы агент видел их названия и описания сразу.",
+            : translate(
+                locale,
                 "Install skills to make them available. Pin the ones whose names and descriptions the agent should see immediately.",
               )}
         </Text>
         <Text variant="caption-2" color="secondary">
-          {t(
-            "Настройка отдельного навыка важнее настройки набора. Общий навык остаётся доступным через другие установленные наборы.",
+          {translate(
+            locale,
             "An individual choice overrides a set. Shared skills stay available through other installed sets.",
           )}
         </Text>
@@ -381,26 +387,23 @@ export function SkillLibrary({
           <Flex direction="column" gap="spacing-2">
             <Flex alignItems="center" gap="spacing-2">
               <Text variant="subheader-2">
-                {t("Каталоги сервера", "Server directories")}
+                {translate(locale, "Server directories")}
               </Text>
               <FieldHelp
-                label={t("Каталоги сервера", "Server directories")}
+                label={translate(locale, "Server directories")}
                 help={h("directories")}
               />
             </Flex>
             <Text color="secondary">
-              {t(
-                "Пути задаются в RUNOZA_SKILL_DIRECTORIES сервиса API. После изменения файлов обновите каталог.",
+              {translate(
+                locale,
                 "Configure paths in RUNOZA_SKILL_DIRECTORIES on the API service. Refresh after changing files.",
               )}
             </Text>
             {directories.isError ? (
               <Alert
                 theme="danger"
-                message={t(
-                  "Не удалось получить пути",
-                  "Could not load directories",
-                )}
+                message={translate(locale, "Could not load directories")}
               />
             ) : (
               directories.data?.roots.map((root) => (
@@ -421,22 +424,20 @@ export function SkillLibrary({
                     }>("/admin/skill-directories/refresh", "POST", {});
                     if (errors.length)
                       setError(
-                        t(
-                          "Сохранена предыдущая версия. Проверьте файлы в папках ",
+                        translate(
+                          locale,
                           "Kept the previous snapshot. Check files under ",
                         ) + errors.join(", "),
                       );
                     else
                       setNotice(
-                        t(
-                          "Записей из встроенных и серверных каталогов — ",
-                          "Built-in and server entries — ",
-                        ) + count,
+                        translate(locale, "Built-in and server entries — ") +
+                          count,
                       );
                   })
                 }
               >
-                {t("Обновить каталог", "Refresh catalog")}
+                {translate(locale, "Refresh catalog")}
               </Button>
             </Flex>
           </Flex>
@@ -454,10 +455,10 @@ export function SkillLibrary({
             {sets ? (
               <>
                 <Icon data={Layers} />
-                {t("Создать набор", "Create set")}
+                {translate(locale, "Create set")}
               </>
             ) : (
-              t("Опубликовать навык", "Publish skill")
+              translate(locale, "Publish skill")
             )}
           </Button>
         </Flex>
@@ -475,33 +476,39 @@ export function SkillLibrary({
             search(v);
             setPage(0);
           }}
-          placeholder={t(
-            "Искать по задаче, автору или названию",
-            "Search by task, author or name",
-          )}
+          placeholder={translate(locale, "Search by task, author or name")}
           controlProps={{
-            "aria-label": t("Поиск по каталогу", "Search catalog"),
+            "aria-label": t(
+              ruCopy.SkillLibrary["Search catalog"],
+              "Search catalog",
+            ),
           }}
         />
         <FieldHelp
-          label={t("Поиск по каталогу", "Search catalog")}
+          label={t(ruCopy.SkillLibrary["Search catalog"], "Search catalog")}
           help={h("librarySearch")}
         />
       </Flex>
       <Flex gap="spacing-2" wrap="wrap" className="skill-filters">
         {defaults &&
-          choice(t("Тип", "Type"), kind, selectKind, h("libraryType"), [
-            ["", t("Все типы", "All types")],
-            ["set", t("Наборы", "Sets")],
-            ["skill", t("Навыки", "Skills")],
-          ])}
+          choice(
+            translate(locale, "Type"),
+            kind,
+            selectKind,
+            h("libraryType"),
+            [
+              ["", translate(locale, "All types")],
+              ["set", translate(locale, "Sets")],
+              ["skill", translate(locale, "Skills")],
+            ],
+          )}
         {choice(
-          t("Категория", "Category"),
+          translate(locale, "Category"),
           category,
           selectCategory,
           h("libraryCategory"),
           [
-            ["", t("Все категории", "All categories")],
+            ["", translate(locale, "All categories")],
             ...categoryNames
               .filter((c) =>
                 items.some(
@@ -515,32 +522,29 @@ export function SkillLibrary({
           ],
         )}
         {choice(
-          t("Фильтр", "Filter"),
+          translate(locale, "Filter"),
           filter,
           selectFilter,
           h("libraryFilter"),
           [
-            ["", t("Все записи", "All entries")],
-            ["enabled", t("Установленные", "Installed")],
-            ["pinned", t("Закреплённые", "Pinned")],
-            ["builtin", t("Встроенные", "Built-in")],
-            ["server", t("С сервера", "Server")],
-            ["community", t("От пользователей", "Community")],
-            ...(!defaults ? [["liked", t("Понравившиеся", "Liked")]] : []),
+            ["", translate(locale, "All entries")],
+            ["enabled", translate(locale, "Installed")],
+            ["pinned", t(ruCopy.SkillLibrary.Pinned, "Pinned")],
+            ["builtin", t(ruCopy.SkillLibrary["Built-in"], "Built-in")],
+            ["server", t(ruCopy.SkillLibrary.Server, "Server")],
+            ["community", t(ruCopy.SkillLibrary.Community, "Community")],
+            ...(!defaults ? [["liked", translate(locale, "Liked")]] : []),
           ],
         )}
-        {choice(t("Сортировка", "Sort"), sort, selectSort, h("librarySort"), [
-          ["rank", t("По лайкам", "Most liked")],
-          ["name", t("По названию", "By name")],
+        {choice(translate(locale, "Sort"), sort, selectSort, h("librarySort"), [
+          ["rank", translate(locale, "Most liked")],
+          ["name", translate(locale, "By name")],
         ])}
       </Flex>
       <Text color="secondary" variant="caption-2">
         {result.length
-          ? t("Найдено — ", "Results — ") + result.length
-          : t(
-              "Ничего не найдено. Измените запрос или фильтры.",
-              "No results. Try changing the query or filters.",
-            )}
+          ? translate(locale, "Results — ") + result.length
+          : translate(locale, "No results. Try changing the query or filters.")}
       </Text>
       <div className="skill-grid">
         {result
@@ -557,8 +561,8 @@ export function SkillLibrary({
                 <Flex wrap="wrap" gap="spacing-2" alignItems="center">
                   <Label theme={item.isSet ? "info" : "normal"}>
                     {item.isSet
-                      ? t("Набор", "Set") + " · " + item.members.length
-                      : t("Навык", "Skill")}
+                      ? translate(locale, "Set") + " · " + item.members.length
+                      : t(ruCopy.SkillLibrary.Skill, "Skill")}
                   </Label>
                   <Text color="secondary" variant="caption-2">
                     {label(item.category)}
@@ -586,7 +590,7 @@ export function SkillLibrary({
       {pages > 1 && (
         <Flex gap="spacing-3" alignItems="center" justifyContent="center">
           <Button disabled={!current} onClick={() => setPage(current - 1)}>
-            {t("Назад", "Previous")}
+            {translate(locale, "Previous")}
           </Button>
           <Text>
             {current + 1} / {pages}
@@ -595,7 +599,7 @@ export function SkillLibrary({
             disabled={current >= pages - 1}
             onClick={() => setPage(current + 1)}
           >
-            {t("Далее", "Next")}
+            {translate(locale, "Next")}
           </Button>
         </Flex>
       )}
@@ -613,10 +617,7 @@ export function SkillLibrary({
             selectFilter("");
             setPage(0);
             setNotice(
-              t(
-                "Опубликовано в каталоге организации.",
-                "Published in the organization catalog.",
-              ),
+              translate(locale, "Published in the organization catalog."),
             );
           }}
         />
@@ -644,8 +645,8 @@ export function SkillLibrary({
               <Flex gap="spacing-2" wrap="wrap" alignItems="center">
                 <Label theme="info">
                   {selected.isSet
-                    ? t("Набор навыков", "Skill set")
-                    : t("Навык", "Skill")}
+                    ? translate(locale, "Skill set")
+                    : t(ruCopy.SkillLibrary.Skill, "Skill")}
                 </Label>
                 <Label>{label(selected.category)}</Label>
                 <Text color="secondary">
@@ -659,7 +660,7 @@ export function SkillLibrary({
               {setTools.length > 0 && (
                 <>
                   <Text variant="subheader-2">
-                    {t("Инструменты участников", "Member tools")}
+                    {translate(locale, "Member tools")}
                   </Text>
                   <Flex wrap="wrap" gap="spacing-1">
                     {setTools.map((name) => (
@@ -670,15 +671,15 @@ export function SkillLibrary({
               )}
               <Text variant="subheader-2">
                 {selected.isSet
-                  ? t("Состав набора", "Set members")
-                  : t("Входит в наборы", "Included in sets")}{" "}
+                  ? translate(locale, "Set members")
+                  : translate(locale, "Included in sets")}{" "}
                 · {related.length}
               </Text>
               {related.length === 0 && (
                 <Text color="secondary">
                   {selected.isSet
-                    ? t("Нет доступных навыков", "No available skills")
-                    : t("Пока не входит в наборы", "Not in any sets yet")}
+                    ? translate(locale, "No available skills")
+                    : translate(locale, "Not in any sets yet")}
                 </Text>
               )}
               {related.map((entry) => (
@@ -699,8 +700,8 @@ export function SkillLibrary({
                   <Text color="secondary" variant="caption-2">
                     {entry.author} · ♥ {entry.likes} ·{" "}
                     {state(entry).enabled
-                      ? t("Установлен", "Installed")
-                      : t("Отключён", "Disabled")}
+                      ? t(ruCopy.SkillLibrary.Installed, "Installed")
+                      : t(ruCopy.SkillLibrary.Disabled, "Disabled")}
                   </Text>
                   <SkillSummary content={describe(entry)} />
                 </div>
@@ -709,10 +710,7 @@ export function SkillLibrary({
                 (preview.isError ? (
                   <Alert
                     theme="danger"
-                    message={t(
-                      "Инструкции недоступны",
-                      "Instructions unavailable",
-                    )}
+                    message={translate(locale, "Instructions unavailable")}
                   />
                 ) : preview.data ? (
                   <SkillDocumentView
@@ -728,7 +726,7 @@ export function SkillLibrary({
                     }
                   />
                 ) : (
-                  <LoadingPanel label={t("Загрузка навыка", "Loading skill")} />
+                  <LoadingPanel label={translate(locale, "Loading skill")} />
                 ))}
             </Flex>
           </Dialog.Body>

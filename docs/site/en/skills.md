@@ -50,6 +50,8 @@ For a text skill, **New version** opens the instructions editor with a limit of 
 
 You can ask the agent to publish a text skill or a set. Use the publication form to include files. [Action approval rules](guide:permissions/) apply. Full access allows publication without an additional prompt.
 
+Runóza asks the agent to write new skill names, descriptions and instructions in English. You can still request the skill and receive its results in your language.
+
 ## Import a package
 
 Create a `weekly-review` folder with a UTF-8 file named `SKILL.md` at its root.

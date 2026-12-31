@@ -1,3 +1,4 @@
+import { chat as ruFixture } from "./ru-locales.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { chatDictionaries } from "../../packages/app/src/chat-locales.ts";
@@ -23,12 +24,7 @@ test("chat locale parity and provider endpoint validation", () => {
 
 import { generatedTitle } from "../../packages/chat/src/assistant-settings.ts";
 test("model analysis is never used as a chat title", () => {
-  assert.equal(
-    generatedTitle(
-      "<analysis>\ninternal notes\n</analysis>\n«Управление ZCode»",
-    ),
-    "Управление ZCode",
-  );
+  assert.equal(generatedTitle(ruFixture.rawTitle), ruFixture.title);
   assert.equal(generatedTitle("<analysis>\ninternal notes"), "");
   assert.equal(generatedTitle("<think>draft</think> Test title"), "Test title");
 });

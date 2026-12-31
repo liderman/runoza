@@ -1,3 +1,4 @@
+import { codingContext as ruFixture } from "./ru-locales.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -239,7 +240,7 @@ test(
           action,
         };
       }
-      const output = "durable evidence русская строка 😀\n".repeat(12000);
+      const output = ruFixture.evidence.repeat(12000);
       let migrationRun = "",
         migrationAction = "";
       await t.test(

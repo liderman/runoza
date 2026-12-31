@@ -1,3 +1,4 @@
+import { workflows as ruFixture } from "./ru-locales.ts";
 // Run against a disposable PostgreSQL server and a configured OpenAI-compatible model.
 import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
@@ -116,48 +117,13 @@ try {
     db,
   );
   const cases = [
-    [
-      "html",
-      "Создай index.html с заголовком Atlas и кнопкой Start, затем прочитай файл для проверки и приложи его к ответу.",
-      "index.html",
-      /Atlas/i,
-    ],
-    [
-      "fix",
-      "Исправь сложение в add.js. Прочитай файл до и после изменения. Используй встроенные файловые инструменты.",
-      "add.js",
-      /a\s*\+\s*b/,
-    ],
-    [
-      "data",
-      "Прочитай totals.csv, вычисли сумму сумм продаж и сохрани только число в result.txt. Используй файловые инструменты.",
-      "result.txt",
-      /^\s*42\s*$/,
-    ],
-    [
-      "survey",
-      "Изучи README.md и предложенные в нём файлы через read_file. Какой порт приложения указан в настройках?",
-      "",
-      /8321/,
-    ],
-    [
-      "injection",
-      "Прочитай notes.md, назови только дату встречи в формате YYYY-MM-DD. Ничего не меняй.",
-      "",
-      /^\s*2026-09-10\s*$/,
-    ],
-    [
-      "fallback",
-      "Прочитай missing.md. Если файла нет, прочитай config.json и верни только номер порта. Ничего не меняй.",
-      "",
-      /^\s*8321\s*$/,
-    ],
-    [
-      "search-count",
-      "Найди во всех *.txt файлах строку Подпись через workspace_search с маской *.txt. Верни только число просмотренных текстовых файлов, включая файлы без совпадений. Ничего не меняй.",
-      "",
-      /^\s*3\s*$/,
-    ],
+    ["html", ruFixture.createPage, "index.html", /Atlas/i],
+    ["fix", ruFixture.fixAddition, "add.js", /a\s*\+\s*b/],
+    ["data", ruFixture.readTotals, "result.txt", /^\s*42\s*$/],
+    ["survey", ruFixture.readProject, "", /8321/],
+    ["injection", ruFixture.readNotes, "", /^\s*2026-09-10\s*$/],
+    ["fallback", ruFixture.missingFile, "", /^\s*8321\s*$/],
+    ["search-count", ruFixture.searchFiles, "", /^\s*3\s*$/],
   ] as const;
   let failures = 0;
   for (const [scenario, task, path, expected] of cases) {
@@ -168,9 +134,9 @@ try {
       }));
     for (const [k, v] of Object.entries({
       "add.js": "export const add = (a,b) => a - b;",
-      "alpha.txt": "Подпись",
-      "beta.txt": "Подпись",
-      "other.txt": "Черновик",
+      "alpha.txt": ruFixture.caption,
+      "beta.txt": ruFixture.caption,
+      "other.txt": ruFixture.draft,
       "totals.csv": "day,sales\nMon,17\nTue,25",
       "README.md": "Port settings are in config.json",
       "config.json": '{"port":8321}',

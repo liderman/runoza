@@ -53,26 +53,17 @@ export const changeTools = new Set([
   "skills_copy",
 ]);
 export function changeState(change: WorkspaceChange, locale: Locale) {
-  const ru = locale === "ru";
   if (change.coverage === "bounded_shell_observation")
-    return ru
-      ? "Частичное наблюдение shell"
-      : translate(locale, "Partial shell observation");
+    return translate(locale, "Partial shell observation");
   if (change.coverage === "observed_shell")
-    return ru
-      ? "Наблюдаемое изменение · авторство не установлено"
-      : translate(locale, "Observed change · authorship unconfirmed");
+    return translate(locale, "Observed change · authorship unconfirmed");
   if (change.status === "prepared")
-    return ru
-      ? "Подготовлено · выполнение не подтверждено"
-      : translate(locale, "Prepared · execution unconfirmed");
-  if (change.status === "unknown")
-    return ru ? "Результат неизвестен" : translate(locale, "Outcome unknown");
-  if (change.status === "failed")
-    return ru ? "Правка не выполнена" : translate(locale, "Change failed");
+    return translate(locale, "Prepared · execution unconfirmed");
+  if (change.status === "unknown") return translate(locale, "Outcome unknown");
+  if (change.status === "failed") return translate(locale, "Change failed");
   if (change.status === "completed")
-    return ru ? "Запись подтверждена" : translate(locale, "Write confirmed");
-  return ru ? "Неполное наблюдение" : translate(locale, "Partial observation");
+    return translate(locale, "Write confirmed");
+  return translate(locale, "Partial observation");
 }
 
 /** Each entry point retains only navigation state; revision bytes are discarded on close. */
@@ -114,8 +105,7 @@ export function RunChangesButton({
     setOpen(false);
     position.current = {};
   }, [api, run.id, run.conversation_id, actionId]);
-  const title =
-    locale === "ru" ? "Изменения файлов" : translate(locale, "File changes");
+  const title = translate(locale, "File changes");
   return (
     <>
       <Button
@@ -151,11 +141,7 @@ export function RunChangesButton({
           )}
         </Dialog.Body>
         <Dialog.Footer
-          textButtonCancel={
-            locale === "ru"
-              ? "Вернуться к работе"
-              : translate(locale, "Back to work")
-          }
+          textButtonCancel={translate(locale, "Back to work")}
           onClickButtonCancel={() => changeOpen(false)}
         />
       </Dialog>
@@ -178,8 +164,6 @@ function RunChanges({
   actionId?: string;
   position: Position;
 }) {
-  const ru = locale === "ru",
-    s = (r: string, e: string) => (ru ? r : translate(locale, e));
   const [filter, setFilter] = useState(position.allRun ? undefined : actionId);
   const restorePages = useRef(position.pages ?? 1);
   const [selected, setSelected] = useState(position.selected);
@@ -250,13 +234,10 @@ function RunChanges({
     return (
       <Alert
         theme="warning"
-        title={s(
-          "Журнал недоступен. Проверьте доступ или повторите загрузку.",
-          "Journal unavailable. Check access or retry.",
-        )}
+        title={translate(locale, "Journal unavailable. Check access or retry.")}
         actions={
           <Button onClick={() => void query.refetch()}>
-            {s("Повторить", "Retry")}
+            {translate(locale, "Retry")}
           </Button>
         }
       />
@@ -265,27 +246,21 @@ function RunChanges({
     return (
       <Flex gap="spacing-2" role="status">
         <Loader size="s" />
-        <Text>{s("Загрузка журнала…", "Loading journal…")}</Text>
+        <Text>{translate(locale, "Loading journal…")}</Text>
       </Flex>
     );
   return (
     <Flex direction="column" gap="spacing-3">
       <Text variant="caption-2" color="secondary">
-        {s(
-          "Для новых правок сохраняются пути и контрольные суммы. Сравнение доступно для ранее сохранённых версий.",
+        {translate(
+          locale,
           "New changes retain paths and hashes. Earlier saved versions can still be compared.",
         )}
       </Text>
       <Text variant="caption-2">
         {active
-          ? s(
-              "Промежуточный журнал · запуск ещё выполняется",
-              "Partial journal · run still active",
-            )
-          : s(
-              "Запуск завершён · покрытие журнала может быть неполным",
-              "Run ended · journal coverage may be incomplete",
-            )}
+          ? translate(locale, "Partial journal · run still active")
+          : translate(locale, "Run ended · journal coverage may be incomplete")}
       </Text>
       {filter && (
         <Button
@@ -302,13 +277,13 @@ function RunChanges({
             position.scroll = 0;
           }}
         >
-          {s("Все изменения запуска", "All run changes")}
+          {translate(locale, "All run changes")}
         </Button>
       )}
       {!changes.length ? (
         <Text>
-          {s(
-            "Сохранённых записей нет. Это не доказывает отсутствие изменений в рабочей папке.",
+          {translate(
+            locale,
             "No saved entries. This does not prove the workspace was unchanged.",
           )}
         </Text>
@@ -321,7 +296,7 @@ function RunChanges({
               position.listScroll = e.currentTarget.scrollTop;
             }}
             role="region"
-            aria-label={s("Записи изменений", "Change entries")}
+            aria-label={translate(locale, "Change entries")}
           >
             <Flex direction="column" gap="spacing-2">
               {changes.map((change) => (
@@ -333,8 +308,7 @@ function RunChanges({
                     onClick={() => choose(change.id)}
                   >
                     <span className="run-change-path">
-                      {change.path ||
-                        s("Наблюдение shell", "Shell observation")}
+                      {change.path || translate(locale, "Shell observation")}
                     </span>
                   </Button>
                   <Text
@@ -353,10 +327,7 @@ function RunChanges({
                   </Text>
                   {!change.content_available && (
                     <Text as="div" variant="caption-2" color="secondary">
-                      {s(
-                        "Сохранённый diff недоступен",
-                        "Saved diff unavailable",
-                      )}
+                      {translate(locale, "Saved diff unavailable")}
                     </Text>
                   )}
                 </div>
@@ -367,7 +338,7 @@ function RunChanges({
                   disabled={query.isFetching}
                   onClick={() => void query.fetchNextPage()}
                 >
-                  {s("Показать ещё", "Show more")}
+                  {translate(locale, "Show more")}
                 </Button>
               )}
             </Flex>
@@ -386,10 +357,7 @@ function RunChanges({
               />
             ) : (
               <Text color="secondary">
-                {s(
-                  "Выберите запись, чтобы загрузить сохранённый diff.",
-                  "Select an entry to load its saved diff.",
-                )}
+                {translate(locale, "Select an entry to load its saved diff.")}
               </Text>
             )}
           </div>
@@ -415,8 +383,6 @@ function ChangePreview({
   locale: Locale;
   position: Position;
 }) {
-  const ru = locale === "ru",
-    s = (r: string, e: string) => (ru ? r : translate(locale, e));
   const composer = useContext(RevisionComposerContext);
   const canDiscuss = composer?.conversationId === conversationId;
   const [side, setSide] = useState<"before" | "after">(
@@ -541,33 +507,30 @@ function ChangePreview({
   return (
     <Flex direction="column" gap="spacing-3">
       <Text variant="subheader-1" className="agent-wrap">
-        {change.path || s("Наблюдение shell", "Shell observation")}
+        {change.path || translate(locale, "Shell observation")}
       </Text>
       <Text color={change.status === "completed" ? "secondary" : "warning"}>
         {changeState(change, locale)}
       </Text>
       {change.status !== "completed" && !evidence && (
         <Text>
-          {s(
-            "Эти версии описывают подготовленную правку; её применение не подтверждено.",
+          {translate(
+            locale,
             "These versions describe the prepared change; its application is not confirmed.",
           )}
         </Text>
       )}
       <Text variant="caption-2" color="secondary">
         {change.workspace.kind === "desktop"
-          ? s("Снимок локальной рабочей папки", "Saved local workspace")
+          ? translate(locale, "Saved local workspace")
           : change.workspace.kind === "server"
-            ? s("Снимок серверной рабочей папки", "Saved server workspace")
-            : s(
-                "Место выполнения не сохранено",
-                "Workspace location not recorded",
-              )}
+            ? translate(locale, "Saved server workspace")
+            : translate(locale, "Workspace location not recorded")}
       </Text>
-      <Disclosure summary={s("Версии и источник", "Versions and source")}>
+      <Disclosure summary={translate(locale, "Versions and source")}>
         <Flex direction="column" gap="spacing-1" className="agent-wrap">
           <Text variant="caption-2">
-            {s("Действие", "Action")}: {change.action_id}
+            {translate(locale, "Action")}: {change.action_id}
           </Text>
           {change.workspace.desktopWorkspaceId && (
             <Text variant="caption-2">
@@ -575,24 +538,24 @@ function ChangePreview({
             </Text>
           )}
           <Text variant="caption-2">
-            {s("До", "Before")}:{" "}
-            {change.before_hash ?? s("нет версии", "no revision")}
+            {translate(locale, "Before")}:{" "}
+            {change.before_hash ?? translate(locale, "no revision")}
           </Text>
           <Text variant="caption-2">
-            {s("После", "After")}:{" "}
-            {change.after_hash ?? s("нет версии", "no revision")}
+            {translate(locale, "After")}:{" "}
+            {change.after_hash ?? translate(locale, "no revision")}
           </Text>
         </Flex>
       </Disclosure>
       {!change.content_available ? (
         <Text>
           {evidence
-            ? s(
-                "Наблюдение частично: сохранены только хэши прочитанных файлов. Создание, удаление и изменения вне выборки могут отсутствовать; авторство не установлено.",
+            ? translate(
+                locale,
                 "Observation is partial: only hashes of sampled files were saved. Creation, deletion and changes outside the sample may be missing; authorship is unconfirmed.",
               )
-            : s(
-                "Исторические версии не сохранены или срок их хранения истёк. Текущий файл не используется вместо них.",
+            : translate(
+                locale,
                 "Historical versions were not saved or have expired. The current file is not substituted.",
               )}
         </Text>
@@ -603,34 +566,34 @@ function ChangePreview({
             (query.error instanceof IdentityApiError &&
               query.error.code === "REVISION_INVALID") ||
             mismatch
-              ? s(
-                  "Сохранённые версии не прошли проверку целостности.",
+              ? translate(
+                  locale,
                   "Saved revisions failed integrity validation.",
                 )
-              : s(
-                  "Не удалось загрузить diff. Версия могла быть удалена или доступ изменён.",
+              : translate(
+                  locale,
                   "Could not load diff. The revision may have been deleted or access changed.",
                 )
           }
           actions={
             <Button onClick={() => void query.refetch()}>
-              {s("Повторить", "Retry")}
+              {translate(locale, "Retry")}
             </Button>
           }
         />
       ) : !diff ? (
         <Text role="status">
-          {s("Загрузка сохранённых версий…", "Loading saved revisions…")}
+          {translate(locale, "Loading saved revisions…")}
         </Text>
       ) : diff.status !== "available" ? (
         <Text>
           {diff.status === "binary"
-            ? s(
-                "Бинарное содержимое или кодировка не UTF-8. Текстовый diff недоступен.",
+            ? translate(
+                locale,
                 "Binary content or non-UTF-8 encoding. Text diff unavailable.",
               )
-            : s(
-                "Сравнение превышает безопасный размер или сложность для просмотра. Сохранённые версии доступны для скачивания.",
+            : translate(
+                locale,
                 "Comparison exceeds the safe size or complexity for this view. Saved revisions can be downloaded.",
               )}
         </Text>
@@ -639,8 +602,8 @@ function ChangePreview({
           {canDiscuss && (
             <Flex direction="column" gap="spacing-2">
               <Text variant="caption-2">
-                {s(
-                  "Выберите номер строки; Shift расширяет диапазон. До 100 строк на ссылку.",
+                {translate(
+                  locale,
                   "Choose a line number; Shift extends the range. Up to 100 lines per reference.",
                 )}
               </Text>
@@ -650,18 +613,18 @@ function ChangePreview({
                 className="revision-range-controls"
               >
                 <Select
-                  aria-label={s("Сторона сравнения", "Diff side")}
+                  aria-label={translate(locale, "Diff side")}
                   value={[side]}
                   disabled={adding}
                   options={[
                     {
                       value: "before",
-                      content: s("До", "Before"),
+                      content: translate(locale, "Before"),
                       disabled: !change.before_hash,
                     },
                     {
                       value: "after",
-                      content: s("После", "After"),
+                      content: translate(locale, "After"),
                       disabled: !change.after_hash,
                     },
                   ]}
@@ -672,9 +635,9 @@ function ChangePreview({
                   }}
                 />
                 <FieldHelp
-                  label={s("Сторона сравнения", "Diff side")}
-                  help={s(
-                    "«До» показывает исходный текст, «После» — результат правки. Смена стороны сбрасывает диапазон. Ссылка ведёт на сохранённую версию файла.",
+                  label={translate(locale, "Diff side")}
+                  help={translate(
+                    locale,
                     "Before uses the original text. After uses the edited text. Switching sides clears the range. The reference uses the saved revision.",
                   )}
                 />
@@ -683,9 +646,9 @@ function ChangePreview({
                   value={start}
                   disabled={adding}
                   onUpdate={setStart}
-                  label={s("С", "From")}
+                  label={translate(locale, "From")}
                   controlProps={{
-                    "aria-label": s("Первая строка", "First line"),
+                    "aria-label": translate(locale, "First line"),
                     min: 1,
                     max: 4000,
                   }}
@@ -695,17 +658,17 @@ function ChangePreview({
                   value={end}
                   disabled={adding}
                   onUpdate={setEnd}
-                  label={s("По", "To")}
+                  label={translate(locale, "To")}
                   controlProps={{
-                    "aria-label": s("Последняя строка", "Last line"),
+                    "aria-label": translate(locale, "Last line"),
                     min: 1,
                     max: 4000,
                   }}
                 />
                 <FieldHelp
-                  label={s("Диапазон строк", "Line range")}
-                  help={s(
-                    "Укажите первую и последнюю строки включительно, от 1 до 4000. Для одной строки повторите её номер. В ссылку помещается до 100 строк и 16 КиБ. Вопрос можно дописать перед отправкой.",
+                  label={translate(locale, "Line range")}
+                  help={translate(
+                    locale,
                     "Enter the first and last lines, inclusive, from 1 to 4,000. Repeat the number for one line. A reference holds up to 100 lines and 16 KiB. Add your question before sending.",
                   )}
                 />
@@ -714,7 +677,7 @@ function ChangePreview({
                   disabled={!rangeValid || composer?.disabled}
                   onClick={() => void discuss()}
                 >
-                  {s("Обсудить выделенное", "Discuss selection")}
+                  {translate(locale, "Discuss selection")}
                 </Button>
               </Flex>
               {referenceError && (
@@ -726,40 +689,34 @@ function ChangePreview({
             </Flex>
           )}
           <Text>
-            {s("Строки в сохранённом сравнении", "Lines in saved comparison")}:
-            +{diff.additions} / −{diff.deletions}
+            {translate(locale, "Lines in saved comparison")}: +{diff.additions}{" "}
+            / −{diff.deletions}
           </Text>
           {(diff.beforeHash === null || diff.afterHash === null) && (
             <Text>
               {diff.beforeHash === null
-                ? s("Создание файла", "File creation")
-                : s("Удаление файла", "File deletion")}
+                ? translate(locale, "File creation")
+                : translate(locale, "File deletion")}
             </Text>
           )}
           {(diff.beforeBOM || diff.afterBOM) && (
             <Text variant="caption-2">
-              BOM: {s("до", "before")} {diff.beforeBOM ? "✓" : "—"},{" "}
-              {s("после", "after")} {diff.afterBOM ? "✓" : "—"}
+              BOM: {translate(locale, "before")} {diff.beforeBOM ? "✓" : "—"},{" "}
+              {translate(locale, "after")} {diff.afterBOM ? "✓" : "—"}
             </Text>
           )}
           {!diff.hunks.length ? (
             <Text>
               {diff.beforeHash === null || diff.afterHash === null
-                ? s(
-                    "Пустой файл: строк для сравнения нет.",
-                    "Empty file: no lines to compare.",
-                  )
-                : s(
-                    "Содержимое версий совпадает.",
-                    "Revision contents are identical.",
-                  )}
+                ? translate(locale, "Empty file: no lines to compare.")
+                : translate(locale, "Revision contents are identical.")}
             </Text>
           ) : (
             <div
               ref={region}
               className="run-change-diff"
               role="region"
-              aria-label={s("Сохранённый diff", "Saved diff")}
+              aria-label={translate(locale, "Saved diff")}
               tabIndex={0}
               onScroll={(e) => {
                 position.scroll = e.currentTarget.scrollTop;
@@ -767,17 +724,17 @@ function ChangePreview({
             >
               <table>
                 <caption className="agent-sr-only">
-                  {s(
-                    "Удалённые строки отмечены минусом, добавленные плюсом. Номера слева относятся к версии до, справа — после.",
+                  {translate(
+                    locale,
                     "Removed lines have a minus, added lines a plus. Left line numbers refer to before, right numbers to after.",
                   )}
                 </caption>
                 <thead>
                   <tr>
-                    <th scope="col">{s("До", "Before")}</th>
-                    <th scope="col">{s("После", "After")}</th>
-                    <th scope="col">{s("Изменение", "Change")}</th>
-                    <th scope="col">{s("Содержимое", "Content")}</th>
+                    <th scope="col">{translate(locale, "Before")}</th>
+                    <th scope="col">{translate(locale, "After")}</th>
+                    <th scope="col">{translate(locale, "Change")}</th>
+                    <th scope="col">{translate(locale, "Content")}</th>
                   </tr>
                 </thead>
                 {diff.hunks.map((hunk, index) => (
@@ -807,7 +764,7 @@ function ChangePreview({
                                     Number(start) <= number &&
                                     number <= Number(end)
                                   }
-                                  aria-label={`${lineSide === "before" ? s("До", "Before") : s("После", "After")} ${s("строка", "line")} ${number}`}
+                                  aria-label={`${lineSide === "before" ? translate(locale, "Before") : translate(locale, "After")} ${translate(locale, "line")} ${number}`}
                                   onClick={(event) =>
                                     selectLine(lineSide, number, event.shiftKey)
                                   }
@@ -823,10 +780,10 @@ function ChangePreview({
                         <td
                           aria-label={
                             line.kind === "add"
-                              ? s("Добавлено", "Added")
+                              ? translate(locale, "Added")
                               : line.kind === "remove"
-                                ? s("Удалено", "Removed")
-                                : s("Контекст", "Context")
+                                ? translate(locale, "Removed")
+                                : translate(locale, "Context")
                           }
                         >
                           {line.kind === "add"
@@ -841,7 +798,7 @@ function ChangePreview({
                             <span className="run-diff-eol">
                               {" "}
                               {line.eol === "none"
-                                ? s("нет перевода строки", "no newline")
+                                ? translate(locale, "no newline")
                                 : line.eol.toUpperCase()}
                             </span>
                           )}
@@ -861,10 +818,7 @@ function ChangePreview({
           view="flat"
           href={api.url(`/runs/${runId}/changes/${change.id}/content`)}
         >
-          {s(
-            "Скачать сохранённые версии (JSON)",
-            "Download saved revisions (JSON)",
-          )}
+          {translate(locale, "Download saved revisions (JSON)")}
         </Button>
       )}
     </Flex>

@@ -1,3 +1,4 @@
+import { ruCopy } from "./locales/ru-labels.ts";
 import type { Language } from "@runoza/ui/language";
 import { translate } from "@runoza/ui/language";
 import { Button, Flex, Text } from "@gravity-ui/uikit";
@@ -57,18 +58,14 @@ export function ComputerResume({
     <Flex alignItems="center" gap="spacing-2" wrap="wrap" role="status">
       <Text color="secondary">
         {granted
-          ? ru
-            ? "Запись экрана разрешена. При продолжении агент заново запросит доступ к окну."
-            : translate(
-                locale,
-                "Screen Recording is allowed. The agent will ask to share the window again when you continue.",
-              )
-          : ru
-            ? "Разрешите запись экрана для Runóza. Если macOS предложит перезапуск, подтвердите его."
-            : translate(
-                locale,
-                "Allow Screen Recording for Runóza. Restart if prompted by macOS.",
-              )}
+          ? translate(
+              locale,
+              "Screen Recording is allowed. The agent will ask to share the window again when you continue.",
+            )
+          : translate(
+              locale,
+              "Allow Screen Recording for Runóza. Restart if prompted by macOS.",
+            )}
       </Text>
       <Button
         view="outlined-action"
@@ -79,11 +76,9 @@ export function ComputerResume({
       >
         {granted
           ? ru
-            ? "Продолжить"
+            ? ruCopy.ComputerResume.Continue
             : translate(locale, "Continue")
-          : ru
-            ? "Открыть настройки"
-            : translate(locale, "Open Settings")}
+          : translate(locale, "Open Settings")}
       </Button>
       <Button
         view="flat-secondary"
@@ -91,7 +86,7 @@ export function ComputerResume({
         disabled={pending}
         onClick={dismiss}
       >
-        {ru ? "Скрыть" : translate(locale, "Dismiss")}
+        {translate(locale, "Dismiss")}
       </Button>
     </Flex>
   );

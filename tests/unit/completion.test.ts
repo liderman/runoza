@@ -1,3 +1,4 @@
+import { completion as ruFixture } from "./ru-locales.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { InspectionHistory } from "../../packages/agent/src/loop-guard.ts";
@@ -14,7 +15,7 @@ test("the runtime uses the same workspace instructions across domains and langua
   const base = buildAgentPrompt(config);
   for (const request of [
     "Implement a regression test for a repository bug",
-    "Исправь пунктуацию",
+    ruFixture.fixPunctuation,
     "Compare two CSV files",
     "Do not touch source files",
     "Fix the event in my calendar",

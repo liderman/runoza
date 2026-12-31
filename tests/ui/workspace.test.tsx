@@ -1,3 +1,4 @@
+import { russianLabels, workspace as ruFixture } from "./ru-locales.ts";
 import { test, expect, vi } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -69,18 +70,18 @@ for (const theme of ["light", "dark"] as const)
         const user = userEvent.setup();
         await user.click(
           await screen.findByRole("radio", {
-            name: locale === "ru" ? "Файлы" : "Files",
+            name: locale === "ru" ? russianLabels["Files"] : "Files",
           }),
         );
         const add = await screen.findByRole("button", {
-          name: locale === "ru" ? "Новый файл" : "New file",
+          name: locale === "ru" ? russianLabels["New file"] : "New file",
         });
         await waitFor(() =>
           expect((add as HTMLButtonElement).disabled).toBe(false),
         );
         const png = new File(
           [new Uint8Array([0, 255, 1, 7])],
-          "новый файл.png",
+          ruFixture.fileName,
           { type: "image/png" },
         );
         const picker =
@@ -93,20 +94,22 @@ for (const theme of ["light", "dark"] as const)
         await user.click(add);
         await user.type(
           screen.getByRole("textbox", {
-            name: locale === "ru" ? "Имя" : "Name",
+            name: locale === "ru" ? ruFixture.name : "Name",
           }),
           "discarded.py",
         );
         await user.click(
           screen.getByRole("button", {
-            name: locale === "ru" ? "Отмена" : "Cancel",
+            name: locale === "ru" ? russianLabels["Cancel"] : "Cancel",
           }),
         );
         await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
         await user.click(
           screen.getByRole("button", {
             name:
-              locale === "ru" ? "Закрыть рабочую область" : "Close workspace",
+              locale === "ru"
+                ? russianLabels["Close workspace"]
+                : "Close workspace",
           }),
         );
         expect(close).toHaveBeenCalledTimes(1);

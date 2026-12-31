@@ -1,3 +1,4 @@
+import { messagePair } from "@runoza/ui/language";
 import type { Language } from "@runoza/ui/language";
 import { translate, localizedPair } from "@runoza/ui/language";
 import { Flex, Label, Text } from "@gravity-ui/uikit";
@@ -64,10 +65,10 @@ export function ModelLogo({
 
 function modalityNames(values: string[], locale: Locale) {
   const names: Record<string, [string, string]> = {
-    text: ["текст", "text"],
-    image: ["изображения", "images"],
-    audio: ["аудио", "audio"],
-    video: ["видео", "video"],
+    text: messagePair("text"),
+    image: messagePair("images"),
+    audio: messagePair("audio"),
+    video: messagePair("video"),
     pdf: ["PDF", "PDF"],
   };
   return values
@@ -78,17 +79,10 @@ function modalityNames(values: string[], locale: Locale) {
 export function modelSummary(reference: Reference, locale: Locale) {
   const tags = [];
   if (reference?.modalities?.input?.includes("image"))
-    tags.push(
-      locale === "ru" ? "Анализ изображений" : translate(locale, "Image input"),
-    );
+    tags.push(translate(locale, "Image input"));
   if (reference?.modalities?.output?.includes("image"))
-    tags.push(
-      locale === "ru"
-        ? "Генерация изображений"
-        : translate(locale, "Image output"),
-    );
-  if (reference?.tools)
-    tags.push(locale === "ru" ? "Инструменты" : translate(locale, "Tools"));
+    tags.push(translate(locale, "Image output"));
+  if (reference?.tools) tags.push(translate(locale, "Tools"));
   return tags;
 }
 
@@ -105,7 +99,6 @@ export function ModelFacts({
   maxOutputTokens?: number;
   locale: Locale;
 }) {
-  const ru = locale === "ru";
   const number = (value: number) => value.toLocaleString(locale);
   const pricing = new Intl.NumberFormat(locale, {
     style: "currency",
@@ -113,16 +106,10 @@ export function ModelFacts({
     maximumFractionDigits: 8,
   });
   const rates = [
-    [ru ? "Вход" : translate(locale, "Input"), reference?.cost?.input],
-    [ru ? "Выход" : translate(locale, "Output"), reference?.cost?.output],
-    [
-      ru ? "Чтение кеша" : translate(locale, "Cache read"),
-      reference?.cost?.cache_read,
-    ],
-    [
-      ru ? "Запись кеша" : translate(locale, "Cache write"),
-      reference?.cost?.cache_write,
-    ],
+    [translate(locale, "Input"), reference?.cost?.input],
+    [translate(locale, "Output"), reference?.cost?.output],
+    [translate(locale, "Cache read"), reference?.cost?.cache_read],
+    [translate(locale, "Cache write"), reference?.cost?.cache_write],
   ] as const;
   const hasPrices = rates.some(([, value]) => value !== undefined);
   return (
@@ -130,61 +117,49 @@ export function ModelFacts({
       <Flex wrap="wrap" gap="spacing-2">
         {contextLength ? (
           <Label>
-            {ru ? "Контекст" : translate(locale, "Context")}:{" "}
-            {number(contextLength)}
+            {translate(locale, "Context")}: {number(contextLength)}
           </Label>
         ) : reference?.contextLength ? (
           <Label>
-            {ru
-              ? "Справочный контекст"
-              : translate(locale, "Reference context")}
-            : {number(reference.contextLength)}
+            {translate(locale, "Reference context")}:{" "}
+            {number(reference.contextLength)}
           </Label>
         ) : null}
         {maxOutputTokens ? (
           <Label>
-            {ru ? "Лимит ответа" : translate(locale, "Output limit")}:{" "}
-            {number(maxOutputTokens)}
+            {translate(locale, "Output limit")}: {number(maxOutputTokens)}
           </Label>
         ) : reference?.maxOutputTokens ? (
           <Label>
-            {ru
-              ? "Справочный лимит ответа"
-              : translate(locale, "Reference output limit")}
-            : {number(reference.maxOutputTokens)}
+            {translate(locale, "Reference output limit")}:{" "}
+            {number(reference.maxOutputTokens)}
           </Label>
         ) : null}
         {typeof reference?.tools === "boolean" && (
           <Label>
             {reference.tools
-              ? ru
-                ? "Инструменты"
-                : translate(locale, "Tools")
-              : ru
-                ? "Без инструментов"
-                : translate(locale, "No tools")}
+              ? translate(locale, "Tools")
+              : translate(locale, "No tools")}
           </Label>
         )}
       </Flex>
       {description && <Text wordBreak="break-word">{description}</Text>}
       {reference?.modalities?.input?.length ? (
         <Text>
-          {ru ? "Принимает" : translate(locale, "Input types")}:{" "}
+          {translate(locale, "Input types")}:{" "}
           {modalityNames(reference.modalities.input, locale)}
         </Text>
       ) : null}
       {reference?.modalities?.output?.length ? (
         <Text>
-          {ru ? "Возвращает" : translate(locale, "Output types")}:{" "}
+          {translate(locale, "Output types")}:{" "}
           {modalityNames(reference.modalities.output, locale)}
         </Text>
       ) : null}
       {hasPrices ? (
         <>
           <Text variant="body-2">
-            {ru
-              ? "Справочные цены за 1 млн токенов"
-              : translate(locale, "Reference rates per 1M tokens")}
+            {translate(locale, "Reference rates per 1M tokens")}
           </Text>
           {rates.map(([label, value]) =>
             value === undefined ? null : (
@@ -196,9 +171,7 @@ export function ModelFacts({
         </>
       ) : reference?.match !== "model" ? (
         <Text color="secondary">
-          {ru
-            ? "Справочные цены не найдены"
-            : translate(locale, "No reference pricing found")}
+          {translate(locale, "No reference pricing found")}
         </Text>
       ) : null}
       {reference && (
@@ -206,13 +179,9 @@ export function ModelFacts({
           models.dev ·{" "}
           {new Date(reference.capturedAt).toLocaleDateString(locale)}
           {reference.match === "model"
-            ? ru
-              ? " · Характеристики модели по справочнику"
-              : translate(locale, " · Model specifications from the catalog")
+            ? translate(locale, " · Model specifications from the catalog")
             : hasPrices
-              ? ru
-                ? " · Базовые ставки, не фактические списания"
-                : translate(locale, " · Base rates, not actual charges")
+              ? translate(locale, " · Base rates, not actual charges")
               : ""}
         </Text>
       )}

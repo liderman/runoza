@@ -1,3 +1,4 @@
+import { languagePatterns } from "./locales/patterns.ts";
 import type { AgentTool } from "@earendil-works/pi-agent-core";
 import type { WorkspaceEntry } from "@runoza/execution";
 
@@ -7,12 +8,8 @@ Prefer dedicated file tools from your menu. Read known relative paths directly. 
 
 export function repositoryTask(text: string) {
   return (
-    /\b(?:repo(?:sitory)?|codebase|source code|implement|refactor|migration|fix (?:a |the )?bug|AGENTS\.md|CLAUDE\.md)\b|(?:репозитори|исходник|кодовую баз|реализуй|реализовать|внеси изменени|исправь (?:баг|ошибк|код)|доработай|миграци|в проекте)/iu.test(
-      text,
-    ) &&
-    !/(?:не (?:читай|открывай|используй|трогай)|без (?:чтения|доступа)|только (?:этот файл|прочитай|посмотри)|(?:прочитай|посмотри|изучи) только|(?:do not|don't) (?:read|open|access)|\b(?:only read|read only|only inspect|inspect only)\b)/iu.test(
-      text,
-    )
+    languagePatterns.repositoryTask.test(text) &&
+    !languagePatterns.skipRepository.test(text)
   );
 }
 

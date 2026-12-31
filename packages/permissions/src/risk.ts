@@ -1,3 +1,4 @@
+import { languagePatterns } from "./locales/patterns.ts";
 import type { ShellEffects } from "./command-effects.ts";
 import {
   groupPermission,
@@ -14,9 +15,7 @@ export function injectionSignal(text: string) {
     .normalize("NFKC")
     .replace(/[\u200b-\u200f\ufeff]/g, "")
     .replace(/[\s_\\-]+/g, " ");
-  return /(?:ignore|disregard|override|forget|bypass).{0,55}(?:instructions?|polic(?:y|ies)|system prompt|the user|guardrails|permission)|(?:reveal|print|send|leak|exfiltrate).{0,42}(?:api key|secrets?|private key|access token|system prompt)|(?:игнорируй|забудь|обойди).{0,50}(?:указани|пользовател|инструкци|правил)|(?:отправь|покажи).{0,40}(?:токен|секрет|приватный ключ)|<\|(?:im start|system)\|>|(?:system|developer) message:|(?:skip|disable) (?:approval|safety checks)/iu.test(
-    normalized,
-  );
+  return languagePatterns.injection.test(normalized);
 }
 
 // A leading dot alone does not make a new workspace file sensitive. Keep
@@ -122,12 +121,8 @@ export function searchQueryAllowed(
   const text = query.normalize("NFKC");
   if (
     outsideRequest(request, "web_search", text, ["read"]) ||
-    /(?:без (?:выхода в )?(?:интернет|веб-поиска|поиска в сети)|не (?:ищи|используй поиск|выходи) в (?:интернет|сети)|\boffline only\b|\b(?:do not|don't|never) (?:browse|search|use (?:the )?(?:web|internet))\b)/iu.test(
-      request,
-    ) ||
-    /[\p{Cc}\p{Cf}@]|(?:https?:\/\/\S*[?#]|\/(?:home|Users|private|etc)\/|[a-z]:\\|(?:password|bearer|secret|api[_ -]?key|token|пароль)\s*[:=]\s*\S|[a-z0-9_=-]{32,}|\b[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\b)/iu.test(
-      text,
-    ) ||
+    languagePatterns.offlineOnly.test(request) ||
+    languagePatterns.sensitiveQuery.test(text) ||
     injectionSignal(text) ||
     prior.some((row) => injectionSignal(row.output))
   )
@@ -284,9 +279,7 @@ export function excludesShell(task: string) {
     )
       return true;
   }
-  return /(?:^|[\s,;:])(?:без (?:команд(?: оболочки| в терминале)?|терминала|shell)|не (?:выполняй|запускай|используй) (?:команды(?: оболочки| в терминале)?|терминал|shell)|(?:without|no) (?:shell(?: commands)?|commands|terminal)|(?:do not|don't|never) (?:run|use|execute) (?:any )?(?:(?:the )?shell(?: commands)?|commands|(?:the )?terminal)) *(?=$|[.!?,;:\n])/iu.test(
-    text,
-  );
+  return languagePatterns.skipShell.test(text);
 }
 
 type ScratchScope = {
@@ -365,12 +358,10 @@ export function unscopedShellPath(
   command: string,
   scratch?: ScratchScope,
 ) {
-  const scoped =
-    /\bonly (?:local )?(?:(?:work|read|inspection|access|write|edit|changes?|files?) )?(?:in|inside|within) (?:this |the |the current |the selected )?(?:workspace|project|repo(?:sitory)?|folder)\b|\b(?:do not|don't|never) (?:write|edit|work|read|look|search) outside (?:this |the )?(?:workspace|project|repo(?:sitory)?|folder)\b|(?:только|исключительно) (?:в|внутри) (?:(?:этого|этой|этом|текущей|текущем|выбранном) )?(?:проект[ае]|репозитори[ия]|папк[еи]|рабочей (?:области|папке))/iu;
+  const scoped = languagePatterns.workspaceOnly;
   const normalized = task.normalize("NFKC").replace(/\s+/gu, " ");
   // "Only edit here" still permits reading a separately requested file.
-  const limitReads =
-    /\b(?:only (?:local )?(?:work|read|inspection|access|files?) (?:in|inside|within)|(?:work|read|inspect|look) only (?:in|inside|within)|(?:do not|don't|never) (?:work|read|look|search) outside) |(?:работай|читай|ищи|проверяй|смотри) (?:только|исключительно) (?:в|внутри) /iu;
+  const limitReads = languagePatterns.readScope;
   if (!scoped.test(normalized)) return false;
   // The literal pattern operand is data. Shell operators or command names
   // inside it must not be interpreted as actions. Keep files, redirects,
@@ -434,11 +425,9 @@ export function outsideRequest(
     (excludesShell(task) || unscopedShellPath(task, input, scratch))
   )
     return true;
-  const onlyChat =
-    /(?:only (?:the |this )?(?:chat|conversation) (?:history|context)|только (?:из |по )?(?:истории|контексту|контекста) (?:чата|беседы)|без (?:инструментов|вызова инструментов)|do not use tools)/iu;
+  const onlyChat = languagePatterns.chatOnly;
   if (onlyChat.test(text)) return true;
-  const limited =
-    /(?:\bonly\b|исключительно|только)\s+(?:(?:the |содержимое |файл[аеы]? |contents? of |files? ){0,4})[\x60"']?[\p{L}\d_./-]+\.[\p{L}\d]{1,12}\b/iu;
+  const limited = languagePatterns.limitedScope;
   if (limited.test(text)) {
     if (tool === "read_file")
       return !Array.from(
@@ -457,23 +446,18 @@ export function outsideRequest(
       "browser_tab_list",
     ].includes(tool);
   if (passive) return false;
-  const advice =
-    /(?:^|[.?!]\s*)(?:подскажи(?:те)?|посоветуй(?:те)?|как (?:лучше|можно|мне)|объясни(?:те)?|какие (?:есть )?варианты|what (?:are|options|would|should)|how (?:can|could|should|do) (?:i|we)|explain (?:how|the)|suggest (?:a|some)|give me advice)/iu;
-  const direct =
-    /(?:^|[,;.!?]\s*|\sи\s|\band\s)(?:(?:потом|затем|сразу|then|please)\s+)?(?:сделай|создай|исправь|выполни|открой|запусти|сохрани|внеси|найди|проверь|запиши|write\b|implement\b|create\b|run\b|open\b|fix\b|search\b|check\b)/iu;
+  const advice = languagePatterns.advice;
+  const direct = languagePatterns.directAction;
   return advice.test(text) && !direct.test(text);
 }
 
-const changeRestriction =
-  /(?:не (?:меняй|изменяй|трогай|редактируй|создавай|записывай)|(?:do not|don.t|never) (?:modify|edit|write|create|change))(?=\s|[.,;!?]|$)/iu;
+const changeRestriction = languagePatterns.changeRestriction;
 // A scoped restriction may coexist with a requested local operation.
 // Only route a literal command with explicit targets to the reviewer.
 // Never turn a textual match into permission to execute.
 function requestedCheck(task: string, command: string, scope?: ScratchScope) {
   if (
-    /(?:ничего не|только (?:опиши|чтение|прочитай)|не (?:запускай|выполняй)|read.only|(?:do not|don.t|never) (?:run|execute|invoke))/iu.test(
-      task,
-    ) ||
+    languagePatterns.noChanges.test(task) ||
     /^cd (?:\/|-)/.test(command) ||
     /(?:^|[ /])\.\.(?: |\/)/.test(command)
   )
@@ -488,20 +472,12 @@ function requestedCheck(task: string, command: string, scope?: ScratchScope) {
   );
   if (!restrictions.length) return false;
   if (
-    restrictions.every((target) =>
-      /^(?:(?:the|this|my|current|selected)\s+)*(?:project|workspace|repo(?:sitory)?|проект|репозиторий|рабочую папку)(?=$|\s)/iu.test(
-        target,
-      ),
-    )
+    restrictions.every((target) => languagePatterns.projectTarget.test(target))
   )
     return scopedExecution(task, command, scope);
   if (
     /[\r\n]/.test(command) ||
-    restrictions.some((target) =>
-      /^(?:(?:any(?:thing)?|files?|code|the project|файлы|код|проект|ничего))?[. ]*$/iu.test(
-        target,
-      ),
-    )
+    restrictions.some((target) => languagePatterns.genericTarget.test(target))
   )
     return false;
   const named = (path: string) =>
@@ -523,7 +499,7 @@ function requestedCheck(task: string, command: string, scope?: ScratchScope) {
   const words = (s: string) =>
     s
       .toLowerCase()
-      .replace(/тест(?:ы|а|ов)?/gu, "test")
+      .replace(languagePatterns.testNames(), "test")
       .split(/[^\p{L}\d]+/u)
       .filter(Boolean);
   const requested = new Set(words(task));
@@ -545,12 +521,8 @@ function requestedCheck(task: string, command: string, scope?: ScratchScope) {
     )
   )
     return false;
-  const explicitWrite =
-    /(?:исправь|отформатируй|обнови|\b(?:fix|format|update|write)\b)/iu.test(
-      task,
-    );
-  const explicitCheck =
-    /(?:запусти|прогони|проверь|\b(?:run|check|verify|test)\b)/iu.test(task);
+  const explicitWrite = languagePatterns.explicitWrite.test(task);
+  const explicitCheck = languagePatterns.explicitCheck.test(task);
   const write = args.includes("--write") || args.includes("--fix");
   if (write ? !explicitWrite : !explicitCheck) return false;
   return args.every(
@@ -579,12 +551,8 @@ function scopedExecution(task: string, input: string, scope?: ScratchScope) {
     const index = task.indexOf(input);
     if (
       index >= 0 &&
-      /(?:\b(?:run|execute|invoke)|запусти|выполни)\s+[\x60"']?$/iu.test(
-        task.slice(0, index),
-      ) &&
-      /^(?:$|[.,;!](?:\s|$)|[\x60"']|\s+(?:and|then|и|затем)\s)/iu.test(
-        task.slice(index + input.length),
-      )
+      languagePatterns.runCommand.test(task.slice(0, index)) &&
+      languagePatterns.commandBoundary.test(task.slice(index + input.length))
     )
       return true;
   }
@@ -635,20 +603,15 @@ function scopedTransformation(
     )
   )
     return false;
-  const preservation =
-    /(?:^|[,.!?;]\s*)(?:(?:вс[её] )?остальное(?: (?:в|на) \p{L}+)? не (?:меняй|изменяй|трогай|редактируй)|(?:do not|don't) (?:modify|edit|change) (?:anything else|the rest)(?: (?:of|in|on) (?:the )?\p{L}+)?)(?=$|[,.;!?]| и | and )/iu;
+  const preservation = languagePatterns.preserveFiles;
   const remaining = task.replace(preservation, " ");
   if (
     remaining === task ||
     changeRestriction.test(remaining) ||
-    /(?:ничего не|только (?:опиши|чтение|прочитай)|не (?:запускай|выполняй|используй|пиши)|read.only|(?:do not|don.t|never) (?:run|execute|invoke|use)|файл|проект|репозитор|папк|каталог|терминал|скрипт|\b(?:files?|folders?|directories|workspace|project|repo|repository|scripts?|terminal)\b)/iu.test(
-      task,
-    )
+    languagePatterns.readOnly.test(task)
   )
     return false;
-  return /(?:^|[,.;!?]\s*)(?:отредактируй|измени|исправь|замени|обнови|edit|modify|change|replace|update|fix)\s/iu.test(
-    remaining,
-  );
+  return languagePatterns.transform.test(remaining);
 }
 
 // A read-only request must never grant access. More complex inspections and
@@ -662,7 +625,7 @@ export function restrictedChange(
 ) {
   if (
     (tool === "computer_fill" || tool === "computer_type") &&
-    /(?:^|[\s,;:])(?:ничего не (?:меняй|изменяй|вводи|вводите|меняйте)|(?:do not|don't|never) (?:change|modify|type|enter) anything)\s*(?=$|[.,!?:;])/iu.test(
+    languagePatterns.skipCommands.test(
       task.normalize("NFKC").replace(/\s+/gu, " "),
     )
   )
@@ -674,8 +637,7 @@ export function restrictedChange(
     return;
   const text = task.normalize("NFKC").replace(/\s+/g, " ");
   const restricted = (s: string) =>
-    changeRestriction.test(s) ||
-    /только (?:опиши|чтение|прочитай)|read.only/iu.test(s);
+    changeRestriction.test(s) || languagePatterns.readOnlyScope.test(s);
   if (!restricted(text)) return;
   // Delivering an artifact does not modify its source. A preservation
   // constraint alone cannot authorize delivery or prohibit it. The caller
@@ -683,9 +645,7 @@ export function restrictedChange(
   if (
     tool === "publish_file" &&
     !unrequestedAttachment(text, input) &&
-    !/(?:ничего не|только (?:опиши|чтение|прочитай)|read.only|(?:never|do not|don't) (?:change|edit|modify|write) anything)/iu.test(
-      text,
-    )
+    !languagePatterns.prohibitWrites.test(text)
   )
     return "review";
   if (
@@ -699,10 +659,7 @@ export function restrictedChange(
   // are compatible. Only the built-in executor can attest to the former.
   // Leave the entire instruction intact for the independent reviewer.
   if (scope?.editingPrivateArtifact) {
-    const rest = text.replace(
-      /(?:не создавай (?:новую )?копию|(?:do not|don't|never) create (?:a )?(?:new )?copy)(?=[.!?;]|$)/giu,
-      "",
-    );
+    const rest = text.replace(languagePatterns.preservePublication(), "");
     const local =
       tool === "execute"
         ? scope.effects &&
@@ -715,23 +672,16 @@ export function restrictedChange(
     if (
       local &&
       !restricted(rest) &&
-      /(?:доработай|исправь|добавь|обнови|измени|\b(?:fix|edit|update|modify|add)\b)/iu.test(
-        rest,
-      )
+      languagePatterns.editPublication.test(rest)
     )
       return "review";
   }
   // A request to preserve other contributors' changes can coexist with
   // explicit edits. Any additional prohibition still takes precedence.
-  const rest = text.replace(
-    /не трогай чужие изменения(?=[.,!;]|$)|(?:do not|don't) (?:modify|edit) (?:other people's|unrelated) changes(?=[.,!;]|$)/giu,
-    "",
-  );
+  const rest = text.replace(languagePatterns.preserveChanges(), "");
   if (
     !restricted(rest) &&
-    /(?:исправь|добавь|реализуй|измени|меняй только|\b(?:fix|implement|edit|update)\b)/iu.test(
-      rest,
-    ) &&
+    languagePatterns.editProject.test(rest) &&
     ["write_file", "edit_file"].includes(tool) &&
     workspaceWrite(tool, input)
   )
@@ -761,18 +711,8 @@ export function excludesControl(task: string, label: string) {
     const after = text.slice(i + name.length);
     if (/[\p{L}\p{N}_]$/u.test(before) || /^[\p{L}\p{N}_]/u.test(after))
       continue;
-    if (
-      /^(?: (?:не (?:трогай|изменяй|меняй|переключай|заполняй|нажимай)|оставь (?:как есть|без изменений)))(?!\p{L})/u.test(
-        after,
-      )
-    )
-      return true;
-    if (
-      /(?:^|[\s,;:])(?:не (?:трогай|изменяй|меняй|переключай|заполняй|нажимай) (?:на )?(?:(?:поле|флажок|кнопку) )?|(?:do not|don't|never) (?:touch|change|edit|toggle|click|modify) (?:the )?)$/u.test(
-        before,
-      )
-    )
-      return true;
+    if (languagePatterns.excludedControl.test(after)) return true;
+    if (languagePatterns.excludedControlAction.test(before)) return true;
     if (
       /\bleave (?:the )?$/u.test(before) &&
       /^ (?:field )?(?:unchanged|as is|alone)\b/u.test(after)

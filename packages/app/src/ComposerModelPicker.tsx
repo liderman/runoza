@@ -41,7 +41,6 @@ export function ComposerModelPicker({
   onModel: (model: ModelChoice) => void;
   onReasoning: (value: string) => void;
 }) {
-  const ru = locale === "ru";
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [provider, setProvider] = useState("");
@@ -56,8 +55,8 @@ export function ComposerModelPicker({
     }
   }, [disabled]);
   const focusOwner = useListFocusOwner();
-  const title = ru ? "Модель" : translate(locale, "Model");
-  const filterLabel = ru ? "Найти модель…" : translate(locale, "Find a model…");
+  const title = translate(locale, "Model");
+  const filterLabel = translate(locale, "Find a model…");
   const { onKeyDown, ...filterProps } = focusOwner.getInputProps({
     "aria-label": filterLabel,
   });
@@ -104,8 +103,7 @@ export function ComposerModelPicker({
   }
   const rows = [...groups.keys()].sort().map((group) => ({
     id: "group:" + group,
-    label:
-      group === "Other" ? (ru ? "Другие" : translate(locale, "Other")) : group,
+    label: group === "Other" ? translate(locale, "Other") : group,
     children: groups.get(group),
   }));
   const visible = open && !disabled;
@@ -165,7 +163,7 @@ export function ComposerModelPicker({
                   setActive(null);
                 }}
               >
-                {ru ? "Все" : translate(locale, "All")}
+                {translate(locale, "All")}
               </Button>
               {[...providers].map(([id, label]) => (
                 <Button
@@ -205,22 +203,16 @@ export function ComposerModelPicker({
             />
             <FieldHelp
               label={title}
-              help={
-                ru
-                  ? "Ищите по названию, ID или провайдеру. Выбранная модель получит контекст ветки при следующем запросе. Смена модели сбрасывает усилие рассуждений."
-                  : translate(
-                      locale,
-                      "Search by name, ID or provider. The selected model receives this branch’s context on the next request. Switching models resets reasoning effort.",
-                    )
-              }
+              help={translate(
+                locale,
+                "Search by name, ID or provider. The selected model receives this branch’s context on the next request. Switching models resets reasoning effort.",
+              )}
             />
           </Flex>
           {rows.length ? (
             <List<ModelRow>
               className="model-picker-list"
-              aria-label={
-                ru ? "Доступные модели" : translate(locale, "Available models")
-              }
+              aria-label={translate(locale, "Available models")}
               items={rows}
               focusOwner={focusOwner}
               activeItemId={active}
@@ -267,12 +259,8 @@ export function ComposerModelPicker({
           ) : (
             <Text className="model-picker-empty" color="secondary">
               {models.length
-                ? ru
-                  ? "Модели не найдены"
-                  : translate(locale, "No matching models")
-                : ru
-                  ? "Нет доступных моделей"
-                  : translate(locale, "No available models")}
+                ? translate(locale, "No matching models")
+                : translate(locale, "No available models")}
             </Text>
           )}
           <ReasoningControl

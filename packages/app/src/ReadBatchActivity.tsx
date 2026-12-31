@@ -1,3 +1,4 @@
+import { ruCopy } from "./locales/ru-labels.ts";
 import type { Language } from "@runoza/ui/language";
 import { translate, translatedLabels } from "@runoza/ui/language";
 import { Disclosure, Flex, Text } from "@gravity-ui/uikit";
@@ -46,19 +47,17 @@ export function ReadBatchActivity({
   if (!progress)
     return (
       <Text color="secondary">
-        {ru
-          ? "Подробности группы ещё не записаны."
-          : translate(locale, "Batch details have not been recorded yet.")}
+        {translate(locale, "Batch details have not been recorded yet.")}
       </Text>
     );
   const labels = ru
     ? {
-        queued: "В очереди",
-        running: "Чтение",
-        completed: "Завершено",
-        failed: "Ошибка",
-        cancelled: "Отменено",
-        interrupted: "Прервано — результат не подтверждён",
+        queued: ruCopy.ReadBatchActivity.queued,
+        running: ruCopy.ReadBatchActivity.running,
+        completed: ruCopy.ReadBatchActivity.completed,
+        failed: ruCopy.ReadBatchActivity.failed,
+        cancelled: ruCopy.ReadBatchActivity.cancelled,
+        interrupted: ruCopy.ReadBatchActivity.interrupted,
       }
     : translatedLabels(locale, {
         queued: "Queued",
@@ -86,14 +85,10 @@ export function ReadBatchActivity({
       direction="column"
       gap="spacing-3"
       role="list"
-      aria-label={
-        ru ? "Параллельные чтения" : translate(locale, "Parallel reads")
-      }
+      aria-label={translate(locale, "Parallel reads")}
     >
       <Text color="secondary">
-        {ru
-          ? "Одновременно не более: "
-          : translate(locale, "Concurrency limit: ")}
+        {translate(locale, "Concurrency limit: ")}
         {progress.concurrency}
       </Text>
       {progress.items.map((item) => {
@@ -122,25 +117,18 @@ export function ReadBatchActivity({
               {labels[state]}
             </Text>
             <Text variant="caption-2" color="secondary">
-              {ru ? "Начало: " : translate(locale, "Started: ")}
-              {time(item.startedAt)} ·{" "}
-              {ru ? "Окончание: " : translate(locale, "Finished: ")}
+              {translate(locale, "Started: ")}
+              {time(item.startedAt)} · {translate(locale, "Finished: ")}
               {time(item.finishedAt)}
             </Text>
           </Flex>
         );
       })}
-      <Disclosure
-        summary={
-          ru ? "Подробности результата" : translate(locale, "Result details")
-        }
-      >
+      <Disclosure summary={translate(locale, "Result details")}>
         <pre
           className="code-output"
           tabIndex={0}
-          aria-label={
-            ru ? "Результат группы чтений" : translate(locale, "Batch result")
-          }
+          aria-label={translate(locale, "Batch result")}
         >
           {output}
         </pre>

@@ -1,3 +1,4 @@
+import { chat as ruFixture } from "./ru-locales.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -39,7 +40,7 @@ test("chat: owner ACL, durable runs, branching, streaming and provider controls"
   fixture.post("/v1/audio/transcriptions", async (req) => {
     assert.equal(req.headers.authorization, "Bearer fixture-secret");
     audioRequests.push(req.body as Buffer);
-    return { text: " Проверка! " };
+    return { text: ruFixture.input };
   });
   fixture.get("/v1/models", async () => ({
     data: [
@@ -342,7 +343,7 @@ test("chat: owner ACL, durable runs, branching, streaming and provider controls"
         assert.equal(audioRequests.length, 0);
         assert.deepEqual(
           await call(alice, path + "/finish", "POST", { chunks: 2 }),
-          { text: "Проверка!" },
+          { text: ruFixture.trimmed },
         );
         assert.ok(audioRequests[0].includes("firstlast"));
         assert.ok(audioRequests[0].includes("TinyASR"));

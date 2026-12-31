@@ -26,7 +26,7 @@ import {
 } from "@gravity-ui/icons";
 import type { IdentityClient } from "@runoza/api-client";
 import type { Language } from "@runoza/ui/language";
-import { artifactLabels } from "./artifact-labels.ts";
+import { artifactLabels } from "./artifact-locales.ts";
 
 type Access = "private" | "organization" | "public";
 type Role = "viewer" | "editor";

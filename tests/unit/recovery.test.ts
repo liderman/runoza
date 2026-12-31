@@ -1,3 +1,4 @@
+import { recovery as ruFixture } from "./ru-locales.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import Fastify from "fastify";
@@ -11,8 +12,8 @@ import {
 
 test("continuation removes only exact saved boundary repetition, including Unicode", () => {
   assert.equal(
-    continuationSuffix("Сохранено 😀", "Сохранено 😀 и продолжено"),
-    " и продолжено",
+    continuationSuffix(ruFixture.saved, ruFixture.continued),
+    ruFixture.suffix,
   );
   assert.equal(
     continuationSuffix(

@@ -1,3 +1,5 @@
+import { checkInstructionLanguage } from "../tool-contract.ts";
+import { skillLibrary as ruFixture } from "./ru-locales.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { resolve } from "node:path";
@@ -32,12 +34,17 @@ test("Every bundled skill has valid English metadata, belongs to a set, and can 
   );
   for (const entry of entries) {
     const candidate = { ...entry, source: "builtin" };
-    assert.match(localizedSkillDescription(candidate, "ru"), /[а-яё]/i);
+    assert.match(
+      localizedSkillDescription(candidate, "ru"),
+      ruFixture.cyrillic,
+    );
     assert.equal(
       localizedSkillDescription({ ...candidate, source: "organization" }, "ru"),
       entry.description,
     );
+    checkInstructionLanguage(entry.name + " " + entry.description, entry.key);
     if (!entry.doc) continue;
+    checkInstructionLanguage(entry.doc.content, entry.key);
     assert.ok(members.has(entry.key), entry.key);
     assert.match(entry.name, /^[a-z0-9-]+$/);
     assert.ok(entry.description.length <= 160, entry.key);
@@ -56,6 +63,25 @@ test("Every bundled skill has valid English metadata, belongs to a set, and can 
     false,
   );
 });
+test("localized search matches device skills without translating their model metadata", () => {
+  const skill: CatalogExtension = {
+    id: "builtin:runoza-browser",
+    name: "Runóza Browser",
+    description: "Navigate visible tabs.",
+    source: "builtin",
+    kind: "skill",
+    enabled: true,
+    available: true,
+    pinned: true,
+    reason: null,
+    versionId: "builtin:runoza-browser",
+  };
+  const page = searchableSkills([skill], ruFixture.tabs);
+  assert.equal(page.skills[0]?.description, skill.description);
+  checkInstructionLanguage(JSON.stringify(page), skill.name);
+  checkInstructionLanguage(pinnedSkillContext([skill]), skill.name);
+});
+
 test("Only pinned metadata enters context and catalog search pages use relevance, likes and stable IDs", () => {
   const items: CatalogExtension[] = Array.from({ length: 34 }, (_, i) => ({
     id: String(i),

@@ -4,8 +4,8 @@ let ui = NSApplication.shared
 let child = CommandLine.arguments.last == "--host"
 ui.setActivationPolicy(child ? .regular : .accessory)
 ui.finishLaunching()
-let name = "Решётка 2.txt"
-let destination = "Другая папка"
+let name = RussianFixture.file
+let destination = RussianFixture.directory
 let other = "Example copy.txt"
 let title = "Runoza Panel Fixture"
 let success = "Verified exact file URL"
@@ -93,7 +93,7 @@ func verifyPanel() throws {
   }
   let active = try step("focus")
   if let cancel = active.first(where: {
-    ["Cancel", "Отмена", "Отменить"].contains($0["title"] as? String ?? "")
+    ["Cancel", RussianFixture.cancel, RussianFixture.cancelVerb].contains($0["title"] as? String ?? "")
   })?["title"] as? String {
     _ = try click(active, cancel)
     let parent = try step("snapshot")

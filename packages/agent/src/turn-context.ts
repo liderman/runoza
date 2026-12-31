@@ -1,3 +1,4 @@
+import { languagePatterns } from "./locales/patterns.ts";
 import { searchQueryAllowed } from "@runoza/permissions";
 
 // Append the live clock at dispatch, outside the immutable journal configuration.
@@ -24,10 +25,7 @@ export function currentClock(timeZone = "UTC", now = new Date()) {
 // for coding work, refreshed after a wait, a date change or a new request.
 export function codingClock(timeZone: string | undefined, request: string) {
   let snapshot: { at: number; text: string } | undefined;
-  const live =
-    /(?<![\p{L}\p{N}_])(?:врем[яе]|который час|часов|дат[ау]|сегодня|time|today|date|clock)(?![\p{L}\p{N}_])/iu.test(
-      request,
-    );
+  const live = languagePatterns.timeRequest.test(request);
   const read = (now = new Date(), fresh = false) => {
     const clock = currentClock(timeZone, now);
     if (live || fresh) return clock;
@@ -151,27 +149,21 @@ export function withClock(messages: unknown[], clock: string) {
 // Focus only high-confidence public requests. Other tasks keep normal tool
 // selection, including local file searches and explicit browser operations.
 function publicLookup(text: string) {
-  const action =
-    /^(?:(?:пожалуйста|давай|теперь|please|now)[, ]+)*(?:найди(?:те)?|поищи(?:те)?|ищи(?:те)?|проверь(?:те)?|загугли|посмотри(?:те)?|используй|search|find|look up|check|use|google)(?:\s|$|[.!?,])/iu;
-  const online =
-    /(?:в интернет(?:е|у)?(?:\s|$|[.,?!])|в сети(?:\s|$|[.,?!])|по интернету|веб[- ]?поиск|через поисковик|\b(?:web_search|online|the internet|the web|web search)\b)/iu;
-  const news =
-    /(?:новост|событи[яйе] в мире|мировые события|\b(?:news|current events|world events|latest developments)\b)/iu;
-  const dated =
-    /(?:\b(?:19|20)\d\d\b|сегодня|вчера|недел|последн|актуальн|\b(?:today|yesterday|latest|recent|week)\b)/iu;
+  const action = languagePatterns.lookupAction;
+  const online = languagePatterns.onlineLookup;
+  const news = languagePatterns.news;
+  const dated = languagePatterns.datedSearch;
   return (
     action.test(text) &&
     (online.test(text) ||
       (news.test(text) && dated.test(text)) ||
-      /^(?:загугли|google)\s/iu.test(text))
+      languagePatterns.directSearch.test(text))
   );
 }
 function restricted(text: string) {
   return (
     !searchQueryAllowed("public", text, []) ||
-    /(?:не (?:надо |нужно )?(?:ищи|гугли|используй|выходи|проверяй)|без (?:сети|поиска|интернета)|в (?:файл|проект|репозитор|логах|журнал|папке|чате|браузер|календар|почте)|на диске|из (?:файл|вложен)|только (?:по|из)|локальн|\b(?:offline|without|don't|do not|local|workspace|repository|logs?|files?|calendar|browser|mcp)\b)/iu.test(
-      text,
-    )
+    languagePatterns.restrictedSearch.test(text)
   );
 }
 export function requiresWebSearch(
@@ -181,12 +173,7 @@ export function requiresWebSearch(
   const text = request.trim().normalize("NFKC").replace(/\s+/gu, " ");
   if (restricted(text)) return false;
   if (publicLookup(text)) return true;
-  if (
-    !/^(?:ищи|поищи|найди|search|look it up)(?: уже| again| now)?[.! ]*$/iu.test(
-      text,
-    )
-  )
-    return false;
+  if (!languagePatterns.followUpSearch.test(text)) return false;
   let remaining = 4;
   for (let i = history.length - 2; i >= 0 && remaining > 0; i--) {
     const previous = history[i]!;
@@ -203,37 +190,22 @@ export function requiresWebSearch(
 // Do not force file access for an explanation, a pasted diff or a prohibition.
 export function requiresSourceAudit(text: string) {
   return (
-    /(?:аудит|перепроверь|проверь|сверь|проанализируй|ревью|\b(?:audit|review|verify|recheck|inspect)\b)/iu.test(
-      text,
-    ) &&
-    (/(?:исходник|исходн\p{L}*\s+код|по коду проекта|\b(?:source files?|source code|codebase)\b)/iu.test(
-      text,
-    ) ||
-      (/(?:репозитори|\b(?:repository|repo)\b)/iu.test(text) &&
-        /(?:реализаци|аудит кода|ревью кода|\b(?:implementation|code review|code audit)\b)/iu.test(
-          text,
-        ))) &&
-    !/(?:не (?:читай|открывай (?:файл|проект)|используй (?:файл|инструмент)|обращайся|просматривай|проверяй)|без (?:инструмент|чтения|доступа)|по (?:памяти|истории|переписке)|только (?:по |этот )?(?:diff|патч|текст|фрагмент|git|описани)|\b(?:no tools|without (?:tools|reading|access)|(?:do not|don't|never) (?:read|access|inspect|use tools)|(?:provided|pasted|attached) (?:patch|diff|code|files?)|from memory|git only)\b)/iu.test(
-      text,
-    )
+    languagePatterns.auditAction.test(text) &&
+    (languagePatterns.sourceCode.test(text) ||
+      (languagePatterns.repository.test(text) &&
+        languagePatterns.implementation.test(text))) &&
+    !languagePatterns.skipAudit.test(text)
   );
 }
 
 export function fileOnlyAudit(text: string) {
-  return (
-    requiresSourceAudit(text) &&
-    /(?:только|лишь|исключительно|\bonly)\s+[\x60"']?read_file\b(?![\x60"']?\s*(?:(?:и\s+|and\s+|,\s*)(?:\w+_|git\b|execute\b)))/iu.test(
-      text,
-    )
-  );
+  return requiresSourceAudit(text) && languagePatterns.fileOnly.test(text);
 }
 
 // Apply only to an explicit response constraint. "Read only file A" and
 // "change only function B" limit the task, not the format of its answer.
 export function requestsBareAnswer(request: string) {
-  return /(?:^|[^\p{L}])(?:ответь|верни|назови|выведи|сообщи|укажи)\s+(?:мне\s+)?(?:только|исключительно)\s+|\b(?:return|reply(?: with)?|answer(?: with)?|respond with|output|print)\s+(?:only|just)\s+/iu.test(
-    request,
-  );
+  return languagePatterns.bareAnswer.test(request);
 }
 
 // A tool preference narrows the initial model menu only. The runtime still
@@ -241,22 +213,14 @@ export function requestsBareAnswer(request: string) {
 export function initialWorkspaceTool(request: string) {
   const text = request.trim().normalize("NFKC").replace(/\s+/gu, " ");
   if (
-    /^(?:(?:пожалуйста|please)[, ]+)?(?:прочитай(?:те)?|read) (?:(?:файл|the file) )?[`"']?[\p{L}\p{N}_-][\p{L}\p{N}_.-]*\.[\p{L}\p{N}]{1,12}[`"']?(?=[.,!?;:]?(?: |$))/iu.test(
-      text,
-    ) &&
-    !/(?:терминал|команд|не (?:используй|читай)|без инструмент|\b(?:shell|execute|bash|terminal|without tools|do not use|don't use)\b)/iu.test(
-      text,
-    )
+    languagePatterns.readFile.test(text) &&
+    !languagePatterns.skipRead.test(text)
   )
     return "read_file";
   if (
-    /^(?:(?:пожалуйста|please)[, ]+)?(?:найди(?:те)?|поищи(?:те)?|ищи|используй(?:те)?|search|find|use) /iu.test(
-      text,
-    ) &&
-    /(?:через|с помощью|используй(?:те)?|\busing|\bvia|\buse) [`"']?workspace_search\b/iu.test(
-      text,
-    ) &&
-    !/(?:^| )(?:не|без|not|never|don't|without|avoid|сначала|first) /iu.test(
+    languagePatterns.searchFiles.test(text) &&
+    languagePatterns.explicitSearch.test(text) &&
+    !languagePatterns.negatedSearch.test(
       text.slice(0, text.search(/workspace_search/iu)),
     )
   )

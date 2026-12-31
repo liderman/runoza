@@ -1,3 +1,4 @@
+import { contextBudget as ruFixture } from "./ru-locales.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -30,7 +31,7 @@ test("context and output settings are separate and explicit overrides win", () =
 test("BPE handles Cyrillic, JSON, emoji and literal special tokens without character heuristics", () => {
   assert.equal(countContextTokens("hello world", "gpt-4o"), 2);
   for (const value of [
-    "Привет, мир!",
+    ruFixture.greeting,
     '{"entity_id":"light.kitchen"}',
     "😀🌍",
     "<|endoftext|>",
@@ -44,7 +45,7 @@ test("77 schemas above both old character caps fit 256K and fail a small window"
   const text = JSON.stringify(
     Array.from({ length: 77 }, (_, i) => ({
       name: "tool_" + i,
-      description: "Управление устройством и чтение состояния. ".repeat(70),
+      description: ruFixture.deviceControl.repeat(70),
       inputSchema: {
         type: "object",
         properties: { entity_id: { type: "string" } },

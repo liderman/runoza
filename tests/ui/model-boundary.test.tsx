@@ -1,3 +1,4 @@
+import { russianLabels, modelBoundary as ruFixture } from "./ru-locales.ts";
 import { test, expect } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -26,7 +27,7 @@ for (const theme of ["light", "dark"] as const)
       const button = screen.getByRole("button", {
         name:
           locale === "ru"
-            ? "Граница восстановления · 3"
+            ? russianLabels["Recovery boundary · 3"]
             : "Recovery boundary · 3",
       });
       await user.tab();
@@ -36,7 +37,7 @@ for (const theme of ["light", "dark"] as const)
       expect(
         screen.getByText(
           locale === "ru"
-            ? "Результаты раунда сохранены"
+            ? russianLabels["Round results saved"]
             : "Round results saved",
         ),
       ).toBeTruthy();
@@ -50,25 +51,27 @@ for (const theme of ["light", "dark"] as const)
       expect(
         screen.getByText(
           locale === "ru"
-            ? "Автовосстановление остановлено"
+            ? russianLabels["Automatic recovery stopped"]
             : "Automatic recovery stopped",
         ),
       ).toBeTruthy();
       expect(
         screen.getByText(
           locale === "ru"
-            ? "Не все результаты инструментов сохранены. Проверьте действия перед продолжением."
+            ? russianLabels[
+                "Some tool results are missing. Review saved actions before continuing."
+              ]
             : "Some tool results are missing. Review saved actions before continuing.",
         ),
       ).toBeTruthy();
       expect(
-        screen.queryByRole("button", { name: /Retry|Повторить/ }),
+        screen.queryByRole("button", { name: ruFixture.retry }),
       ).toBeNull();
       view.rerender(tree({ ...run, model_journal_state: "resuming" }));
       expect(
         screen.getByText(
           locale === "ru"
-            ? "Восстановление поставлено в очередь"
+            ? russianLabels["Recovery queued"]
             : "Recovery queued",
         ),
       ).toBeTruthy();

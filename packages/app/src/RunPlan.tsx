@@ -1,3 +1,5 @@
+import { ruCopy } from "./locales/ru-labels.ts";
+import { ruRunPlan } from "./locales/ru-labels.ts";
 import type { Language } from "@runoza/ui/language";
 import { translate, localize } from "@runoza/ui/language";
 import { FieldLabel, FieldHelp } from "@runoza/ui";
@@ -26,12 +28,7 @@ import { IdentityApiError, type IdentityClient } from "@runoza/api-client";
 import { chatText } from "./chat-locales.ts";
 
 const planStatus = localize({
-  ru: {
-    pending: "Запланировано",
-    in_progress: "В работе",
-    completed: "Завершено",
-    blocked: "Заблокировано",
-  },
+  ru: ruRunPlan,
   en: {
     pending: "Pending",
     in_progress: "In progress",
@@ -106,10 +103,12 @@ export function RunPlanProgress({
   const plan = query.data?.plan;
   if (!plan) return null;
   const done = plan.steps.filter((step) => step.status === "completed").length;
-  const caption =
-    locale === "ru"
-      ? `План · ${done} из ${plan.steps.length} шагов`
-      : translate(locale, "Plan · {0} of {1} steps", done, plan.steps.length);
+  const caption = translate(
+    locale,
+    "Plan · {0} of {1} steps",
+    done,
+    plan.steps.length,
+  );
   if (compact)
     return (
       <>
@@ -140,9 +139,7 @@ export function RunPlanProgress({
             </div>
           </Dialog.Body>
           <Dialog.Footer
-            textButtonApply={
-              locale === "ru" ? "Скрыть план" : translate(locale, "Hide plan")
-            }
+            textButtonApply={translate(locale, "Hide plan")}
             onClickButtonApply={() => setExpanded(false)}
           />
         </Dialog>
@@ -220,9 +217,7 @@ export function RunPlanPanel({
       setError(
         e instanceof IdentityApiError
           ? chatText(locale)(e.code)
-          : ru
-            ? "Не удалось сохранить план"
-            : translate(locale, "Could not save plan"),
+          : translate(locale, "Could not save plan"),
       );
     } finally {
       setSaving(false);
@@ -233,41 +228,27 @@ export function RunPlanPanel({
       <Flex direction="column" gap="spacing-2">
         <Text variant="subheader-1">
           {plan && (editable || onExecute)
-            ? ru
-              ? "Подтвердите план"
-              : translate(locale, "Review and approve the plan")
-            : ru
-              ? "План задачи"
-              : translate(locale, "Task plan")}
+            ? translate(locale, "Review and approve the plan")
+            : translate(locale, "Task plan")}
         </Text>
         {query.isError && (
           <Flex gap="spacing-2">
             <Text color="warning">
-              {ru
-                ? "План не обновлён"
-                : translate(locale, "Plan could not be refreshed")}
+              {translate(locale, "Plan could not be refreshed")}
             </Text>
             <Button size="s" onClick={() => void query.refetch()}>
-              {ru ? "Обновить" : translate(locale, "Refresh")}
+              {translate(locale, "Refresh")}
             </Button>
           </Flex>
         )}
         {!plan && !query.isError && (
-          <Text>
-            {ru
-              ? "Сохранённого плана пока нет."
-              : translate(locale, "No saved plan yet.")}
-          </Text>
+          <Text>{translate(locale, "No saved plan yet.")}</Text>
         )}
         {plan && (
           <>
             <Text className="agent-wrap">{plan.summary}</Text>
             <Disclosure
-              summary={
-                ru
-                  ? `Шаги: ${plan.steps.length}`
-                  : translate(locale, "Steps: {0}", plan.steps.length)
-              }
+              summary={translate(locale, "Steps: {0}", plan.steps.length)}
               expanded={expanded && !accepting}
               onUpdate={setExpanded}
             >
@@ -294,8 +275,8 @@ export function RunPlanPanel({
             >
               {ru
                 ? plan
-                  ? "Изменить план"
-                  : "Создать план"
+                  ? ruCopy.RunPlan.edit
+                  : ruCopy.RunPlan.create
                 : plan
                   ? translate(locale, "Edit plan")
                   : translate(locale, "Create plan")}
@@ -316,9 +297,7 @@ export function RunPlanPanel({
                 }
               }}
             >
-              {ru
-                ? "Подтвердить и начать"
-                : translate(locale, "Approve and start")}
+              {translate(locale, "Approve and start")}
             </Button>
           )}
         </Flex>
@@ -329,12 +308,10 @@ export function RunPlanPanel({
         onOpenChange={(open) => {
           if (!open && !saving) setEditing(null);
         }}
-        aria-label={ru ? "Изменить план" : translate(locale, "Edit plan")}
+        aria-label={translate(locale, "Edit plan")}
         maxWidth="m"
       >
-        <Dialog.Header
-          caption={ru ? "Изменить план" : translate(locale, "Edit plan")}
-        />
+        <Dialog.Header caption={translate(locale, "Edit plan")} />
         <Dialog.Body>
           <Flex direction="column" gap="spacing-3">
             {error && (
@@ -350,28 +327,22 @@ export function RunPlanPanel({
                     }
                   }}
                 >
-                  {ru
-                    ? "Загрузить сохранённую версию"
-                    : translate(locale, "Load saved version")}
+                  {translate(locale, "Load saved version")}
                 </Button>
               </>
             )}
             <FieldLabel
-              label={ru ? "Задача" : translate(locale, "Task")}
-              help={
-                ru
-                  ? "Опишите ожидаемый результат и ограничения. Сохранение обновляет план. Для начала работы подтвердите план отдельно."
-                  : translate(
-                      locale,
-                      "Describe the expected result and constraints. Saving updates the plan. Approve the plan separately to start work.",
-                    )
-              }
+              label={translate(locale, "Task")}
+              help={translate(
+                locale,
+                "Describe the expected result and constraints. Saving updates the plan. Approve the plan separately to start work.",
+              )}
             />
             <TextArea
               value={editing?.summary ?? ""}
               controlProps={{
                 maxLength: 2000,
-                "aria-label": ru ? "Задача" : translate(locale, "Task"),
+                "aria-label": translate(locale, "Task"),
               }}
               disabled={saving}
               onUpdate={(summary) => setEditing((p) => p && { ...p, summary })}
@@ -380,32 +351,23 @@ export function RunPlanPanel({
               <Flex direction="column" gap="spacing-1" key={s.id}>
                 <Flex gap="spacing-2" alignItems="center">
                   <TextInput
-                    label={(ru ? "Шаг " : translate(locale, "Step ")) + (i + 1)}
+                    label={translate(locale, "Step ") + (i + 1)}
                     value={s.title}
                     controlProps={{ maxLength: 500 }}
                     disabled={saving}
                     onUpdate={(title) => change(i, { title })}
                   />
                   <FieldHelp
-                    label={(ru ? "Шаг " : translate(locale, "Step ")) + (i + 1)}
-                    help={
-                      ru
-                        ? "Запишите одно конкретное действие. В плане нужен хотя бы один шаг, максимум — 20."
-                        : translate(
-                            locale,
-                            "Enter one concrete action. A plan needs between 1 and 20 steps.",
-                          )
-                    }
+                    label={translate(locale, "Step ") + (i + 1)}
+                    help={translate(
+                      locale,
+                      "Enter one concrete action. A plan needs between 1 and 20 steps.",
+                    )}
                   />
                 </Flex>
                 <Flex gap="spacing-2" alignItems="center">
                   <Select
-                    aria-label={
-                      (ru
-                        ? "Статус шага "
-                        : translate(locale, "Step status ")) +
-                      (i + 1)
-                    }
+                    aria-label={translate(locale, "Step status ") + (i + 1)}
                     value={[s.status]}
                     options={Object.entries(labels).map(([value, content]) => ({
                       value,
@@ -417,45 +379,28 @@ export function RunPlanPanel({
                     }
                   />
                   <FieldHelp
-                    label={
-                      (ru
-                        ? "Статус шага "
-                        : translate(locale, "Step status ")) +
-                      (i + 1)
-                    }
-                    help={
-                      ru
-                        ? "Оставьте будущие шаги запланированными. В работе может быть только один шаг. Для заблокированного шага укажите причину."
-                        : translate(
-                            locale,
-                            "Keep future steps pending. Only one step can be in progress. A blocked step requires a reason.",
-                          )
-                    }
+                    label={translate(locale, "Step status ") + (i + 1)}
+                    help={translate(
+                      locale,
+                      "Keep future steps pending. Only one step can be in progress. A blocked step requires a reason.",
+                    )}
                   />
                 </Flex>
                 {s.status === "blocked" && (
                   <Flex gap="spacing-2" alignItems="center">
                     <TextInput
-                      label={
-                        ru ? "Причина блокировки" : translate(locale, "Blocker")
-                      }
+                      label={translate(locale, "Blocker")}
                       value={s.reason ?? ""}
                       controlProps={{ maxLength: 1000 }}
                       disabled={saving}
                       onUpdate={(reason) => change(i, { reason })}
                     />
                     <FieldHelp
-                      label={
-                        ru ? "Причина блокировки" : translate(locale, "Blocker")
-                      }
-                      help={
-                        ru
-                          ? "Укажите, чего не хватает для продолжения, например доступа к файлу. Без причины заблокированный шаг не сохранится."
-                          : translate(
-                              locale,
-                              "Describe what is missing, such as file access. A blocked step cannot be saved without a reason.",
-                            )
-                      }
+                      label={translate(locale, "Blocker")}
+                      help={translate(
+                        locale,
+                        "Describe what is missing, such as file access. A blocked step cannot be saved without a reason.",
+                      )}
                     />
                   </Flex>
                 )}
@@ -472,9 +417,7 @@ export function RunPlanPanel({
                     )
                   }
                 >
-                  {ru
-                    ? `Удалить шаг ${i + 1}`
-                    : translate(locale, "Remove step {0}", i + 1)}
+                  {translate(locale, "Remove step {0}", i + 1)}
                 </Button>
               </Flex>
             ))}
@@ -497,13 +440,13 @@ export function RunPlanPanel({
                 )
               }
             >
-              {ru ? "Добавить шаг" : translate(locale, "Add step")}
+              {translate(locale, "Add step")}
             </Button>
           </Flex>
         </Dialog.Body>
         <Dialog.Footer
-          textButtonCancel={ru ? "Отмена" : translate(locale, "Cancel")}
-          textButtonApply={ru ? "Сохранить" : translate(locale, "Save")}
+          textButtonCancel={translate(locale, "Cancel")}
+          textButtonApply={translate(locale, "Save")}
           onClickButtonCancel={() => setEditing(null)}
           onClickButtonApply={() => void save()}
           propsButtonCancel={{ disabled: saving }}

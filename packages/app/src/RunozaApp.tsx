@@ -65,7 +65,7 @@ import {
   Dialog,
 } from "@gravity-ui/uikit";
 import { Field, FieldLabel, FieldHelp, Panel } from "@runoza/ui";
-import { accessHelp, featureHelp } from "./access-help.ts";
+import { accessHelp, featureHelp } from "./access-help-locales.ts";
 import type { PlatformAdapter } from "@runoza/platform";
 import { IdentityApiError, type IdentityClient } from "@runoza/api-client";
 import type { SessionView, Conversation, ProjectView } from "@runoza/contracts";
@@ -774,43 +774,28 @@ function RunozaAppContent({
               sections={[
                 {
                   id: "profile",
-                  title:
-                    locale === "ru"
-                      ? "Профиль и данные"
-                      : translate(locale, "Profile and data"),
+                  title: translate(locale, "Profile and data"),
                 },
                 {
                   id: "security",
-                  title:
-                    locale === "ru"
-                      ? "Безопасность"
-                      : translate(locale, "Security"),
+                  title: translate(locale, "Security"),
                 },
                 {
                   id: "permissions",
-                  title:
-                    locale === "ru"
-                      ? "Разрешения агента"
-                      : translate(locale, "Agent permissions"),
+                  title: translate(locale, "Agent permissions"),
                 },
                 ...(window.runozaDesktop?.computer?.permissions
                   ? [
                       {
                         id: "computer",
-                        title:
-                          locale === "ru"
-                            ? "Управление компьютером"
-                            : translate(locale, "Computer use"),
+                        title: translate(locale, "Computer use"),
                       },
                     ]
                   : []),
                 { id: "sessions", title: t("sessions") },
                 {
                   id: "devices",
-                  title:
-                    locale === "ru"
-                      ? "Desktop-устройства"
-                      : translate(locale, "Desktop devices"),
+                  title: translate(locale, "Desktop devices"),
                 },
               ]}
               value={settingsSection}
@@ -952,32 +937,20 @@ function RunozaAppContent({
                   ? [
                       {
                         id: "skills",
-                        title:
-                          locale === "ru"
-                            ? "Скиллы и наборы"
-                            : translate(locale, "Skills and sets"),
+                        title: translate(locale, "Skills and sets"),
                       },
                       { id: "sso", title: t("oidc") },
                       {
                         id: "permissions",
-                        title:
-                          locale === "ru"
-                            ? "Разрешения агента"
-                            : translate(locale, "Agent permissions"),
+                        title: translate(locale, "Agent permissions"),
                       },
                       {
                         id: "browser",
-                        title:
-                          locale === "ru"
-                            ? "Браузер"
-                            : translate(locale, "Browser"),
+                        title: translate(locale, "Browser"),
                       },
                       {
                         id: "search",
-                        title:
-                          locale === "ru"
-                            ? "Веб-поиск"
-                            : translate(locale, "Web search"),
+                        title: translate(locale, "Web search"),
                       },
                       {
                         id: "mcp-network",
@@ -985,10 +958,7 @@ function RunozaAppContent({
                       },
                       {
                         id: "assistant",
-                        title:
-                          locale === "ru"
-                            ? "Ассистент"
-                            : translate(locale, "Assistant"),
+                        title: translate(locale, "Assistant"),
                       },
                     ]
                   : []),
@@ -1134,14 +1104,10 @@ function RunozaAppContent({
               {settingsSection === "users" && (
                 <Panel
                   title={t("users")}
-                  description={
-                    locale === "ru"
-                      ? "Собственные права изменить нельзя. Управлять другими системными администраторами может только администратор системы. Изменение доступа завершит сессии пользователя."
-                      : translate(
-                          locale,
-                          "You cannot edit your own access. Only a system administrator can manage other system administrators. Changing access ends the user’s sessions.",
-                        )
-                  }
+                  description={translate(
+                    locale,
+                    "You cannot edit your own access. Only a system administrator can manage other system administrators. Changing access ends the user’s sessions.",
+                  )}
                 >
                   {users.map((user) => (
                     <div className="user-row" key={user.id}>
@@ -1170,9 +1136,7 @@ function RunozaAppContent({
                         }
                         onClick={() => setEditingUser(user)}
                       >
-                        {locale === "ru"
-                          ? "Управлять доступом"
-                          : translate(locale, "Manage access")}
+                        {translate(locale, "Manage access")}
                       </Button>
                     </div>
                   ))}

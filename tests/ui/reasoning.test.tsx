@@ -1,3 +1,4 @@
+import { russianLabels, reasoning as ruFixture } from "./ru-locales.ts";
 import { FormLocaleContext } from "@runoza/ui";
 import { useState } from "react";
 import { afterEach, beforeEach, test, expect, vi } from "vitest";
@@ -75,20 +76,24 @@ for (const theme of ["light", "dark"] as const)
       );
       const user = userEvent.setup();
       const trigger = screen.getByRole("button", {
-        name: ru ? "Модель: GPT 5.5, средне" : "Model: GPT 5.5, medium",
+        name: ru
+          ? russianLabels["Model: GPT 5.5, medium"]
+          : "Model: GPT 5.5, medium",
       });
       await user.tab();
       expect(document.activeElement).toBe(trigger);
       await user.keyboard("{Enter}");
       const filter = screen.getByRole("combobox", {
-        name: ru ? "Найти модель…" : "Find a model…",
+        name: ru ? russianLabels["Find a model…"] : "Find a model…",
       });
       await waitFor(() => expect(document.activeElement).toBe(filter));
       const slider = screen.getByRole("slider", {
-        name: ru ? "Усилие рассуждений Средне" : "Reasoning effort Medium",
+        name: ru
+          ? russianLabels["Reasoning effort Medium"]
+          : "Reasoning effort Medium",
       });
       for (const name of ru
-        ? ["Подсказка для «Модель»", "Подсказка для «Усилие рассуждений»"]
+        ? [ruFixture.modelHelp, ruFixture.effortHelp]
         : ["Help for Model", "Help for Reasoning effort"]) {
         await user.tab();
         expect(document.activeElement).toBe(
@@ -99,14 +104,14 @@ for (const theme of ["light", "dark"] as const)
       expect(document.activeElement).toBe(slider);
       fireEvent.input(slider, { target: { value: "2" } });
       expect(slider.getAttribute("aria-valuetext")).toBe(
-        ru ? "Высоко" : "High",
+        ru ? russianLabels["High"] : "High",
       );
       expect(trigger.getAttribute("aria-label")).toBe(
-        ru ? "Модель: GPT 5.5, средне" : "Model: GPT 5.5, medium",
+        ru ? russianLabels["Model: GPT 5.5, medium"] : "Model: GPT 5.5, medium",
       );
       fireEvent.change(slider);
       expect(trigger.getAttribute("aria-label")).toBe(
-        ru ? "Модель: GPT 5.5, высоко" : "Model: GPT 5.5, high",
+        ru ? russianLabels["Model: GPT 5.5, high"] : "Model: GPT 5.5, high",
       );
       expect(
         screen.getByRole("dialog").querySelector(".reasoning-slider-rail--max"),
@@ -114,7 +119,7 @@ for (const theme of ["light", "dark"] as const)
       fireEvent.input(slider, { target: { value: "0" } });
       fireEvent.change(slider);
       expect(trigger.getAttribute("aria-label")).toBe(
-        ru ? "Модель: GPT 5.5, низко" : "Model: GPT 5.5, low",
+        ru ? russianLabels["Model: GPT 5.5, low"] : "Model: GPT 5.5, low",
       );
       expect(
         screen
@@ -128,7 +133,7 @@ for (const theme of ["light", "dark"] as const)
       await user.type(filter, "WITHOUT-EFFORT");
       await user.keyboard("{ArrowDown}{Enter}");
       expect(trigger.getAttribute("aria-label")).toBe(
-        ru ? "Модель: Vision" : "Model: Vision",
+        ru ? russianLabels["Model: Vision"] : "Model: Vision",
       );
       expect(trigger.getAttribute("aria-expanded")).toBe("true");
       expect(screen.queryByRole("slider")).toBeNull();

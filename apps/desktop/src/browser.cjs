@@ -1,3 +1,4 @@
+const challengeLabels = require("./challenge-locales.cjs");
 const { randomUUID } = require("node:crypto");
 const { setTimeout: delay } = require("node:timers/promises");
 const { WebContentsView, session, shell } = require("electron");
@@ -59,15 +60,13 @@ async function waitForPage(contents, signal, startNavigation) {
 
 // Passive only: observe the original navigation. Never reload, click or
 // repeat a request. Classify in the isolated world so no page text is sent.
-function documentPhase() {
+function documentPhase(labels) {
   const title = document.title.trim();
   const text = document.body?.innerText.slice(0, 600).trim() ?? "";
   if (
     (/^\/(?:showcaptcha|captcha)\/?$/i.test(location.pathname) &&
-      /captcha|robot|робот|проверка/i.test(title + " " + text)) ||
-    /^(?:please complete (?:the )?captcha|complete the security check|пройдите проверку,? чтобы продолжить|введите (?:код|символы) с картинки)/i.test(
-      text,
-    ) ||
+      new RegExp(labels.robot, "i").test(title + " " + text)) ||
+    new RegExp(labels.challenge, "i").test(text) ||
     [
       ...document.querySelectorAll(
         'iframe[title*="captcha" i], iframe[title*="challenge" i], [role="dialog"][aria-label*="captcha" i]',
@@ -81,21 +80,16 @@ function documentPhase() {
           opacityProperty: true,
           visibilityProperty: true,
         }) &&
-        /captcha|verify (?:that )?you are human|вы не робот/i.test(
+        new RegExp(labels.frame, "i").test(
           element.title + " " + element.getAttribute("aria-label"),
         )
       );
     }) ||
-    /^(?:captcha(?:$|[\n:])|подтвердите,? что вы (?:не робот|человек)|verify (?:that )?you are human|я не (?:робот|бот)|i.m not a robot)/i.test(
-      text,
-    ) ||
-    /^(?:captcha(?:$|[\n:])|verify (?:that )?you are human|вы не робот)/i.test(
-      title,
-    )
+    new RegExp(labels.prompt, "i").test(text) ||
+    new RegExp(labels.title, "i").test(title)
   )
     return "manual";
-  const pending =
-    /^(?:antibot challenge|checking (?:your )?browser|just a moment|please wait while we verify|проверяем (?:ваш )?браузер|проверка браузера|выполняется проверка браузера)/i;
+  const pending = new RegExp(labels.pending, "i");
   if (pending.test(title) || pending.test(text)) return "pending";
   return "ready";
 }
@@ -116,7 +110,9 @@ async function settleDocument(target, signal, check, budget = 4000) {
       let phase;
       try {
         phase = await contents.executeJavaScriptInIsolatedWorld(330, [
-          { code: `(${documentPhase.toString()})()` },
+          {
+            code: `(${documentPhase.toString()})(${JSON.stringify(challengeLabels)})`,
+          },
         ]);
       } catch (error) {
         check();

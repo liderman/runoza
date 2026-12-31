@@ -1,3 +1,4 @@
+import { atomicFile as ruFixture } from "./ru-locales.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
@@ -133,8 +134,8 @@ test("server create is exclusive, append preserves bytes, failed staged writes l
     ]);
     assert.equal(created.filter((r) => r.status === "fulfilled").length, 1);
     const before = await fs.readFile(join(root, "file.txt"));
-    await write(e, "\r\nЮ😀", sha(before), true);
-    const expected = Buffer.concat([before, Buffer.from("\r\nЮ😀")]);
+    await write(e, ruFixture.lineBreak, sha(before), true);
+    const expected = Buffer.concat([before, Buffer.from(ruFixture.lineBreak)]);
     assert.deepEqual(await fs.readFile(join(root, "file.txt")), expected);
     for (const injected of [
       "import os\n_original_write=os.write\ndef failed_write(fd,data):\n _original_write(fd,data[:2])\n raise OSError('fixture disk full')\nos.write=failed_write\n",
@@ -428,17 +429,17 @@ test("search batches shortlisted UTF-8 files with the same hashes, pagination an
     for (let i = 0; i < 25; i++)
       await fs.writeFile(
         join(root, "src", "f" + i + ".ts"),
-        "first\nПример " + i + "\n",
+        ruFixture.prefix + i + "\n",
       );
     await fs.writeFile(join(root, "src", "big.ts"), Buffer.alloc(5000, 65));
     await fs.writeFile(join(root, "src", "byte.ts"), Buffer.from([0xff, 0]));
-    await fs.writeFile(join(root, ".env"), "Пример");
+    await fs.writeFile(join(root, ".env"), ruFixture.example);
     await fs.symlink(join(root, "src"), join(root, "link"));
     const e = executor(root);
     e.listFiles = (path, signal) => fileOperation(e, "list", path, {}, signal);
     e.readFile = (path, signal) => fileOperation(e, "read", path, {}, signal);
     const search = () =>
-      workspaceSearch(e, { path: "", query: "Пример" }, signal());
+      workspaceSearch(e, { path: "", query: ruFixture.example }, signal());
     const reference = await search();
     assert.equal(reference.matches.length, 25);
     assert.equal(reference.truncated, false);
@@ -458,7 +459,7 @@ test("search batches shortlisted UTF-8 files with the same hashes, pagination an
     );
     assert.deepEqual([...batch!.keys()], ["src/f1.ts", "src/byte.ts"]);
     assert.equal(batch!.get("src/byte.ts")!.content, null);
-    assert.equal(batch!.get("src/f1.ts")!.sha256, sha("first\nПример 1\n"));
+    assert.equal(batch!.get("src/f1.ts")!.sha256, sha(ruFixture.firstLine));
     await assert.rejects(
       readSearchFiles(e, ["../x"], 42, signal()),
       /FILE_PATH/,
@@ -477,7 +478,7 @@ test("server and desktop page, append and replace files beyond the old ceiling w
   const root = await fs.mkdtemp(join(tmpdir(), "runoza-pages-"));
   const { readWorkspace } = require("../../apps/desktop/src/atomic-file.cjs");
   const target = join(root, "file.txt");
-  const prefix = "Ж😀\r\n".repeat(180000);
+  const prefix = ruFixture.unicodeLine.repeat(180000);
   const original = prefix + "last\n";
   try {
     for (const desktop of [false, true]) {
@@ -511,7 +512,7 @@ test("server and desktop page, append and replace files beyond the old ceiling w
       assert.equal(page.window.chars, original.length);
       assert.equal(
         (await read({ max: 20, offset: prefix.length - 5 })).content,
-        "Ж😀\r\nlast\n",
+        ruFixture.unicodeFile,
       );
       await assert.rejects(read({ max: 20, offset: 2 }), /FILE_RANGE/);
       const save = async (text: string, hash: string, append: boolean) =>
@@ -888,13 +889,13 @@ test("persistent filesystem worker serves multiple operations and native search 
     );
     const hash = await adapter.writeFile(
       "resource.bin",
-      "ю",
+      ruFixture.letter,
       sha(text),
       signal(),
       false,
       { offset: 65532, deleteCount: 2 },
     );
-    const changed = text.replace("😀", "ю");
+    const changed = text.replace("😀", ruFixture.letter);
     assert.equal(hash, sha(changed));
     await assert.rejects(
       adapter.writeFile("resource.bin", "x", sha(text), signal(), false, {
@@ -962,8 +963,7 @@ test("file and directory search return the same numbered context across desktop,
   const server: Executor["searchPage"] = (request, sig) =>
     fileOperation(e, "search", request.path, { search: request }, sig);
   const path = "dir/example.ts";
-  const body =
-    "\ufeffПривет\r\n  needle needle\r\n\r\n  next\r\nneedle end\r\n";
+  const body = ruFixture.withBom;
   try {
     await fs.mkdir(join(root, "dir"));
     await fs.writeFile(join(root, path), body);
@@ -980,7 +980,7 @@ test("file and directory search return the same numbered context across desktop,
           line: 2,
           startLine: 1,
           endLine: 4,
-          text: "Привет\r\n  needle needle\r\n\r\n  next\r",
+          text: ruFixture.withoutBom,
           sha256: sha(body),
         },
       ]);

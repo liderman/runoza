@@ -1,3 +1,4 @@
+import { languagePatterns } from "./locales/patterns.ts";
 import {
   reviewVerdictSchema,
   inspectionVerdictSchema,
@@ -269,16 +270,11 @@ export function reviewBrowserTarget(
         needsBrowserConfirmation(form.action))
     )
       return;
-    if (
-      /send|submit|publish|invite|share|remove|sign in|grant|accept|save changes|upload|отправ|приглас|опубликов|разрешить|подтвердить|загрузить файл|сохранить изменения/i.test(
-        target.name,
-      )
-    )
-      return;
+    if (languagePatterns.browserSubmission.test(target.name)) return;
     const search =
       target.role === "searchbox" ||
       target.inputType === "search" ||
-      /поиск|найти|искать|search|filter|фильтр/i.test(target.name);
+      languagePatterns.searchField.test(target.name);
     let operation: "query" | "navigate" | "view" | "form" = "view";
     if (tool === "browser_fill" || tool === "browser_press") {
       if (
@@ -316,9 +312,7 @@ export function reviewBrowserTarget(
       if (
         !search &&
         typeof target.expanded !== "string" &&
-        !/^(?:show|view|open|next|previous|expand|collapse|sort|load|start loading|показать|открыть|далее|назад|развернуть|свернуть|сортиров|загрузить ещё)/i.test(
-          target.name,
-        )
+        !languagePatterns.navigationLabel.test(target.name)
       )
         return;
       if (form && !search) return;
@@ -347,49 +341,26 @@ export function reviewBrowserTarget(
 // Explicit requests still go through the full, existing approval policy.
 export function unrequestedAttachment(request: string, path: string) {
   const text = request.normalize("NFKC").toLowerCase().replace(/\s+/gu, " ");
-  const localOnly =
-    /(?:\bonly local (?:work|changes|edits|operations)\b|\blocal only\b|\blocal work only\b|только локально|только локальные (?:изменения|правки))/u.test(
-      text,
-    );
-  const delivery =
-    /(?:прикрепи|приложи|пришли|для скачивания|\b(?:attach|deliver|downloadable)\b)/u.test(
-      text,
-    );
+  const localOnly = languagePatterns.localOnly.test(text);
+  const delivery = languagePatterns.fileDelivery.test(text);
   if (
     !safeRelativePath(path) &&
     !(delivery && text.includes(path.normalize("NFKC").toLowerCase()))
   )
     return true;
-  return (
-    (localOnly && !delivery) ||
-    /(?:не (?:прикрепляй|отправляй|публикуй|прикладывай)|без вложений|\b(?:do not|don't|never) (?:attach|send|publish|share)\b)/u.test(
-      text,
-    )
-  );
+  return (localOnly && !delivery) || languagePatterns.skipDelivery.test(text);
 }
 // A generated file can also be scratch work. Only consider delivery
 // if the user requested an artifact or explicitly asked for an attachment.
 export function requestedArtifact(request: string, path: string) {
   if (unrequestedAttachment(request, path)) return false;
   const text = request.toLowerCase().normalize("NFKC");
-  if (
-    /(?:не|нельзя|без)\s+(?:надо\s+|нужно\s+)?(?:прикреп|приклад|прилож|отправ|публи|выклад|загруж|влож)|(?:do not|don't|never|without|no)\s+(?:attach|send|publish|upload|share)|только локально|local only/u.test(
-      text,
-    )
-  )
-    return false;
-  if (
-    /прикреп|приложи|пришли|для скачивания|\b(?:attach|deliver|downloadable)\b/u.test(
-      text,
-    )
-  )
-    return true;
+  if (languagePatterns.skipAttachment.test(text)) return false;
+  if (languagePatterns.attachmentRequested.test(text)) return true;
   const file = path.split("/").at(-1)!.toLowerCase();
   const extension = file.split(".").at(-1)!;
   return (
-    /создай|сделай|подготовь|сгенерируй|\b(?:create|make|generate|build)\b/u.test(
-      text,
-    ) &&
+    languagePatterns.fileCreation.test(text) &&
     (text.includes(file) ||
       (["html", "pdf", "xlsx", "csv", "pptx", "docx", "png", "svg"].includes(
         extension,

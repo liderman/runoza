@@ -1,3 +1,4 @@
+import { languagePatterns } from "./locales/patterns.ts";
 import { z } from "zod";
 const field = z
   .object({
@@ -30,7 +31,7 @@ export const questionSchema = z
       entries.every(
         ([k, f]) =>
           !["constructor", "prototype", "__proto__"].includes(k) &&
-          !/password|passwd|api.?key|access.?token|payment.?card|пароль|секрет/i.test(
+          !languagePatterns.sensitiveQuestion.test(
             k + " " + (f.title ?? "") + " " + (f.description ?? ""),
           ),
       )

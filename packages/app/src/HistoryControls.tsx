@@ -12,8 +12,8 @@ export function HistoryControls({ locale }: { locale: Language }) {
   const goBack = () => guard.navigate(history.back);
   const goForward = () => guard.navigate(history.forward);
   const format = useFormatForDisplay();
-  const back = locale === "ru" ? "Назад" : translate(locale, "Back");
-  const forward = locale === "ru" ? "Вперёд" : translate(locale, "Forward");
+  const back = translate(locale, "Back");
+  const forward = translate(locale, "Forward");
   useHotkeys(
     [
       {

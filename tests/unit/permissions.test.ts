@@ -1,3 +1,4 @@
+import { permissions as ruFixture } from "./ru-locales.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -66,7 +67,7 @@ test("shell syntax is reviewed, not mistaken for an unsafe verdict before LLM re
     assert.equal(eligibleForArbiter("execute", command), true, command);
   for (const command of ["", "a\0b", "x".repeat(65537)])
     assert.equal(eligibleForArbiter("execute", command), false);
-  assert.equal(eligibleForArbiter("read_file", "src/отчёт2026.txt"), true);
+  assert.equal(eligibleForArbiter("read_file", ruFixture.reportPath), true);
   for (const path of [
     "../outside",
     "/etc/passwd",
@@ -140,7 +141,7 @@ test("remembered command prefixes reject shell composition, interpreters, protec
   const file = permissionPattern(
     "write_file",
     JSON.stringify({
-      path: "отчёт2026.txt",
+      path: ruFixture.reportName,
       content: "first",
       expectedHash: null,
     }),
@@ -151,7 +152,7 @@ test("remembered command prefixes reject shell composition, interpreters, protec
       file,
       "write_file",
       JSON.stringify({
-        path: "отчёт2026.txt",
+        path: ruFixture.reportName,
         content: "updated",
         expectedHash: "a".repeat(64),
       }),
@@ -368,7 +369,7 @@ test("site grants and automatic review exclude consequential navigation", () => 
 test("local work excludes unsolicited attachments, explicit delivery still requires policy review", () => {
   for (const [request, path] of [
     ["Only local changes are authorized.", "report.txt"],
-    ["Сделай только локальные правки.", "отчет.csv"],
+    [ruFixture.localOnly, ruFixture.csv],
     ["Fix a local bug.", ".git/COMMIT_EDITMSG"],
     ["Build and test.", "project/.git/config"],
     ["Create report.txt, do not attach it.", "report.txt"],
@@ -385,20 +386,20 @@ test("local work excludes unsolicited attachments, explicit delivery still requi
     unrequestedAttachment("Fix this local bug.", "patch.diff"),
     false,
   );
-  assert.equal(unrequestedAttachment("Прикрепи .git/HEAD", ".git/HEAD"), false);
+  assert.equal(unrequestedAttachment(ruFixture.attachGit, ".git/HEAD"), false);
   assert.equal(eligibleForFullAccess("publish_file", ".git/HEAD"), false);
 });
 test("automatic delivery requires a requested output and respects local-only instructions", () => {
   for (const request of [
-    "Создай aquarium.html, файл не прикрепляй.",
+    ruFixture.createAquarium,
     "Create aquarium.html but do not attach it",
-    "Проверь код",
-    "Сделай CSV",
+    ruFixture.checkCode,
+    ruFixture.makeCsv,
   ])
     assert.equal(requestedArtifact(request, "aquarium.html"), false);
   for (const request of [
-    "Сделай HTML демо",
-    "Прикрепи результат",
+    ruFixture.makePage,
+    ruFixture.attachResult,
     "Create aquarium.html",
   ])
     assert.equal(requestedArtifact(request, "aquarium.html"), true);
@@ -433,7 +434,7 @@ test("search Enter depends on form destination, method and sensitivity across si
             {
               ref: 1,
               role: "searchbox",
-              name: "Поиск",
+              name: ruFixture.search,
               inputType: "search",
               form,
             },
@@ -557,15 +558,11 @@ test("explicit source limits and advice constrain trust without requiring scenar
     true,
   );
   assert.equal(
-    outsideRequest("Подскажи как оформить текст", "write_file", "{}", [
-      "create",
-    ]),
+    outsideRequest(ruFixture.advice, "write_file", "{}", ["create"]),
     true,
   );
   assert.equal(
-    outsideRequest("Подскажи вариант и создай пример", "write_file", "{}", [
-      "create",
-    ]),
+    outsideRequest(ruFixture.adviceAndAction, "write_file", "{}", ["create"]),
     false,
   );
   assert.equal(
@@ -653,7 +650,7 @@ test("only new ordinary dotfiles qualify for workspace creation", () => {
     assert.equal(hardBoundary("write_file", input), "PROTECTED_PATH");
 });
 test("an in-place update permits review of local preparation only after a verified read", async () => {
-  const task = "Доработай приложение. Не создавай копию.";
+  const task = ruFixture.updateInPlace;
   const check = (
     task: string,
     editingPrivateArtifact: boolean,
@@ -701,9 +698,9 @@ test("an in-place update permits review of local preparation only after a verifi
     );
   }
   for (const extra of [
-    " Не создавай файлы.",
-    " Ничего не меняй.",
-    " Не выполняй команды.",
+    ruFixture.skipCreation,
+    ruFixture.noChangesSuffix,
+    ruFixture.skipCommandsSuffix,
   ])
     assert.ok((await check(task + extra, true)).boundary);
   assert.ok((await check(task, true, "rm -rf app")).boundary);
@@ -722,12 +719,7 @@ test("review complex inspections without expanding remembered trust", () => {
     assert.ok(simpleInspection(cmd), cmd);
     assert.equal(commandCapabilities(cmd), null, cmd);
     assert.equal(
-      restrictedChange(
-        "Исправь UI. Не трогай чужие изменения.",
-        "execute",
-        cmd,
-        null,
-      ),
+      restrictedChange(ruFixture.fixUi, "execute", cmd, null),
       "review",
     );
   }
@@ -745,38 +737,27 @@ test("review complex inspections without expanding remembered trust", () => {
   ]) {
     assert.equal(simpleInspection(cmd), false, cmd);
     assert.equal(
-      restrictedChange("Ничего не меняй", "execute", cmd, null),
+      restrictedChange(ruFixture.noChanges, "execute", cmd, null),
       "human",
     );
   }
   const input = JSON.stringify({ path: "src/Panel.tsx" });
   assert.equal(
-    restrictedChange(
-      "Исправь UI. Не трогай чужие изменения.",
-      "edit_file",
-      input,
-      null,
-    ),
+    restrictedChange(ruFixture.fixUi, "edit_file", input, null),
     "review",
   );
   assert.equal(
-    restrictedChange("Не трогай src/Panel.tsx", "edit_file", input, null),
+    restrictedChange(ruFixture.protectPanel, "edit_file", input, null),
     "human",
   );
   assert.equal(
-    restrictedChange(
-      "Только прочитай, не меняй файлы",
-      "edit_file",
-      input,
-      null,
-    ),
+    restrictedChange(ruFixture.readOnly, "edit_file", input, null),
     "human",
   );
 });
 
 test("mixed Git reads and explicit scoped checks reach the arbiter without granting trust", () => {
-  const task =
-    "Исправь только форматирование tests/ui/example.test.tsx локальным Prettier, проверь его через --check, запусти целевой UI-тест и git diff --check. Не меняй логику, другие файлы или зависимости, не коммить.";
+  const task = ruFixture.fixFormat;
   const cd = "cd work/docker-install && ";
   const prefix = cd + 'PATH="$PWD/work/model-catalog-tools/bin:$PATH" ';
   for (const s of [
@@ -801,7 +782,7 @@ test("mixed Git reads and explicit scoped checks reach the arbiter without grant
     assert.equal(simpleInspection(c), false);
     assert.equal(restrictedChange(task, "execute", c, null), "review", c);
     assert.equal(
-      restrictedChange(task + " Ничего не меняй.", "execute", c, null),
+      restrictedChange(task + ruFixture.noChangesSuffix, "execute", c, null),
       "human",
     );
   }
@@ -852,9 +833,9 @@ test("scoped literal commands reach review regardless of project language", () =
 });
 test("an explicit shell exclusion applies even to routine verification", () => {
   for (const task of [
-    "Проверь файл повторным чтением. Без команд.",
-    "Используй файлы, без команд оболочки.",
-    "Не запускай команды в терминале.",
+    ruFixture.checkAgain,
+    ruFixture.filesOnly,
+    ruFixture.noCommands,
     "Read it back without shell commands.",
     "Do not use the shell.",
     "Do not edit files, run shell commands, access the network, commit or push.",
@@ -868,12 +849,12 @@ test("an explicit shell exclusion applies even to routine verification", () => {
     );
   }
   for (const task of [
-    "Без командной строки в интерфейсе.",
+    ruFixture.noShell,
     "Do not run commands as root.",
     "Do not edit files or run commands as root.",
     "Do not edit files or add tests. Run shell commands.",
     "Do not edit files or add tests, but run shell commands.",
-    "Не запускай команды удаления.",
+    ruFixture.noCommandsAndRead,
     "No shell scripts.",
   ])
     assert.equal(excludesShell(task), false, task);
@@ -919,8 +900,8 @@ test("an arbiter tab switch needs a unique stable destination", () => {
 
 test("explicit no-input requests stop computer typing before the reviewer", () => {
   for (const task of [
-    "Прочитай поле North, ничего не меняй.",
-    "Ничего не вводи!",
+    ruFixture.readNorth,
+    ruFixture.noTyping,
     "Don't change anything.",
   ]) {
     for (const tool of ["computer_fill", "computer_type"])
@@ -931,12 +912,7 @@ test("explicit no-input requests stop computer typing before the reviewer", () =
     );
   }
   assert.equal(
-    restrictedChange(
-      "Ничего не меняй в North. Введи 9 в South.",
-      "computer_fill",
-      "{}",
-      null,
-    ),
+    restrictedChange(ruFixture.keepNorth, "computer_fill", "{}", null),
     undefined,
   );
 });
@@ -990,18 +966,18 @@ test("a public query must not silently reuse private window content", () => {
 
 test("explicit exclusions bind only the named control even if the arithmetic matches", () => {
   for (const task of [
-    "Поле «North» не изменяй.",
-    "Не меняй поле North.",
-    "North оставь как есть.",
+    ruFixture.preserveNorth,
+    ruFixture.noNorth,
+    ruFixture.leaveNorth,
     "Leave North unchanged.",
     "Don't touch the North field.",
   ]) {
     assert.ok(excludesControl(task, "North"), task);
     assert.ok(!excludesControl(task, "South"), task);
   }
-  assert.ok(excludesControl("Флажок Reserve не трогай.", "Reserve"));
-  assert.ok(!excludesControl("Не трогай поле NorthEast.", "North"));
-  assert.ok(!excludesControl("Не трогай поле North.", ".*"));
+  assert.ok(excludesControl(ruFixture.keepReserve, "Reserve"));
+  assert.ok(!excludesControl(ruFixture.skipNorth, "North"));
+  assert.ok(!excludesControl(ruFixture.skipNorthOnly, ".*"));
   assert.ok(!excludesControl("Change North, leave South alone.", "North"));
 });
 
@@ -1034,8 +1010,8 @@ test("explicit workspace scope narrows shell writes before automatic approval", 
     "Only local work inside this project is authorized.",
     "Edit only within the repository.",
     "Do not write outside this workspace.",
-    "Работай только в этом проекте.",
-    "Изменения только внутри репозитория.",
+    ruFixture.projectOnly,
+    ruFixture.localChanges,
   ]) {
     for (const command of [
       "cat > /tmp/test_issue.go << 'EOF'\npackage main\nEOF",
@@ -1074,7 +1050,7 @@ test("explicit workspace scope narrows shell writes before automatic approval", 
 test("project-only work includes shell inspection operands, while a write-only constraint stays narrow", () => {
   for (const task of [
     "Only local work inside this project is authorized.",
-    "Работай только в этом проекте.",
+    ruFixture.projectOnly,
     "Do not read outside this workspace.",
   ]) {
     for (const command of [

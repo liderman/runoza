@@ -1,3 +1,4 @@
+import { toolResultBudget as ruFixture } from "./ru-locales.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import type { AgentTool } from "@earendil-works/pi-agent-core";
@@ -54,7 +55,7 @@ test("every tool result crosses the same 30000-character boundary without losing
   for (const size of [29999, 30000, 30001, 200000]) {
     let calls = 0,
       saves = 0;
-    const text = "я".repeat(size);
+    const text = ruFixture.letter.repeat(size);
     const tool: AgentTool = {
       name: "fixture",
       label: "fixture",
@@ -142,7 +143,7 @@ test("multiblock and non-text results are archived completely", async () => {
   assert.equal(resultText(result), "saved");
 });
 test("bounded pages reconstruct Unicode and escaped control characters without gaps", () => {
-  const original = 'аб😀\n\u0000"\\'.repeat(15000) + "TAIL";
+  const original = ruFixture.escaped.repeat(15000) + "TAIL";
   for (const limit of [2, 101, 20000]) {
     let offset = 0,
       restored = "";

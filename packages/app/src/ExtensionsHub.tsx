@@ -1,6 +1,7 @@
+import { ruCopy } from "./locales/ru-labels.ts";
 import type { Language } from "@runoza/ui/language";
 import { translate } from "@runoza/ui/language";
-import { extensionHelp } from "./extension-help.ts";
+import { extensionHelp } from "./extension-help-locales.ts";
 import { useQueryClient } from "@tanstack/react-query";
 import { skillDiff } from "./skill-diff.ts";
 import { SkillPublicationDialog } from "./SkillPublicationDialog.tsx";
@@ -147,9 +148,7 @@ export function ExtensionsHub({
       })
       .catch(() => {
         if (!controller.signal.aborted)
-          setError(
-            s("Не удалось загрузить версию.", "Could not load version."),
-          );
+          setError(translate(locale, "Could not load version."));
       });
     return () => controller.abort();
   }, [view?.id, version, compare]);
@@ -196,12 +195,12 @@ export function ExtensionsHub({
           typeof error === "object" &&
           "code" in error &&
           error.code === "MCP_URL_DENIED"
-          ? s(
-              "Адрес MCP запрещён. Попросите системного администратора разрешить его в Администрирование → MCP.",
+          ? translate(
+              locale,
               "MCP origin is blocked. Ask your system administrator to allow it in Administration → MCP.",
             )
-          : s(
-              "Не удалось выполнить действие. Проверьте поля, права и доступность подключения.",
+          : translate(
+              locale,
               "Could not complete the action. Check the fields, permissions and connection.",
             ),
       );
@@ -236,11 +235,11 @@ export function ExtensionsHub({
       >
         <Flex direction="column" gap="spacing-2">
           <Text as="h1" variant="header-2">
-            {s("Расширения", "Extensions")}
+            {translate(locale, "Extensions")}
           </Text>
           <Text color="secondary">
-            {s(
-              "Общие инструкции и инструменты для ваших бесед.",
+            {translate(
+              locale,
               "Shared instructions and tools for your conversations.",
             )}
           </Text>
@@ -256,8 +255,8 @@ export function ExtensionsHub({
             }
           >
             {tab !== "mcp"
-              ? s("Создать скилл", "Create skill")
-              : s("Добавить MCP", "Add MCP")}
+              ? translate(locale, "Create skill")
+              : translate(locale, "Add MCP")}
           </Button>
         )}
       </Flex>
@@ -281,10 +280,10 @@ export function ExtensionsHub({
           onUpdate={(value) => guard.navigate(() => setTab(value))}
         >
           <TabList>
-            <Tab value="library">{s("Навыки", "Skills")}</Tab>
-            <Tab value="sets">{s("Наборы навыков", "Skill sets")}</Tab>
-            <Tab value="catalog">{s("Настройки", "Manage")}</Tab>
-            <Tab value="skills">{s("Версии", "Versions")}</Tab>
+            <Tab value="library">{translate(locale, "Skills")}</Tab>
+            <Tab value="sets">{translate(locale, "Skill sets")}</Tab>
+            <Tab value="catalog">{translate(locale, "Manage")}</Tab>
+            <Tab value="skills">{translate(locale, "Versions")}</Tab>
             <Tab value="mcp">MCP</Tab>
           </TabList>
         </TabProvider>
@@ -296,13 +295,13 @@ export function ExtensionsHub({
             value={query}
             onUpdate={setQuery}
             hasClear
-            placeholder={s("Поиск расширений…", "Search extensions…")}
+            placeholder={translate(locale, "Search extensions…")}
             controlProps={{
-              "aria-label": s("Поиск расширений", "Search extensions"),
+              "aria-label": translate(locale, "Search extensions"),
             }}
           />
           <FieldHelp
-            label={s("Поиск расширений", "Search extensions")}
+            label={translate(locale, "Search extensions")}
             help={h(tab === "mcp" ? "searchMcp" : "searchSkills")}
           />
         </Flex>
@@ -325,8 +324,8 @@ export function ExtensionsHub({
         <Flex direction="column" gap="spacing-3">
           {!skills.length && (
             <Text color="secondary">
-              {s(
-                "Создайте первый скилл: инструкции, которые можно повторно использовать и опубликовать для коллег.",
+              {translate(
+                locale,
                 "Create your first skill: reusable instructions you can share with colleagues.",
               )}
             </Text>
@@ -352,10 +351,10 @@ export function ExtensionsHub({
                         <Label size="s">v{x.versions[0]?.version}</Label>
                         <Label size="s" theme="unknown">
                           {x.visibility === "personal"
-                            ? s("Личный", "Personal")
+                            ? s(ruCopy.ExtensionsHub.Personal, "Personal")
                             : x.visibility === "project"
-                              ? s("Проект", "Project")
-                              : s("Организация", "Organization")}
+                              ? translate(locale, "Project")
+                              : translate(locale, "Organization")}
                         </Label>
                       </Flex>
                       <Text color="secondary">{x.description}</Text>
@@ -367,7 +366,7 @@ export function ExtensionsHub({
                           setVersion(x.versions[0]?.id ?? "");
                         }}
                       >
-                        {s("Версии", "Versions")}
+                        {translate(locale, "Versions")}
                       </Button>
                       {x.owner_id === userId && (
                         <Button
@@ -393,7 +392,7 @@ export function ExtensionsHub({
                             })
                           }
                         >
-                          {s("Новая версия", "New version")}
+                          {translate(locale, "New version")}
                         </Button>
                       )}
                     </Flex>
@@ -405,13 +404,13 @@ export function ExtensionsHub({
       ) : (
         <Flex direction="column" gap="spacing-3">
           <Text color="secondary">
-            {s(
-              "Владелец или администратор выбирает разрешённые инструменты. Ключ доступа у каждого свой. Порядок подтверждения вызовов зависит от режима и правил доступа.",
+            {translate(
+              locale,
               "The owner or an administrator chooses which tools to allow. Each user supplies their own credentials. Calls follow the current approval mode and access rules.",
             )}
           </Text>
           {!connections.length && (
-            <Text>{s("Подключений пока нет.", "No connections yet.")}</Text>
+            <Text>{translate(locale, "No connections yet.")}</Text>
           )}
           {connections
             .filter((x) => x.name.toLowerCase().includes(query.toLowerCase()))
@@ -432,8 +431,8 @@ export function ExtensionsHub({
                           theme={x.enabled ? "success" : "unknown"}
                         >
                           {x.enabled
-                            ? s("Включено", "Enabled")
-                            : s("Отключено", "Disabled")}
+                            ? translate(locale, "Enabled")
+                            : s(ruCopy.ExtensionsHub.Disabled, "Disabled")}
                         </Label>
                         <Label size="s">
                           {x.transport === "http" ? "HTTP" : "stdio"}
@@ -441,7 +440,7 @@ export function ExtensionsHub({
                       </Flex>
                       <Text color="secondary">
                         {x.allowed_tools.length}{" "}
-                        {s("разрешённых инструментов", "allowed tools")}
+                        {translate(locale, "allowed tools")}
                       </Text>
                     </Flex>
                     <Flex gap="spacing-2" wrap="wrap">
@@ -459,8 +458,8 @@ export function ExtensionsHub({
                             }
                           >
                             {x.hasOAuth
-                              ? s("Подключить OAuth заново", "Reconnect OAuth")
-                              : s("Подключить OAuth", "Connect OAuth")}
+                              ? translate(locale, "Reconnect OAuth")
+                              : translate(locale, "Connect OAuth")}
                           </Button>
                           {x.hasOAuth && (
                             <Button
@@ -473,7 +472,7 @@ export function ExtensionsHub({
                                 })
                               }
                             >
-                              {s("Отключить OAuth", "Disconnect OAuth")}
+                              {translate(locale, "Disconnect OAuth")}
                             </Button>
                           )}
                         </>
@@ -487,8 +486,8 @@ export function ExtensionsHub({
                           }}
                         >
                           {x.hasSecret
-                            ? s("Изменить мой ключ", "Change my key")
-                            : s("Мой ключ", "My key")}
+                            ? translate(locale, "Change my key")
+                            : translate(locale, "My key")}
                         </Button>
                       )}
                       {(publisher ||
@@ -509,7 +508,7 @@ export function ExtensionsHub({
                             })
                           }
                         >
-                          {s("Настроить", "Configure")}
+                          {translate(locale, "Configure")}
                         </Button>
                       )}
                     </Flex>
@@ -527,12 +526,12 @@ export function ExtensionsHub({
         maxWidth="m"
         fullWidth
       >
-        <Dialog.Header caption={s("Авторизация MCP", "MCP authorization")} />
+        <Dialog.Header caption={translate(locale, "MCP authorization")} />
         <Dialog.Body>
           <Flex direction="column" gap="spacing-3">
             <Text>
-              {s(
-                "Продолжите авторизацию на сайте провайдера. После завершения вернитесь в Runóza. Токены сохраняются отдельно для вашей учётной записи.",
+              {translate(
+                locale,
                 "Continue on the provider website, then return to Runóza. Tokens are stored separately for your account.",
               )}
             </Text>
@@ -543,13 +542,13 @@ export function ExtensionsHub({
                 rel="noopener noreferrer"
                 view="action"
               >
-                {s("Открыть авторизацию", "Open authorization")}
+                {translate(locale, "Open authorization")}
               </Button>
             )}
           </Flex>
         </Dialog.Body>
         <Dialog.Footer
-          textButtonCancel={s("Готово", "Done")}
+          textButtonCancel={translate(locale, "Done")}
           onClickButtonCancel={() => {
             setOauthUrl(null);
             void act(load);
@@ -567,8 +566,8 @@ export function ExtensionsHub({
         <Dialog.Header
           caption={
             skill?.id
-              ? s("Новая версия скилла", "New skill version")
-              : s("Создать скилл", "Create skill")
+              ? translate(locale, "New skill version")
+              : translate(locale, "Create skill")
           }
         />
         <Dialog.Body>
@@ -578,14 +577,14 @@ export function ExtensionsHub({
               {!skill.id && (
                 <>
                   <Field
-                    label={s("Название", "Name")}
+                    label={s(ruCopy.ExtensionsHub.Name, "Name")}
                     help={h("name")}
                     value={skill.name}
                     maxLength={100}
                     onChange={(name) => setSkill({ ...skill, name })}
                   />
                   <Field
-                    label={s("Описание", "Description")}
+                    label={translate(locale, "Description")}
                     required={false}
                     help={h("skillDescription")}
                     value={skill.description}
@@ -595,37 +594,40 @@ export function ExtensionsHub({
                     }
                   />
                   <FieldLabel
-                    label={s("Кому доступен", "Who can use it")}
+                    label={translate(locale, "Who can use it")}
                     help={h("visibility")}
                   />
                   <Select
-                    aria-label={s("Кому доступен", "Who can use it")}
+                    aria-label={translate(locale, "Who can use it")}
                     value={[skill.visibility]}
                     onUpdate={(v) => setSkill({ ...skill, visibility: v[0]! })}
                     options={[
                       {
                         value: "personal",
-                        content: s("Только мне", "Only me"),
+                        content: translate(locale, "Only me"),
                       },
                       {
                         value: "project",
-                        content: s("Участникам проекта", "Project members"),
+                        content: translate(locale, "Project members"),
                       },
                       {
                         value: "organization",
-                        content: s("Всей организации", "Organization"),
+                        content: s(
+                          ruCopy.ExtensionsHub.Organization,
+                          "Organization",
+                        ),
                       },
                     ]}
                   />
                   {skill.visibility === "project" && (
                     <Flex direction="column" gap="spacing-2" minWidth="0">
                       <FieldLabel
-                        label={s("Проект", "Project")}
+                        label={translate(locale, "Project")}
                         help={h("project")}
                       />
                       <Select
-                        aria-label={s("Проект", "Project")}
-                        placeholder={s("Выберите проект", "Select a project")}
+                        aria-label={translate(locale, "Project")}
+                        placeholder={translate(locale, "Select a project")}
                         value={skill.projectId ? [skill.projectId] : []}
                         onUpdate={(v) =>
                           setSkill({ ...skill, projectId: v[0]! })
@@ -640,14 +642,14 @@ export function ExtensionsHub({
               )}
               {skill.id && (
                 <Text color="secondary">
-                  {s(
-                    "Новая версия сохранит только текст инструкций. Файлы пакета и параметры SKILL.md не переносятся. Для обновления локального пакета выберите «Настройки → Локальные источники → Импорт / обновить».",
+                  {translate(
+                    locale,
                     "This version saves the instruction text only. Package files and SKILL.md settings do not carry over. To update a local package, use Manage → Local sources → Import / update.",
                   )}
                 </Text>
               )}
               <FieldLabel
-                label={s("Инструкции", "Instructions")}
+                label={translate(locale, "Instructions")}
                 help={h("instructions")}
               />
               <TextArea
@@ -656,7 +658,7 @@ export function ExtensionsHub({
                 value={skill.content}
                 onUpdate={(content) => setSkill({ ...skill, content })}
                 controlProps={{
-                  "aria-label": s("Инструкции", "Instructions"),
+                  "aria-label": translate(locale, "Instructions"),
                   maxLength: 32000,
                 }}
               />
@@ -664,8 +666,8 @@ export function ExtensionsHub({
           )}
         </Dialog.Body>
         <Dialog.Footer
-          textButtonCancel={s("Отмена", "Cancel")}
-          textButtonApply={s("Опубликовать", "Publish")}
+          textButtonCancel={translate(locale, "Cancel")}
+          textButtonApply={translate(locale, "Publish")}
           onClickButtonCancel={close}
           loading={busy}
           propsButtonApply={{
@@ -711,11 +713,11 @@ export function ExtensionsHub({
             {err}
             <Flex direction="column" gap="spacing-2" minWidth="0">
               <FieldLabel
-                label={s("Версия скилла", "Skill version")}
+                label={translate(locale, "Skill version")}
                 help={h("version")}
               />
               <Select
-                aria-label={s("Версия скилла", "Skill version")}
+                aria-label={translate(locale, "Skill version")}
                 value={[version]}
                 onUpdate={(v) => setVersion(v[0]!)}
                 options={
@@ -728,16 +730,10 @@ export function ExtensionsHub({
             </Flex>
             <Flex alignItems="center" gap="spacing-2">
               <Checkbox checked={compare} onUpdate={setCompare}>
-                {s(
-                  "Сравнить с предыдущей версией",
-                  "Compare with previous version",
-                )}
+                {translate(locale, "Compare with previous version")}
               </Checkbox>
               <FieldHelp
-                label={s(
-                  "Сравнить с предыдущей версией",
-                  "Compare with previous version",
-                )}
+                label={translate(locale, "Compare with previous version")}
                 help={h("compare")}
               />
             </Flex>
@@ -764,7 +760,7 @@ export function ExtensionsHub({
                         "\n"}
                     </Text>
                   ))
-                : (versionContent ?? s("Загрузка…", "Loading…"))}
+                : (versionContent ?? translate(locale, "Loading…"))}
             </pre>
             <Button
               disabled={
@@ -792,12 +788,12 @@ export function ExtensionsHub({
                 })
               }
             >
-              {s("Закрепить эту версию для меня", "Pin this version for me")}
+              {translate(locale, "Pin this version for me")}
             </Button>
           </Flex>
         </Dialog.Body>
         <Dialog.Footer
-          textButtonCancel={s("Закрыть", "Close")}
+          textButtonCancel={translate(locale, "Close")}
           onClickButtonCancel={() => setView(null)}
         />
       </Dialog>
@@ -812,8 +808,8 @@ export function ExtensionsHub({
         <Dialog.Header
           caption={
             mcp?.id
-              ? s("Настройка MCP", "Configure MCP")
-              : s("Добавить MCP", "Add MCP")
+              ? translate(locale, "Configure MCP")
+              : translate(locale, "Add MCP")
           }
         />
         <Dialog.Body>
@@ -823,11 +819,14 @@ export function ExtensionsHub({
               {!mcp.id && (
                 <>
                   <FieldLabel
-                    label={s("Кому доступно", "Who can use it")}
+                    label={s(
+                      ruCopy.ExtensionsHub["Who can use it"],
+                      "Who can use it",
+                    )}
                     help={h("mcpVisibility")}
                   />
                   <Select
-                    aria-label={s("Область MCP", "MCP scope")}
+                    aria-label={translate(locale, "MCP scope")}
                     value={[mcp.visibility]}
                     onUpdate={(v) =>
                       setMcp({
@@ -839,17 +838,23 @@ export function ExtensionsHub({
                     options={[
                       {
                         value: "personal",
-                        content: s("Лично мне", "Personal"),
+                        content: s(
+                          ruCopy.ExtensionsHub["Personal (choice)"],
+                          "Personal",
+                        ),
                       },
                       {
                         value: "project",
-                        content: s("Участникам проекта", "Project members"),
+                        content: translate(locale, "Project members"),
                       },
                       ...(publisher
                         ? [
                             {
                               value: "organization",
-                              content: s("Организации", "Organization"),
+                              content: s(
+                                ruCopy.ExtensionsHub["Organization (choice)"],
+                                "Organization",
+                              ),
                             },
                           ]
                         : []),
@@ -858,11 +863,11 @@ export function ExtensionsHub({
                   {mcp.visibility === "project" && (
                     <Flex direction="column" gap="spacing-2" minWidth="0">
                       <FieldLabel
-                        label={s("Проект для MCP", "MCP project")}
+                        label={translate(locale, "MCP project")}
                         help={h("project")}
                       />
                       <Select
-                        aria-label={s("Проект для MCP", "MCP project")}
+                        aria-label={translate(locale, "MCP project")}
                         value={mcp.projectId ? [mcp.projectId] : []}
                         onUpdate={(v) =>
                           setMcp({ ...mcp, projectId: v[0] ?? "" })
@@ -877,7 +882,7 @@ export function ExtensionsHub({
               )}
 
               <Field
-                label={s("Название", "Name")}
+                label={s(ruCopy.ExtensionsHub.Name, "Name")}
                 help={h("mcpName")}
                 value={mcp.name}
                 maxLength={100}
@@ -885,11 +890,11 @@ export function ExtensionsHub({
               />
               <Flex direction="column" gap="spacing-2" minWidth="0">
                 <FieldLabel
-                  label={s("Транспорт", "Transport")}
+                  label={translate(locale, "Transport")}
                   help={h("transport")}
                 />
                 <Select
-                  aria-label={s("Транспорт", "Transport")}
+                  aria-label={translate(locale, "Transport")}
                   value={[mcp.transport]}
                   onUpdate={(v) => {
                     setDiscovered([]);
@@ -904,17 +909,14 @@ export function ExtensionsHub({
                     { value: "http", content: "Streamable HTTP" },
                     {
                       value: "stdio",
-                      content: s(
-                        "stdio · в рабочей области",
-                        "stdio · in workspace",
-                      ),
+                      content: translate(locale, "stdio · in workspace"),
                     },
                   ]}
                 />
               </Flex>
               {mcp.transport === "http" ? (
                 <Field
-                  label={s("Адрес MCP", "MCP endpoint")}
+                  label={translate(locale, "MCP endpoint")}
                   maxLength={2000}
                   value={mcp.endpoint}
                   onChange={(endpoint) => {
@@ -922,15 +924,15 @@ export function ExtensionsHub({
                     setMcp({ ...mcp, endpoint });
                   }}
                   placeholder="https://example.com/mcp"
-                  help={s(
-                    "Укажите конечный HTTPS-адрес без параметров, ключей и перенаправлений. Для локальной сети, HTTP или нестандартного порта нужно разрешение в разделе «Администрирование → MCP».",
+                  help={translate(
+                    locale,
                     "Enter the final HTTPS endpoint without query parameters, credentials or redirects. Internal addresses, HTTP or other ports require approval under Administration → MCP.",
                   )}
                 />
               ) : (
                 <>
                   <FieldLabel
-                    label={s("Команда и аргументы", "Command and arguments")}
+                    label={translate(locale, "Command and arguments")}
                     help={h("command")}
                   />
                   <TextArea
@@ -938,16 +940,13 @@ export function ExtensionsHub({
                     value={mcp.command}
                     onUpdate={(command) => setMcp({ ...mcp, command })}
                     controlProps={{
-                      "aria-label": s(
-                        "Команда и аргументы",
-                        "Command and arguments",
-                      ),
+                      "aria-label": translate(locale, "Command and arguments"),
                     }}
                   />
                 </>
               )}
               <FieldLabel
-                label={s("Разрешённые инструменты", "Allowed tools")}
+                label={translate(locale, "Allowed tools")}
                 help={h("allowed")}
               />
               {discovered.length ? (
@@ -955,7 +954,7 @@ export function ExtensionsHub({
                   multiple
                   filterable
                   hasClear
-                  aria-label={s("Разрешённые инструменты", "Allowed tools")}
+                  aria-label={translate(locale, "Allowed tools")}
                   value={mcp.tools
                     .split("\n")
                     .map((x) => x.trim())
@@ -980,7 +979,7 @@ export function ExtensionsHub({
                   value={mcp.tools}
                   onUpdate={(tools) => setMcp({ ...mcp, tools })}
                   controlProps={{
-                    "aria-label": s("Разрешённые инструменты", "Allowed tools"),
+                    "aria-label": translate(locale, "Allowed tools"),
                   }}
                 />
               )}
@@ -1006,16 +1005,10 @@ export function ExtensionsHub({
                         })
                       }
                     >
-                      {s(
-                        "Получить список с моим ключом",
-                        "Discover using my key",
-                      )}
+                      {translate(locale, "Discover using my key")}
                     </Button>
                     <FieldHelp
-                      label={s(
-                        "Получить список с моим ключом",
-                        "Discover using my key",
-                      )}
+                      label={translate(locale, "Discover using my key")}
                       help={h("discover")}
                     />
                   </Flex>
@@ -1028,14 +1021,11 @@ export function ExtensionsHub({
                             setMcp({ ...mcp, tools: discovered.join("\n") })
                           }
                         >
-                          {s(
-                            "Разрешить все найденные инструменты",
-                            "Allow all discovered tools",
-                          )}
+                          {translate(locale, "Allow all discovered tools")}
                         </Button>
                         <FieldHelp
-                          label={s(
-                            "Разрешить все найденные инструменты",
+                          label={translate(
+                            locale,
                             "Allow all discovered tools",
                           )}
                           help={h("allowAll")}
@@ -1050,16 +1040,16 @@ export function ExtensionsHub({
                   checked={mcp.enabled}
                   onUpdate={(enabled) => setMcp({ ...mcp, enabled })}
                 >
-                  {s("Доступно для выбора в чате", "Available in chat")}
+                  {translate(locale, "Available in chat")}
                 </Checkbox>
                 <FieldHelp
-                  label={s("Доступно для выбора в чате", "Available in chat")}
+                  label={translate(locale, "Available in chat")}
                   help={h("available")}
                 />
               </Flex>
               <Text color="secondary">
-                {s(
-                  "Смена транспорта, адреса или команды удалит ключи и привязки OAuth всех пользователей этого подключения. Переименование и отключение сохраняют их. Сохранение не запускает программы.",
+                {translate(
+                  locale,
                   "Changing the transport, endpoint or command removes keys and OAuth credentials for everyone using this connection. Renaming or disabling preserves them. Saving does not run programs.",
                 )}
               </Text>
@@ -1067,8 +1057,8 @@ export function ExtensionsHub({
           )}
         </Dialog.Body>
         <Dialog.Footer
-          textButtonCancel={s("Отмена", "Cancel")}
-          textButtonApply={s("Сохранить", "Save")}
+          textButtonCancel={translate(locale, "Cancel")}
+          textButtonApply={translate(locale, "Save")}
           loading={busy}
           onClickButtonCancel={close}
           propsButtonApply={{
@@ -1126,13 +1116,13 @@ export function ExtensionsHub({
         maxWidth="s"
         fullWidth
       >
-        <Dialog.Header caption={s("Личный ключ MCP", "Personal MCP key")} />
+        <Dialog.Header caption={translate(locale, "Personal MCP key")} />
         <Dialog.Body>
           <Flex direction="column" gap="spacing-3">
             {err}
             <Text color="secondary">
-              {s(
-                "Этот ключ используется только вашими запросами. Пустое значение удаляет ключ.",
+              {translate(
+                locale,
                 "This key is used only by your requests. An empty value removes it.",
               )}
             </Text>
@@ -1148,8 +1138,8 @@ export function ExtensionsHub({
           </Flex>
         </Dialog.Body>
         <Dialog.Footer
-          textButtonCancel={s("Отмена", "Cancel")}
-          textButtonApply={s("Сохранить", "Save")}
+          textButtonCancel={translate(locale, "Cancel")}
+          textButtonApply={translate(locale, "Save")}
           loading={busy}
           onClickButtonCancel={close}
           onClickButtonApply={() =>

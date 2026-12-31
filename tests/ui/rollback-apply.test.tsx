@@ -1,3 +1,4 @@
+import { russianLabels, rollbackApply as ruFixture } from "./ru-locales.ts";
 import { test, expect, vi, beforeEach } from "vitest";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -75,12 +76,15 @@ for (const locale of ["ru", "en"] as const)
         </AppDataProvider>,
       );
       const open = screen.getByRole("button", {
-        name: locale === "ru" ? "Применить откат…" : "Apply rollback…",
+        name:
+          locale === "ru"
+            ? russianLabels["Apply rollback…"]
+            : "Apply rollback…",
       });
       await user.hover(open);
       await user.click(open);
       const cancel = screen.getByRole("button", {
-        name: locale === "ru" ? "Отмена" : "Cancel",
+        name: locale === "ru" ? russianLabels["Cancel"] : "Cancel",
       });
       await waitFor(() => expect(document.activeElement).toBe(cancel));
       expect(screen.getByText("src/example.ts")).toBeTruthy();
@@ -93,7 +97,7 @@ for (const locale of ["ru", "en"] as const)
       const confirm = screen.getByRole("button", {
         name:
           locale === "ru"
-            ? "Подтверждаю возврат этих файлов"
+            ? russianLabels["Confirm rollback of these files"]
             : "Confirm rollback of these files",
       });
       await user.click(confirm);
@@ -198,20 +202,20 @@ for (const locale of ["en", "ru"] as const)
     );
     await screen.findByText(
       locale === "ru"
-        ? "restored.ts · Возврат подтверждён"
+        ? russianLabels["restored.ts · Restore acknowledged"]
         : "restored.ts · Restore acknowledged",
     );
     expect(
       screen.getByText(
         locale === "ru"
-          ? "untouched.ts · Не выполнялся"
+          ? russianLabels["untouched.ts · Not attempted"]
           : "untouched.ts · Not attempted",
       ),
     ).toBeTruthy();
     expect(document.querySelector("script")).toBeNull();
     expect(
       screen.queryByRole("button", {
-        name: /Replay|Повторить откат|Stop remaining/,
+        name: ruFixture.replay,
       }),
     ).toBeNull();
   });

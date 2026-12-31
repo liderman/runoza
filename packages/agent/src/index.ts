@@ -1,3 +1,5 @@
+import { languagePatterns } from "./locales/patterns.ts";
+import { messages as localizedMessages } from "./locales/messages.ts";
 import { privateArtifacts } from "./artifact-review.ts";
 import {
   artifactOrigin,
@@ -672,7 +674,7 @@ export class PiAgentRuntime implements AgentRuntime {
     const latest = input.history.at(-1);
     const currentRequest = latest?.role === "user" ? latest.content : "";
     let bareAnswer = requestsBareAnswer(currentRequest);
-    const continuation = /^(?:продолж(?:и|ай)|дальше|continue|resume)[.! ]*$/iu;
+    const continuation = languagePatterns.continuation;
     const previous =
       continuation.test(currentRequest.trim()) && config?.computer?.canRequest
         ? input.history
@@ -3450,7 +3452,7 @@ export class PiAgentRuntime implements AgentRuntime {
         await authorized();
         await input.onText(
           /\p{Script=Cyrillic}/u.test(currentRequest)
-            ? "Не удалось прочитать изображение. Попросите администратора выбрать доступную модель в разделе «Поведение ассистента → Распознавание изображений»."
+            ? localizedMessages.visionUnavailable
             : "Could not read the image. Ask an administrator to select an available model under Assistant behavior → Image analysis.",
         );
         retain = true;

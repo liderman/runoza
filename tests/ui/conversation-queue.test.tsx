@@ -1,3 +1,4 @@
+import { russianLabels } from "./ru-locales.ts";
 import { test, expect, vi, afterEach } from "vitest";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -126,30 +127,37 @@ for (const theme of ["light", "dark"] as const)
         </ThemeProvider>,
       );
       const summary = await screen.findByRole("button", {
-        name: (locale === "ru" ? "Следующие запросы" : "Next requests") + ": 1",
+        name:
+          (locale === "ru" ? russianLabels["Next requests"] : "Next requests") +
+          ": 1",
       });
       summary.focus();
       await user.keyboard("{Enter}");
       await user.click(
         screen.getByRole("button", {
-          name: locale === "ru" ? "Настройки запроса" : "Request settings",
+          name:
+            locale === "ru"
+              ? russianLabels["Request settings"]
+              : "Request settings",
         }),
       );
       expect(
         screen.getByText(
           locale === "ru"
-            ? "Подтверждение действий: Спрашивать"
+            ? russianLabels["Action approval: Ask"]
             : "Action approval: Ask",
         ),
       ).toBeTruthy();
       await user.click(
         screen.getByRole("button", {
-          name: locale === "ru" ? "Редактировать" : "Edit",
+          name: locale === "ru" ? russianLabels["Edit"] : "Edit",
         }),
       );
       const field = screen.getByRole("textbox", {
         name:
-          locale === "ru" ? "Текст следующего запроса" : "Next request text",
+          locale === "ru"
+            ? russianLabels["Next request text"]
+            : "Next request text",
       });
       await user.clear(field);
       await user.type(field, "My revised request");
@@ -157,7 +165,7 @@ for (const theme of ["light", "dark"] as const)
         screen.getByRole("button", {
           name:
             locale === "ru"
-              ? "Сохранить и перепроверить"
+              ? russianLabels["Save and revalidate"]
               : "Save and revalidate",
         }),
       );
@@ -171,7 +179,10 @@ for (const theme of ["light", "dark"] as const)
       expect(
         within(
           screen.getByRole("list", {
-            name: locale === "ru" ? "Очередь запросов" : "Request queue",
+            name:
+              locale === "ru"
+                ? russianLabels["Request queue"]
+                : "Request queue",
           }),
         ).getAllByRole("listitem"),
       ).toHaveLength(1);

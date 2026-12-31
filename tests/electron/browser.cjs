@@ -1,3 +1,4 @@
+const { browser: ruFixture } = require("./ru-locales.cjs");
 // Run with the pinned Electron binary from the repository root.
 const assert = require("node:assert/strict");
 const {
@@ -66,10 +67,7 @@ async function main() {
       return res.end(
         '<title>Checking your browser</title><body>Checking your browser<script>setTimeout(()=>{ document.title="Ready";document.body.textContent="Loaded data" },300)</script>',
       );
-    if (req.url === "/spa-check")
-      return res.end(
-        '<title>Waiting</title><body>Waiting for results<script>setTimeout(()=>{ document.body.textContent="Подтвердите, что вы не робот" },300)</script>',
-      );
+    if (req.url === "/spa-check") return res.end(ruFixture.challengeHtml);
     if (req.url === "/brief")
       return res.end(
         '<title>Verify you are human</title><body>Verify you are human<script>setTimeout(()=>{ document.title="Ready";document.body.textContent="OK" },160)</script>',
@@ -90,8 +88,7 @@ async function main() {
       res.statusCode = 429;
       return res.end("<title>Just a moment</title>");
     }
-    if (req.url === "/pending")
-      return res.end("<title>Проверяем ваш браузер</title>");
+    if (req.url === "/pending") return res.end(ruFixture.pendingHtml);
     if (req.url === "/delayed") {
       res.statusCode = 503;
       return res.end(
@@ -531,13 +528,16 @@ async function main() {
     await openFixture("/qa-keyboard");
     await run("browser_fill", {
       ...element(await observe(), "Note body"),
-      text: "Проверка 😀",
+      text: ruFixture.note,
     });
     await run("browser_press", {
       ...element(await observe(), "Note body"),
       key: "Control+Enter",
     });
-    assert.match((await wait("text", "Note checked")).text, /Проверка 😀/);
+    assert.match(
+      (await wait("text", "Note checked")).text,
+      ruFixture.notePattern,
+    );
 
     await openFixture("/qa-scroll");
     await run("browser_scroll", {

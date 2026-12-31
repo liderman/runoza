@@ -1,6 +1,7 @@
+import { ruCopy } from "./locales/ru-labels.ts";
 import type { Language } from "@runoza/ui/language";
 import { translate } from "@runoza/ui/language";
-import { extensionHelp } from "./extension-help.ts";
+import { extensionHelp } from "./extension-help-locales.ts";
 import { FieldHelp, FieldLabel } from "@runoza/ui";
 import { ExtensionDetails } from "./ExtensionDetails.tsx";
 import { ExtensionImport } from "./ExtensionImport.tsx";
@@ -85,12 +86,7 @@ export function ExtensionsCatalog({
       });
       await client.invalidateQueries({ queryKey: ["extensions"] });
     } catch {
-      setError(
-        s(
-          "Не удалось сохранить настройку расширения.",
-          "Could not save extension settings.",
-        ),
-      );
+      setError(translate(locale, "Could not save extension settings."));
     } finally {
       setBusy(null);
     }
@@ -106,9 +102,9 @@ export function ExtensionsCatalog({
     <Flex direction="column" gap="spacing-4">
       <TabProvider value={tab} onUpdate={setTab}>
         <TabList>
-          <Tab value="catalog">{s("Каталог", "Catalog")}</Tab>
-          <Tab value="installed">{s("Включено", "Enabled")}</Tab>
-          <Tab value="sources">{s("Локальные источники", "Local sources")}</Tab>
+          <Tab value="catalog">{translate(locale, "Catalog")}</Tab>
+          <Tab value="installed">{translate(locale, "Enabled")}</Tab>
+          <Tab value="sources">{translate(locale, "Local sources")}</Tab>
         </TabList>
       </TabProvider>
       {error && (
@@ -121,8 +117,8 @@ export function ExtensionsCatalog({
             <Flex direction="column" gap="spacing-3">
               <Text variant="subheader-2">SKILL.md</Text>
               <Text>
-                {s(
-                  "Установите пакет через локальный CLI. Вход и импорт используют ваш сервер и обычные права доступа; файлы не исполняются при чтении.",
+                {translate(
+                  locale,
                   "Install a package using the local CLI. Sign-in and import use your server and normal access controls; reading files never executes them.",
                 )}
               </Text>
@@ -132,8 +128,8 @@ export function ExtensionsCatalog({
                 {"\n"}npm run runoza -- skill add ./my-skill --scope user
               </pre>
               <Text color="secondary">
-                {s(
-                  "Личный каталог: <configDir>/skills. Проектный: .agents/skills. Сторонние каталоги подключаются явно.",
+                {translate(
+                  locale,
                   "User directory: <configDir>/skills. Project directory: .agents/skills. Third-party directories require explicit import.",
                 )}
               </Text>
@@ -146,38 +142,38 @@ export function ExtensionsCatalog({
           <Flex gap="spacing-3" wrap="wrap" alignItems="center">
             <Flex direction="column" gap="spacing-2" minWidth="0">
               <FieldLabel
-                label={s("Проект каталога", "Catalog project")}
+                label={translate(locale, "Catalog project")}
                 help={h("catalogProject")}
               />
               <Select
-                aria-label={s("Проект каталога", "Catalog project")}
+                aria-label={translate(locale, "Catalog project")}
                 value={[project]}
                 onUpdate={(values) => {
                   setProject(values[0] ?? "");
                   setScope("user");
                 }}
                 options={[
-                  { value: "", content: s("Без проекта", "No project") },
+                  { value: "", content: translate(locale, "No project") },
                   ...projects.map((p) => ({ value: p.id, content: p.name })),
                 ]}
               />
             </Flex>
             <Flex direction="column" gap="spacing-2" minWidth="0">
               <FieldLabel
-                label={s("Область настройки", "Settings scope")}
+                label={translate(locale, "Settings scope")}
                 help={h("catalogScope")}
               />
               <Select
-                aria-label={s("Область настройки", "Settings scope")}
+                aria-label={translate(locale, "Settings scope")}
                 value={[scope]}
                 onUpdate={(values) => setScope(values[0] ?? "user")}
                 options={[
-                  { value: "user", content: s("Для меня", "For me") },
+                  { value: "user", content: translate(locale, "For me") },
                   ...(project
                     ? [
                         {
                           value: "project",
-                          content: s("Для проекта", "For the project"),
+                          content: translate(locale, "For the project"),
                           disabled: projectView?.role === "viewer",
                         },
                       ]
@@ -186,7 +182,7 @@ export function ExtensionsCatalog({
                     ? [
                         {
                           value: "organization",
-                          content: s("Для организации", "For the organization"),
+                          content: translate(locale, "For the organization"),
                         },
                       ]
                     : []),
@@ -195,8 +191,8 @@ export function ExtensionsCatalog({
             </Flex>
           </Flex>
           <Text variant="caption-2" color="secondary">
-            {s(
-              "Показана итоговая доступность для вас. Личные настройки имеют приоритет над проектными. Запрет организации действует для всех.",
+            {translate(
+              locale,
               "Showing your effective availability. Personal preferences override project preferences. Organization restrictions always apply.",
             )}
           </Text>
@@ -205,35 +201,32 @@ export function ExtensionsCatalog({
               value={query}
               onUpdate={setQuery}
               hasClear
-              placeholder={s(
-                "Поиск скиллов и инструментов…",
-                "Search skills and tools…",
-              )}
+              placeholder={translate(locale, "Search skills and tools…")}
               controlProps={{
-                "aria-label": s("Поиск каталога", "Search catalog"),
+                "aria-label": translate(locale, "Search catalog"),
               }}
             />
             <FieldHelp
-              label={s("Поиск каталога", "Search catalog")}
+              label={translate(locale, "Search catalog")}
               help={h("catalogSearch")}
             />
           </Flex>
           {catalog.isPending ? (
-            <Text>{s("Загрузка…", "Loading…")}</Text>
+            <Text>{translate(locale, "Loading…")}</Text>
           ) : catalog.isError ? (
             <Alert
               theme="danger"
-              message={s("Каталог недоступен.", "Catalog unavailable.")}
+              message={translate(locale, "Catalog unavailable.")}
               actions={
                 <Button onClick={() => void catalog.refetch()}>
-                  {s("Повторить", "Retry")}
+                  {translate(locale, "Retry")}
                 </Button>
               }
             />
           ) : !items.length ? (
             <Text color="secondary">
-              {s(
-                "Здесь пока нет расширений. Создайте скилл или подключите MCP.",
+              {translate(
+                locale,
                 "No extensions here yet. Create a skill or connect MCP.",
               )}
             </Text>
@@ -255,10 +248,10 @@ export function ExtensionsCatalog({
                       </Label>
                       <Label size="s" theme="unknown">
                         {x.source === "personal"
-                          ? s("Личное", "Personal")
+                          ? s(ruCopy.ExtensionsCatalog.Personal, "Personal")
                           : x.source === "project"
-                            ? s("Проект", "Project")
-                            : s("Организация", "Organization")}
+                            ? translate(locale, "Project")
+                            : translate(locale, "Organization")}
                       </Label>
                     </Flex>
                     <Flex alignItems="center" gap="spacing-2">
@@ -275,10 +268,10 @@ export function ExtensionsCatalog({
                           busy === x.id
                         }
                         onUpdate={(value) => void update(x, value)}
-                        aria-label={s("Включить ", "Enable ") + x.name}
+                        aria-label={translate(locale, "Enable ") + x.name}
                       />
                       <FieldHelp
-                        label={s("Включить ", "Enable ") + x.name}
+                        label={translate(locale, "Enable ") + x.name}
                         help={h("enable")}
                       />
                     </Flex>
@@ -304,46 +297,40 @@ export function ExtensionsCatalog({
                         onClick={() => void update(x, true, !x.pinned)}
                       >
                         {x.pinned
-                          ? s("Открепить", "Unpin")
-                          : s("Закрепить", "Pin")}
+                          ? translate(locale, "Unpin")
+                          : translate(locale, "Pin")}
                       </Button>
                       <FieldHelp
-                        label={s("Закрепить ", "Pin ") + x.name}
+                        label={translate(locale, "Pin ") + x.name}
                         help={h(x.kind === "mcp" ? "pinMcp" : "pinSkill")}
                       />
                       <Text variant="caption-2" color="secondary">
                         {x.manifest?.userInvocable === false
                           ? x.manifest.manualOnly
-                            ? s(
-                                "Вызов отключён в SKILL.md",
+                            ? translate(
+                                locale,
                                 "Invocation disabled in SKILL.md",
                               )
-                            : s(
-                                "Агент может найти скилл",
+                            : translate(
+                                locale,
                                 "Available through agent discovery",
                               )
                           : x.manifest?.manualOnly
-                            ? s(
-                                "Только ручной вызов через /",
-                                "Manual invocation with / only",
-                              )
+                            ? translate(locale, "Manual invocation with / only")
                             : x.kind === "mcp"
                               ? x.pinned
-                                ? s(
-                                    "Схемы загружаются заранее",
-                                    "Schemas are preloaded",
-                                  )
-                                : s(
-                                    "Схемы доступны по запросу",
+                                ? translate(locale, "Schemas are preloaded")
+                                : translate(
+                                    locale,
                                     "Schemas are available on demand",
                                   )
                               : x.pinned
-                                ? s(
-                                    "Имя и описание добавляются в контекст",
+                                ? translate(
+                                    locale,
                                     "Name and description are included in context",
                                   )
-                                : s(
-                                    "Доступен через / и поиск агента",
+                                : translate(
+                                    locale,
                                     "Available through / and agent discovery",
                                   )}
                       </Text>
@@ -352,9 +339,9 @@ export function ExtensionsCatalog({
                   {x.kind === "mcp" && (
                     <Flex gap="spacing-2" alignItems="center" wrap="wrap">
                       <Text variant="caption-2" color="secondary">
-                        {x.allowedToolCount ?? 0} {s("разрешено", "allowed")} ·{" "}
-                        {x.cachedToolCount ?? 0}{" "}
-                        {s("схем в вашем кеше", "schemas in your cache")}
+                        {x.allowedToolCount ?? 0} {translate(locale, "allowed")}{" "}
+                        · {x.cachedToolCount ?? 0}{" "}
+                        {translate(locale, "schemas in your cache")}
                       </Text>
                       {x.transport === "http" && (
                         <Button
@@ -373,8 +360,8 @@ export function ExtensionsCatalog({
                               )
                               .catch(() =>
                                 setError(
-                                  s(
-                                    "Не удалось получить инструменты. Проверьте подключение и личную авторизацию.",
+                                  translate(
+                                    locale,
                                     "Could not load tools. Check the connection and your credentials.",
                                   ),
                                 ),
@@ -382,7 +369,7 @@ export function ExtensionsCatalog({
                               .finally(() => setBusy(null));
                           }}
                         >
-                          {s("Обновить инструменты", "Refresh tools")}
+                          {translate(locale, "Refresh tools")}
                         </Button>
                       )}
                     </Flex>
@@ -391,7 +378,7 @@ export function ExtensionsCatalog({
                     <Text variant="caption-2" color="secondary">
                       ≈{" "}
                       {Math.ceil(x.instructionChars / 4).toLocaleString(locale)}{" "}
-                      {s("токенов инструкций", "instruction tokens")}
+                      {translate(locale, "instruction tokens")}
                       {typeof x.manifest?.license === "string"
                         ? " · " + x.manifest.license
                         : ""}
@@ -399,7 +386,7 @@ export function ExtensionsCatalog({
                   )}
                   {Boolean(x.manifest?.unsupported?.length) && (
                     <Text variant="caption-2" color="secondary">
-                      {s("Поля без выполнения: ", "Non-executable fields: ") +
+                      {translate(locale, "Non-executable fields: ") +
                         x.manifest!.unsupported!.join(", ")}
                     </Text>
                   )}

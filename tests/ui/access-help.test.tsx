@@ -1,10 +1,11 @@
+import { accessHelp as ruFixture, russianLabels } from "./ru-locales.ts";
 import { afterEach, expect, test } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createIdentityClient } from "../../packages/api-client/src/index";
 import { RunozaApp } from "../../packages/app/src/RunozaApp";
 import { translator, type Locale } from "../../packages/app/src/locales";
-import { featureHelp } from "../../packages/app/src/access-help";
+import { featureHelp } from "../../packages/app/src/access-help-locales";
 import { authBodies } from "@runoza/contracts";
 
 afterEach(() => window.history.replaceState(null, "", "/"));
@@ -81,7 +82,9 @@ function renderAdmin(locale: Locale, section: string) {
 for (const locale of ["ru", "en"] as const) {
   const t = translator(locale);
   const help = (key: string) =>
-    locale === "ru" ? "Подсказка для «" + t(key) + "»" : "Help for " + t(key);
+    locale === "ru"
+      ? ruFixture.helpPrefix + t(key) + "»"
+      : "Help for " + t(key);
 
   test(
     locale +
@@ -92,11 +95,11 @@ for (const locale of ["ru", "en"] as const) {
       screen.getByText(t("user.created"));
       screen.getByText(
         locale === "ru"
-          ? "Исчерпан лимит вызовов арбитра"
+          ? russianLabels["Review call limit reached"]
           : "Review call limit reached",
       );
       screen.getByText(
-        locale === "ru" ? "Расписание приостановлено" : "Schedule paused",
+        locale === "ru" ? russianLabels["Schedule paused"] : "Schedule paused",
       );
       expect(screen.queryByText(t("error"))).toBeNull();
       expect(writes).toEqual([]);
@@ -119,7 +122,7 @@ for (const locale of ["ru", "en"] as const) {
       const helpText = await screen.findByText(featureHelp("code", locale)!);
       expect(helpText.textContent).toMatch(
         locale === "ru"
-          ? /браузером и окнами Mac вне режима плана/
+          ? ruFixture.controlHelp
           : /browser and Mac windows outside Plan mode/,
       );
       expect(
@@ -152,7 +155,7 @@ for (const locale of ["ru", "en"] as const) {
       );
       await screen.findByText(
         locale === "ru"
-          ? /Введите секрет при первой настройке/
+          ? ruFixture.secretHelp
           : /Enter the secret for this client/,
       );
       await user.type(client, "2");

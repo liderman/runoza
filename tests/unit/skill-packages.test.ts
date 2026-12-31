@@ -1,3 +1,4 @@
+import { skillPackages as ruFixture } from "./ru-locales.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { zipSync, strToU8 } from "fflate";
@@ -35,7 +36,7 @@ test("package paths and case aliases cannot escape or hide executable configurat
     "a/./b",
   ])
     assert.equal(skillPath(path), false, path);
-  assert.equal(skillPath("references/Формат.md"), true);
+  assert.equal(skillPath(ruFixture.fileName), true);
   const good = unpackSkillZip(
     zipSync({
       "SKILL.md": strToU8(document),

@@ -1,3 +1,4 @@
+import { coding as ruFixture } from "./ru-locales.ts";
 import { decode } from "@toon-format/toon";
 import { randomUUID, createHash } from "node:crypto";
 import {
@@ -112,7 +113,7 @@ class CodingExecutor extends FakeExecutor {
     this.repo.set(
       "math.js",
       scenario === "unicode"
-        ? "\ufeff// 😀 пример\r\n" + initial.replaceAll("\n", "\r\n")
+        ? ruFixture.sampleSource + initial.replaceAll("\n", "\r\n")
         : scenario === "ambiguous"
           ? initial + "// a - b must remain in this comment\n"
           : initial,

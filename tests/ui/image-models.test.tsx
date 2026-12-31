@@ -1,3 +1,4 @@
+import { russianLabels, imageModels as ruFixture } from "./ru-locales.ts";
 import { test, expect, vi } from "vitest";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -63,10 +64,10 @@ for (const locale of ["ru", "en"] as const)
         </ThemeProvider>,
       );
       const gen = await screen.findByLabelText(
-        ru ? "Модель для создания изображений" : "Image generation model",
+        ru ? russianLabels["Image generation model"] : "Image generation model",
       );
       const edit = screen.getByLabelText(
-        ru ? "Модель для редактирования изображений" : "Image editing model",
+        ru ? russianLabels["Image editing model"] : "Image editing model",
       );
       async function options(control: HTMLElement) {
         await user.click(control);
@@ -81,7 +82,7 @@ for (const locale of ["ru", "en"] as const)
       expect(editing.queryByText("Studio · Local")).toBeNull();
       await user.click(await editing.findByText("Studio · Router"));
       const save = screen.getByRole("button", {
-        name: ru ? "Сохранить" : "Save",
+        name: ru ? russianLabels["Save"] : "Save",
       });
       await user.click(save);
       expect(request).toHaveBeenLastCalledWith(
@@ -95,7 +96,9 @@ for (const locale of ["ru", "en"] as const)
         }),
       );
       const reopened = await options(gen);
-      await user.click(await reopened.findByText(ru ? "Отключено" : "Off"));
+      await user.click(
+        await reopened.findByText(ru ? russianLabels["Off"] : "Off"),
+      );
       await user.click(save);
       expect(request).toHaveBeenLastCalledWith(
         "/admin/assistant-settings",
@@ -180,32 +183,38 @@ for (const ru of [true, false])
       );
       await user.click(
         screen.getByText(
-          ru ? "Изображения · Редактирование" : "Images · Image editing",
+          ru
+            ? russianLabels["Images · Image editing"]
+            : "Images · Image editing",
         ),
       );
-      const label = ru ? "Использовать маски" : "Use masks";
+      const label = ru ? russianLabels["Use masks"] : "Use masks";
       const toggle = () => screen.getByLabelText(label) as HTMLInputElement;
       expect(toggle().checked).toBe(false);
       await user.click(toggle());
       expect(changed).toHaveBeenLastCalledWith({ useMasks: true });
       expect(toggle().checked).toBe(true);
       expect(
-        screen.getByText(ru ? /Редактор получит маску/ : /The editor receives/),
+        screen.getByText(ru ? ruFixture.maskHelp : /The editor receives/),
       ).toBeTruthy();
       await user.click(
-        screen.getByLabelText(ru ? "Протокол изображений" : "Image protocol"),
+        screen.getByLabelText(
+          ru ? russianLabels["Image protocol"] : "Image protocol",
+        ),
       );
       await user.click(
         await screen.findByRole("option", { name: "OpenRouter Images" }),
       );
       expect(
         screen.getByText(
-          ru ? /локально после правки/ : /locally after editing/,
+          ru ? ruFixture.localProcessing : /locally after editing/,
         ),
       ).toBeTruthy();
       expect(
         screen.queryByLabelText(
-          ru ? "API принимает PNG-маску" : "API accepts a PNG mask",
+          ru
+            ? russianLabels["API accepts a PNG mask"]
+            : "API accepts a PNG mask",
         ),
       ).toBeNull();
       await user.click(toggle());
@@ -215,7 +224,7 @@ for (const ru of [true, false])
       });
       await user.click(
         screen.getByText(
-          ru ? "Сбросить параметры изображений" : "Reset image settings",
+          ru ? russianLabels["Reset image settings"] : "Reset image settings",
         ),
       );
       expect(toggle().checked).toBe(false);

@@ -1,3 +1,4 @@
+import { webArtifacts as ruFixture } from "./ru-locales.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -110,7 +111,7 @@ test("static artifacts enforce publication, per-file access, invitation revocati
       }>;
     const get = (url: string, user?: Actor) =>
       app.inject({ url, headers: user?.headers });
-    const draft = await invoke(owner, "create", { name: "Небо" });
+    const draft = await invoke(owner, "create", { name: ruFixture.sky });
     const ref = draft.id;
     const api = "/api/v1/artifacts/" + ref;
     async function change(

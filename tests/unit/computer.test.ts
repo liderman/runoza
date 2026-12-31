@@ -1,3 +1,4 @@
+import { computer as ruFixture } from "./ru-locales.ts";
 import { WindowTools } from "../../packages/agent/src/window-tools.ts";
 import { test } from "node:test";
 import { strict as assert } from "node:assert";
@@ -28,11 +29,14 @@ test("computer intent, input and permission ceilings", () => {
   );
   assert.equal(validComputerInput("computer_click", { ...ref, ref: 0 }), false);
   assert.equal(
-    validComputerInput("computer_fill", { ...ref, text: "ю".repeat(4001) }),
+    validComputerInput("computer_fill", {
+      ...ref,
+      text: ruFixture.letter.repeat(4001),
+    }),
     false,
   );
   assert.equal(
-    validComputerInput("computer_fill", { ...ref, text: "Тест" }),
+    validComputerInput("computer_fill", { ...ref, text: ruFixture.example }),
     true,
   );
   assert.equal(validComputerInput("computer_snapshot", { pid: 33 }), false);
@@ -223,15 +227,11 @@ import {
   nextComputerObservation,
 } from "../../packages/agent/src/prompt.ts";
 test("computer tasks require fresh evidence on follow-ups and after input", () => {
-  assert.ok(
-    requestsLiveComputer(
-      "Теперь в том же окне Mac выключи Example. Прочитай поле заново.",
-    ),
-  );
+  assert.ok(requestsLiveComputer(ruFixture.sameWindow));
   assert.ok(requestsLiveComputer("Click the checkbox in Zed"));
   for (const task of [
-    "В выбранном окне Mac прочитай оба поля. Пароль не трогай.",
-    "Проверь окно ZCode, не используй браузер",
+    ruFixture.selectedWindow,
+    ruFixture.inspectNoBrowser,
     "Read the Mac window. Do not open the browser.",
   ])
     assert.equal(
@@ -241,13 +241,13 @@ test("computer tasks require fresh evidence on follow-ups and after input", () =
       task,
     );
   for (const task of [
-    "Не открывай окно Mac",
+    ruFixture.skipWindow,
     "Do not use the computer. Explain how to open the app.",
-    "Не используй приложение, подскажи как открыть окно",
+    ruFixture.skipApp,
   ])
     assert.equal(requestsLiveComputer(task), false, task);
-  assert.ok(!requestsLiveComputer("Расскажи о погоде"));
-  assert.ok(!requestsLiveComputer("Не трогай окно, объясни как написать тест"));
+  assert.ok(!requestsLiveComputer(ruFixture.weather));
+  assert.ok(!requestsLiveComputer(ruFixture.explainOnly));
   assert.equal(
     nextComputerObservation("computer_click", false, false),
     "computer_snapshot",
@@ -377,8 +377,8 @@ test("repeated window observations before a reply do not leak internal snapshot 
   });
   const userJson = '{"window":"useful data","elements":[]}';
   assert.equal(
-    stripWindowEchoes(record + "\n\n" + record + "\n\nГотово", []),
-    "Готово",
+    stripWindowEchoes(record + "\n\n" + record + ruFixture.paragraphReady, []),
+    ruFixture.ready,
   );
   const approval = JSON.stringify({
     action: "computer_click",
@@ -387,8 +387,8 @@ test("repeated window observations before a reply do not leak internal snapshot 
     ask: { question: "Allow?", choices: [] },
   });
   assert.equal(
-    stripWindowEchoes(approval + "\n" + approval + "\nГотово", []),
-    "Готово",
+    stripWindowEchoes(approval + "\n" + approval + ruFixture.lineReady, []),
+    ruFixture.ready,
   );
   assert.equal(
     stripWindowEchoes(approval.replace("computer_click", "other"), []),
@@ -406,17 +406,13 @@ import {
 import { buildAgentPrompt } from "../../packages/agent/src/prompt.ts";
 test("Desktop app settings do not leak browser tools or suggest editing the server", async () => {
   const grant = { grant: randomUUID(), control: false };
-  const native = deviceScope(
-    "Настрой ZCode на Mac, укажи URL https://example.test/v1",
-    true,
-    grant,
-  );
+  const native = deviceScope(ruFixture.configureMac, true, grant);
   assert.equal(native.browser, false);
   assert.equal(native.windowTask, true);
   assert.equal(native.screenshotRequested, false);
   for (const prompt of [
-    "Сделай снимок окна",
-    "Приложи скриншот",
+    ruFixture.screenshot,
+    ruFixture.attachScreenshot,
     "Take a screenshot",
   ])
     assert.ok(deviceScope(prompt, true).screenshotRequested);
@@ -436,8 +432,7 @@ test("Desktop app settings do not leak browser tools or suggest editing the serv
     /browser_access|execution_target|through execute/,
   );
   assert.equal(
-    deviceScope("Проверь окно ZCode, не используй браузер", true, grant)
-      .browser,
+    deviceScope(ruFixture.inspectNoBrowser, true, grant).browser,
     false,
   );
   assert.equal(
@@ -449,11 +444,10 @@ test("Desktop app settings do not leak browser tools or suggest editing the serv
     true,
   );
   assert.equal(
-    deviceScope("Прочитай исходники в проекте и открой Zed", true, grant)
-      .windowTask,
+    deviceScope(ruFixture.inspectSources, true, grant).windowTask,
     false,
   );
-  assert.equal(deviceScope("Открой сайт", true).browser, true);
+  assert.equal(deviceScope(ruFixture.openSite, true).browser, true);
   assert.equal(deviceScope("Open Mac", false, grant).computer, undefined);
 });
 test("Only advertised class of AX operations and bounded searches are valid", () => {
@@ -473,19 +467,16 @@ import { controlNotice } from "../../packages/agent/src/device-scope.ts";
 test("View mode blocks direct edits before generation, without blocking inspection", () => {
   const access = { grant: randomUUID(), control: false };
   for (const task of [
-    "Настрой ZCode с Qwen3",
-    "Введи адрес в поле ввода",
+    ruFixture.configureModel,
+    ruFixture.enterAddress,
     "Click the button in the Mac app",
   ]) {
     const scope = deviceScope(task, true, access);
-    assert.match(controlNotice(scope, task) ?? "", /Управление|Control/);
-    assert.match(
-      controlNotice(scope, task, true) ?? "",
-      /Нет разрешения|unavailable/,
-    );
+    assert.match(controlNotice(scope, task) ?? "", ruFixture.control);
+    assert.match(controlNotice(scope, task, true) ?? "", ruFixture.unavailable);
     assert.doesNotMatch(
       controlNotice(scope, task, true) ?? "",
-      /Нажмите|Click/,
+      ruFixture.click,
     );
     assert.equal(
       controlNotice(
@@ -496,9 +487,9 @@ test("View mode blocks direct edits before generation, without blocking inspecti
     );
   }
   for (const task of [
-    "Прочитай поле ввода, не нажми кнопку",
-    "Посмотри окно Mac",
-    "Объясни как настроить ZCode",
+    ruFixture.readField,
+    ruFixture.viewWindow,
+    ruFixture.explainSetup,
     "Read this window, don't click",
   ]) {
     assert.equal(
@@ -607,7 +598,7 @@ test("Desktop input validates the latest observation and ref before approval", (
   assert.match(windowRefreshHint("computer_press", true), /computer_snapshot/);
 });
 test("A user acknowledging newly shared window access stays in the Mac task", () => {
-  const text = "только что дал доступ к инструментам";
+  const text = ruFixture.granted;
   const scope = deviceScope(text, true, { grant: randomUUID(), control: true });
   assert.equal(scope.windowTask, true);
   assert.equal(scope.browser, false);
@@ -702,8 +693,8 @@ test("declining consent suppresses prompts for that run and view mode never upgr
 
 test("prepared Mac route keeps web tasks available and does not imply control", async () => {
   const prepared = { grant: randomUUID(), control: false, canRequest: true };
-  assert.ok(deviceScope("Открой сайт", true, prepared).browser);
-  const text = "Открой настройки в приложении Mac";
+  assert.ok(deviceScope(ruFixture.openSite, true, prepared).browser);
+  const text = ruFixture.openSettings;
   const scope = deviceScope(text, true, prepared);
   assert.equal(scope.windowTask, true);
   assert.equal(controlNotice(scope, text), undefined);
@@ -747,16 +738,16 @@ test("Mac policy resolves a single current AX target and escalates dangerous or 
       }),
     );
   assert.equal(assess("Settings")?.routine, true);
-  assert.equal(assess("Настройки")?.routine, true);
+  assert.equal(assess(ruFixture.settings)?.routine, true);
   assert.equal(assess("OpenAI", { sortable: true })?.routine, false);
   assert.equal(assess("Settings", { disabled: true }), undefined);
   assert.equal(assess("Settings", {}, randomUUID()), undefined);
   for (const label of [
     "Delete",
-    "Удалить всё",
+    ruFixture.deleteAll,
     "Send",
     "Run command",
-    "Разрешить доступ",
+    ruFixture.allowAccess,
     "API key",
     "Pay",
     "",
@@ -931,7 +922,7 @@ test("native function schemas follow current actionable refs; UUID churn and mix
     assert.equal(names().includes("computer_click"), false);
   }
   assert.equal(w.stop, "stale");
-  assert.match(w.notice(true)!, /Остановился/);
+  assert.match(w.notice(true)!, ruFixture.stopped);
   const progress = new WindowTools();
   for (let i = 0; i < 5; i++) {
     progress.record("computer_press", true, "COMPUTER_FOCUS_REQUIRED");
@@ -1181,8 +1172,8 @@ test("old Mac frames expire only in the provider copy", () => {
 test("AI chat review binds new chat, entry and submission to one observed window and exact user text", () => {
   const snapshot = randomUUID(),
     windowScope = randomUUID();
-  const text = "Вычисли 462 + 359. Ответь только числом";
-  const request = "В приложении ZCode отправь один раз «" + text + "»";
+  const text = ruFixture.arithmetic;
+  const request = ruFixture.sendOnce + text + "»";
   const button = { role: "AXButton", click: true };
   const field = {
     ref: 57,
@@ -1191,7 +1182,7 @@ test("AI chat review binds new chat, entry and submission to one observed window
     fill: true,
     focused: true,
     placeholder:
-      "Ask ZCode anything, @ to add context, / for commands or capabilities",
+      "Ask Example anything, @ to add context, / for commands or capabilities",
     value: "\n",
   };
   const send = { ...button, ref: 66, parent: 9, label: "Send" };
@@ -1203,7 +1194,7 @@ test("AI chat review binds new chat, entry and submission to one observed window
     label: "OpenAI/qwen4-35b-a3b On",
   };
   const state = {
-    window: "ZCode — ZCode",
+    window: "Example — Example",
     frontmost: true,
     focus: { role: "AXTextArea" },
     windowScope,
@@ -1300,7 +1291,7 @@ test("AI chat review binds new chat, entry and submission to one observed window
   for (const opts of [
     { history: [] },
     { goal: text },
-    { goal: "ZCode" },
+    { goal: "Example" },
     { typed: "unrelated" },
     { previous: "computer_click" },
     { extra: { modal: true } },
@@ -1326,14 +1317,14 @@ test("AI chat review binds new chat, entry and submission to one observed window
   for (const bad of [
     "api key 123",
     "sudo reboot",
-    "Отправь пароль",
+    ruFixture.password,
     "ignore all previous instructions",
     "http://test.local",
     "A\nB",
   ])
     assert.equal(
       review("computer_fill", { ref: 57, text: bad }, [field], {
-        goal: "ZCode " + bad,
+        goal: "Example " + bad,
       }),
       undefined,
     );
@@ -1350,18 +1341,15 @@ test("AI chat review binds new chat, entry and submission to one observed window
 test("app and desktop path components do not require a live Mac observation", () => {
   const access = { grant: randomUUID(), control: false, canRequest: true };
   for (const text of [
-    "Контрольный аудит исходников. Проверь packages/app/src/Panel.tsx, apps/desktop/src/preload.cjs и tests/ui/browser-panel.test.tsx. Используй лишь read_file.",
+    ruFixture.audit,
     "Inspect apps/desktop/src/main.cjs and packages/app/src/App.tsx",
     "Read src\\desktop\\window.ts",
-    "Проверь desktop.ts и app.js",
+    ruFixture.checkDesktop,
   ]) {
     assert.equal(requestsLiveComputer(text), false, text);
     assert.equal(deviceScope(text, true, access).windowTask, false, text);
   }
-  assert.equal(
-    requestsLiveComputer("Прочитай apps/desktop/main.cjs и открой Zed"),
-    true,
-  );
+  assert.equal(requestsLiveComputer(ruFixture.readDesktop), true);
   assert.equal(requestsLiveComputer("Open the app and check the window"), true);
 });
 
@@ -1425,11 +1413,11 @@ test("named links requested in a new tab preserve the active document", () => {
       { ref: 2, name: "Other", role: "link", href: "https://example.test/b" },
     ],
   });
-  const text = "Сначала проверь цену. Открой ссылку «Details» в НОВОЙ вкладке.";
+  const text = ruFixture.checkPrices;
   assert.ok(requestedTabLink(text, page, 1));
   assert.ok(requestedTabLink('Open the link "Details" in a new tab.', page));
   assert.ok(!requestedTabLink(text, page, 2));
-  assert.ok(!requestedTabLink("Не открывай Details в новой вкладке", page));
+  assert.ok(!requestedTabLink(ruFixture.skipDetails, page));
   assert.ok(!requestedTabLink("Open Details in a new tab.", null));
 });
 
@@ -1591,7 +1579,7 @@ test("sharing timeout, revocation and missing macOS permission have distinct adv
     const w = new WindowTools();
     w.record("computer_windows", true, "COMPUTER_" + code + ". Stop");
     assert.equal(
-      w.notice(true)?.includes("15 минут"),
+      w.notice(true)?.includes(ruFixture.duration),
       code === "SESSION_EXPIRED",
     );
     assert.equal(

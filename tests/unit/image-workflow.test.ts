@@ -1,3 +1,4 @@
+import { imageWorkflow as ruFixture } from "./ru-locales.ts";
 import { imageInstructions } from "../../packages/agent/src/image-tools.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -166,15 +167,15 @@ test("audit derives its verdict from evidence and keeps the original request sep
 test("an editing constraint is not an attachment decision. Explicit prohibitions stay in force", () => {
   const check = (s: string) =>
     restrictedChange(s, "publish_file", "deliverable.png", null);
-  assert.equal(check("Остальное в сцене не меняй и сохрани"), "review");
+  assert.equal(check(ruFixture.preserveScene), "review");
   assert.equal(
     check("Do not change the heading. Attach the revised report."),
     "review",
   );
   assert.equal(check("Do not change anything."), "human");
-  assert.equal(check("Ничего не меняй."), "human");
+  assert.equal(check(ruFixture.noChanges), "human");
   assert.equal(check("Do not edit other files. Do not attach this."), "human");
-  assert.equal(check("Не меняй заголовок и не прикрепляй файл."), "human");
+  assert.equal(check(ruFixture.keepTitle), "human");
 });
 
 test("draft instructions follow capabilities, independent of aliases, and leave approval to policy", () => {

@@ -1,3 +1,4 @@
+import { compaction as ruFixture } from "./ru-locales.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { Agent } from "@earendil-works/pi-agent-core";
@@ -334,10 +335,7 @@ test("agent continues after compaction without replaying completed tools", async
 });
 
 test("provider output usage is distinct from the conservative working-context estimate", async () => {
-  const large =
-    summary +
-    "\n" +
-    "Проверенные факты и ссылки на исходные результаты. ".repeat(120);
+  const large = summary + "\n" + ruFixture.verified.repeat(120);
   const messages = [
     user("Audit"),
     assistant("old evidence ".repeat(10000)),

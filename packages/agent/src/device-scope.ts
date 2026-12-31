@@ -1,3 +1,5 @@
+import { languagePatterns } from "./locales/patterns.ts";
+import { messages as localizedMessages } from "./locales/messages.ts";
 import { readFile } from "node:fs/promises";
 import {
   deviceIntentText,
@@ -25,20 +27,11 @@ type Access = {
 export function deviceScope(text: string, connected: boolean, shared?: Access) {
   const computer = connected ? shared : undefined;
   text = deviceIntentText(text);
-  const excludeWeb =
-    /(?:не (?:открывай|используй|через|в) (?:встроенн\p{L}* )?браузер|без браузера|(?:\b(?:do not|don't|never) (?:use|open)|\bwithout) (?:the )?(?:embedded )?browser\b)/iu.test(
-      text,
-    );
+  const excludeWeb = languagePatterns.webExcluded.test(text);
   const explicitWeb =
     !excludeWeb &&
-    (requestsLiveBrowser(text) ||
-      /\b(?:browser|website|web page|browser_use)\b|(?:в браузере|через браузер|на сайте|открой сайт|веб-страниц|встроенн\p{L}* браузер)|builtin:runoza-browser/iu.test(
-        text,
-      ));
-  const accessFollowUp =
-    /^(?:(?:я|только что|сейчас|теперь|уже|just|i|now)\s+)*(?:(?:дал[аи]?|выдал[аи]?|предоставил[аи]?|открыл[аи]?) доступ(?: к (?:инструментам|окну|приложению|компьютеру))?|включил[аи]? управление|подключил[аи]? окно|(?:granted|enabled) (?:access|control)|shared (?:the )?window)[.!\s]*$/iu.test(
-      text.trim(),
-    );
+    (requestsLiveBrowser(text) || languagePatterns.explicitWeb.test(text));
+  const accessFollowUp = languagePatterns.accessFollowUp.test(text.trim());
   const nativeRequest =
     requestsLiveComputer(text) ||
     text.includes(COMPUTER_SKILL_ID) ||
@@ -47,20 +40,14 @@ export function deviceScope(text: string, connected: boolean, shared?: Access) {
   const browser =
     connected && (!computer || explicitWeb || !!(dormant && !nativeRequest));
   const nativeOnly = !!computer && !browser;
-  const workspace =
-    /\b(?:shell|terminal|codebase|repository|workspace|script|source code)\b|(?:репозитори|терминал|исходник|напиши код|скрипт|выполни команд|проекте|рабочей папке)/iu.test(
-      text,
-    );
+  const workspace = languagePatterns.workspaceRequest.test(text);
   return {
     computer,
     browser,
     nativeOnly,
     // Screenshots are chat attachments and always require human confirmation.
     // Semantic inspection and consented visual navigation have their own tools.
-    screenshotRequested:
-      /(?:\bscreen[\s-]?(?:shot|capture)s?\b|\bcapture (?:the |this )?(?:window|screen)\b|скрин|сним[оа-яё]* (?:экрана|окна)|сфотографируй (?:окно|экран)|computer_screenshot)/iu.test(
-        text,
-      ),
+    screenshotRequested: languagePatterns.screenshotRequest.test(text),
     windowTask: nativeOnly && nativeRequest && !workspace,
   };
 }
@@ -113,25 +100,16 @@ export function controlNotice(
     scope.computer.canRequest
   )
     return;
-  const request = text.replace(
-    /(?:^|\s)(?:не|don't|do not|never)\s+\p{L}+/giu,
-    " ",
-  );
-  if (
-    /(?:^|\s)(?:как|объясни|подскажи|инструкция|how|explain)(?=\s)/iu.test(
-      request,
-    )
-  )
-    return;
-  const edit =
-    /(?:^|[^\p{L}])(?:настрой|подключи|добавь|заполни|открой|запусти|нажми|введи|выбери|включи|выключи|отключи|переключи|набери|напиши|прокрути|перетащи|замени|кликни|поставь|убери|измени|сохрани|configure|connect|set up|click|type|write|fill|press|open|launch|check the box|uncheck|select|enable|disable|turn on|turn off|drag|scroll|switch|toggle|replace|enter)(?!\p{L})/iu;
+  const request = text.replace(languagePatterns.negatedControl(), " ");
+  if (languagePatterns.adviceRequest.test(request)) return;
+  const edit = languagePatterns.controlAction;
   if (!edit.test(request)) return;
   if (autonomous)
-    return /[а-яё]/iu.test(text)
-      ? "Нет разрешения на управление окном. Изменения не внесены."
+    return languagePatterns.cyrillic.test(text)
+      ? localizedMessages.controlUnavailable
       : "Window control is unavailable. No changes were made.";
-  return /[а-яё]/iu.test(text)
-    ? "Окно подключено в режиме «Просмотр». Ничего не изменено. Нажмите на индикатор окна в чате, чтобы отключить просмотр. Затем нажмите значок монитора, выберите окно, включите «Управление» и нажмите «Поделиться». Повторите запрос."
+  return languagePatterns.cyrillic.test(text)
+    ? localizedMessages.viewOnly
     : "The window is shared in View mode. Nothing was changed. Click the shared window indicator to stop sharing. Click the monitor, choose the window, enable Control and click Share. Then repeat your request.";
 }
 
@@ -278,16 +256,14 @@ export function requestedTabLink(
   output: string | null,
   ref?: number,
 ) {
-  if (!output || !/(?:новой вкладке|new tab)/iu.test(request)) return false;
+  if (!output || !languagePatterns.newTab.test(request)) return false;
   try {
     const { elements } = JSON.parse(output);
     if (!Array.isArray(elements)) return false;
     const names = new Set(
-      [
-        ...request.matchAll(
-          /(?:^|[.!?;\n]\s*)(?:пожалуйста,?\s+|please\s+)?(?:открой(?:те)?(?: ссылку)?|open(?: the)?(?: link)?)\s+[«"“']?([^«»"“”'\n]{1,180}?)[»"”']?\s+(?:в новой вкладке|in a new tab)(?!\p{L})/giu,
-        ),
-      ].map((m) => m[1]!.trim().toLowerCase()),
+      [...request.matchAll(languagePatterns.tabNames())].map((m) =>
+        m[1]!.trim().toLowerCase(),
+      ),
     );
     return elements.some(
       (e) =>

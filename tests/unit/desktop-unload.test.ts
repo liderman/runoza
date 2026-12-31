@@ -1,3 +1,4 @@
+import { desktopUnload as ruFixture } from "./ru-locales.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
@@ -28,9 +29,7 @@ for (const locale of ["ru-RU", "en-US"]) {
           assert.equal(options.cancelId, 0);
           assert.equal(
             options.buttons[0],
-            locale.startsWith("ru")
-              ? "Продолжить редактирование"
-              : "Keep editing",
+            locale.startsWith("ru") ? ruFixture.keepEditing : "Keep editing",
           );
           prompts++;
           return choice;

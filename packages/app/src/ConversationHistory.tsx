@@ -88,9 +88,7 @@ export function ConversationHistory({
           }}
         >
           <Icon data={ArrowDown} />
-          {locale === "ru"
-            ? "К последним сообщениям"
-            : translate(locale, "Latest messages")}
+          {translate(locale, "Latest messages")}
         </Button>
       )}
     </div>

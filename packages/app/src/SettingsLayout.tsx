@@ -22,11 +22,7 @@ export function SettingsLayout({
     >
       <Flex
         as="nav"
-        aria-label={
-          locale === "ru"
-            ? "Разделы настроек"
-            : translate(locale, "Settings sections")
-        }
+        aria-label={translate(locale, "Settings sections")}
         direction={{ xs: "row", m: "column" }}
         wrap="wrap"
         gap="spacing-2"
@@ -36,11 +32,7 @@ export function SettingsLayout({
         <Menu
           inline
           size="m"
-          aria-label={
-            locale === "ru"
-              ? "Разделы настроек"
-              : translate(locale, "Settings sections")
-          }
+          aria-label={translate(locale, "Settings sections")}
         >
           {sections.map((s) => (
             <MenuItem

@@ -1,3 +1,4 @@
+import { russianLabels, runChanges as ruFixture } from "./ru-locales.ts";
 import { RevisionComposerContext } from "../../packages/app/src/revision-composer";
 import { test, expect, vi, beforeEach } from "vitest";
 import {
@@ -136,14 +137,14 @@ for (const locale of ["ru", "en"] as const)
       const history = screen.getByTestId("history");
       history.scrollTop = 170;
       const trigger = screen.getByRole("button", {
-        name: locale === "ru" ? "Изменения файлов" : "File changes",
+        name: locale === "ru" ? russianLabels["File changes"] : "File changes",
       });
       expect(calls).toHaveLength(0);
       trigger.focus();
       await user.keyboard("{Enter}");
       await user.click(await screen.findByRole("button", { name: entry.path }));
       const preview = await screen.findByRole("region", {
-        name: locale === "ru" ? "Сохранённый diff" : "Saved diff",
+        name: locale === "ru" ? russianLabels["Saved diff"] : "Saved diff",
       });
       expect(calls.filter((p) => p.endsWith("/diff"))).toHaveLength(1);
       expect(within(preview).getByText("old source")).toBeTruthy();
@@ -155,7 +156,7 @@ for (const locale of ["ru", "en"] as const)
       expect(
         screen.getByText(
           locale === "ru"
-            ? "Снимок локальной рабочей папки"
+            ? russianLabels["Saved local workspace"]
             : "Saved local workspace",
         ),
       ).toBeTruthy();
@@ -170,7 +171,7 @@ for (const locale of ["ru", "en"] as const)
       ).toBe("unsent draft");
       await user.click(trigger);
       const restored = await screen.findByRole("region", {
-        name: locale === "ru" ? "Сохранённый diff" : "Saved diff",
+        name: locale === "ru" ? russianLabels["Saved diff"] : "Saved diff",
       });
       await waitFor(() => expect(restored.scrollTop).toBe(90));
       expect(calls.filter((p) => p.endsWith("/diff"))).toHaveLength(2);
@@ -436,34 +437,40 @@ for (const locale of ["en", "ru"] as const)
         </ThemeProvider>,
       );
       await user.click(
-        screen.getByText(locale === "ru" ? "Изменения файлов" : "File changes"),
+        screen.getByText(
+          locale === "ru" ? russianLabels["File changes"] : "File changes",
+        ),
       );
       await user.click(await screen.findByRole("button", { name: entry.path }));
       const line = await screen.findByRole("button", {
-        name: locale === "ru" ? "До строка 1" : "Before line 1",
+        name:
+          locale === "ru" ? russianLabels["Before line 1"] : "Before line 1",
       });
       const rangeHelp = screen.getByRole("button", {
-        name: locale === "ru" ? /Диапазон строк/ : /Line range/,
+        name: locale === "ru" ? ruFixture.range : /Line range/,
       });
       await user.click(rangeHelp);
       expect(
         await screen.findByText(
-          locale === "ru" ? /Для одной строки/ : /Repeat the number/,
+          locale === "ru" ? ruFixture.singleLine : /Repeat the number/,
         ),
       ).toBeTruthy();
       await user.keyboard("{Escape}");
       const lastLine = screen.getByRole("spinbutton", {
-        name: locale === "ru" ? "Последняя строка" : "Last line",
+        name: locale === "ru" ? russianLabels["Last line"] : "Last line",
       });
       const firstLine = screen.getByRole("spinbutton", {
-        name: locale === "ru" ? "Первая строка" : "First line",
+        name: locale === "ru" ? russianLabels["First line"] : "First line",
       });
       for (const field of [firstLine, lastLine])
         fireEvent.change(field, { target: { value: "4001" } });
       expect(
         (
           screen.getByRole("button", {
-            name: locale === "ru" ? "Обсудить выделенное" : "Discuss selection",
+            name:
+              locale === "ru"
+                ? russianLabels["Discuss selection"]
+                : "Discuss selection",
           }) as HTMLButtonElement
         ).disabled,
       ).toBe(true);
@@ -472,7 +479,10 @@ for (const locale of ["en", "ru"] as const)
       expect(line.getAttribute("aria-pressed")).toBe("true");
       await user.click(
         screen.getByRole("button", {
-          name: locale === "ru" ? "Обсудить выделенное" : "Discuss selection",
+          name:
+            locale === "ru"
+              ? russianLabels["Discuss selection"]
+              : "Discuss selection",
         }),
       );
       await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());

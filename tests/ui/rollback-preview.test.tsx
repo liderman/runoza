@@ -1,3 +1,4 @@
+import { russianLabels, rollbackPreview as ruFixture } from "./ru-locales.ts";
 import { test, expect, vi } from "vitest";
 import { render, screen, waitFor, act } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -79,7 +80,7 @@ for (const theme of ["light", "dark"] as const)
       const button = screen.getByRole("button", {
         name:
           locale === "ru"
-            ? "Предпросмотр отката всего запуска"
+            ? russianLabels["Preview rollback of entire run"]
             : "Preview rollback of entire run",
       });
       expect(document.activeElement).toBe(button);
@@ -87,27 +88,34 @@ for (const theme of ["light", "dark"] as const)
       await user.keyboard("{Enter}");
       await screen.findByText("src/safe.ts");
       expect(
-        screen.getByText(locale === "ru" ? "Конфликт" : "Conflict"),
+        screen.getByText(
+          locale === "ru" ? russianLabels["Conflict"] : "Conflict",
+        ),
       ).toBeTruthy();
       expect(
-        screen.getByText(locale === "ru" ? "Не поддерживается" : "Unsupported"),
+        screen.getByText(
+          locale === "ru" ? russianLabels["Unsupported"] : "Unsupported",
+        ),
       ).toBeTruthy();
       expect(screen.getByText(/<script>unsafe/)).toBeTruthy();
       expect(document.querySelector("script")).toBeNull();
       await user.click(
         screen.getAllByRole("button", {
-          name: locale === "ru" ? "Исходная запись" : "Original change",
+          name:
+            locale === "ru"
+              ? russianLabels["Original change"]
+              : "Original change",
         })[0]!,
       );
       expect(select).toHaveBeenLastCalledWith("first");
       await user.click(
         screen.getByRole("button", {
-          name: locale === "ru" ? "Последняя запись" : "Last change",
+          name: locale === "ru" ? russianLabels["Last change"] : "Last change",
         }),
       );
       expect(select).toHaveBeenLastCalledWith("last");
       expect(
-        screen.queryByRole("button", { name: /^Apply|^Применить/ }),
+        screen.queryByRole("button", { name: ruFixture.apply }),
       ).toBeNull();
       expect(calls.filter((c) => c.startsWith("POST"))).toHaveLength(1);
     });

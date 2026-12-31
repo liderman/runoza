@@ -1,3 +1,4 @@
+import { ruCopy } from "./locales/ru-labels.ts";
 import type { Language } from "@runoza/ui/language";
 import { translate } from "@runoza/ui/language";
 import { useState } from "react";
@@ -73,12 +74,8 @@ export function ProjectCollections({
     } catch (e) {
       setError(
         (e as { code?: string }).code === "COLLECTION_NAME_TAKEN"
-          ? ru
-            ? "Это название уже занято"
-            : translate(locale, "This name is already in use")
-          : ru
-            ? "Не удалось сохранить коллекцию"
-            : translate(locale, "Could not save collection"),
+          ? translate(locale, "This name is already in use")
+          : translate(locale, "Could not save collection"),
       );
     } finally {
       setBusy(false);
@@ -87,26 +84,20 @@ export function ProjectCollections({
   return (
     <Flex direction="column" gap="spacing-2">
       <Flex alignItems="center" gap="spacing-2">
-        <Text variant="subheader-1">
-          {ru ? "Коллекции" : translate(locale, "Collections")}
-        </Text>
+        <Text variant="subheader-1">{translate(locale, "Collections")}</Text>
         {!readOnly && (
           <Button
             size="s"
             onClick={() => open({ id: "", name: "", fileIds: [] })}
           >
-            {ru ? "Создать коллекцию" : translate(locale, "Create collection")}
+            {translate(locale, "Create collection")}
           </Button>
         )}
       </Flex>
       {q.isError && (
         <Alert
           theme="danger"
-          message={
-            ru
-              ? "Не удалось загрузить коллекции"
-              : translate(locale, "Could not load collections")
-          }
+          message={translate(locale, "Could not load collections")}
         />
       )}
       <Flex wrap="wrap" gap="spacing-2">
@@ -131,12 +122,8 @@ export function ProjectCollections({
         <Dialog.Header
           caption={
             remove
-              ? ru
-                ? "Удалить коллекцию?"
-                : translate(locale, "Delete collection?")
-              : ru
-                ? "Коллекция файлов"
-                : translate(locale, "File collection")
+              ? translate(locale, "Delete collection?")
+              : translate(locale, "File collection")
           }
         />
         <Dialog.Body>
@@ -144,40 +131,28 @@ export function ProjectCollections({
             (!remove ? (
               <Flex direction="column" gap="spacing-3">
                 <Field
-                  label={ru ? "Название" : translate(locale, "Name")}
-                  help={
+                  label={
                     ru
-                      ? "Выберите уникальное для проекта название, например «Договоры 2026». Участники увидят его при выборе области поиска."
-                      : translate(
-                          locale,
-                          "Use a name unique to this project, such as Contracts 2026. Members will see it when choosing where to search.",
-                        )
+                      ? ruCopy.ProjectCollections.Name
+                      : translate(locale, "Name")
                   }
+                  help={translate(
+                    locale,
+                    "Use a name unique to this project, such as Contracts 2026. Members will see it when choosing where to search.",
+                  )}
                   value={draft.name}
                   onChange={(name) => setDraft({ ...draft, name })}
                   maxLength={120}
                 />
                 <FieldLabel
-                  label={
-                    ru
-                      ? "Файлы коллекции"
-                      : translate(locale, "Collection files")
-                  }
-                  help={
-                    ru
-                      ? "Выберите файлы TXT, MD или PDF. Пустую коллекцию можно заполнить позже. Удаление файла из подборки оставит его в проекте."
-                      : translate(
-                          locale,
-                          "Choose TXT, MD or PDF files or leave the collection empty for now. Removing a file from the selection keeps it in the project.",
-                        )
-                  }
+                  label={translate(locale, "Collection files")}
+                  help={translate(
+                    locale,
+                    "Choose TXT, MD or PDF files or leave the collection empty for now. Removing a file from the selection keeps it in the project.",
+                  )}
                 />
                 <Select
-                  aria-label={
-                    ru
-                      ? "Файлы коллекции"
-                      : translate(locale, "Collection files")
-                  }
+                  aria-label={translate(locale, "Collection files")}
                   multiple
                   filterable
                   width="max"
@@ -191,27 +166,21 @@ export function ProjectCollections({
                     .map((f) => ({ value: f.id, content: f.name }))}
                 />
                 <Text color="secondary">
-                  {ru
-                    ? "В поиск попадут файлы с включённой индексацией."
-                    : translate(
-                        locale,
-                        "Search uses collection files with indexing enabled.",
-                      )}
+                  {translate(
+                    locale,
+                    "Search uses collection files with indexing enabled.",
+                  )}
                 </Text>
                 {draft.id && (
                   <Button view="flat-danger" onClick={() => setRemove(true)}>
-                    {ru
-                      ? "Удалить коллекцию"
-                      : translate(locale, "Delete collection")}
+                    {translate(locale, "Delete collection")}
                   </Button>
                 )}
               </Flex>
             ) : (
               <Text>
                 {draft.name} ·{" "}
-                {ru
-                  ? "Файлы останутся в проекте."
-                  : translate(locale, "Files will stay in the project.")}
+                {translate(locale, "Files will stay in the project.")}
               </Text>
             ))}
           {error && <Alert theme="danger" message={error} />}
@@ -220,15 +189,9 @@ export function ProjectCollections({
           loading={busy}
           propsButtonApply={{ disabled: !draft?.name.trim() }}
           textButtonApply={
-            remove
-              ? ru
-                ? "Удалить"
-                : translate(locale, "Delete")
-              : ru
-                ? "Сохранить"
-                : translate(locale, "Save")
+            remove ? translate(locale, "Delete") : translate(locale, "Save")
           }
-          textButtonCancel={ru ? "Отмена" : translate(locale, "Cancel")}
+          textButtonCancel={translate(locale, "Cancel")}
           onClickButtonCancel={() => setDraft(null)}
           onClickButtonApply={() => void save()}
         />

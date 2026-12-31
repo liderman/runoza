@@ -1,18 +1,9 @@
 import { addLanguageKeysets } from "@gravity-ui/uikit/i18n";
-import { translatedLabels } from "./language.ts";
+import { translate, translatedLabels } from "./language.ts";
 import { Button, Select, Tooltip } from "@gravity-ui/uikit";
 import type { Ref } from "react";
 import { languages, type Language } from "./language.ts";
 
-const names = {
-  en: "Language",
-  ru: "Язык",
-  es: "Idioma",
-  "pt-br": "Idioma",
-  "zh-cn": "语言",
-  ja: "言語",
-  ar: "اللغة",
-};
 const options = Object.entries(languages).map(([value, label]) => ({
   value,
   content: <bdi lang={value}>{label}</bdi>,
@@ -29,7 +20,7 @@ export function LanguagePicker({
   compact?: boolean;
   disabled?: boolean;
 }) {
-  const title = names[locale] + " · " + languages[locale];
+  const title = translate(locale, "Language") + " · " + languages[locale];
   return (
     <Select
       value={[locale]}

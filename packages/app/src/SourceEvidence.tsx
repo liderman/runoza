@@ -41,7 +41,7 @@ export function SourceEvidence({
   onClose: () => void;
 }) {
   const compact = !useLayoutContext().isMediaActive("m");
-  const ru = locale === "ru";
+
   const evidence = useQuery({
     queryKey: ["source-passage", conversation, source.message, source.ordinal],
     queryFn: ({ signal }) =>
@@ -69,12 +69,9 @@ export function SourceEvidence({
         <>
           <Text color="secondary">
             {[
-              passage.page
-                ? (ru ? "Страница " : translate(locale, "Page ")) + passage.page
-                : "",
+              passage.page ? translate(locale, "Page ") + passage.page : "",
               passage.heading,
-              (ru ? "Фрагмент " : translate(locale, "Passage ")) +
-                (passage.position + 1),
+              translate(locale, "Passage ") + (passage.position + 1),
               passage.sha256.slice(0, 10),
             ]
               .filter(Boolean)
@@ -89,12 +86,8 @@ export function SourceEvidence({
       ) : (
         <Text role="status">
           {failed
-            ? ru
-              ? "Источник недоступен"
-              : translate(locale, "Source unavailable")
-            : ru
-              ? "Загрузка…"
-              : translate(locale, "Loading…")}
+            ? translate(locale, "Source unavailable")
+            : translate(locale, "Loading…")}
         </Text>
       )}
     </Flex>
@@ -125,7 +118,7 @@ export function SourceEvidence({
           {source.name}
         </Text>
         <Button view="flat" onClick={onClose}>
-          {ru ? "Закрыть" : translate(locale, "Close")}
+          {translate(locale, "Close")}
         </Button>
       </Flex>
       {body}

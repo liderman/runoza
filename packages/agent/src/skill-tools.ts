@@ -20,14 +20,14 @@ const computerSkill = {
   id: COMPUTER_SKILL_ID,
   name: "Runóza Computer Use",
   description:
-    "Shared macOS apps, windows, keyboard, mouse and Accessibility. Управление компьютером, окнами и приложениями Mac.",
+    "Control shared Mac windows with the keyboard, mouse and Accessibility.",
   version: 1,
 };
 const browserSkill = {
   id: BROWSER_SKILL_ID,
   name: "Runóza Browser",
   description:
-    "Use the visible browser for navigation, tabs, screenshots, forms, keyboard, scrolling, dragging and dynamic sites. Браузер, вкладки, сайты, поиск, формы, ввод, клавиатура и прокрутка.",
+    "Navigate visible tabs, fill forms, scroll, drag, use the keyboard and take screenshots.",
   version: 1,
 };
 /** Instructions are data, not authority. Every read rechecks the live scope. */

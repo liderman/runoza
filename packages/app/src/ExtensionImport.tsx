@@ -1,6 +1,6 @@
 import type { Language } from "@runoza/ui/language";
 import { translate } from "@runoza/ui/language";
-import { extensionHelp } from "./extension-help.ts";
+import { extensionHelp } from "./extension-help-locales.ts";
 import { FieldHelp, FieldLabel } from "@runoza/ui";
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -36,9 +36,7 @@ export function ExtensionImport({
   local?: boolean;
 }) {
   const h = extensionHelp(locale);
-  const ru = locale === "ru",
-    s = (a: string, b: string) => (ru ? a : translate(locale, b)),
-    client = useQueryClient();
+  const client = useQueryClient();
   const [files, setFiles] = useState<FileData[] | null>(null),
     [source, setSource] = useState("upload"),
     [projectId, setProjectId] = useState(""),
@@ -68,8 +66,8 @@ export function ExtensionImport({
       setFiles(result);
     } catch {
       setError(
-        s(
-          "Проверьте заголовок и текст единственного SKILL.md. Все файлы должны находиться в папке навыка. Допускается до 128 файлов и 20 МиБ.",
+        translate(
+          locale,
           "Check the header and instructions in the single SKILL.md. Keep all files inside the skill folder. Up to 128 files and 20 MiB total.",
         ),
       );
@@ -110,8 +108,8 @@ export function ExtensionImport({
       await client.invalidateQueries({ queryKey: ["extensions"] });
     } catch {
       setError(
-        s(
-          "Импорт не завершён. Проверьте SKILL.md, права и доступность хранилища.",
+        translate(
+          locale,
           "Import incomplete. Check SKILL.md, permissions and storage.",
         ),
       );
@@ -132,12 +130,7 @@ export function ExtensionImport({
       setSource("local:" + id);
       setProjectId("");
     } catch {
-      setError(
-        s(
-          "Не удалось прочитать источник. Обновите список.",
-          "Could not read source. Refresh the list.",
-        ),
-      );
+      setError(translate(locale, "Could not read source. Refresh the list."));
     }
   }
   async function importMcp() {
@@ -165,8 +158,8 @@ export function ExtensionImport({
       await client.invalidateQueries({ queryKey: ["extensions"] });
     } catch {
       setError(
-        s(
-          "Не удалось подключить MCP. Проверьте конфиг и вход на устройство.",
+        translate(
+          locale,
           "Could not connect MCP. Check configuration and device sign-in.",
         ),
       );
@@ -177,16 +170,16 @@ export function ExtensionImport({
   const scope = (
     <Flex direction="column" gap="spacing-2" minWidth="0">
       <FieldLabel
-        label={s("Область установки", "Installation scope")}
+        label={translate(locale, "Installation scope")}
         help={h("importScope")}
       />
       <Select
-        aria-label={s("Область установки", "Installation scope")}
+        aria-label={translate(locale, "Installation scope")}
         value={[projectId]}
         onUpdate={(v) => setProjectId(v[0] ?? "")}
         disabled={busy}
         options={[
-          { value: "", content: s("Лично для меня", "Personal") },
+          { value: "", content: translate(locale, "Personal") },
           ...(projects.data?.projects ?? [])
             .filter((p) => p.role !== "viewer")
             .map((p) => ({ value: p.id, content: p.name })),
@@ -202,7 +195,9 @@ export function ExtensionImport({
       {!local ? (
         <Flex gap="spacing-2" wrap="wrap" alignItems="center">
           <input {...zip.controlProps} accept=".zip" />
-          <Button {...zip.triggerProps}>{s("Импорт ZIP", "Import ZIP")}</Button>
+          <Button {...zip.triggerProps}>
+            {translate(locale, "Import ZIP")}
+          </Button>
           <input
             {...folder.controlProps}
             multiple
@@ -214,17 +209,17 @@ export function ExtensionImport({
             }}
           />
           <Button {...folder.triggerProps}>
-            {s("Импорт папки", "Import folder")}
+            {translate(locale, "Import folder")}
           </Button>
           <FieldHelp
-            label={s("Импорт пакета", "Import package")}
+            label={translate(locale, "Import package")}
             help={h("upload")}
           />
         </Flex>
       ) : !native?.localExtensions ? (
         <Text color="secondary">
-          {s(
-            "Для чтения локальных источников откройте обновлённый десктопный клиент. В web используйте импорт папки или ZIP.",
+          {translate(
+            locale,
             "Open the updated desktop client to read local sources. On the web, import a folder or ZIP.",
           )}
         </Text>
@@ -232,8 +227,8 @@ export function ExtensionImport({
         <>
           <Flex justifyContent="space-between" gap="spacing-2">
             <Text color="secondary">
-              {s(
-                "Только каталог пользователя и выбранные рабочие папки. Чтение не запускает скрипты или MCP.",
+              {translate(
+                locale,
                 "Only your configuration directory and selected workspace folders. Reading never starts scripts or MCP.",
               )}
             </Text>
@@ -241,13 +236,13 @@ export function ExtensionImport({
               loading={sources.isFetching}
               onClick={() => void sources.refetch()}
             >
-              {s("Обновить", "Refresh")}
+              {translate(locale, "Refresh")}
             </Button>
           </Flex>
           {sources.isError && (
             <Alert
               theme="danger"
-              message={s("Источники недоступны.", "Sources unavailable.")}
+              message={translate(locale, "Sources unavailable.")}
             />
           )}
           {sources.data?.skills.map((skill) => (
@@ -260,11 +255,11 @@ export function ExtensionImport({
               <Flex direction="column" gap="spacing-1">
                 <Text>{skill.name}</Text>
                 <Text variant="caption-2" color="secondary">
-                  {skill.path} · {skill.fileCount} {s("файлов", "files")}
+                  {skill.path} · {skill.fileCount} {translate(locale, "files")}
                 </Text>
               </Flex>
               <Button onClick={() => void readLocal(skill.id)}>
-                {s("Импорт / обновить", "Import / update")}
+                {translate(locale, "Import / update")}
               </Button>
             </Flex>
           ))}
@@ -287,7 +282,7 @@ export function ExtensionImport({
                   setProjectId("");
                 }}
               >
-                {s("Подключить", "Connect")}
+                {translate(locale, "Connect")}
               </Button>
             </Flex>
           ))}
@@ -302,8 +297,8 @@ export function ExtensionImport({
             !sources.data.skills.length &&
             !sources.data.mcp.length && (
               <Text color="secondary">
-                {s(
-                  "Источники пока пусты. Добавьте SKILL.md или mcp_servers в config.toml.",
+                {translate(
+                  locale,
                   "No sources yet. Add SKILL.md packages or mcp_servers to config.toml.",
                 )}
               </Text>
@@ -318,20 +313,18 @@ export function ExtensionImport({
         maxWidth="m"
         fullWidth
       >
-        <Dialog.Header
-          caption={s("Импорт пакета skill", "Import skill package")}
-        />
+        <Dialog.Header caption={translate(locale, "Import skill package")} />
         <Dialog.Body>
           <Flex direction="column" gap="spacing-3">
             <Text color="secondary">
-              {s(
-                "Инструкции и ресурсы сохранятся на вашем сервере. Скрипты будут доступны как файлы; для исполнения потребуется разрешение в рабочей области.",
+              {translate(
+                locale,
                 "Instructions and resources are stored on your server. Scripts remain files; executing them requires workspace approval.",
               )}
             </Text>
             {scope}
             <Text variant="caption-2">
-              {files?.length} {s("файлов", "files")} ·{" "}
+              {files?.length} {translate(locale, "files")} ·{" "}
               {Math.ceil(
                 (files?.reduce((n, f) => n + f.bytes.length, 0) ?? 0) / 1024,
               )}{" "}
@@ -344,11 +337,11 @@ export function ExtensionImport({
           </Flex>
         </Dialog.Body>
         <Dialog.Footer
-          textButtonCancel={s("Отмена", "Cancel")}
+          textButtonCancel={translate(locale, "Cancel")}
           onClickButtonCancel={() => {
             if (!busy) setFiles(null);
           }}
-          textButtonApply={s("Импортировать и включить", "Import and enable")}
+          textButtonApply={translate(locale, "Import and enable")}
           onClickButtonApply={() => void importFiles()}
           propsButtonApply={{ loading: busy, disabled: !files }}
           propsButtonCancel={{ disabled: busy }}
@@ -368,18 +361,18 @@ export function ExtensionImport({
             {scope}
             <Text>
               {mcp?.transport === "stdio"
-                ? s(
-                    "Регистрация не запускает программу. Для вызова нужна рабочая папка на этом устройстве. На сервер передаются имена переменных окружения, их значения остаются на компьютере.",
+                ? translate(
+                    locale,
                     "Registration does not start the program. Calls need a workspace on this device. The server receives environment variable names. Their values stay on this computer.",
                   )
-                : s(
-                    "Сервер Runóza подключается к этому адресу без привязки к устройству. При необходимости добавьте личный ключ или подключите OAuth на вкладке MCP.",
+                : translate(
+                    locale,
                     "The Runóza server connects to this address without a device binding. If needed, add your personal key or connect OAuth on the MCP tab.",
                   )}
             </Text>
             <Text color="secondary">
-              {s(
-                "Повторная регистрация в той же области обновляет настройки. Смена адреса или команды удалит ключи и привязки OAuth всех пользователей подключения.",
+              {translate(
+                locale,
                 "Registering again in the same scope updates the settings. Changing the endpoint or command removes credentials and OAuth links for everyone using the connection.",
               )}
             </Text>
@@ -402,11 +395,11 @@ export function ExtensionImport({
           </Flex>
         </Dialog.Body>
         <Dialog.Footer
-          textButtonCancel={s("Отмена", "Cancel")}
+          textButtonCancel={translate(locale, "Cancel")}
           onClickButtonCancel={() => {
             if (!busy) setMcp(null);
           }}
-          textButtonApply={s("Подключить", "Connect")}
+          textButtonApply={translate(locale, "Connect")}
           onClickButtonApply={() => void importMcp()}
           propsButtonApply={{ loading: busy }}
           propsButtonCancel={{ disabled: busy }}

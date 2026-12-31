@@ -1,3 +1,4 @@
+import { modelFacts as ruFixture } from "./ru-locales.ts";
 import { expect, test } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { ThemeProvider } from "@gravity-ui/uikit";
@@ -25,7 +26,7 @@ for (const theme of ["dark", "light"] as const) {
     expect(screen.getByText(/^Input: \$0(?:\.00)?$/)).toBeTruthy();
     expect(screen.getByText("Cache read: $0.125")).toBeTruthy();
     expect(screen.queryByText(/^Output:/)).toBeNull();
-    expect(screen.getByText("Справочные цены не найдены")).toBeTruthy();
+    expect(screen.getByText(ruFixture.prices)).toBeTruthy();
   });
 }
 test("local model facts label reference limits and prioritize reported limits and description", () => {
@@ -40,9 +41,9 @@ test("local model facts label reference limits and prioritize reported limits an
   };
   const view = render(<ModelFacts locale="ru" reference={reference} />);
   expect(screen.getByText("Qwen4 reference description")).toBeTruthy();
-  expect(screen.getByText(/^Справочный контекст:/)).toBeTruthy();
-  expect(screen.getByText(/^Справочный лимит ответа:/)).toBeTruthy();
-  expect(screen.queryByText(/цены/)).toBeNull();
+  expect(screen.getByText(ruFixture.contextLimit)).toBeTruthy();
+  expect(screen.getByText(ruFixture.outputLimit)).toBeTruthy();
+  expect(screen.queryByText(ruFixture.pricesPattern)).toBeNull();
   view.rerender(
     <ModelFacts
       locale="en"

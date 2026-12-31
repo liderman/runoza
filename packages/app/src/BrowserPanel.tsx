@@ -1,6 +1,7 @@
+import { ruBrowserPanel } from "./locales/ru-labels.ts";
 import type { Language } from "@runoza/ui/language";
 import { translate, localize } from "@runoza/ui/language";
-import { modelHelp } from "./model-help.ts";
+import { modelHelp } from "./model-help-locales.ts";
 import { FieldHelp } from "@runoza/ui";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -27,30 +28,7 @@ import type { DesktopBrowser, DesktopBrowserState } from "@runoza/platform";
 import { useBypassMap } from "./data-client.tsx";
 
 const copy = localize({
-  ru: {
-    title: "Браузер",
-    settingFailed: "Не удалось изменить настройку CAPTCHA для вкладки.",
-    address: "Адрес страницы",
-    back: "Назад",
-    forward: "Вперёд",
-    reload: "Обновить страницу",
-    close: "Закрыть браузер",
-    open: "Открыть",
-    external: "Открыть в системном браузере",
-    externalFailed: "Не удалось открыть ссылку в системном браузере.",
-    denied: "Сайт отказал в доступе (HTTP 403).",
-    limited: "Сайт ограничил частоту запросов (HTTP 429).",
-    httpError: "Ответ сайта",
-    tabs: "Вкладки браузера",
-    newTab: "Новая вкладка",
-    closeTab: "Закрыть активную вкладку",
-    tabLimit: "Открыто максимальное число вкладок.",
-    empty: "Введите адрес страницы.",
-    noTabs: "Откройте новую вкладку.",
-    unavailable: "Не удалось открыть встроенный браузер.",
-    invalid: "Введите адрес HTTP или HTTPS.",
-    failed: "Не удалось загрузить страницу.",
-  },
+  ru: ruBrowserPanel,
   en: {
     title: "Browser",
     settingFailed: "Could not change the CAPTCHA setting for this tab.",
@@ -443,14 +421,10 @@ export function BrowserPanel({
           />
           <FieldHelp
             label={t.address}
-            help={
-              locale === "ru"
-                ? "Введите адрес HTTP или HTTPS без логина и пароля и нажмите Enter. По умолчанию используется HTTPS. Для доступа агента к странице нужен «Код» и новый запрос вне режима плана."
-                : translate(
-                    locale,
-                    "Enter an HTTP or HTTPS address without credentials and press Enter. HTTPS is the default. Agent access requires Code and a new request outside Plan mode.",
-                  )
-            }
+            help={translate(
+              locale,
+              "Enter an HTTP or HTTPS address without credentials and press Enter. HTTPS is the default. Agent access requires Code and a new request outside Plan mode.",
+            )}
           />
           <Button
             type="submit"
@@ -475,25 +449,17 @@ export function BrowserPanel({
               size="s"
               title={
                 !bridge.setCaptcha
-                  ? locale === "ru"
-                    ? "Обновите приложение для настройки вкладки."
-                    : translate(
-                        locale,
-                        "Update the app to change this tab setting.",
-                      )
+                  ? translate(
+                      locale,
+                      "Update the app to change this tab setting.",
+                    )
                   : undefined
               }
             >
-              {locale === "ru"
-                ? "Обход CAPTCHA"
-                : translate(locale, "CAPTCHA bypass")}
+              {translate(locale, "CAPTCHA bypass")}
             </Switch>
             <FieldHelp
-              label={
-                locale === "ru"
-                  ? "Обход CAPTCHA"
-                  : translate(locale, "CAPTCHA bypass")
-              }
+              label={translate(locale, "CAPTCHA bypass")}
               help={modelHelp("captchaTab", locale)}
             />
           </Flex>

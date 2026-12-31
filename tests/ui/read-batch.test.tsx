@@ -1,3 +1,4 @@
+import { russianLabels, readBatch as ruFixture } from "./ru-locales.ts";
 import { test, expect } from "vitest";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { ThemeProvider } from "@gravity-ui/uikit";
@@ -51,7 +52,7 @@ for (const theme of ["light", "dark"] as const)
       expect(items[1]!.textContent).toContain("fast");
       expect(
         within(items[1]!).getByText(
-          locale === "ru" ? "Завершено" : "Completed",
+          locale === "ru" ? russianLabels["Completed"] : "Completed",
         ),
       ).toBeTruthy();
       expect(items[1]!.querySelectorAll("time")[1]!.dateTime).toBe(
@@ -62,23 +63,23 @@ for (const theme of ["light", "dark"] as const)
       expect(
         screen.getAllByText(
           locale === "ru"
-            ? "Прервано — результат не подтверждён"
+            ? russianLabels["Interrupted — result unconfirmed"]
             : "Interrupted — result unconfirmed",
         ),
       ).toHaveLength(2);
       expect(screen.getAllByRole("listitem")[1]).toBe(items[1]);
       expect(
-        screen.queryByRole("button", { name: /Allow|Разрешить/ }),
+        screen.queryByRole("button", { name: ruFixture.allow }),
       ).toBeNull();
       fireEvent.click(
         screen.getByText(
-          locale === "ru" ? "Подробности результата" : "Result details",
+          locale === "ru" ? russianLabels["Result details"] : "Result details",
         ),
       );
       expect(
         screen
           .getByLabelText(
-            locale === "ru" ? "Результат группы чтений" : "Batch result",
+            locale === "ru" ? russianLabels["Batch result"] : "Batch result",
           )
           .closest("[hidden]"),
       ).toBeNull();
@@ -97,7 +98,9 @@ for (const theme of ["light", "dark"] as const)
         }),
       );
       expect(
-        screen.getByText(locale === "ru" ? "Отменено" : "Cancelled"),
+        screen.getByText(
+          locale === "ru" ? russianLabels["Cancelled"] : "Cancelled",
+        ),
       ).toBeTruthy();
     });
 test("missing or malformed saved batch output never claims success", () => {

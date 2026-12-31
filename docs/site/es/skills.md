@@ -50,6 +50,8 @@ Para una habilidad de texto, **Nueva versión** abre el editor de instrucciones 
 
 Puedes pedirle al agente que publique una habilidad de texto o un conjunto. Usa el formulario de publicación para incluir archivos. [Se aplican las reglas de aprobación de acciones](guide:permissions/). El acceso completo permite la publicación sin una solicitud adicional.:
 
+Runóza pide al agente que escriba los nombres, las descripciones y las instrucciones de las nuevas habilidades en inglés. Puedes solicitar la habilidad y recibir los resultados en tu idioma.
+
 ## Importar un paquete:
 
 Crea una carpeta `weekly-review` con un archivo UTF-8 llamado `SKILL.md` en su raíz.:

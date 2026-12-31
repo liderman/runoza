@@ -164,18 +164,14 @@ export function ChatAttachment({
 }
 function errorMessage(locale: Language, e: unknown) {
   if (e instanceof Error && e.message === "FILE_CONFLICT")
-    return locale === "ru"
-      ? "Файл изменился. Текущую версию можно скачать из рабочей папки."
-      : translate(
-          locale,
-          "The file changed. Download the current version from the workspace.",
-        );
-  return locale === "ru"
-    ? "Файл недоступен. Проверьте рабочую папку и подключение устройства."
-    : translate(
-        locale,
-        "File unavailable. Check the workspace and device connection.",
-      );
+    return translate(
+      locale,
+      "The file changed. Download the current version from the workspace.",
+    );
+  return translate(
+    locale,
+    "File unavailable. Check the workspace and device connection.",
+  );
 }
 type View = { location: Location; message: ChatMessage; locale: Language };
 function Preview({
@@ -255,11 +251,7 @@ function Preview({
   return (
     <span ref={ref} className="answer-image">
       {failed ? (
-        locale === "ru" ? (
-          "Предпросмотр недоступен"
-        ) : (
-          translate(locale, "Preview unavailable")
-        )
+        translate(locale, "Preview unavailable")
       ) : image ? (
         inline ? (
           <span onClick={() => setOpen(true)}>{image}</span>
@@ -268,11 +260,7 @@ function Preview({
             className="answer-image-button"
             view="flat"
             onClick={() => setOpen(true)}
-            aria-label={
-              (locale === "ru"
-                ? "Увеличить · "
-                : translate(locale, "Enlarge · ")) + alt
-            }
+            aria-label={translate(locale, "Enlarge · ") + alt}
           >
             {image}
           </Button>
@@ -293,14 +281,8 @@ function Preview({
             {saveError && <Alert theme="warning" message={saveError} />}
           </Dialog.Body>
           <Dialog.Footer
-            textButtonCancel={
-              locale === "ru" ? "Закрыть" : translate(locale, "Close")
-            }
-            textButtonApply={
-              locale === "ru"
-                ? "Сохранить изображение"
-                : translate(locale, "Save image")
-            }
+            textButtonCancel={translate(locale, "Close")}
+            textButtonApply={translate(locale, "Save image")}
             onClickButtonCancel={() => setOpen(false)}
             onClickButtonApply={() => {
               setSaveError("");
@@ -494,12 +476,8 @@ export function AnswerFiles({
         const file = versions[0]!;
         const old = latest.get(path) !== message.id;
         const version = old
-          ? locale === "ru"
-            ? "Предыдущий ответ"
-            : translate(locale, "Earlier response")
-          : locale === "ru"
-            ? "Последняя версия"
-            : translate(locale, "Latest version");
+          ? translate(locale, "Earlier response")
+          : translate(locale, "Latest version");
         return (
           <Flex direction="column" key={path} gap="spacing-1">
             {imageType(path) &&
@@ -523,25 +501,19 @@ export function AnswerFiles({
                 {...fileActions(file)}
               >
                 {isHtml(path)
-                  ? locale === "ru"
-                    ? "Открыть"
-                    : translate(locale, "Open")
-                  : locale === "ru"
-                    ? "Скачать"
-                    : translate(locale, "Download")}{" "}
+                  ? translate(locale, "Open")
+                  : translate(locale, "Download")}{" "}
                 · {path}
               </Button>
               <Text variant="caption-2" color="secondary">
                 {version} · {Math.ceil(file.size / 1024)}{" "}
-                {locale === "ru" ? "КиБ" : translate(locale, "KiB")}
+                {translate(locale, "KiB")}
               </Text>
             </Flex>
             {versions.length > 1 && (
               <Disclosure
                 summary={
-                  (locale === "ru"
-                    ? "Предыдущие версии"
-                    : translate(locale, "Previous versions")) +
+                  translate(locale, "Previous versions") +
                   " · " +
                   (versions.length - 1)
                 }
@@ -554,12 +526,9 @@ export function AnswerFiles({
                       size="s"
                       {...fileActions(v)}
                     >
-                      {(locale === "ru"
-                        ? "Версия "
-                        : translate(locale, "Version ")) +
+                      {translate(locale, "Version ") +
                         (versions.length - i - 1)}{" "}
-                      · {Math.ceil(v.size / 1024)}{" "}
-                      {locale === "ru" ? "КиБ" : translate(locale, "KiB")}
+                      · {Math.ceil(v.size / 1024)} {translate(locale, "KiB")}
                     </Button>
                   ))}
                 </Flex>

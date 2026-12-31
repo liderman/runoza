@@ -1,3 +1,5 @@
+import { messagePair } from "@runoza/ui/language";
+import { ruCopy } from "./locales/ru-labels.ts";
 import type { Language } from "@runoza/ui/language";
 import { translate, localizedPair } from "@runoza/ui/language";
 import type { ChatRun, CodeAction, CodeActivity } from "@runoza/contracts";
@@ -5,12 +7,10 @@ import type { ChatRun, CodeAction, CodeActivity } from "@runoza/contracts";
 import { skippedCheck } from "@runoza/contracts";
 export function actionOutput(action: CodeAction, locale: Language) {
   return skippedCheck(action)
-    ? locale === "ru"
-      ? "Runóza не запускала команду. Фильтр вывода или игнорирование ошибки может скрыть результат проверки. Повторите команду без фильтров и проверьте код выхода."
-      : translate(
-          locale,
-          "Runóza skipped this command. Filtering the output or ignoring failures can hide the check result. Run it directly and check the exit code.",
-        )
+    ? translate(
+        locale,
+        "Runóza skipped this command. Filtering the output or ignoring failures can hide the check result. Run it directly and check the exit code.",
+      )
     : action.output;
 }
 export type RunPresentationState =
@@ -28,21 +28,18 @@ export type RunPresentationState =
   | "unknown";
 
 const labels: Record<RunPresentationState, [string, string]> = {
-  queued: ["В очереди", "Queued"],
-  running: ["Выполняется", "Working"],
-  reviewing: ["Арбитр проверяет действие", "Reviewer checking action"],
-  waiting_approval: ["Ждёт разрешения", "Awaiting approval"],
-  waiting_environment: ["Ждёт окружение", "Waiting for environment"],
-  waiting_device: ["Ждёт устройство", "Waiting for device"],
-  compacting: ["Сжимает контекст", "Compacting context"],
-  compaction_pending: [
-    "Сжатие после текущего шага",
-    "Compaction after current step",
-  ],
-  completed: ["Завершено", "Completed"],
-  failed: ["Прервано", "Interrupted"],
-  cancelled: ["Остановлено", "Stopped"],
-  unknown: ["Результат действия не подтверждён", "Action result unconfirmed"],
+  queued: messagePair("Queued"),
+  running: messagePair("Working"),
+  reviewing: messagePair("Reviewer checking action"),
+  waiting_approval: messagePair("Awaiting approval"),
+  waiting_environment: messagePair("Waiting for environment"),
+  waiting_device: messagePair("Waiting for device"),
+  compacting: messagePair("Compacting context"),
+  compaction_pending: messagePair("Compaction after current step"),
+  completed: [ruCopy["run-presentation"]["Completed"], "Completed"],
+  failed: messagePair("Interrupted"),
+  cancelled: messagePair("Stopped"),
+  unknown: messagePair("Action result unconfirmed"),
 };
 
 /** One projection for the history footer and composer strip. Never infer success from prose. */
@@ -96,8 +93,8 @@ export function runDuration(run: ChatRun, locale: Language, now: number) {
   if (!Number.isFinite(start) || !Number.isFinite(end)) return "";
   const seconds = Math.max(0, Math.floor((end - start) / 1000));
   return seconds < 60
-    ? `${seconds} ${locale === "ru" ? "с" : translate(locale, "s")}`
-    : `${Math.floor(seconds / 60)} ${locale === "ru" ? "мин" : translate(locale, "min")} ${seconds % 60} ${locale === "ru" ? "с" : translate(locale, "s")}`;
+    ? `${seconds} ${translate(locale, "s")}`
+    : `${Math.floor(seconds / 60)} ${translate(locale, "min")} ${seconds % 60} ${translate(locale, "s")}`;
 }
 
 export function actionResource(action: CodeAction): string {

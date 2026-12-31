@@ -1,3 +1,4 @@
+import { answerFiles as ruFixture } from "./ru-locales.ts";
 import { test, expect, vi, afterEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { ThemeProvider } from "@gravity-ui/uikit";
@@ -161,11 +162,9 @@ test("inline previews enlarge without downloading and can be saved and closed", 
   fireEvent.click(image);
   expect(await screen.findByRole("dialog", { name: "Map" })).toBeTruthy();
   expect(click).not.toHaveBeenCalled();
-  fireEvent.click(
-    screen.getByRole("button", { name: "Сохранить изображение" }),
-  );
+  fireEvent.click(screen.getByRole("button", { name: ruFixture.saveImage }));
   expect(click).toHaveBeenCalledOnce();
-  fireEvent.click(screen.getByRole("button", { name: "Закрыть" }));
+  fireEvent.click(screen.getByRole("button", { name: ruFixture.close }));
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 });
 

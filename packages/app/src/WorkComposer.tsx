@@ -1,3 +1,4 @@
+import { ruCopy } from "./locales/ru-labels.ts";
 import type { Language } from "@runoza/ui/language";
 import { translate } from "@runoza/ui/language";
 import { Flex, Stepper, Text, useLayoutContext } from "@gravity-ui/uikit";
@@ -15,7 +16,12 @@ export function WorkComposerSteps({
   const compact = !isMediaActive("m");
   const titles =
     locale === "ru"
-      ? ["Задача", "Место", "Запуск", "Правила"]
+      ? [
+          ruCopy.WorkComposer.task,
+          ruCopy.WorkComposer.place,
+          ruCopy.WorkComposer.timing,
+          ruCopy.WorkComposer.rules,
+        ]
       : ["Task", "Place", "Timing", "Rules"];
   return (
     <Flex
@@ -28,11 +34,7 @@ export function WorkComposerSteps({
         size="s"
         style={{ margin: 0, padding: 0 }}
         value={String(value)}
-        aria-label={
-          locale === "ru"
-            ? "Настройка фоновой работы"
-            : translate(locale, "Background work setup")
-        }
+        aria-label={translate(locale, "Background work setup")}
         onUpdate={(value) => onChange(Number(value ?? 0))}
       >
         {titles.map((title, index) => (

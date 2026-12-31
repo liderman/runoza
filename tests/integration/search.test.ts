@@ -1,3 +1,4 @@
+import { search as ruFixture } from "./ru-locales.ts";
 import { checkToolDescriptions } from "../tool-contract.ts";
 import { decode } from "@toon-format/toon";
 import test from "node:test";
@@ -246,7 +247,7 @@ test("search settings, organization scope, actual agent calls and revocation", a
     const params = {
       timeZone: "Europe/Moscow",
       mode: "code",
-      content: "Найди события в мире за 10 декабря 2026 года",
+      content: ruFixture.events,
       providerId: provider,
       model: "fixture",
     };
@@ -325,7 +326,7 @@ test("search settings, organization scope, actual agent calls and revocation", a
         ...params,
         mode: "chat",
         requestId: randomUUID(),
-        content: "поищи в интернете",
+        content: ruFixture.searchOnline,
       },
       client,
     );

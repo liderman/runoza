@@ -1,3 +1,4 @@
+import { russianLabels } from "./ru-locales.ts";
 import { test, expect, afterEach } from "vitest";
 import {
   act,
@@ -68,8 +69,8 @@ for (const theme of ["light", "dark"] as const)
         </NavigationGuard>,
       );
       const user = userEvent.setup();
-      const back = locale === "ru" ? "Назад" : "Back";
-      const forward = locale === "ru" ? "Вперёд" : "Forward";
+      const back = locale === "ru" ? russianLabels["Back"] : "Back";
+      const forward = locale === "ru" ? russianLabels["Forward"] : "Forward";
       await screen.findByRole("button", { name: "Open catalog" });
       expect(
         (
@@ -105,7 +106,8 @@ for (const theme of ["light", "dark"] as const)
       );
       await user.click(
         await screen.findByRole("button", {
-          name: locale === "ru" ? "Продолжить редактирование" : "Keep editing",
+          name:
+            locale === "ru" ? russianLabels["Keep editing"] : "Keep editing",
         }),
       );
       await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
@@ -119,7 +121,10 @@ for (const theme of ["light", "dark"] as const)
       );
       await user.click(
         await screen.findByRole("button", {
-          name: locale === "ru" ? "Не сохранять" : "Discard changes",
+          name:
+            locale === "ru"
+              ? russianLabels["Discard changes"]
+              : "Discard changes",
         }),
       );
       await waitFor(() =>

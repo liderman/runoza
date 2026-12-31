@@ -1,3 +1,4 @@
+import { skillCommands as ruFixture } from "./ru-locales.ts";
 import { test, expect, vi } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { useState } from "react";
@@ -120,7 +121,7 @@ for (const theme of ["light", "dark"] as const)
       );
       const input = screen.getByLabelText("Prompt");
       await screen.findByRole("option", {
-        name: locale === "ru" ? /Сжать контекст/ : /Compact context/,
+        name: locale === "ru" ? ruFixture.compact : /Compact context/,
       });
       fireEvent.keyDown(input, { key: "Enter" });
       expect((input as HTMLTextAreaElement).value).toBe(

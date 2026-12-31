@@ -11,6 +11,7 @@ func settle(_ seconds: Double = 0.4) {
   RunLoop.main.run(until: Date(timeIntervalSinceNow: seconds))
 }
 func checkLive() throws {
+  guard let bundle = ProcessInfo.processInfo.environment["RUNOZA_TEST_APP_BUNDLE"], !bundle.isEmpty else { throw Failure.unavailable }
   let app = NSApplication.shared
   app.setActivationPolicy(.accessory)
   app.finishLaunching()
@@ -24,11 +25,11 @@ func checkLive() throws {
     while !AXIsProcessTrusted() && Date() < deadline { settle(0.5) }
     guard AXIsProcessTrusted() else { throw Failure.denied }
     let ready = NSAlert()
-    ready.messageText = "Проверка поиска ZCode"
+    ready.messageText = "Verify the search field"
     ready.informativeText =
-      "Нажмите «Начать», когда будете готовы. Тест проверит ввод и очистку в пустой строке поиска."
-    ready.addButton(withTitle: "Начать")
-    ready.addButton(withTitle: "Отмена")
+      "Click Start to test typing and clearing text in an empty search field."
+    ready.addButton(withTitle: "Start")
+    ready.addButton(withTitle: "Cancel")
     app.activate(ignoringOtherApps: true)
     guard ready.runModal() == .alertFirstButtonReturn else { return }
   }
@@ -38,10 +39,10 @@ func checkLive() throws {
     if !CGPreflightScreenCaptureAccess() {
       _ = CGRequestScreenCaptureAccess()
       let wait = NSAlert()
-      wait.messageText = "Проверьте разрешение на запись экрана"
+      wait.messageText = "Check Screen Recording access"
       wait.informativeText =
-        "После выбора разрешений нажмите кнопку, чтобы заново запустить тест вручную."
-      wait.addButton(withTitle: "Завершить")
+        "After choosing permissions, close this dialog and restart the test manually."
+      wait.addButton(withTitle: "Finish")
       _ = wait.runModal()
       throw Failure.screen
     }
@@ -55,12 +56,12 @@ func checkLive() throws {
     else { throw Failure.unavailable }
     return t
   }
-  let zcode = try get("dev.zcode.app")
+  let searchApp = try get(bundle)
   #if FIELDS_ONLY
-    let entries = [Choice(zcode)]
+    let entries = [Choice(searchApp)]
   #else
     let zed = try get("dev.zed.Zed")
-    let entries = [Choice(zed), Choice(zcode)]
+    let entries = [Choice(zed), Choice(searchApp)]
   #endif
   let scope = DesktopSession(entries, true, true)
   func step(_ name: String, _ args: Object = [:]) throws -> Object {
@@ -131,7 +132,7 @@ func checkLive() throws {
   _ = try step("key", ["key": "Escape"])
   settle(1)
   guard searchField(try step("snapshot")) == nil else { throw Failure.unknown }
-  send(["ok": "ZCode search, verification and cleanup"])
+  send(["ok": "App search, verification and cleanup"])
 }
 do { try checkLive() } catch {
   send(["error": (error as? Failure)?.rawValue ?? "failed"])

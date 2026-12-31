@@ -1,3 +1,4 @@
+const { computerPermissions: ruFixture } = require("./ru-locales.cjs");
 // Exercise a real isolated Electron panel without altering macOS privacy grants.
 const assert = require("node:assert/strict");
 const {
@@ -48,7 +49,7 @@ app
       assert.equal(urls.length, 0);
       for (const [kind, locale, name] of [
         ["screen", "en", "Screen Recording"],
-        ["accessibility", "ru", "Универсальный доступ"],
+        ["accessibility", "ru", ruFixture.accessibility],
       ]) {
         await settings.open(kind, locale);
         const panel = current();

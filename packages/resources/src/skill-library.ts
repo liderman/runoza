@@ -199,10 +199,16 @@ export function searchableSkills(
   const sorted = items
     .filter((s) => s.available && s.manifest?.manualOnly !== true)
     .map((s) => {
+      // Legacy device skills have display names and a canonical builtin ID.
+      // Localized terms only affect ranking. Return the original description.
+      const lookup =
+        s.source === "builtin" && s.id.startsWith("builtin:")
+          ? { ...s, name: s.id.slice("builtin:".length) }
+          : s;
       const text = [
         s.name,
         s.description,
-        localizedSkillDescription(s, "ru"),
+        localizedSkillDescription(lookup, "ru"),
         s.category,
         skillCategories[skillCategory(s.category)],
         s.author,

@@ -11,7 +11,6 @@ export function RunExtensions({
   run: ChatRun;
   locale: Language;
 }) {
-  const ru = locale === "ru";
   const skills =
     run.extensions?.skills ??
     run.skill_versions?.map((s) => ({ ...s, preloaded: true })) ??
@@ -28,32 +27,22 @@ export function RunExtensions({
   return (
     <Flex direction="column" gap="spacing-2">
       <Text variant="subheader-1">
-        {ru
-          ? "Расширения на старте запуска"
-          : translate(locale, "Extensions at run start")}
+        {translate(locale, "Extensions at run start")}
       </Text>
       <Text variant="caption-2" color="secondary">
-        {ru
-          ? "Сохранённый набор доступных расширений. Фактические вызовы показаны в действиях; текущие разрешения проверяются при выполнении."
-          : translate(
-              locale,
-              "Saved set of available extensions. Actual calls appear in actions; current permissions are checked at execution.",
-            )}
+        {translate(
+          locale,
+          "Saved set of available extensions. Actual calls appear in actions; current permissions are checked at execution.",
+        )}
       </Text>
       {skills.map((skill) => (
         <Text key={skill.id}>
           {skill.name} · v{skill.version} ·{" "}
           {skill.preloaded
-            ? ru
-              ? "Инструкции загружены заранее"
-              : translate(locale, "Instructions preloaded")
+            ? translate(locale, "Instructions preloaded")
             : "pinned" in skill && skill.pinned
-              ? ru
-                ? "Закреплено описание"
-                : translate(locale, "Description pinned")
-              : ru
-                ? "По запросу"
-                : translate(locale, "On demand")}
+              ? translate(locale, "Description pinned")
+              : translate(locale, "On demand")}
         </Text>
       ))}
       {mcp.map((connection) => (
@@ -61,13 +50,9 @@ export function RunExtensions({
           MCP · {connection.name} ·{" "}
           {run.extensions
             ? connection.preloadedToolCount
-              ? `${ru ? "Схем загружено заранее" : translate(locale, "Preloaded schemas")}: ${connection.preloadedToolCount}`
-              : ru
-                ? "Схемы по запросу"
-                : translate(locale, "Schemas on demand")
-            : ru
-              ? "Старый запуск: сохранён только ID"
-              : translate(locale, "Legacy run: only ID recorded")}
+              ? `${translate(locale, "Preloaded schemas")}: ${connection.preloadedToolCount}`
+              : translate(locale, "Schemas on demand")
+            : translate(locale, "Legacy run: only ID recorded")}
         </Text>
       ))}
     </Flex>

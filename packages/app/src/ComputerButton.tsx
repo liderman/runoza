@@ -1,3 +1,4 @@
+import { ruCopy } from "./locales/ru-labels.ts";
 import type { Language } from "@runoza/ui/language";
 import { translate } from "@runoza/ui/language";
 import { Display, DisplayPulse } from "@gravity-ui/icons";
@@ -70,29 +71,19 @@ export function ComputerButton({
       void start();
     }
   }, [autoStart, id]);
-  const name = ru
-    ? "Управление компьютером"
-    : translate(locale, "Computer use");
+  const name = translate(locale, "Computer use");
   const mode = access?.control
-    ? ru
-      ? "Управление"
-      : translate(locale, "Control")
-    : ru
-      ? "Просмотр"
-      : translate(locale, "View");
-  const stop = ru ? "Отключить доступ" : translate(locale, "Stop sharing");
+    ? translate(locale, "Control")
+    : translate(locale, "View");
+  const stop = translate(locale, "Stop sharing");
   const hint = access
     ? [
         mode,
         access.label,
         access.visual
-          ? ru
-            ? "Визуальный доступ"
-            : translate(locale, "Visual access")
-          : ru
-            ? "Снимки по запросу"
-            : translate(locale, "Screenshots on request"),
-        (ru ? "До " : translate(locale, "Until ")) +
+          ? translate(locale, "Visual access")
+          : translate(locale, "Screenshots on request"),
+        translate(locale, "Until ") +
           new Date(access.expires).toLocaleTimeString(locale, {
             hour: "2-digit",
             minute: "2-digit",
@@ -100,18 +91,14 @@ export function ComputerButton({
         stop + " · ⌘⇧.",
       ].join(" · ")
     : error
-      ? ru
-        ? "Не удалось подключить окно. Проверьте универсальный доступ и сочетание ⌘⇧."
-        : translate(
-            locale,
-            "Cannot share window. Check Accessibility and the ⌘⇧. shortcut.",
-          )
-      : ru
-        ? "Агент запросит доступ при необходимости. Нажмите, чтобы выбрать окна заранее на 15 минут. По умолчанию доступен только просмотр."
-        : translate(
-            locale,
-            "The agent will ask for app access when needed. Click to share windows in advance for 15 minutes. View only by default.",
-          );
+      ? translate(
+          locale,
+          "Cannot share window. Check Accessibility and the ⌘⇧. shortcut.",
+        )
+      : translate(
+          locale,
+          "The agent will ask for app access when needed. Click to share windows in advance for 15 minutes. View only by default.",
+        );
   return (
     <Button
       view={error ? "outlined-danger" : "flat"}
@@ -138,7 +125,9 @@ export function ComputerButton({
       )}
       {error && !access && (
         <Text variant="caption-2">
-          {ru ? "Нет доступа" : translate(locale, "Unavailable")}
+          {ru
+            ? ruCopy.ComputerButton.Unavailable
+            : translate(locale, "Unavailable")}
         </Text>
       )}
     </Button>

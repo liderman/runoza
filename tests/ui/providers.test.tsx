@@ -1,3 +1,4 @@
+import { russianLabels, providers as ruFixture } from "./ru-locales.ts";
 import { AppDataProvider } from "../../packages/app/src/data-client";
 import { test, expect } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
@@ -104,14 +105,12 @@ for (const theme of ["light", "dark"] as const)
       const user = userEvent.setup();
       await user.click(
         await screen.findByRole("button", {
-          name: ru ? "Добавить провайдера" : "Add provider",
+          name: ru ? russianLabels["Add provider"] : "Add provider",
         }),
       );
       const key = () =>
         screen.getByLabelText(
-          ru
-            ? /^(API-ключ|Токен доступа OAuth)/
-            : /^(API key|OAuth access token)/,
+          ru ? ruFixture.credentialLabel : /^(API key|OAuth access token)/,
           {
             selector: "input",
           },
@@ -119,24 +118,26 @@ for (const theme of ["light", "dark"] as const)
       await user.type(key(), "previous-key");
       await user.click(
         await screen.findByLabelText(
-          ru ? "Шаблон провайдера" : "Provider preset",
+          ru ? russianLabels["Provider preset"] : "Provider preset",
         ),
       );
       await user.click(await screen.findByText("Google Vertex AI"));
       expect(key().value).toBe("");
       expect(key().disabled).toBe(true);
       const field = screen.getByRole("textbox", {
-        name: ru ? "ID проекта Google Cloud" : "Google Cloud project ID",
+        name: ru
+          ? russianLabels["Google Cloud project ID"]
+          : "Google Cloud project ID",
       });
       await user.type(field, "my-project-123");
       await user.type(key(), "new-key");
       await user.click(
         screen.getByRole("button", {
-          name: ru ? "Сохранить провайдера" : "Save provider",
+          name: ru ? russianLabels["Save provider"] : "Save provider",
         }),
       );
       const model = await screen.findByRole("textbox", {
-        name: ru ? "ID модели" : "Model ID",
+        name: ru ? russianLabels["Model ID"] : "Model ID",
       });
       expect(writes).toHaveLength(1);
       expect(writes[0]!.body).toMatchObject({
@@ -147,18 +148,16 @@ for (const theme of ["light", "dark"] as const)
       });
       expect(
         screen.queryByRole("button", {
-          name: ru ? "Проверить каталог" : "Test catalog",
+          name: ru ? russianLabels["Test catalog"] : "Test catalog",
         }),
       ).toBeNull();
       await user.type(model, "google/example");
       await user.click(
         screen.getByRole("button", {
-          name: ru ? "Проверить ответ" : "Test reply",
+          name: ru ? russianLabels["Test reply"] : "Test reply",
         }),
       );
-      await screen.findByText(
-        ru ? /Получен текстовый ответ/ : /Text reply received/,
-      );
+      await screen.findByText(ru ? ruFixture.response : /Text reply received/);
       expect(writes[1]).toEqual({
         method: "test-chat",
         body: { model: "google/example" },
@@ -170,25 +169,23 @@ for (const theme of ["light", "dark"] as const)
       const user = userEvent.setup();
       await user.click(
         await screen.findByRole("button", {
-          name: ru ? "Редактировать" : "Edit",
+          name: ru ? russianLabels["Edit"] : "Edit",
         }),
       );
       await user.click(
         screen.getByRole("button", {
-          name: ru ? "Сохранить провайдера" : "Save provider",
+          name: ru ? russianLabels["Save provider"] : "Save provider",
         }),
       );
       await screen.findByText(
-        ru
-          ? /Провайдер сохранён, но каталог/
-          : /Provider saved, but the catalog/,
+        ru ? ruFixture.saved : /Provider saved, but the catalog/,
       );
     });
     test(`${theme}/${locale}: new OpenRouter connection rejects an empty key before sending`, async () => {
       const { writes } = fixture(false);
       const user = userEvent.setup();
       const add = await screen.findByRole("button", {
-        name: locale === "ru" ? "Добавить провайдера" : "Add provider",
+        name: locale === "ru" ? russianLabels["Add provider"] : "Add provider",
       });
       await waitFor(() =>
         expect((add as HTMLButtonElement).disabled).toBe(false),
@@ -196,18 +193,21 @@ for (const theme of ["light", "dark"] as const)
       await user.click(add);
       await user.click(
         screen.getByRole("button", {
-          name: locale === "ru" ? "Сохранить провайдера" : "Save provider",
+          name:
+            locale === "ru" ? russianLabels["Save provider"] : "Save provider",
         }),
       );
       expect(
         await screen.findByText(
-          locale === "ru" ? "Введите API-ключ." : "Enter an API key.",
+          locale === "ru"
+            ? russianLabels["Enter an API key."]
+            : "Enter an API key.",
         ),
       ).toBeTruthy();
       expect(writes).toHaveLength(0);
       await user.click(
         screen.getByRole("button", {
-          name: locale === "ru" ? "Отмена" : "Cancel",
+          name: locale === "ru" ? russianLabels["Cancel"] : "Cancel",
         }),
       );
       await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
@@ -215,22 +215,25 @@ for (const theme of ["light", "dark"] as const)
     test(`${theme}/${locale}: form reset and restored values do not retain a dirty warning`, async () => {
       const { writes } = fixture(true);
       const user = userEvent.setup();
-      const editName = locale === "ru" ? "Редактировать" : "Edit";
+      const editName = locale === "ru" ? russianLabels["Edit"] : "Edit";
       await user.click(await screen.findByRole("button", { name: editName }));
       const fieldName =
-        locale === "ru" ? "Название подключения" : "Connection name";
+        locale === "ru" ? russianLabels["Connection name"] : "Connection name";
       await user.type(
         screen.getByRole("textbox", { name: fieldName }),
         " changed",
       );
       await user.click(
         screen.getByRole("button", {
-          name: locale === "ru" ? "Отмена" : "Cancel",
+          name: locale === "ru" ? russianLabels["Cancel"] : "Cancel",
         }),
       );
       await user.click(
         await screen.findByRole("button", {
-          name: locale === "ru" ? "Не сохранять" : "Discard changes",
+          name:
+            locale === "ru"
+              ? russianLabels["Discard changes"]
+              : "Discard changes",
         }),
       );
       await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
@@ -242,7 +245,7 @@ for (const theme of ["light", "dark"] as const)
       await user.type(field, "Test gateway");
       await user.click(
         screen.getByRole("button", {
-          name: locale === "ru" ? "Отмена" : "Cancel",
+          name: locale === "ru" ? russianLabels["Cancel"] : "Cancel",
         }),
       );
       await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
@@ -253,19 +256,23 @@ for (const theme of ["light", "dark"] as const)
       const user = userEvent.setup();
       await user.click(
         await screen.findByRole("button", {
-          name: locale === "ru" ? "Редактировать" : "Edit",
+          name: locale === "ru" ? russianLabels["Edit"] : "Edit",
         }),
       );
       expect(
         (
-          screen.getByLabelText(locale === "ru" ? "API-ключ" : "API key", {
-            selector: "input",
-          }) as HTMLInputElement
+          screen.getByLabelText(
+            locale === "ru" ? russianLabels["API key"] : "API key",
+            {
+              selector: "input",
+            },
+          ) as HTMLInputElement
         ).value,
       ).toBe("");
       await user.click(
         screen.getByRole("button", {
-          name: locale === "ru" ? "Сохранить провайдера" : "Save provider",
+          name:
+            locale === "ru" ? russianLabels["Save provider"] : "Save provider",
         }),
       );
       await waitFor(() => expect(writes).toHaveLength(1));
@@ -273,7 +280,9 @@ for (const theme of ["light", "dark"] as const)
       expect(writes[0]!.body.apiKey).toBeUndefined();
       expect(
         screen.queryByText(
-          locale === "ru" ? "Введите API-ключ." : "Enter an API key.",
+          locale === "ru"
+            ? russianLabels["Enter an API key."]
+            : "Enter an API key.",
         ),
       ).toBeNull();
     });

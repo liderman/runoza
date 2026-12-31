@@ -25,6 +25,8 @@ Follow the [Gravity UI guide](.agents/skills/gravity-ui/SKILL.md) and [design pl
 
 Keep source code, comments, tests, scripts, development instructions and commit messages in English. Put localized text, language-specific matchers and multilingual test data in locale resources. Translated documentation and website content may use their target languages.
 
+Write all first-party system prompts, agent and subagent instructions, approval policies, tool schemas, model-facing descriptions and bundled skills in English only. Never send translated copies of these instructions alongside the English text. Keep localized input matching and search terms separate from model instructions. Preserve user messages, quoted data, user-provided instructions and imported content in their original language. Localize the interface and respond to users in their language. Test the outgoing system messages and tool definitions.
+
 Keep private notes, evaluations and exploratory reports outside the repository or under ignored `work/`. A request to investigate a topic does not authorize committing the investigation, its sources or its results. Review staged files and public links before each commit. Publish such material only with explicit permission.
 
 ## Documentation

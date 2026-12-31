@@ -1,3 +1,4 @@
+import { russianLabels } from "./ru-locales.ts";
 import { test, expect, afterEach } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { RouteErrorPage } from "../../packages/app/src/RouteErrorPage";
@@ -18,7 +19,7 @@ for (const theme of ["light", "dark"] as const)
       );
       expect(
         screen.getByRole("button", {
-          name: locale === "ru" ? "Перезагрузить" : "Reload",
+          name: locale === "ru" ? russianLabels["Reload"] : "Reload",
         }),
       ).toBeTruthy();
       expect(document.body.textContent).not.toContain(

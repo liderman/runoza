@@ -1,3 +1,4 @@
+import { russianLabels, search as ruFixture } from "./ru-locales.ts";
 import { test, expect, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -47,7 +48,9 @@ for (const locale of ["ru", "en"] as const)
           </ThemeProvider>,
         );
         const button = (name: string) => screen.findByRole("button", { name });
-        const add = await button(ru ? "Добавить провайдера" : "Add provider");
+        const add = await button(
+          ru ? russianLabels["Add provider"] : "Add provider",
+        );
         await user.hover(add);
         await user.click(add);
         const key = screen.getByLabelText(/API/, { selector: "input" });
@@ -55,11 +58,13 @@ for (const locale of ["ru", "en"] as const)
         await user.type(key, "synthetic-key");
         expect(document.activeElement).toBe(key);
         await user.click(
-          await button(ru ? "Проверить подключение" : "Test connection"),
+          await button(
+            ru ? russianLabels["Test connection"] : "Test connection",
+          ),
         );
-        await screen.findByText(/ответил на тестовый|responded to the test/);
-        await user.click(await button(ru ? "Сохранить" : "Save"));
-        const edit = ru ? "Изменить" : "Edit";
+        await screen.findByText(ruFixture.testResponse);
+        await user.click(await button(ru ? russianLabels["Save"] : "Save"));
+        const edit = ru ? ruFixture.edit : "Edit";
         await user.click(await button(edit));
         expect(
           (
@@ -69,17 +74,21 @@ for (const locale of ["ru", "en"] as const)
           ).value,
         ).toBe("");
         await user.click(
-          screen.getByText(ru ? "Доступен агенту" : "Available to agent"),
+          screen.getByText(
+            ru ? russianLabels["Available to agent"] : "Available to agent",
+          ),
         );
-        await user.click(await button(ru ? "Сохранить" : "Save"));
-        await screen.findByText(ru ? "Выключен" : "Disabled");
+        await user.click(await button(ru ? russianLabels["Save"] : "Save"));
+        await screen.findByText(ru ? russianLabels["Disabled"] : "Disabled");
         const put = request.mock.calls.find((c) => c[1] === "PUT")!;
         expect(put[2]).not.toHaveProperty("apiKey");
         expect(put[2]?.enabled).toBe(false);
         await user.click(await button(edit));
         for (let step = 0; step < 2; step++)
-          await user.click(await button(ru ? "Удалить" : "Delete"));
-        await button(ru ? "Добавить провайдера" : "Add provider");
+          await user.click(
+            await button(ru ? russianLabels["Delete"] : "Delete"),
+          );
+        await button(ru ? russianLabels["Add provider"] : "Add provider");
         expect(saved).toBeNull();
       },
       15000,

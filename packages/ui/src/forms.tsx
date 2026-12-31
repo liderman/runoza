@@ -47,10 +47,7 @@ export function Panel({
 }
 export function FieldHelp({ label, help }: { label: string; help: string }) {
   const locale = useContext(FormLocaleContext);
-  const title =
-    locale === "ru"
-      ? `Подсказка для «${label}»`
-      : translate(locale, "Help for {0}", label);
+  const title = translate(locale, "Help for {0}", label);
   return (
     <HelpMark aria-label={title}>
       <Box
@@ -128,21 +125,13 @@ export function Field({
   function validate(input: HTMLInputElement) {
     const v = input.validity;
     return v.valueMissing
-      ? locale === "ru"
-        ? "Заполните это поле."
-        : translate(locale, "Fill in this field.")
+      ? translate(locale, "Fill in this field.")
       : v.typeMismatch
-        ? locale === "ru"
-          ? type === "email"
-            ? "Введите корректный email."
-            : "Введите полный адрес, включая https://."
-          : type === "email"
-            ? translate(locale, "Enter a valid email.")
-            : translate(locale, "Enter a complete URL, including https://.")
+        ? type === "email"
+          ? translate(locale, "Enter a valid email.")
+          : translate(locale, "Enter a complete URL, including https://.")
         : v.tooShort
-          ? locale === "ru"
-            ? `Минимум ${minLength} символов.`
-            : translate(locale, "Use at least {0} characters.", minLength)
+          ? translate(locale, "Use at least {0} characters.", minLength)
           : input.validationMessage;
   }
   return (

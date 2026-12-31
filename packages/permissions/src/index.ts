@@ -1,3 +1,4 @@
+import { languagePatterns } from "./locales/patterns.ts";
 import { evaluateOperation, type ShellScope } from "./operation.ts";
 import { analyzeShell } from "./command-effects.ts";
 export { analyzeShell };
@@ -321,7 +322,7 @@ async function computerEvidence(db: Database, a: Action) {
     )
   ).rows;
   let request = turns[0]?.content ?? "";
-  if (/^(?:продолж|continue|resume)/iu.test(request.trimStart()) && turns[1])
+  if (languagePatterns.resume.test(request.trimStart()) && turns[1])
     request += "\n" + turns[1].content;
   return assessComputer(a.tool, a.input, output, { steps, request });
 }

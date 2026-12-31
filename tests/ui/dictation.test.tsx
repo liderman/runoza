@@ -1,3 +1,4 @@
+import { russianLabels } from "./ru-locales.ts";
 import { afterEach, expect, test, vi } from "vitest";
 import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -84,7 +85,7 @@ for (const [locale, theme] of [
     const recording = setup(locale, theme);
     await user.click(
       screen.getByRole("button", {
-        name: locale === "ru" ? "Диктовать" : "Dictate",
+        name: locale === "ru" ? russianLabels["Dictate"] : "Dictate",
       }),
     );
     expect(screen.getByRole("button").getAttribute("aria-busy")).toBe("true");
@@ -97,7 +98,9 @@ for (const [locale, theme] of [
     );
     expect(document.querySelectorAll(".dictation-level rect").length).toBe(80);
     await user.click(
-      screen.getByRole("button", { name: locale === "ru" ? "Готово" : "Done" }),
+      screen.getByRole("button", {
+        name: locale === "ru" ? russianLabels["Done"] : "Done",
+      }),
     );
     await waitFor(() =>
       expect(recording.onText).toHaveBeenCalledWith("Hello!"),

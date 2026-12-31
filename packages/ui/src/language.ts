@@ -1,18 +1,12 @@
+import ru from "./locales/ru.ts";
+import { languages } from "./locales/names.ts";
+export { languages };
 import es from "./locales/es.ts";
 import pt from "./locales/pt-br.ts";
 import zh from "./locales/zh-cn.ts";
 import ja from "./locales/ja.ts";
 import ar from "./locales/ar.ts";
 
-export const languages = {
-  en: "English",
-  ru: "Русский",
-  es: "Español",
-  "pt-br": "Português (Brasil)",
-  "zh-cn": "简体中文",
-  ja: "日本語",
-  ar: "العربية",
-};
 export type Language = keyof typeof languages;
 export function languageFor(value: string): Language {
   const normalized = value.toLowerCase().replaceAll("_", "-");
@@ -23,10 +17,14 @@ export function languageFor(value: string): Language {
   return Object.hasOwn(languages, base) ? (base as Language) : "en";
 }
 
-const catalogs: Record<
-  Exclude<Language, "en" | "ru">,
-  Record<string, string>
-> = { es, "pt-br": pt, "zh-cn": zh, ja, ar };
+const catalogs: Record<Exclude<Language, "en">, Record<string, string>> = {
+  ru,
+  es,
+  "pt-br": pt,
+  "zh-cn": zh,
+  ja,
+  ar,
+};
 
 // Use English source strings as message IDs. Interpolate only after lookup so
 // file names, user input and provider data never become translation keys.
@@ -35,9 +33,8 @@ export function translate(
   source: string,
   ...values: unknown[]
 ) {
-  const key = source.trim();
-  const table =
-    locale === "en" || locale === "ru" ? undefined : catalogs[locale];
+  const table = locale === "en" ? undefined : catalogs[locale];
+  const key = table && Object.hasOwn(table, source) ? source : source.trim();
   const text =
     table && Object.hasOwn(table, key)
       ? source.replace(key, () => table[key])
@@ -68,6 +65,9 @@ export function localize<T extends Record<string, string>>({
       lang === "ru" ? ru : lang === "en" ? en : translatedLabels(lang, en),
     ]),
   ) as Record<Language, Record<keyof T, string>>;
+}
+export function messagePair(source: keyof typeof ru): [string, string] {
+  return [ru[source], source];
 }
 export function localizedPair(
   locale: Language,

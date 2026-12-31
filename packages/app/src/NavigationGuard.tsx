@@ -92,7 +92,7 @@ export function useDirtyGuard(dirty: boolean, discard: () => void = () => {}) {
 }
 export function UnsavedDialog({ locale }: { locale: Language }) {
   const g = useNavigationGuard();
-  const ru = locale === "ru";
+
   return (
     <Dialog
       open={Boolean(g.pending)}
@@ -101,28 +101,18 @@ export function UnsavedDialog({ locale }: { locale: Language }) {
       }}
       maxWidth="s"
     >
-      <Dialog.Header
-        caption={
-          ru ? "Сохранить изменения?" : translate(locale, "Unsaved changes")
-        }
-      />
+      <Dialog.Header caption={translate(locale, "Unsaved changes")} />
       <Dialog.Body>
         <Text>
-          {ru
-            ? "Есть несохранённые изменения. Вернитесь и сохраните их или продолжите без сохранения."
-            : translate(
-                locale,
-                "You have unsaved changes. Go back to save them, or discard them and continue.",
-              )}
+          {translate(
+            locale,
+            "You have unsaved changes. Go back to save them, or discard them and continue.",
+          )}
         </Text>
       </Dialog.Body>
       <Dialog.Footer
-        textButtonCancel={
-          ru ? "Продолжить редактирование" : translate(locale, "Keep editing")
-        }
-        textButtonApply={
-          ru ? "Не сохранять" : translate(locale, "Discard changes")
-        }
+        textButtonCancel={translate(locale, "Keep editing")}
+        textButtonApply={translate(locale, "Discard changes")}
         propsButtonApply={{ view: "outlined-danger" }}
         onClickButtonCancel={g.cancel}
         onClickButtonApply={g.discard}

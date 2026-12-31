@@ -1,3 +1,4 @@
+import { desktop as ruFixture } from "./ru-locales.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
@@ -158,7 +159,7 @@ test("desktop files: large append, conflict and symlink rejection", async () => 
       "files.write",
       {
         path: "large.txt",
-        content: "б".repeat(25000),
+        content: ruFixture.letter.repeat(25000),
         expectedHash: first.sha256,
         append: true,
       },

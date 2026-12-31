@@ -18,8 +18,6 @@ export function RollbackPreview({
   locale: Language;
   onSelect: (id: string) => void;
 }) {
-  const ru = locale === "ru",
-    s = (r: string, e: string) => (ru ? r : translate(locale, e));
   const [id, setId] = useState<string>(),
     [starting, setStarting] = useState(false),
     [error, setError] = useState<string>();
@@ -59,52 +57,31 @@ export function RollbackPreview({
     [api, endpoint],
   );
   const reason: Record<RollbackReason, string> = {
-    matched: s(
-      "Текущий файл совпадает с последней сохранённой версией.",
-      "Current file matches the last saved revision.",
-    ),
-    changed: s(
-      "После записи содержимое изменилось.",
-      "Contents changed after the recorded write.",
-    ),
-    unconfirmed: s(
-      "Выполнение записи не подтверждено.",
-      "The write was not confirmed.",
-    ),
-    shell: s(
-      "Shell-эффекты не поддерживаются.",
-      "Shell effects are not supported.",
-    ),
-    unsupported_operation: s(
-      "Поддерживается только замена существующего файла.",
+    matched: translate(locale, "Current file matches the last saved revision."),
+    changed: translate(locale, "Contents changed after the recorded write."),
+    unconfirmed: translate(locale, "The write was not confirmed."),
+    shell: translate(locale, "Shell effects are not supported."),
+    unsupported_operation: translate(
+      locale,
       "Only replacement of an existing file is supported.",
     ),
-    invalid_path: s(
-      "Путь не допускает безопасного чтения.",
-      "The path cannot be read safely.",
-    ),
-    target_changed: s(
-      "Запись относится к другой рабочей папке.",
+    invalid_path: translate(locale, "The path cannot be read safely."),
+    target_changed: translate(
+      locale,
       "This change belongs to a different workspace.",
     ),
-    revision_unavailable: s(
-      "Сохранённые версии недоступны.",
-      "Saved revisions are unavailable.",
-    ),
-    revision_invalid: s(
-      "Целостность сохранённых версий не подтверждена.",
+    revision_unavailable: translate(locale, "Saved revisions are unavailable."),
+    revision_invalid: translate(
+      locale,
       "Saved revision integrity could not be verified.",
     ),
-    non_text: s(
-      "Поддерживаются только текстовые файлы UTF-8.",
-      "Only UTF-8 text files are supported.",
-    ),
-    broken_chain: s(
-      "Цепочка изменений неоднозначна или имеет разрыв.",
+    non_text: translate(locale, "Only UTF-8 text files are supported."),
+    broken_chain: translate(
+      locale,
       "The change sequence is ambiguous or incomplete.",
     ),
-    current_unavailable: s(
-      "Не удалось безопасно прочитать текущий файл.",
+    current_unavailable: translate(
+      locale,
       "The current file could not be read safely.",
     ),
   };
@@ -144,15 +121,12 @@ export function RollbackPreview({
           }
         }}
       >
-        {s(
-          "Предпросмотр отката всего запуска",
-          "Preview rollback of entire run",
-        )}
+        {translate(locale, "Preview rollback of entire run")}
       </Button>
       {pending && (
         <Flex direction="column" gap="spacing-2">
           <Text role="status">
-            {s("Проверка текущих файлов…", "Checking current files…")}
+            {translate(locale, "Checking current files…")}
           </Text>
           <Button
             onClick={async () => {
@@ -171,7 +145,7 @@ export function RollbackPreview({
               }
             }}
           >
-            {s("Отменить проверку", "Cancel check")}
+            {translate(locale, "Cancel check")}
           </Button>
         </Flex>
       )}
@@ -189,25 +163,22 @@ export function RollbackPreview({
             />
           )}
           <Text variant="caption-2">
-            {s("Проверено: ", "Checked: ")}
+            {translate(locale, "Checked: ")}
             {new Date(result.checkedAt).toLocaleString(locale)}
           </Text>
           <Text>
-            {s(
-              "Предпросмотр сам по себе не изменяет файлы. Совпадение действительно на момент проверки; применение требует отдельного подтверждения и повторной проверки. Shell-эффекты и история чата не откатываются.",
+            {translate(
+              locale,
               "Previewing does not write files. Matches describe the time of the check; applying requires separate confirmation and a new check. Shell effects and chat history are not rolled back.",
             )}
           </Text>
           <Text color={result.allSafe ? "positive" : "warning"}>
             {!result.entries.length
-              ? s("Сохранённых изменений нет.", "No saved changes.")
+              ? translate(locale, "No saved changes.")
               : result.allSafe
-                ? s(
-                    "Все перечисленные файлы совпали.",
-                    "All listed files matched.",
-                  )
-                : s(
-                    "Есть конфликты или неподдерживаемые записи. Общий откат не готов.",
+                ? translate(locale, "All listed files matched.")
+                : translate(
+                    locale,
                     "Conflicts or unsupported entries remain. The overall rollback is not ready.",
                   )}
           </Text>
@@ -218,28 +189,25 @@ export function RollbackPreview({
               gap="spacing-1"
               minWidth="0"
               role="group"
-              aria-label={entry.path || s("Shell-эффекты", "Shell effects")}
+              aria-label={entry.path || translate(locale, "Shell effects")}
             >
               <Text variant="subheader-1" className="agent-wrap">
-                {entry.path || s("Shell-эффекты", "Shell effects")}
+                {entry.path || translate(locale, "Shell effects")}
               </Text>
               <Text color={entry.status === "safe" ? "positive" : "warning"}>
                 {entry.status === "safe"
-                  ? s(
-                      "Можно вернуть на момент проверки",
-                      "Matched at check time",
-                    )
+                  ? translate(locale, "Matched at check time")
                   : entry.status === "conflicting"
-                    ? s("Конфликт", "Conflict")
-                    : s("Не поддерживается", "Unsupported")}
+                    ? translate(locale, "Conflict")
+                    : translate(locale, "Unsupported")}
               </Text>
               <Text>{reason[entry.reason]}</Text>
               <Text variant="caption-2" className="agent-wrap">
-                {s("До: ", "Before: ")}
+                {translate(locale, "Before: ")}
                 {entry.beforeHash?.slice(0, 12) ?? "—"} ·{" "}
-                {s("После: ", "After: ")}
+                {translate(locale, "After: ")}
                 {entry.afterHash?.slice(0, 12) ?? "—"} ·{" "}
-                {s("Сейчас: ", "Current: ")}
+                {translate(locale, "Current: ")}
                 {entry.currentHash?.slice(0, 12) ?? "—"}
               </Text>
               <Flex gap="spacing-1" wrap="wrap">
@@ -248,7 +216,7 @@ export function RollbackPreview({
                   view="flat"
                   onClick={() => onSelect(entry.changeIds[0]!)}
                 >
-                  {s("Исходная запись", "Original change")}
+                  {translate(locale, "Original change")}
                 </Button>
                 {entry.changeIds.length > 1 && (
                   <Button
@@ -256,7 +224,7 @@ export function RollbackPreview({
                     view="flat"
                     onClick={() => onSelect(entry.changeIds.at(-1)!)}
                   >
-                    {s("Последняя запись", "Last change")}
+                    {translate(locale, "Last change")}
                   </Button>
                 )}
               </Flex>

@@ -1,3 +1,4 @@
+import { russianLabels } from "./ru-locales.ts";
 import { test, expect } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -33,7 +34,7 @@ for (const theme of ["light", "dark"] as const)
       const user = userEvent.setup();
       const field = await screen.findByRole("textbox");
       const save = screen.getByRole("button", {
-        name: locale === "ru" ? "Сохранить" : "Save",
+        name: locale === "ru" ? russianLabels["Save"] : "Save",
       });
       await user.type(field, "http://192.168.1.100:9584");
       await user.click(save);

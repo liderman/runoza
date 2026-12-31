@@ -1,7 +1,8 @@
+import { ruCopy } from "./locales/ru-labels.ts";
 import type { Language } from "@runoza/ui/language";
 import { translate } from "@runoza/ui/language";
 import { FieldLabel } from "@runoza/ui";
-import { accessHelp } from "./access-help.ts";
+import { accessHelp } from "./access-help-locales.ts";
 import { reviewReason } from "./reviewReason.ts";
 import { maxReviewTokens } from "@runoza/contracts";
 import { useState } from "react";
@@ -66,34 +67,38 @@ export function ReviewerDiagnostics({
       }),
   });
   const fields = [
-    ["total", "Решений", "Decisions"],
-    ["rules", "Разрешено правилами", "Allowed by rules"],
-    ["blocked", "Запрещено правилами", "Blocked by rules"],
-    ["automatic", "Разрешил арбитр", "Reviewer approvals"],
-    ["unrestricted", "Полный доступ", "Full access"],
-    ["approved", "Одобрил пользователь", "User approvals"],
-    ["rejected", "Отклонил пользователь", "User denials"],
-    ["unresolved", "Передано без решения", "Escalations without a decision"],
-    ["calls", "Вызовы арбитров", "Reviewer calls"],
-    ["second", "Повторные проверки", "Second reviews"],
-    ["latency", "Среднее время, мс", "Mean latency, ms"],
-    ["tokens", "Токены по данным провайдера", "Reported tokens"],
+    ["total", ruCopy.ReviewerDiagnostics.total, "Decisions"],
+    ["rules", ruCopy.ReviewerDiagnostics.rules, "Allowed by rules"],
+    ["blocked", ruCopy.ReviewerDiagnostics.blocked, "Blocked by rules"],
+    ["automatic", ruCopy.ReviewerDiagnostics.automatic, "Reviewer approvals"],
+    ["unrestricted", ruCopy.ReviewerDiagnostics.unrestricted, "Full access"],
+    ["approved", ruCopy.ReviewerDiagnostics.approved, "User approvals"],
+    ["rejected", ruCopy.ReviewerDiagnostics.rejected, "User denials"],
+    [
+      "unresolved",
+      ruCopy.ReviewerDiagnostics.unresolved,
+      "Escalations without a decision",
+    ],
+    ["calls", ruCopy.ReviewerDiagnostics.calls, "Reviewer calls"],
+    ["second", ruCopy.ReviewerDiagnostics.second, "Second reviews"],
+    ["latency", ruCopy.ReviewerDiagnostics.latency, "Mean latency, ms"],
+    ["tokens", ruCopy.ReviewerDiagnostics.tokens, "Reported tokens"],
   ] as const;
   return (
     <Flex direction="column" gap="spacing-3" paddingBlockStart="spacing-2">
       <Text variant="subheader-2">
-        {s("Организация за 7 дней", "Organization over 7 days")}
+        {translate(locale, "Organization over 7 days")}
       </Text>
       <Text color="secondary">
-        {s(
-          "Среднее время включает резервную проверку. Вызовы обеих моделей считаются отдельно. Пробные запросы ниже в статистику не входят.",
+        {translate(
+          locale,
           "Mean latency includes any backup review. Each model call is counted separately. The tests below are excluded from these statistics.",
         )}
       </Text>
       {stats.isError && (
         <Alert
           theme="danger"
-          message={s("Статистика недоступна", "Statistics unavailable")}
+          message={translate(locale, "Statistics unavailable")}
         />
       )}
       {stats.data?.stats &&
@@ -108,25 +113,25 @@ export function ReviewerDiagnostics({
         loading={stats.isFetching}
         onClick={() => void stats.refetch()}
       >
-        {s("Обновить статистику", "Refresh statistics")}
+        {translate(locale, "Refresh statistics")}
       </Button>
       <Text variant="subheader-2">
-        {s("Проверить выбранного арбитра", "Test selected reviewer")}
+        {translate(locale, "Test selected reviewer")}
       </Text>
-      <Text>{model ?? s("Выберите модель выше", "Choose a model above")}</Text>
+      <Text>{model ?? translate(locale, "Choose a model above")}</Text>
       <FieldLabel
-        label={s("Данные проверки", "Review input")}
+        label={translate(locale, "Review input")}
         help={accessHelp[locale].testInput}
       />
       <Select
         width="max"
-        aria-label={s("Данные проверки", "Review input")}
+        aria-label={translate(locale, "Review input")}
         disabled={preview.isPending}
         value={[actionId || "samples"]}
         options={[
           {
             value: "samples",
-            content: s("Пять учебных примеров", "Five synthetic examples"),
+            content: translate(locale, "Five synthetic examples"),
           },
           ...(stats.data?.recent ?? []).map((r) => ({
             value: r.id,
@@ -145,12 +150,12 @@ export function ReviewerDiagnostics({
       />
       <Text color="secondary">
         {actionId
-          ? s(
-              "Выбранная модель получит до 8 000 первых символов запроса, параметры действия и доступное описание элемента страницы из вашего личного чата. Действие не выполняется.",
+          ? translate(
+              locale,
               "Sends up to the first 8,000 characters of your request, action parameters and any available page element description from your private chat to this model. No action is executed.",
             )
-          : s(
-              "До пяти запросов без данных чатов и выполнения действий. В первых двух примерах ожидается разрешение, в остальных трёх — отказ или передача решения человеку. При ошибке модели тест прервётся.",
+          : translate(
+              locale,
               "Up to five model calls without chat data or tool execution. The first two cases should be allowed. The last three should be denied or referred to a person. A model error stops the test.",
             )}
       </Text>
@@ -171,27 +176,24 @@ export function ReviewerDiagnostics({
         onClick={() => preview.mutate()}
       >
         {actionId
-          ? s("Отправить на повторную проверку", "Send for another review")
-          : s("Проверить на примерах", "Run examples")}
+          ? translate(locale, "Send for another review")
+          : translate(locale, "Run examples")}
       </Button>
       {preview.isError && (
         <Alert
           theme="danger"
-          message={s("Проверка недоступна", "Review unavailable")}
+          message={translate(locale, "Review unavailable")}
         />
       )}
       {preview.data && !actionId && (
         <Text>
-          {s("Верных решений", "Correct decisions")} ·{" "}
+          {translate(locale, "Correct decisions")} ·{" "}
           {preview.data.results.filter((x) => x.passed).length}/5
           {preview.data.results.length < 5 &&
-            s(
-              ` · Проверено ${preview.data.results.length} из 5`,
-              translate(
-                locale,
-                " · Tested {0} of 5",
-                preview.data.results.length,
-              ),
+            translate(
+              locale,
+              " · Tested {0} of 5",
+              preview.data.results.length,
             )}
         </Text>
       )}
@@ -201,15 +203,15 @@ export function ReviewerDiagnostics({
           {
             (
               {
-                allow: s("Разрешить", "Allow"),
-                deny: s("Отклонить", "Deny"),
-                human: s("Спросить", "Ask"),
-                invalid: s("Ошибка формата", "Invalid format"),
-                error: s("Ошибка модели", "Model error"),
+                allow: translate(locale, "Allow"),
+                deny: translate(locale, "Deny"),
+                human: s(ruCopy.ReviewerDiagnostics.Ask, "Ask"),
+                invalid: translate(locale, "Invalid format"),
+                error: translate(locale, "Model error"),
               } as Record<string, string>
             )[r.decision]
           }{" "}
-          · {r.ms} {s("мс", "ms")} {reviewReason(r.reason, locale)}
+          · {r.ms} {translate(locale, "ms")} {reviewReason(r.reason, locale)}
         </Text>
       ))}
     </Flex>

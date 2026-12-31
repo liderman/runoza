@@ -24,6 +24,7 @@ if (process.platform === "darwin") {
     "Observation",
     "FilePanels",
   ].map((name) => "apps/desktop/native/" + name + ".swift");
+  if (test) support.push("tests/native/Locales.swift");
   const dest = test
     ? "work/computer/" +
       (test === "Fixture" ? "fixture" : "check-" + test.toLowerCase())

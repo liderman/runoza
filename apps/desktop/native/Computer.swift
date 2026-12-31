@@ -558,7 +558,7 @@ func send(_ object: Object) {
   guard
     let session = onDemand
       ? DesktopSession([], true, false)
-      : choose(CommandLine.arguments.last == "ru", entries: candidates())
+      : choose(CommandLine.arguments.last ?? "en", entries: candidates())
   else {
     send(["cancelled": true])
     exit(0)

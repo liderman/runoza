@@ -1,3 +1,5 @@
+import { checkSystemMessages } from "../tool-contract.ts";
+import { permissions as ruFixture } from "./ru-locales.ts";
 import { privateArtifacts } from "../../packages/agent/src/artifact-review.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -288,7 +290,12 @@ test("scoped permissions and independent reviewer preserve human control, ACL, b
           window: "Editor",
           snapshot,
           elements: [
-            { ref: 1, role: "AXButton", title: "Настройки", click: true },
+            {
+              ref: 1,
+              role: "AXButton",
+              title: ruFixture.settings,
+              click: true,
+            },
             { ref: 2, role: "AXButton", title: "Delete", click: true },
           ],
         });
@@ -1028,7 +1035,7 @@ test("scoped permissions and independent reviewer preserve human control, ACL, b
       "the reviewer can approve a new dotfile without expanding folder grants",
       async () => {
         verdict = "allow";
-        const r = await makeRun("arbiter", bob, "Create a local test script");
+        const r = await makeRun("arbiter", bob, ruFixture.createScript);
         const baseline = calls;
         for (const path of [".env.local", "app/.test-harness.js"]) {
           const id = await action(
@@ -1048,6 +1055,12 @@ test("scoped permissions and independent reviewer preserve human control, ACL, b
           );
           assert.equal(calls, baseline + (protectedFile ? 0 : 1));
         }
+        checkSystemMessages(requests.at(-1)!);
+        assert.ok(
+          JSON.stringify(requests.at(-1)!.messages).includes(
+            ruFixture.createScript,
+          ),
+        );
       },
     );
     await t.test(
@@ -1646,7 +1659,7 @@ test("scoped permissions and independent reviewer preserve human control, ACL, b
         await call("/admin/permission-settings", "PUT", settings);
         verdict = "allow";
         const device = randomUUID(),
-          text = "Вычисли 123 + 345";
+          text = ruFixture.arithmetic;
         await sql`INSERT INTO desktop_devices(id,owner_id,token_hash,name,last_seen) VALUES (${device},${alice.id},${randomUUID()},'Test Mac',now())`.execute(
           db,
         );
@@ -1654,14 +1667,14 @@ test("scoped permissions and independent reviewer preserve human control, ACL, b
           const run = await makeRun(
             mode,
             alice,
-            "В ZCode отправь один раз «" + text + "»",
+            ruFixture.sendOnce + text + "»",
           );
           await sql`UPDATE chat_runs SET browser_device_id=${device},browser_grant_id=gen_random_uuid(),coding_config=jsonb_build_object('computer',jsonb_build_object('grant',gen_random_uuid(),'control',true)) WHERE id=${run.id}`.execute(
             db,
           );
           const state = {
             windowScope: randomUUID(),
-            window: "ZCode — Chat",
+            window: "Example — Chat",
             frontmost: true,
             focus: { role: "AXTextArea" },
           };

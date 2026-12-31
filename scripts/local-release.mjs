@@ -11,11 +11,7 @@ import { createHash } from "node:crypto";
 import { resolve } from "node:path";
 const out = resolve(process.argv[2] ?? "work/releases/stage9");
 await mkdir(out, { recursive: true });
-const files = execFileSync("git", [
-  "ls-files",
-  "--cached",
-  "-z",
-])
+const files = execFileSync("git", ["ls-files", "--cached", "-z"])
   .toString()
   .split("\0")
   .filter(Boolean)

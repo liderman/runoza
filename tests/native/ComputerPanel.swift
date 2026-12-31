@@ -119,7 +119,7 @@ host.beginSheet(sheet)
 settle()
 let panelRows = try step("snapshot")["elements"] as! [Object]
 let nameRef = panelRows.first { $0["placeholder"] as? String == name.placeholderString }!["ref"]!
-let filled = try step("fill", ["ref": nameRef, "text": "Решётка 01.step"])
+let filled = try step("fill", ["ref": nameRef, "text": RussianFixture.drawing])
 precondition(filled["effect"] as? String == "valueVerified")
 let control = (filled["elements"] as! [Object]).first { $0["title"] as? String == pick.title }!
 let result = try step("click", ["ref": control["ref"]!])

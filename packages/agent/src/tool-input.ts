@@ -1,3 +1,4 @@
+import { languagePatterns } from "./locales/patterns.ts";
 import { setTimeout as delay } from "node:timers/promises";
 import { questionSchema, type ToolInputResponse } from "@runoza/contracts";
 import { sql, type Database } from "@runoza/db";
@@ -17,7 +18,7 @@ export async function waitForToolInput(
   if (
     !schema.success ||
     message.length > 2000 ||
-    /password|api.?key|access token|пароль/i.test(message)
+    languagePatterns.sensitiveInput.test(message)
   )
     return { action: "decline" };
   const configured = Number(process.env.MCP_FORM_TIMEOUT_SECONDS ?? 120);

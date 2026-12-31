@@ -1,3 +1,4 @@
+import { russianLabels } from "./ru-locales.ts";
 import { test, expect, beforeAll, afterAll } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -63,7 +64,7 @@ for (const theme of ["light", "dark"] as const)
       await screen.findByRole("button", { name: "Model 000" });
       const modelButton = screen.getByRole("button", { name: "Model 000" });
       await user.click(modelButton);
-      const groupName = locale === "ru" ? "Группа" : "Group";
+      const groupName = locale === "ru" ? russianLabels["Group"] : "Group";
       expect(
         (screen.getByRole("textbox", { name: groupName }) as HTMLInputElement)
           .value,
@@ -79,7 +80,7 @@ for (const theme of ["light", "dark"] as const)
       );
       await user.click(
         screen.getByRole("button", {
-          name: locale === "ru" ? "Отмена" : "Cancel",
+          name: locale === "ru" ? russianLabels["Cancel"] : "Cancel",
         }),
       );
       await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
@@ -90,7 +91,7 @@ for (const theme of ["light", "dark"] as const)
       ).toBe("Custom group");
       await user.click(
         screen.getByRole("button", {
-          name: locale === "ru" ? "Отмена" : "Cancel",
+          name: locale === "ru" ? russianLabels["Cancel"] : "Cancel",
         }),
       );
       await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
@@ -99,7 +100,8 @@ for (const theme of ["light", "dark"] as const)
         .map((e) => e.getAttribute("aria-label"));
       const toggle = screen.getByRole("switch", {
         name:
-          (locale === "ru" ? "Доступность " : "Availability ") + "Model 001",
+          (locale === "ru" ? russianLabels["Availability "] : "Availability ") +
+          "Model 001",
       });
       await waitFor(() =>
         expect((toggle as HTMLInputElement).disabled).toBe(false),
@@ -111,8 +113,9 @@ for (const theme of ["light", "dark"] as const)
           (
             screen.getByRole("switch", {
               name:
-                (locale === "ru" ? "Доступность " : "Availability ") +
-                "Model 001",
+                (locale === "ru"
+                  ? russianLabels["Availability "]
+                  : "Availability ") + "Model 001",
             }) as HTMLInputElement
           ).checked,
         ).toBe(true),
@@ -121,11 +124,12 @@ for (const theme of ["light", "dark"] as const)
         screen.getAllByRole("switch").map((e) => e.getAttribute("aria-label")),
       ).toEqual(before);
       const search = screen.getByRole("textbox", {
-        name: locale === "ru" ? "Поиск моделей" : "Search models",
+        name:
+          locale === "ru" ? russianLabels["Search models"] : "Search models",
       });
       for (const term of [
         "Model 249",
-        locale === "ru" ? "Рассуждения" : "Reasoning",
+        locale === "ru" ? russianLabels["Reasoning"] : "Reasoning",
       ]) {
         await user.clear(search);
         await user.type(search, term);

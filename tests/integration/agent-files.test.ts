@@ -1,3 +1,5 @@
+import { endMarker } from "../fixtures/locales.ts";
+import { agentFiles as ruFixture } from "./ru-locales.ts";
 import { checkToolDescriptions } from "../tool-contract.ts";
 import { decode } from "@toon-format/toon";
 import test from "node:test";
@@ -453,7 +455,7 @@ test(
       await t.test(
         "journal pagination preserves Unicode code points and escaped text",
         async () => {
-          const original = "😀\u0001".repeat(9000) + "尾";
+          const original = "😀\u0001".repeat(9000) + endMarker;
           const action = (
             await sql<{
               id: string;
@@ -490,7 +492,7 @@ test(
           assert.equal((await recreated.read(savedPath)).sha256, full.sha256);
           const f = await files.write(
             "runoza-files/unicode.txt",
-            "Привет 😀",
+            ruFixture.greeting,
             null,
           );
           await assert.rejects(
@@ -503,7 +505,7 @@ test(
           );
           assert.equal(
             (await files.read(f.path)).content.toString(),
-            "Привет 😀",
+            ruFixture.greeting,
           );
           const read = createFileTools(files).find(
             (t) => t.name === "files_read",
@@ -514,10 +516,15 @@ test(
             new AbortController().signal,
           );
           assert.equal(failed.isError, true);
-          const updated = await files.write(f.path, " хвост", f.sha256, true);
+          const updated = await files.write(
+            f.path,
+            ruFixture.suffix,
+            f.sha256,
+            true,
+          );
           assert.equal(
             (await files.read(f.path)).content.toString(),
-            "Привет 😀 хвост",
+            ruFixture.combined,
           );
           await assert.rejects(files.remove(f.path, f.sha256), /FILE_CONFLICT/);
           await files.remove(f.path, updated.sha256);

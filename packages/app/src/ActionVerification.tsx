@@ -1,3 +1,4 @@
+import { messagePair } from "@runoza/ui/language";
 import type { Language } from "@runoza/ui/language";
 import { translate, localizedPair } from "@runoza/ui/language";
 import { Text } from "@gravity-ui/uikit";
@@ -13,10 +14,10 @@ export function ActionVerification({
   const result = actionVerification(action);
   if (!result) return null;
   const labels = {
-    passed: ["Проверка пройдена", "Check passed"],
-    failed: ["Проверка не пройдена", "Check failed"],
-    not_run: ["Проверка не выполнена", "Check not run"],
-    unknown: ["Результат проверки неизвестен", "Check result unknown"],
+    passed: messagePair("Check passed"),
+    failed: messagePair("Check failed"),
+    not_run: messagePair("Check not run"),
+    unknown: messagePair("Check result unknown"),
   };
   return (
     <Text
@@ -33,7 +34,7 @@ export function ActionVerification({
     >
       {localizedPair(locale, labels[result.outcome])} · {result.label}
       {result.exitCode !== null
-        ? ` · ${locale === "ru" ? "код" : translate(locale, "exit")} ${result.exitCode}`
+        ? ` · ${translate(locale, "exit")} ${result.exitCode}`
         : ""}
     </Text>
   );

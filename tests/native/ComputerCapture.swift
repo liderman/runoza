@@ -9,7 +9,10 @@ guard CGPreflightScreenCaptureAccess() else {
 let visible =
   CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
   as? [Object] ?? []
-for (bundle, expected) in [("dev.zed.Zed", testTitle), ("dev.zcode.app", "ZCode")] {
+guard let testBundle = ProcessInfo.processInfo.environment["RUNOZA_TEST_APP_BUNDLE"], !testBundle.isEmpty,
+  let appTitle = ProcessInfo.processInfo.environment["RUNOZA_TEST_APP_TITLE"], !appTitle.isEmpty
+else { fatalError("Set RUNOZA_TEST_APP_BUNDLE and RUNOZA_TEST_APP_TITLE") }
+for (bundle, expected) in [("dev.zed.Zed", testTitle), (testBundle, appTitle)] {
   guard let process = NSRunningApplication.runningApplications(withBundleIdentifier: bundle).first,
     let entry = visible.first(where: { window in
       window[kCGWindowOwnerPID as String] as? pid_t == process.processIdentifier

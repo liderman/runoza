@@ -1,3 +1,4 @@
+import { escapedToolContent } from "../fixtures/locales.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { decode } from "@toon-format/toon";
@@ -25,7 +26,7 @@ import { pinnedContext } from "../../packages/agent/src/agent-team-store.ts";
 import { parseSkillDocument } from "../../packages/resources/src/skill-packages.ts";
 
 test("the model gets raw source and intact line cursors, and script callers get parseable data", async () => {
-  const content = '{"q":"literal \\n"}\nline two\r\n"東京"';
+  const content = escapedToolContent;
   for (const [name, key] of Object.entries({
     read_file: "content",
     files_read: "content",

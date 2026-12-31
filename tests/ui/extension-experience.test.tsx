@@ -1,3 +1,7 @@
+import {
+  russianLabels,
+  extensionExperience as ruFixture,
+} from "./ru-locales.ts";
 import { test, expect, vi, afterEach } from "vitest";
 import {
   act,
@@ -93,7 +97,7 @@ for (const theme of ["light", "dark"] as const)
           </AppDataProvider>
         </ThemeProvider>,
       );
-      const prefix = locale === "ru" ? "Попробовать " : "Try ";
+      const prefix = locale === "ru" ? russianLabels["Try "] : "Try ";
       const button = await screen.findByRole("button", {
         name: prefix + "Review",
       });
@@ -120,13 +124,13 @@ for (const theme of ["light", "dark"] as const)
       ).toBe(true);
       expect(
         screen.getByText(
-          locale === "ru" ? "Устройство отключено" : "Device offline",
+          locale === "ru" ? russianLabels["Device offline"] : "Device offline",
         ),
       ).toBeTruthy();
       expect(
         screen.getByText(
           locale === "ru"
-            ? /отключён ручной вызов/
+            ? ruFixture.manualDisabled
             : /disables manual invocation/,
         ),
       ).toBeTruthy();
@@ -161,7 +165,7 @@ for (const theme of ["light", "dark"] as const)
       expect(screen.getByText(/Original connection/)).toBeTruthy();
       expect(
         screen.getByText(
-          locale === "ru" ? /Фактические вызовы/ : /Actual calls/,
+          locale === "ru" ? ruFixture.invocationInfo : /Actual calls/,
         ),
       ).toBeTruthy();
     });

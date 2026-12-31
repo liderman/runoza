@@ -1,6 +1,7 @@
+import { messagePair } from "@runoza/ui/language";
 import type { Language } from "@runoza/ui/language";
 import { translate } from "@runoza/ui/language";
-import { modelHelp } from "./model-help.ts";
+import { modelHelp } from "./model-help-locales.ts";
 import { imageFacts } from "./ImageModelSettings.tsx";
 import type { ImageProfile } from "@runoza/contracts";
 import { useEffect, useState } from "react";
@@ -24,35 +25,17 @@ import {
   type AgentLimits,
 } from "@runoza/contracts";
 const labels: Record<keyof AgentLimits, [string, string]> = {
-  subagentSteps: [
-    "Шагов на запуск каждого субагента",
-    "Steps per child launch",
-  ],
-  codeMinutes: [
-    "Активное время в режиме Code, минут",
-    "Active Code time, minutes",
-  ],
-  depth: ["Глубина вложенности субагентов", "Maximum child depth"],
-  children: ["Субагентов на весь запуск", "Children per run"],
-  fileMiB: [
-    "Виртуальные файлы на пользователя, МиБ",
-    "Virtual storage per user, MiB",
-  ],
-  fileCount: ["Виртуальных файлов на пользователя", "Virtual files per user"],
-  webResults: ["Результатов на один поиск", "Results per web search"],
-  webPageChars: ["Символов на одну веб-страницу", "Characters per web page"],
-  webPerMinute: [
-    "Поиск и чтение веб-страниц в минуту на пользователя",
-    "Web searches and reads per minute per user",
-  ],
-  imageAttempts: [
-    "Попыток создания и редактирования изображений за запуск",
-    "Image generation and edit attempts per run",
-  ],
-  visionTokens: [
-    "Выходных токенов на анализ изображения",
-    "Output tokens per image analysis",
-  ],
+  subagentSteps: messagePair("Steps per child launch"),
+  codeMinutes: messagePair("Active Code time, minutes"),
+  depth: messagePair("Maximum child depth"),
+  children: messagePair("Children per run"),
+  fileMiB: messagePair("Virtual storage per user, MiB"),
+  fileCount: messagePair("Virtual files per user"),
+  webResults: messagePair("Results per web search"),
+  webPageChars: messagePair("Characters per web page"),
+  webPerMinute: messagePair("Web searches and reads per minute per user"),
+  imageAttempts: messagePair("Image generation and edit attempts per run"),
+  visionTokens: messagePair("Output tokens per image analysis"),
 };
 const fields = (limits: AgentLimits) =>
   Object.fromEntries(limitKeys.map((key) => [key, String(limits[key])]));
@@ -148,11 +131,7 @@ export function AssistantSettings({
         autoSelected: Model | null;
       }>("/admin/assistant-settings")
       .then(apply)
-      .catch(() =>
-        setError(
-          s("Не удалось загрузить настройки.", "Could not load settings."),
-        ),
-      );
+      .catch(() => setError(translate(locale, "Could not load settings.")));
   }, [reload]);
   useDirtyGuard(
     Boolean(
@@ -186,12 +165,12 @@ export function AssistantSettings({
         message={error}
         actions={
           <Button onClick={() => setReload((v) => v + 1)}>
-            {s("Повторить", "Retry")}
+            {translate(locale, "Retry")}
           </Button>
         }
       />
     ) : (
-      <LoadingPanel label={s("Загрузка настроек", "Loading settings")} />
+      <LoadingPanel label={translate(locale, "Loading settings")} />
     );
   const provider = speech.find((p) => p.id === draft.dictation_provider_id);
   const titleMissing =
@@ -219,8 +198,8 @@ export function AssistantSettings({
     );
     const missing = !!draft[field] && !selected;
     const label = editing
-      ? s("Модель для редактирования изображений", "Image editing model")
-      : s("Модель для создания изображений", "Image generation model");
+      ? translate(locale, "Image editing model")
+      : translate(locale, "Image generation model");
     const value = draft[field]
       ? JSON.stringify([draft[provider], draft[field]])
       : "off";
@@ -239,13 +218,13 @@ export function AssistantSettings({
             disabled={busy}
             value={[value]}
             options={[
-              { value: "off", content: s("Отключено", "Off") },
+              { value: "off", content: translate(locale, "Off") },
               ...(missing
                 ? [
                     {
                       value,
                       content:
-                        s("Недоступна", "Unavailable") + " · " + draft[field],
+                        translate(locale, "Unavailable") + " · " + draft[field],
                       disabled: true,
                     },
                   ]
@@ -274,8 +253,8 @@ export function AssistantSettings({
           {missing && (
             <Alert
               theme="warning"
-              message={s(
-                "Модель недоступна. Выберите другую или отключите инструмент.",
+              message={translate(
+                locale,
                 "Unavailable model. Select another one or turn this tool off.",
               )}
             />
@@ -290,40 +269,35 @@ export function AssistantSettings({
       : draft.title_mode;
   return (
     <Flex direction="column" gap="spacing-5">
-      <Text variant="header-1">
-        {s("Поведение ассистента", "Assistant behavior")}
-      </Text>
+      <Text variant="header-1">{translate(locale, "Assistant behavior")}</Text>
       {error && (
         <Alert theme="danger" message={error} onClose={() => setError("")} />
       )}
       <Flex direction="column" gap="spacing-2">
         <FieldLabel
-          label={s("Названия бесед", "Conversation titles")}
+          label={translate(locale, "Conversation titles")}
           help={modelHelp("title", locale)}
         />
         <Select
-          aria-label={s("Модель для названий", "Title model")}
+          aria-label={translate(locale, "Title model")}
           disabled={busy}
           value={[titleKey]}
           filterable
           options={[
             {
               value: "auto",
-              content: s("Авто · быстрая модель", "Auto · fast model"),
+              content: translate(locale, "Auto · fast model"),
             },
             {
               value: "off",
-              content: s(
-                "Отключено · начало вопроса",
-                "Off · question excerpt",
-              ),
+              content: translate(locale, "Off · question excerpt"),
             },
             ...(titleMissing
               ? [
                   {
                     value: titleKey,
                     content:
-                      s("Недоступна", "Unavailable") +
+                      translate(locale, "Unavailable") +
                       " · " +
                       draft.title_model,
                     disabled: true,
@@ -358,46 +332,40 @@ export function AssistantSettings({
         {titleMissing && (
           <Alert
             theme="warning"
-            message={s(
-              "Модель для названий недоступна. Выберите другую модель, «Авто» или «Отключено».",
+            message={translate(
+              locale,
               "The title model is unavailable. Choose a different model, Auto or Off.",
             )}
           />
         )}
         {draft.title_mode === "auto" && (
           <Text color="secondary">
-            {s("Автоматически выбрана: ", "Automatically selected: ")}
+            {translate(locale, "Automatically selected: ")}
             {auto
               ? auto.name + " · " + auto.providerName
-              : s("нет доступной модели", "no available model")}
+              : translate(locale, "no available model")}
           </Text>
         )}
         <Text color="secondary">
-          {s(
-            "При ошибке генерации в названии остаётся начало вопроса. Ручное переименование сохраняется.",
+          {translate(
+            locale,
             "If generation fails, the title uses the start of the question. Manual names are preserved.",
           )}
         </Text>
       </Flex>
       <Flex direction="column" gap="spacing-2">
-        <Text variant="subheader-2">{s("Диктовка", "Dictation")}</Text>
+        <Text variant="subheader-2">{translate(locale, "Dictation")}</Text>
         <Select
-          aria-label={s(
-            "Провайдер распознавания речи",
-            "Speech recognition provider",
-          )}
+          aria-label={translate(locale, "Speech recognition provider")}
           disabled={busy}
           value={[draft.dictation_provider_id ?? "off"]}
           options={[
-            { value: "off", content: s("Отключено", "Off") },
+            { value: "off", content: translate(locale, "Off") },
             ...(!provider && draft.dictation_provider_id
               ? [
                   {
                     value: draft.dictation_provider_id,
-                    content: s(
-                      "Подключение недоступно",
-                      "Connection unavailable",
-                    ),
+                    content: translate(locale, "Connection unavailable"),
                     disabled: true,
                   },
                 ]
@@ -423,35 +391,29 @@ export function AssistantSettings({
             value={draft.dictation_model ?? ""}
             disabled={busy}
             controlProps={{
-              "aria-label": s(
-                "Модель распознавания речи",
-                "Speech recognition model",
-              ),
+              "aria-label": translate(locale, "Speech recognition model"),
               maxLength: 512,
             }}
-            label={s("ID модели", "Model ID")}
+            label={translate(locale, "Model ID")}
             onUpdate={(dictation_model) =>
               setDraft({ ...draft, dictation_model })
             }
           />
         )}
         <Text color="secondary">
-          {s(
-            "Выберите подключение LiteLLM, OpenRouter или другой совместимый сервер и укажите ID модели для /audio/transcriptions. По кнопке «Готово» запись передаётся этому провайдеру. Текст остаётся в черновике.",
+          {translate(
+            locale,
             "Choose LiteLLM, OpenRouter or another compatible connection and enter a model ID for /audio/transcriptions. Done sends the recording to this provider and inserts the text into your draft.",
           )}
         </Text>
       </Flex>
       <Flex direction="column" gap="spacing-2">
         <FieldLabel
-          label={s("Распознавание изображений", "Image analysis")}
+          label={translate(locale, "Image analysis")}
           help={modelHelp("vision", locale)}
         />
         <Select
-          aria-label={s(
-            "Модель для распознавания изображений",
-            "Image analysis model",
-          )}
+          aria-label={translate(locale, "Image analysis model")}
           filterable
           disabled={busy}
           value={[
@@ -460,7 +422,7 @@ export function AssistantSettings({
               : "off",
           ]}
           options={[
-            { value: "off", content: s("Отключено", "Off") },
+            { value: "off", content: translate(locale, "Off") },
             ...(visionMissing
               ? [
                   {
@@ -469,7 +431,7 @@ export function AssistantSettings({
                       draft.vision_model,
                     ]),
                     content:
-                      s("Недоступна", "Unavailable") +
+                      translate(locale, "Unavailable") +
                       " · " +
                       draft.vision_model,
                     disabled: true,
@@ -493,16 +455,16 @@ export function AssistantSettings({
           }}
         />
         <Text color="secondary">
-          {s(
-            "Модель анализирует вложения, изображения из рабочей папки, MCP и снимки экрана. В чат возвращается текст анализа.",
+          {translate(
+            locale,
             "The model analyzes attachments, workspace files, MCP images and screenshots. The chat receives the analysis as text.",
           )}
         </Text>
         {visionMissing && (
           <Alert
             theme="warning"
-            title={s(
-              "Выберите доступную модель или отключите распознавание.",
+            title={translate(
+              locale,
               "Choose an available model or turn off image analysis.",
             )}
           />
@@ -510,39 +472,33 @@ export function AssistantSettings({
       </Flex>
       <Flex direction="column" gap="spacing-3">
         <Text variant="subheader-2">
-          {s(
-            "Создание и редактирование изображений",
-            "Image generation and editing",
-          )}
+          {translate(locale, "Image generation and editing")}
         </Text>
         <Text color="secondary">
-          {s(
-            "Каждая модель включает свой инструмент. Редактор получает выбранные исходники. Результат сохраняется в чате отдельным файлом.",
+          {translate(
+            locale,
             "Each model enables its own tool. The editor receives the selected inputs. Results are saved as new chat attachments.",
           )}
         </Text>
         {imageFields.map((f) => f.control)}
         <Text color="secondary">
-          {s(
-            "Нет нужной модели? В разделе «Модели» обновите каталог, включите модель и проверьте её настройки в блоке «Изображения».",
+          {translate(
+            locale,
             "Missing a model? Under Models, refresh the catalog, enable the model and check its Images settings.",
           )}
         </Text>
       </Flex>
       <NumericField
-        label={s("Максимум шагов основного агента", "Maximum main agent steps")}
+        label={translate(locale, "Maximum main agent steps")}
         value={steps}
         onChange={setSteps}
         error={
           invalid
-            ? s(
-                "Введите целое число от 0 до 1 000 000.",
-                "Enter a whole number from 0 to 1,000,000.",
-              )
+            ? translate(locale, "Enter a whole number from 0 to 1,000,000.")
             : undefined
         }
-        help={s(
-          "Один шаг — один ход модели, в том числе с вызовами инструментов. Последний шаг отведён для ответа. При 1 агент ответит без инструментов. Ноль снимает лимит шагов. По умолчанию 2000.",
+        help={translate(
+          locale,
           "One step is one model turn, including any tool calls. The last step is reserved for the answer. With 1, the agent answers without tools. Zero removes the step limit. The default is 2,000.",
         )}
       />
@@ -556,51 +512,39 @@ export function AssistantSettings({
             onChange={(value) => setLimits((prev) => ({ ...prev, [k]: value }))}
             error={
               badLimit(k)
-                ? s(
-                    `Введите целое число от ${min} до ${max}.`,
-                    translate(
-                      locale,
-                      "Enter a whole number from {0} to {1}.",
-                      min,
-                      max,
-                    ),
+                ? translate(
+                    locale,
+                    "Enter a whole number from {0} to {1}.",
+                    min,
+                    max,
                   )
                 : undefined
             }
             help={
               modelHelp(k, locale) +
               " " +
-              s(
-                `От ${min} до ${max}. По умолчанию ${baseline}.`,
-                translate(
-                  locale,
-                  "Range {0}–{1}. Default {2}.",
-                  min,
-                  max,
-                  baseline,
-                ),
+              translate(
+                locale,
+                "Range {0}–{1}. Default {2}.",
+                min,
+                max,
+                baseline,
               )
             }
           />
         );
       })}
       <NumericField
-        label={s(
-          "Одновременные запуски на пользователя",
-          "Concurrent responses per user",
-        )}
+        label={translate(locale, "Concurrent responses per user")}
         value={parallel}
         onChange={setParallel}
         error={
           invalidParallel
-            ? s(
-                "Введите целое число от 1 до 100.",
-                "Enter a whole number from 1 to 100.",
-              )
+            ? translate(locale, "Enter a whole number from 1 to 100.")
             : undefined
         }
-        help={s(
-          "По умолчанию 10 во всех диалогах пользователя, включая запуски в очереди и ожидание разрешения. В одном диалоге работает один агент. Текстовое уточнение к текущему заданию поступает ему на следующем шаге.",
+        help={translate(
+          locale,
           "Defaults to 10 across all conversations, including queued runs and pending approvals. One agent runs per conversation and receives text follow-ups on its next step.",
         )}
       />
@@ -640,8 +584,8 @@ export function AssistantSettings({
               .then(apply)
               .catch(() =>
                 setError(
-                  s(
-                    "Не удалось сохранить. Проверьте доступность модели.",
+                  translate(
+                    locale,
                     "Could not save. Check model availability.",
                   ),
                 ),
@@ -649,7 +593,7 @@ export function AssistantSettings({
               .finally(() => setBusy(false));
           }}
         >
-          {s("Сохранить", "Save")}
+          {translate(locale, "Save")}
         </Button>
       </Flex>
     </Flex>

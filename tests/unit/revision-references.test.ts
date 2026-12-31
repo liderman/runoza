@@ -1,13 +1,17 @@
+import { revisionReferences as ruFixture } from "./ru-locales.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { revisionExcerpt } from "../../packages/resources/src/revision-references.ts";
 test("revision excerpts use inclusive source lines and preserve UTF-8, BOM, CRLF and final newline state", () => {
-  const bytes = Buffer.from("\ufeffодин\r\nдва\r\nтри");
+  const bytes = Buffer.from(ruFixture.original);
   assert.equal(
     revisionExcerpt(bytes, { startLine: 1, endLine: 2 }),
-    "\ufeffодин\r\nдва\r\n",
+    ruFixture.modified,
   );
-  assert.equal(revisionExcerpt(bytes, { startLine: 3, endLine: 3 }), "три");
+  assert.equal(
+    revisionExcerpt(bytes, { startLine: 3, endLine: 3 }),
+    ruFixture.third,
+  );
 });
 test("revision excerpts reject absent, reversed, fractional, overlong and binary ranges", () => {
   for (const range of [
@@ -34,7 +38,7 @@ test("revision excerpts reject absent, reversed, fractional, overlong and binary
 test("revision excerpts bound UTF-8 bytes, source size and line count without truncating", () => {
   assert.throws(
     () =>
-      revisionExcerpt(Buffer.from("я".repeat(8193)), {
+      revisionExcerpt(Buffer.from(ruFixture.letter.repeat(8193)), {
         startLine: 1,
         endLine: 1,
       }),
@@ -42,7 +46,7 @@ test("revision excerpts bound UTF-8 bytes, source size and line count without tr
   );
   assert.equal(
     Buffer.byteLength(
-      revisionExcerpt(Buffer.from("я".repeat(8192)), {
+      revisionExcerpt(Buffer.from(ruFixture.letter.repeat(8192)), {
         startLine: 1,
         endLine: 1,
       }),

@@ -1,3 +1,4 @@
+import { webArtifacts as ruFixture } from "./ru-locales.ts";
 import { resolve } from "node:path";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -63,7 +64,7 @@ test("artifact links resolve only on the configured origin and paths stay inside
   const slug = "sky-1234567890abcdefabcd",
     origin = "https://example.test",
     path = "/a/" + slug + "/";
-  const localized = "небо-1234567890abcdefabcd";
+  const localized = ruFixture.slug;
   assert.equal(
     webReference("/a/" + encodeURIComponent(localized) + "/", origin),
     localized,
@@ -90,5 +91,5 @@ test("artifact links resolve only on the configured origin and paths stay inside
     "noext",
   ])
     assert.throws(() => webFileType(file));
-  assert.equal(webFileType("assets/Фото 1.png"), "image/png");
+  assert.equal(webFileType(ruFixture.imagePath), "image/png");
 });

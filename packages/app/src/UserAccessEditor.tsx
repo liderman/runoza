@@ -1,7 +1,7 @@
 import { translate } from "@runoza/ui/language";
 import { useState } from "react";
 import { FieldHelp, FieldLabel } from "@runoza/ui";
-import { accessHelp } from "./access-help.ts";
+import { accessHelp } from "./access-help-locales.ts";
 import {
   Button,
   TextInput,
@@ -44,10 +44,10 @@ export function UserAccessEditor({
   const [action, setAction] = useState<"delete" | "reset" | null>(null);
   const [value, setValue] = useState("");
   const [repeat, setRepeat] = useState("");
-  const ru = locale === "ru";
+
   const h = accessHelp[locale];
-  const reset = ru ? "Сбросить пароль" : translate(locale, "Reset password");
-  const remove = ru ? "Удалить пользователя" : translate(locale, "Delete user");
+  const reset = translate(locale, "Reset password");
+  const remove = translate(locale, "Delete user");
   const guard = useNavigationGuard(),
     t = translator(locale);
   const dirty = JSON.stringify(draft) !== JSON.stringify(user);
@@ -104,18 +104,14 @@ export function UserAccessEditor({
             </Text>
             <Text>
               {deleting
-                ? ru
-                  ? "Runóza навсегда удалит способы входа и членство, отзовёт доступ устройств и отключит расписания. В общих данных и журнале останется обезличенный автор. Для подтверждения введите адрес почты."
-                  : translate(
-                      locale,
-                      "This permanently removes sign-in methods and memberships, revokes devices and disables schedules. Shared data and audit history retain an anonymous author. Enter the email address to confirm.",
-                    )
-                : ru
-                  ? "Все сеансы завершатся. Потребуется заново подключить устройства."
-                  : translate(
-                      locale,
-                      "All sessions will end. Devices will need to be paired again.",
-                    )}
+                ? translate(
+                    locale,
+                    "This permanently removes sign-in methods and memberships, revokes devices and disables schedules. Shared data and audit history retain an anonymous author. Enter the email address to confirm.",
+                  )
+                : translate(
+                    locale,
+                    "All sessions will end. Devices will need to be paired again.",
+                  )}
             </Text>
             <FieldLabel
               htmlFor="account-value"
@@ -123,9 +119,7 @@ export function UserAccessEditor({
               label={
                 deleting
                   ? t("email")
-                  : ru
-                    ? "Новый пароль (12–128 символов)"
-                    : translate(locale, "New password (12–128 characters)")
+                  : translate(locale, "New password (12–128 characters)")
               }
             />
             <TextInput
@@ -141,11 +135,7 @@ export function UserAccessEditor({
                 <FieldLabel
                   htmlFor="account-repeat"
                   help={h.repeatPassword}
-                  label={
-                    ru
-                      ? "Повторите пароль"
-                      : translate(locale, "Confirm password")
-                  }
+                  label={translate(locale, "Confirm password")}
                 />
                 <TextInput
                   type="password"
@@ -156,9 +146,7 @@ export function UserAccessEditor({
                   disabled={busy}
                   errorMessage={
                     repeat && value !== repeat
-                      ? ru
-                        ? "Пароли не совпадают"
-                        : translate(locale, "Passwords do not match")
+                      ? translate(locale, "Passwords do not match")
                       : undefined
                   }
                 />
@@ -168,7 +156,7 @@ export function UserAccessEditor({
           </Flex>
         </Dialog.Body>
         <Dialog.Footer
-          textButtonCancel={ru ? "Отмена" : translate(locale, "Cancel")}
+          textButtonCancel={translate(locale, "Cancel")}
           textButtonApply={title}
           onClickButtonCancel={back}
           onClickButtonApply={() => void submit()}
@@ -255,9 +243,7 @@ export function UserAccessEditor({
         </Flex>
       </Dialog.Body>
       <Dialog.Footer
-        textButtonCancel={
-          locale === "ru" ? "Отмена" : translate(locale, "Cancel")
-        }
+        textButtonCancel={translate(locale, "Cancel")}
         textButtonApply={t("save")}
         propsButtonApply={{ disabled: !dirty }}
         loading={busy}

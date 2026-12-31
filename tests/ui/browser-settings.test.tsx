@@ -1,3 +1,4 @@
+import { russianLabels, browserSettings as ruFixture } from "./ru-locales.ts";
 import { test, expect, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -41,25 +42,27 @@ for (const locale of ["ru", "en"] as const)
         );
         const button = (name: string) => screen.findByRole("button", { name });
 
-        await user.click(await button(ru ? "Повторить" : "Retry"));
+        await user.click(await button(ru ? russianLabels["Retry"] : "Retry"));
         const toggle = await screen.findByRole("checkbox");
-        const save = await button(ru ? "Сохранить" : "Save");
+        const save = await button(ru ? russianLabels["Save"] : "Save");
         expect(save.hasAttribute("disabled")).toBe(true);
-        expect(toggle.textContent).not.toMatch(/макет|preview/i);
+        expect(toggle.textContent).not.toMatch(ruFixture.previewPattern);
         const help = await button(
-          ru ? "Подсказка для «Обход CAPTCHA»" : "Help for CAPTCHA bypass",
+          ru
+            ? russianLabels["Help for CAPTCHA bypass"]
+            : "Help for CAPTCHA bypass",
         );
         await user.hover(help);
         await screen.findByText(
-          ru
-            ? /Пользователь может изменить выбор во вкладке/
-            : /Users can change this per tab/,
+          ru ? ruFixture.accessPattern : /Users can change this per tab/,
         );
         await user.unhover(help);
         expect((toggle as HTMLInputElement).checked).toBe(false);
         expect(save.hasAttribute("disabled")).toBe(true);
         await user.click(
-          screen.getByLabelText(ru ? "Модель для CAPTCHA" : "CAPTCHA model"),
+          screen.getByLabelText(
+            ru ? russianLabels["CAPTCHA model"] : "CAPTCHA model",
+          ),
         );
         await user.click(await screen.findByText("Helper · Local"));
         expect(save.hasAttribute("disabled")).toBe(false);
@@ -67,12 +70,14 @@ for (const locale of ["ru", "en"] as const)
         await user.click(toggle);
         await user.click(save);
         await screen.findByText(
-          ru ? "Не удалось сохранить настройки." : "Could not save settings.",
+          ru
+            ? russianLabels["Could not save settings."]
+            : "Could not save settings.",
         );
         expect((toggle as HTMLInputElement).checked).toBe(true);
         await user.click(save);
         await screen.findByText(
-          ru ? "Настройки сохранены." : "Settings saved.",
+          ru ? russianLabels["Settings saved."] : "Settings saved.",
         );
         expect(request).toHaveBeenLastCalledWith(
           "/admin/browser-settings",

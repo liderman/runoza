@@ -1,5 +1,5 @@
 // Explicit, read-only smoke test of the production navigation path.
-// Run on an idle Mac with ZCode open. Only opens settings, a provider and
+// Run on an idle Mac with the test app open. Only opens settings, a provider and
 // the model popup. Never sends a message or reads a provider credential.
 let ui = NSApplication.shared
 ui.setActivationPolicy(.accessory)
@@ -24,13 +24,15 @@ func navigationCheck() throws {
         })
     })?.processIdentifier : nil
   if CommandLine.arguments.contains("--fixture") && fixture == nil { throw Failure.unavailable }
+  let bundle = ProcessInfo.processInfo.environment["RUNOZA_TEST_APP_BUNDLE"] ?? ""
+  guard fixture != nil || !bundle.isEmpty else { throw Failure.unavailable }
   let app =
     fixture.flatMap { NSRunningApplication(processIdentifier: $0) }
-    ?? NSRunningApplication.runningApplications(withBundleIdentifier: "dev.zcode.app").first
+    ?? NSRunningApplication.runningApplications(withBundleIdentifier: bundle).first
   guard let app,
     let target = availableWindows(app).first(where: {
       fixture == nil
-        ? $0.process.bundleIdentifier == "dev.zcode.app"
+        ? $0.process.bundleIdentifier == bundle
         : $0.process.processIdentifier == fixture
           && string($0.window, "AXTitle") == "Runoza navigation fixture"
     })

@@ -1,3 +1,4 @@
+import { russianLabels } from "./ru-locales.ts";
 import { test, expect } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -51,19 +52,21 @@ for (const theme of ["light", "dark"] as const)
       );
       const context = screen.getByRole("spinbutton", {
         name:
-          locale === "ru" ? "Контекст модели, токенов" : "Model context tokens",
+          locale === "ru"
+            ? russianLabels["Model context tokens"]
+            : "Model context tokens",
       });
       const output = screen.getByRole("spinbutton", {
         name:
           locale === "ru"
-            ? "Максимальный ответ, токенов"
+            ? russianLabels["Maximum output tokens"]
             : "Maximum output tokens",
       });
       await user.type(context, "256000");
       await user.type(output, "8192");
       await user.click(
         screen.getByRole("button", {
-          name: locale === "ru" ? "Сохранить" : "Save",
+          name: locale === "ru" ? russianLabels["Save"] : "Save",
         }),
       );
       await waitFor(() =>

@@ -1,3 +1,7 @@
+import {
+  russianLabels,
+  generationActivity as ruFixture,
+} from "./ru-locales.ts";
 import { test, expect } from "vitest";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -73,7 +77,7 @@ for (const theme of ["light", "dark"] as const)
       const view = render(tree);
       const label =
         locale === "ru"
-          ? "Запросы последнего запуска: 2"
+          ? russianLabels["Last run requests: 2"]
           : "Last run requests: 2";
       const trigger = (
         await screen.findAllByRole("button", { name: label })
@@ -82,7 +86,10 @@ for (const theme of ["light", "dark"] as const)
       await user.keyboard("{Enter}");
       const list = (
         await screen.findAllByRole("list", {
-          name: locale === "ru" ? "История попыток" : "Attempt history",
+          name:
+            locale === "ru"
+              ? russianLabels["Attempt history"]
+              : "Attempt history",
         })
       )[0]!;
       expect(
@@ -93,21 +100,21 @@ for (const theme of ["light", "dark"] as const)
       expect(
         within(list).getByText(
           locale === "ru"
-            ? "Продолжение текста · Завершена"
+            ? russianLabels["Text continuation · Completed"]
             : "Text continuation · Completed",
         ),
       ).toBeTruthy();
       expect(
         within(list).getByText(
           locale === "ru"
-            ? /Расход токенов не сообщён/
+            ? ruFixture.usageUnavailable
             : /Token usage not reported/,
         ),
       ).toBeTruthy();
       expect(requests).toBe(1);
       expect(
         screen.queryByRole("button", {
-          name: locale === "ru" ? "Повторить" : "Retry",
+          name: locale === "ru" ? russianLabels["Retry"] : "Retry",
         }),
       ).toBeNull();
       view.unmount();
@@ -121,7 +128,7 @@ for (const theme of ["light", "dark"] as const)
       await user.click(await screen.findByRole("button", { name: label }));
       await screen.findByText(
         locale === "ru"
-          ? "Продолжение текста · Завершена"
+          ? russianLabels["Text continuation · Completed"]
           : "Text continuation · Completed",
       );
       expect(requests).toBe(2);
@@ -200,16 +207,16 @@ for (const locale of ["ru", "en"] as const)
       await screen.findByRole("button", {
         name:
           locale === "ru"
-            ? "Запросы последнего запуска: 1"
+            ? russianLabels["Last run requests: 1"]
             : "Last run requests: 1",
       }),
     );
     expect(
       await screen.findByText(
-        locale === "ru" ? "Ответ остановлен." : "Response stopped.",
+        locale === "ru"
+          ? russianLabels["Response stopped."]
+          : "Response stopped.",
       ),
     ).toBeTruthy();
-    expect(
-      screen.queryByText(/The request failed|Запрос не выполнен/),
-    ).toBeNull();
+    expect(screen.queryByText(ruFixture.failed)).toBeNull();
   });

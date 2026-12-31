@@ -1,5 +1,31 @@
 // The window picker runs out of process. Only translate application labels.
-private let windowStrings: [String: [String: String]] = ["es": [
+private let windowStrings: [String: [String: String]] = ["ru": [
+    "Launch and control {0}?": "Запустить «{0}» и разрешить управление?",
+    "Allow control of {0}?": "Разрешить управление «{0}»?",
+    "Share Mac apps": "Доступ к приложениям Mac",
+    "View only by default. Enable Control for clicks and typing. Choose windows or allow apps to launch and share their first window. Data goes to the model and chat participants. Sharing lasts 15 minutes. Press ⌘⇧. to stop.": "По умолчанию доступен только просмотр. Для кликов и ввода включите «Управление». Выберите окна или разрешите запуск приложений. Агент получит доступ к первому окну запущенного приложения. Данные будут видны модели и участникам чата. Доступ на 15 минут. Остановить — ⌘⇧.",
+    "Launch · ": "Запустить · ",
+    "Control · typing, clicks and app launches": "Управление · ввод, клики и запуск приложений",
+    "Visual access · send window images to the model": "Визуальный доступ · снимки окон для модели",
+    "Help · ": "Подсказка · ",
+    "Leave off to view open windows only. Turn on to allow clicks, typing and launching selected apps. The chat mode determines which actions require approval.": "Оставьте выключенным для просмотра открытых окон. Включите, чтобы агент мог нажимать кнопки, вводить текст и запускать выбранные приложения. Подтверждения зависят от режима чата.",
+    "Shares window images and recognized text with the model and chat participants. Requires Screen Recording in macOS. Leave off if control descriptions are sufficient.": "Разрешает передавать снимки выбранных окон и распознанный текст модели и участникам чата. Нужна запись экрана в macOS. Оставьте выключенным, если достаточно описаний элементов.",
+    "Full access allows actions without further prompts.": "В режиме «Полный доступ» действия выполняются без запроса.",
+    "Share": "Поделиться",
+    "Cancel": "Отмена",
+    "Select 1–12 windows or apps": "Выберите от 1 до 12 окон или приложений",
+    "Enable control to allow launching": "Для запуска включите управление",
+    "Screen Recording is unavailable": "Нет доступа к записи экрана",
+    "Allow Screen Recording in macOS settings and restart Runóza if required. To continue without images, leave visual access off.": "Разрешите запись экрана в настройках macOS и перезапустите Runóza, если потребуется. Можно продолжить без снимков, оставив визуальный доступ выключенным.",
+    " Window images included.": " Включены снимки окон.",
+    "{0} window(s). Read, click and type in this chat for the remaining session (up to 15 minutes). Data goes to the model and chat participants.{1} Press ⌘⇧. to stop.": "Окон: {0}. Чтение, клики и ввод в этом чате до конца сеанса (до 15 минут). Данные увидят модель и участники чата.{1} Остановить — ⌘⇧.",
+    "Agent request — ": "Цель агента — ",
+    "Allow": "Разрешить",
+    "Decline": "Отказать",
+    "Allow images of shared windows?": "Разрешить снимки подключённых окон?",
+    "For the remainder of this session, Runóza can share window images and recognized text with the model and chat participants. Check for private data first. Press ⌘⇧. to stop.": "До конца сеанса Runóza сможет передавать снимки подключённых окон и распознанный текст модели и участникам чата. Проверьте, нет ли в окнах личных данных. Остановить доступ — ⌘⇧."
+  ],
+"es": [
     "Share Mac apps": "Compartir aplicaciones de Mac",
     "View only by default. Enable Control for clicks and typing. Choose windows or allow apps to launch and share their first window. Data goes to the model and chat participants. Sharing lasts 15 minutes. Press ⌘⇧. to stop.": "Solo visualización por defecto. Habilite Control para clics y escritura. Elija ventanas o permita que las aplicaciones inicien y compartan su primera ventana. Los datos van al modelo y a los participantes del chat. El compartir dura 15 minutos. Presione ⌘⇧. para detener.",
     "Launch · ": "Lanzar · ",
@@ -129,6 +155,8 @@ private let windowStrings: [String: [String: String]] = ["es": [
     "Launch and control {0}?": "إطلاق والتحكم في {0}؟",
     "Allow control of {0}?": "السماح بالتحكم في {0}؟"
   ]]
-func windowText(_ source: String) -> String {
-  windowStrings[CommandLine.arguments.last ?? "en"]?[source] ?? source
+func windowText(_ source: String, _ locale: String = CommandLine.arguments.last ?? "en") -> String {
+  windowStrings[locale]?[source] ?? source
 }
+
+let dragLabels = ["sortable", "draggable", "перетаскиваем", "сортируем"]

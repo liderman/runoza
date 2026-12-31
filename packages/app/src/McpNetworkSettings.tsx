@@ -1,6 +1,6 @@
 import type { Language } from "@runoza/ui/language";
 import { translate } from "@runoza/ui/language";
-import { extensionHelp } from "./extension-help.ts";
+import { extensionHelp } from "./extension-help-locales.ts";
 import { useEffect, useState } from "react";
 import { Alert, Button, Flex, Text, TextArea } from "@gravity-ui/uikit";
 import { LoadingPanel, FieldHelp } from "@runoza/ui";
@@ -15,8 +15,7 @@ export function McpNetworkSettings({
   locale: Language;
 }) {
   const h = extensionHelp(locale);
-  const s = (ru: string, en: string) =>
-    locale === "ru" ? ru : translate(locale, en);
+
   const [saved, setSaved] = useState<Settings | null>(null);
   const [draft, setDraft] = useState("");
   const [error, setError] = useState("");
@@ -36,10 +35,7 @@ export function McpNetworkSettings({
         if (active) apply(value);
       })
       .catch(() => {
-        if (active)
-          setError(
-            s("Не удалось загрузить настройки.", "Could not load settings."),
-          );
+        if (active) setError(translate(locale, "Could not load settings."));
       });
     return () => {
       active = false;
@@ -47,10 +43,7 @@ export function McpNetworkSettings({
   }, [api, reload]);
   const dirty = saved !== null && draft !== saved.allowedOrigins.join("\n");
   useDirtyGuard(dirty, () => setDraft(saved?.allowedOrigins.join("\n") ?? ""));
-  const label = s(
-    "Разрешённые локальные адреса MCP",
-    "Allowed internal MCP origins",
-  );
+  const label = translate(locale, "Allowed internal MCP origins");
   return (
     <Flex direction="column" gap="spacing-4">
       <Flex alignItems="center" gap="spacing-2">
@@ -58,8 +51,8 @@ export function McpNetworkSettings({
         <FieldHelp label={label} help={h("origins")} />
       </Flex>
       <Text color="secondary">
-        {s(
-          "Здесь можно разрешить Runóza подключаться к MCP по HTTP или внутри локальной сети. Введите по одному адресу на строку. Укажите протокол, хост и порт без пути и токенов. Список действует сразу после сохранения.",
+        {translate(
+          locale,
           "Allow HTTP or internal MCP connections. Enter one origin per line with scheme, host and port only. Omit paths and tokens. Changes take effect when saved.",
         )}
       </Text>
@@ -67,10 +60,10 @@ export function McpNetworkSettings({
       {!saved ? (
         error ? (
           <Button onClick={() => setReload((x) => x + 1)}>
-            {s("Повторить", "Retry")}
+            {translate(locale, "Retry")}
           </Button>
         ) : (
-          <LoadingPanel label={s("Загрузка настроек", "Loading settings")} />
+          <LoadingPanel label={translate(locale, "Loading settings")} />
         )
       ) : (
         <>
@@ -88,8 +81,8 @@ export function McpNetworkSettings({
           />
           {saved.environmentOrigins.length > 0 && (
             <Text color="secondary">
-              {s(
-                "Также разрешены настройками сервера (здесь не редактируются): ",
+              {translate(
+                locale,
                 "Also allowed by server configuration (read-only here): ",
               ) + saved.environmentOrigins.join(", ")}
             </Text>
@@ -97,7 +90,7 @@ export function McpNetworkSettings({
           {done && (
             <Alert
               theme="success"
-              message={s("Настройки сохранены.", "Settings saved.")}
+              message={translate(locale, "Settings saved.")}
             />
           )}
           <Flex gap="spacing-2" wrap="wrap">
@@ -126,12 +119,12 @@ export function McpNetworkSettings({
                         typeof e === "object" &&
                         "code" in e &&
                         e.code === "MCP_INVALID_ORIGIN"
-                        ? s(
-                            "Укажите адрес вида http://192.168.1.100:9584 без пути, параметров и токенов. Служебные адреса и маски запрещены.",
+                        ? translate(
+                            locale,
                             "Enter an origin such as http://192.168.1.100:9584 without paths, parameters or tokens. Metadata addresses and wildcards are not allowed.",
                           )
-                        : s(
-                            "Не удалось сохранить настройки. Проверьте права и подключение.",
+                        : translate(
+                            locale,
                             "Could not save settings. Check permissions and connection.",
                           ),
                     );
@@ -139,7 +132,7 @@ export function McpNetworkSettings({
                   .finally(() => setBusy(false));
               }}
             >
-              {s("Сохранить", "Save")}
+              {translate(locale, "Save")}
             </Button>
             <Button
               disabled={!dirty || busy}
@@ -149,7 +142,7 @@ export function McpNetworkSettings({
                 setDone(false);
               }}
             >
-              {s("Отменить изменения", "Reset changes")}
+              {translate(locale, "Reset changes")}
             </Button>
           </Flex>
         </>

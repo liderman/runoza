@@ -18,12 +18,9 @@ export function ComposerAddMenu({
   onSearchProject?: () => void;
   onChoose: (item: ComposerAddition) => void;
 }) {
-  const ru = locale === "ru";
-  const label = ru
-    ? "Добавить к сообщению"
-    : translate(locale, "Add to message");
+  const label = translate(locale, "Add to message");
   const attachments =
-    (ru ? "Вложения" : translate(locale, "Attachments")) +
+    translate(locale, "Attachments") +
     (attachmentCount ? ` (${attachmentCount})` : "");
   return (
     <Menu
@@ -50,22 +47,20 @@ export function ComposerAddMenu({
       </Menu.Item>
       {onSearchProject && (
         <Menu.Item onClick={onSearchProject}>
-          {ru
-            ? "Поиск по файлам проекта"
-            : translate(locale, "Search project files")}
+          {translate(locale, "Search project files")}
         </Menu.Item>
       )}
       <Menu.Item
         icon={<Icon data={Sparkles} />}
         onClick={() => onChoose("skill")}
       >
-        {ru ? "Навыки" : translate(locale, "Skills")}
+        {translate(locale, "Skills")}
       </Menu.Item>
       <Menu.Item
         icon={<Icon data={PlugConnection} />}
         onClick={() => onChoose("mcp")}
       >
-        {ru ? "Подключения MCP" : translate(locale, "MCP connections")}
+        {translate(locale, "MCP connections")}
       </Menu.Item>
     </Menu>
   );

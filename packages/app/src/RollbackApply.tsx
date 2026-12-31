@@ -1,3 +1,4 @@
+import { ruCopy } from "./locales/ru-labels.ts";
 import type { Language } from "@runoza/ui/language";
 import { translate } from "@runoza/ui/language";
 import { useId, useState, useRef } from "react";
@@ -34,9 +35,7 @@ export function RollbackApplyConfirmation({
   preview: RollbackPreview;
   locale: Language;
 }) {
-  const s = (r: string, e: string) =>
-      locale === "ru" ? r : translate(locale, e),
-    titleId = useId(),
+  const titleId = useId(),
     client = useQueryClient();
   const cancelFocus = useRef<HTMLButtonElement>(null);
   const [proposal, setProposal] = useState<{
@@ -63,12 +62,12 @@ export function RollbackApplyConfirmation({
           });
         }}
       >
-        {s("Применить откат…", "Apply rollback…")}
+        {translate(locale, "Apply rollback…")}
       </Button>
       {accepted && (
         <Text role="status">
-          {s(
-            "Откат принят. Результаты появятся в журнале ниже.",
+          {translate(
+            locale,
             "Rollback accepted. Follow the journal below for results.",
           )}
         </Text>
@@ -85,21 +84,21 @@ export function RollbackApplyConfirmation({
       >
         <Dialog.Header
           id={titleId}
-          caption={s("Подтвердить возврат файлов", "Confirm file rollback")}
+          caption={translate(locale, "Confirm file rollback")}
         />
         <Dialog.Body>
           <Flex direction="column" gap="spacing-3" minWidth="0">
             <Text>
-              {s(
-                "Будут возвращены только перечисленные файлы в рабочей папке этого запуска. Перед записью версии проверяются повторно. При сбое часть файлов может быть уже возвращена; журнал покажет точный известный результат.",
+              {translate(
+                locale,
                 "Only the listed files in this run’s workspace will be restored. Versions are checked again before writing. A failure may leave some files restored; the journal records the known outcome.",
               )}
             </Text>
             <Text className="agent-wrap">
               {proposal?.preview.target?.desktopWorkspaceId
-                ? s("Устройство · папка ", "Device · workspace ") +
+                ? translate(locale, "Device · workspace ") +
                   proposal.preview.target.desktopWorkspaceId
-                : s("Рабочая папка на сервере", "Server workspace")}
+                : translate(locale, "Server workspace")}
             </Text>
             {proposal?.preview.entries.map((e) => (
               <Flex
@@ -112,18 +111,18 @@ export function RollbackApplyConfirmation({
                   {e.path}
                 </Text>
                 <Text className="agent-wrap" variant="caption-2">
-                  {s("Текущая версия: ", "Expected current revision: ")}
+                  {translate(locale, "Expected current revision: ")}
                   {e.afterHash}
                 </Text>
                 <Text className="agent-wrap" variant="caption-2">
-                  {s("Вернуть версию: ", "Restore revision: ")}
+                  {translate(locale, "Restore revision: ")}
                   {e.beforeHash}
                 </Text>
               </Flex>
             ))}
             <Text>
-              {s(
-                "История чата и shell-эффекты не возвращаются. Закрытие диалога после подтверждения не останавливает операцию.",
+              {translate(
+                locale,
                 "Chat history and shell effects are unchanged. Closing this dialog after confirmation does not stop the operation.",
               )}
             </Text>
@@ -137,7 +136,7 @@ export function RollbackApplyConfirmation({
               disabled={busy}
               onClick={() => setProposal(undefined)}
             >
-              {s("Отмена", "Cancel")}
+              {translate(locale, "Cancel")}
             </Button>
             <Button
               view="outlined-danger"
@@ -168,10 +167,7 @@ export function RollbackApplyConfirmation({
                 }
               }}
             >
-              {s(
-                "Подтверждаю возврат этих файлов",
-                "Confirm rollback of these files",
-              )}
+              {translate(locale, "Confirm rollback of these files")}
             </Button>
           </Flex>
         </Dialog.Footer>
@@ -207,27 +203,21 @@ export function RollbackHistory({
   const [stopping, setStopping] = useState<string>(),
     [error, setError] = useState<string>();
   const status: Record<RollbackOperation["status"], string> = {
-    queued: s("Ожидает", "Queued"),
-    running: s("Возврат выполняется", "Restoring"),
-    completed: s("Файлы возвращены", "Files restored"),
-    failed: s("Откат не выполнен", "Rollback failed"),
-    partial: s(
-      "Частичный или неизвестный результат",
-      "Partial or unknown outcome",
-    ),
-    cancelled: s("Отменён до записи", "Cancelled before writing"),
-    interrupted: s(
-      "Прерван · требуется проверка",
-      "Interrupted · inspect results",
-    ),
+    queued: s(ruCopy.RollbackApply.Queued, "Queued"),
+    running: translate(locale, "Restoring"),
+    completed: translate(locale, "Files restored"),
+    failed: translate(locale, "Rollback failed"),
+    partial: translate(locale, "Partial or unknown outcome"),
+    cancelled: translate(locale, "Cancelled before writing"),
+    interrupted: translate(locale, "Interrupted · inspect results"),
   };
   const item: Record<RollbackItem["status"], string> = {
-    planned: s("Ожидает", "Pending"),
-    writing: s("Запись отправлена", "Write dispatched"),
-    applied: s("Возврат подтверждён", "Restore acknowledged"),
-    failed: s("Запись отклонена", "Write rejected"),
-    unknown: s("Исход неизвестен", "Outcome unknown"),
-    skipped: s("Не выполнялся", "Not attempted"),
+    planned: translate(locale, "Pending"),
+    writing: translate(locale, "Write dispatched"),
+    applied: translate(locale, "Restore acknowledged"),
+    failed: translate(locale, "Write rejected"),
+    unknown: s(ruCopy.RollbackApply["Outcome unknown"], "Outcome unknown"),
+    skipped: translate(locale, "Not attempted"),
   };
   if (query.isError)
     return (
@@ -236,7 +226,7 @@ export function RollbackHistory({
         title={chatText(locale)(code(query.error))}
         actions={
           <Button onClick={() => void query.refetch()}>
-            {s("Обновить журнал", "Refresh journal")}
+            {translate(locale, "Refresh journal")}
           </Button>
         }
       />
@@ -244,9 +234,7 @@ export function RollbackHistory({
   if (!query.data?.operations?.length) return null;
   return (
     <Flex direction="column" gap="spacing-2" minWidth="0">
-      <Text variant="subheader-1">
-        {s("Журнал откатов", "Rollback journal")}
-      </Text>
+      <Text variant="subheader-1">{translate(locale, "Rollback journal")}</Text>
       {error && <Alert theme="warning" title={chatText(locale)(error)} />}
       {query.data.operations.map((op) => (
         <Disclosure
@@ -282,8 +270,8 @@ export function RollbackHistory({
             ))}
             {["partial", "interrupted"].includes(op.status) && (
               <Text>
-                {s(
-                  "Не повторяйте операцию вслепую. Проверьте файлы с неизвестным исходом; подтверждённые записи уже выполнены.",
+                {translate(
+                  locale,
                   "Do not replay blindly. Inspect files with unknown outcomes; acknowledged writes have already happened.",
                 )}
               </Text>
@@ -310,11 +298,8 @@ export function RollbackHistory({
                   }}
                 >
                   {op.cancel_requested
-                    ? s("Остановка запрошена", "Stop requested")
-                    : s(
-                        "Остановить оставшиеся записи",
-                        "Stop remaining writes",
-                      )}
+                    ? translate(locale, "Stop requested")
+                    : translate(locale, "Stop remaining writes")}
                 </Button>
               )}
           </Flex>

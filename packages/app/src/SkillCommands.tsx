@@ -97,17 +97,11 @@ export function useSkillCommands({
           kind: "skill",
           id: "builtin:compaction",
           commandName: "compaction",
-          name:
-            locale === "ru"
-              ? "Сжать контекст"
-              : translate(locale, "Compact context"),
-          description:
-            locale === "ru"
-              ? "Сохранить сводку и последние шаги; полная история останется"
-              : translate(
-                  locale,
-                  "Keep a checkpoint and recent steps; preserve full history",
-                ),
+          name: translate(locale, "Compact context"),
+          description: translate(
+            locale,
+            "Keep a checkpoint and recent steps; preserve full history",
+          ),
           enabled: true,
           pinned: false,
           available: true,
@@ -186,47 +180,37 @@ export function SkillCommandList({
   locale: Language;
 }) {
   if (!commands.open) return null;
-  const ru = locale === "ru";
+
   return (
     <Card view="outlined">
       <Box padding="spacing-2">
         <Flex direction="column" gap="spacing-2">
           <Text variant="caption-2" color="secondary">
-            {ru
-              ? "Команды · Enter — выбрать, Esc — закрыть"
-              : translate(locale, "Commands · Enter to apply, Esc to dismiss")}
+            {translate(locale, "Commands · Enter to apply, Esc to dismiss")}
           </Text>
           {commands.loading ? (
-            <Text color="secondary">
-              {ru ? "Загрузка…" : translate(locale, "Loading…")}
-            </Text>
+            <Text color="secondary">{translate(locale, "Loading…")}</Text>
           ) : commands.catalogError ? (
             <Alert
               theme="danger"
-              message={
-                ru
-                  ? "Не удалось загрузить скиллы"
-                  : translate(locale, "Could not load skills")
-              }
+              message={translate(locale, "Could not load skills")}
               actions={
                 <Button onClick={() => void commands.catalog.refetch()}>
-                  {ru ? "Повторить" : translate(locale, "Retry")}
+                  {translate(locale, "Retry")}
                 </Button>
               }
             />
           ) : !commands.items.length ? (
             <Text color="secondary">
-              {ru
-                ? "Нет подходящих включённых скиллов. Добавьте их в разделе расширений."
-                : translate(
-                    locale,
-                    "No matching enabled skills. Add them in Extensions.",
-                  )}
+              {translate(
+                locale,
+                "No matching enabled skills. Add them in Extensions.",
+              )}
             </Text>
           ) : (
             <List
               style={{ maxHeight: "min(320px, 40dvh)", overflowY: "auto" }}
-              aria-label={ru ? "Команды" : translate(locale, "Commands")}
+              aria-label={translate(locale, "Commands")}
               items={commands.items}
               focusOwner={commands.focusOwner}
               activeItemId={commands.active}

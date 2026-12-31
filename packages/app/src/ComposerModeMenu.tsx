@@ -40,34 +40,21 @@ export function ComposerModeMenu({
   onApproval: (approval: Approval) => void;
   onPlanToggle?: () => void;
 }) {
-  const ru = locale === "ru";
   const task = context === "task";
   const title = task
-    ? ru
-      ? "Подтверждение действий задания"
-      : translate(locale, "Task action approval")
-    : ru
-      ? "Режим агента"
-      : translate(locale, "Agent mode");
+    ? translate(locale, "Task action approval")
+    : translate(locale, "Agent mode");
   const labels = {
-    plan: ru ? "Режим плана" : translate(locale, "Plan mode"),
-    ask: ru ? "Спрашивать" : translate(locale, "Ask me"),
-    arbiter: ru ? "Подтверждать за меня" : translate(locale, "Approve for me"),
-    full: ru ? "Полный доступ" : translate(locale, "Full access"),
+    plan: translate(locale, "Plan mode"),
+    ask: translate(locale, "Ask me"),
+    arbiter: translate(locale, "Approve for me"),
+    full: translate(locale, "Full access"),
   };
   const descriptions = {
-    plan: ru
-      ? "Составить план перед выполнением."
-      : translate(locale, "Plan before acting."),
-    ask: ru
-      ? "Запрашивать подтверждение действий."
-      : translate(locale, "Ask for approval before actions."),
-    arbiter: ru
-      ? "Доверить проверку действий арбитру."
-      : translate(locale, "Let the arbiter review actions."),
-    full: ru
-      ? "Выполнять доступные действия без запроса."
-      : translate(locale, "Run available actions without asking."),
+    plan: translate(locale, "Plan before acting."),
+    ask: translate(locale, "Ask for approval before actions."),
+    arbiter: translate(locale, "Let the arbiter review actions."),
+    full: translate(locale, "Run available actions without asking."),
   };
   const current = planning ? "plan" : approval;
   const approvals: Approval[] = arbiterEnabled

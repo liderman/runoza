@@ -66,8 +66,6 @@ export function useDictation(
   disabled: boolean,
   onText: (text: string) => void,
 ) {
-  const s = (ru: string, en: string) =>
-    locale === "ru" ? ru : translate(locale, en);
   const [phase, setPhase] = useState<Phase>("idle");
   const [seconds, setSeconds] = useState(0);
   const [error, setError] = useState("");
@@ -95,8 +93,8 @@ export function useDictation(
       formats.find((f) => MediaRecorder.isTypeSupported(f));
     if (!mime || !navigator.mediaDevices?.getUserMedia) {
       setError(
-        s(
-          "Микрофон недоступен. Откройте чат по HTTPS или в приложении с поддержкой записи.",
+        translate(
+          locale,
           "Microphone unavailable. Open the chat over HTTPS or in an app with recording support.",
         ),
       );
@@ -135,8 +133,8 @@ export function useDictation(
       const code = e instanceof Error ? e.message : "";
       if (code === "DICTATION_DISABLED")
         close(
-          s(
-            "Диктовка отключена. Выберите провайдера в настройках ассистента.",
+          translate(
+            locale,
             "Dictation is off. Choose a provider in assistant settings.",
           ),
         );
@@ -145,8 +143,8 @@ export function useDictation(
         ["NotAllowedError", "SecurityError"].includes(e.name)
       )
         close(
-          s(
-            "Разрешите доступ к микрофону в настройках браузера или системы.",
+          translate(
+            locale,
             "Allow microphone access in browser or system settings.",
           ),
         );
@@ -155,36 +153,26 @@ export function useDictation(
         ["NotFoundError", "NotReadableError"].includes(e.name)
       )
         close(
-          s(
-            "Не удалось включить микрофон. Проверьте подключение устройства.",
+          translate(
+            locale,
             "Could not start the microphone. Check your audio device.",
           ),
         );
       else if (code === "RECORDING_EXPIRED")
-        close(
-          s(
-            "Срок хранения записи истёк. Продиктуйте сообщение ещё раз.",
-            "Recording expired. Please dictate again.",
-          ),
-        );
+        close(translate(locale, "Recording expired. Please dictate again."));
       else if (code === "DICTATION_CHANGED")
         close(
-          s(
-            "Настройки диктовки изменились. Запись не отправлена провайдеру.",
+          translate(
+            locale,
             "Dictation settings changed. No audio was sent to the provider.",
           ),
         );
       else if (code === "AUDIO_LIMIT")
-        close(
-          s(
-            "Запись слишком большая. Попробуйте более короткую фразу.",
-            "Recording too large. Try a shorter message.",
-          ),
-        );
+        close(translate(locale, "Recording too large. Try a shorter message."));
       else
         close(
-          s(
-            "Не удалось распознать речь. Проверьте подключение и модель диктовки.",
+          translate(
+            locale,
             "Could not transcribe speech. Check your connection and dictation model.",
           ),
         );
@@ -203,10 +191,7 @@ export function useDictation(
           close(
             text
               ? ""
-              : s(
-                  "Речь не обнаружена. Попробуйте ещё раз.",
-                  "No speech detected. Please try again.",
-                ),
+              : translate(locale, "No speech detected. Please try again."),
             true,
           );
           if (text) onResult.current(text);
@@ -314,8 +299,8 @@ export function useDictation(
       failed(e);
     }
   };
-  const cancel = s("Отменить диктовку", "Cancel dictation");
-  const label = s("Диктовать", "Dictate");
+  const cancel = translate(locale, "Cancel dictation");
+  const label = translate(locale, "Dictate");
   const starting = phase === "starting";
   const active = phase !== "idle";
   return {
@@ -358,18 +343,18 @@ export function useDictation(
                 {String(seconds % 60).padStart(2, "0")}
               </Text>
               {phase === "ready" ? (
-                <Text>{s("Лимит 10 мин", "10 min limit")}</Text>
+                <Text>{translate(locale, "10 min limit")}</Text>
               ) : (
                 <Level capture={ref.current} />
               )}
               <Button view="action" onClick={() => ref.current?.finish()}>
-                {s("Готово", "Done")}
+                {translate(locale, "Done")}
               </Button>
             </>
           ) : (
             <>
               <Spin size="s" />
-              <span role="status">{s("Распознаю речь…", "Transcribing…")}</span>
+              <span role="status">{translate(locale, "Transcribing…")}</span>
             </>
           )}
         </div>

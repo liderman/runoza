@@ -1,3 +1,4 @@
+import { russianLabels } from "./ru-locales.ts";
 import { expect, test } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { ThemeProvider } from "@gravity-ui/uikit";
@@ -38,7 +39,7 @@ for (const locale of ["en", "ru"] as const)
       );
       expect(screen.getByText("Three callers")).toBeTruthy();
       const toggle = screen.getByRole("button", {
-        name: locale === "ru" ? "Рассуждения" : "Reasoning",
+        name: locale === "ru" ? russianLabels["Reasoning"] : "Reasoning",
       });
       fireEvent.click(toggle);
       expect(screen.getByText("Examining usages")).toBeTruthy();

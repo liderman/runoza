@@ -1,3 +1,4 @@
+import { russianLabels, skillLibrary as ruFixture } from "./ru-locales.ts";
 import { zipSync, strToU8 } from "fflate";
 import { ExtensionsHub } from "../../packages/app/src/ExtensionsHub";
 import { test, expect, vi } from "vitest";
@@ -124,7 +125,7 @@ for (const theme of ["light", "dark"] as const)
       expect(cards[0]?.textContent).toContain("Reports");
       await user.click(
         screen.getByRole("button", {
-          name: ru ? "Нравится Reports" : "Like Reports",
+          name: ru ? russianLabels["Like Reports"] : "Like Reports",
           pressed: false,
         }),
       );
@@ -132,12 +133,14 @@ for (const theme of ["light", "dark"] as const)
         expect(posts()[0]).toMatchObject({ action: "like", enabled: true }),
       );
       const input = screen.getByRole("textbox", {
-        name: ru ? "Поиск по каталогу" : "Search catalog",
+        name: ru ? russianLabels["Search catalog"] : "Search catalog",
       });
       fireEvent.change(input, { target: { value: "alice" } });
       expect(screen.queryByText("xlsx")).toBeNull();
       await user.click(
-        screen.getByRole("button", { name: ru ? "Установить" : "Install" }),
+        screen.getByRole("button", {
+          name: ru ? russianLabels["Install"] : "Install",
+        }),
       );
       await waitFor(() =>
         expect(posts()[1]).toMatchObject({ action: "install", enabled: true }),
@@ -171,7 +174,7 @@ for (const theme of ["light", "dark"] as const)
       await user.click(details.getByRole("button", { name: "Reports" }));
       expect(
         within(screen.getByRole("dialog")).getByRole("button", {
-          name: ru ? "Нравится Reports" : "Like Reports",
+          name: ru ? russianLabels["Like Reports"] : "Like Reports",
         }),
       ).toBeTruthy();
     });
@@ -195,9 +198,9 @@ test("Extensions separates skill cards from sets and keeps version history", asy
   const { user } = setup("ru", false, "light", false, true);
   expect(await screen.findByText("xlsx")).toBeTruthy();
   expect(screen.queryByText("Reports")).toBeNull();
-  expect(screen.getByRole("tab", { name: "Навыки" })).toBeTruthy();
-  expect(screen.getByRole("tab", { name: "Версии" })).toBeTruthy();
-  await user.click(screen.getByRole("tab", { name: "Наборы навыков" }));
+  expect(screen.getByRole("tab", { name: ruFixture.skills })).toBeTruthy();
+  expect(screen.getByRole("tab", { name: ruFixture.versions })).toBeTruthy();
+  await user.click(screen.getByRole("tab", { name: ruFixture.sets }));
   expect(await screen.findByText("Reports")).toBeTruthy();
   expect(screen.queryByText("xlsx")).toBeNull();
 });

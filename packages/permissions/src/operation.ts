@@ -1,3 +1,4 @@
+import { languagePatterns } from "./locales/patterns.ts";
 import type { TrustCapability } from "@runoza/contracts";
 import { analyzeShell, reviewEffects } from "./command-effects.ts";
 import {
@@ -98,12 +99,8 @@ export async function evaluateOperation(op: Operation) {
     ["read_file", "workspace_list", "workspace_search"].includes(tool) &&
     operations?.length === 1 &&
     operations[0] === "read" &&
-    /(?:\b(?:project|repository|repo|codebase|workspace)\b|проект|репозитор|рабоч(?:ей|ую) папк)/iu.test(
-      task,
-    ) &&
-    !/(?:\b(?:except|exclude|forbidden|(?:do not|don.t|never|avoid|without) (?:open|read|view|inspect|touch|search|list|explore|use|look)\w*|only (?:read|inspect|search|open|list|these|this|files?|folders?)|limited to|restricted to)\b|кроме|исключи|не (?:читай|смотри|открывай|используй|трогай|проверяй)|только|огранич|запрещ)/iu.test(
-      task,
-    );
+    languagePatterns.projectInspection.test(task) &&
+    !languagePatterns.inspectionException.test(task);
 
   const shell = effects && {
     ...reviewEffects(effects),

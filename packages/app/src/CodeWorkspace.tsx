@@ -1,3 +1,4 @@
+import { ruCopy } from "./locales/ru-labels.ts";
 import type { Language } from "@runoza/ui/language";
 import { translate } from "@runoza/ui/language";
 import { isHtml, useHtmlPreview } from "./HtmlPreview.tsx";
@@ -255,12 +256,12 @@ export function CodeWorkspace({
   const showError = (e: unknown) =>
     setError(
       e instanceof Error && e.message === "FILE_CONFLICT"
-        ? s(
-            "Файл изменился в окружении. Откройте его заново перед сохранением.",
+        ? translate(
+            locale,
             "The file changed in the environment. Reopen it before saving.",
           )
-        : s(
-            "Действие не подтверждено. Обновите данные перед повторной попыткой; команды автоматически не повторяются.",
+        : translate(
+            locale,
             "The action could not be confirmed. Refresh before trying again; commands are never retried automatically.",
           ),
     );
@@ -274,8 +275,8 @@ export function CodeWorkspace({
       );
     } catch {
       setError(
-        s(
-          "Не удалось скачать файл. Проверьте подключение и обновите список файлов.",
+        translate(
+          locale,
           "Download failed. Check your connection and refresh the file list.",
         ),
       );
@@ -331,10 +332,7 @@ export function CodeWorkspace({
         errors.push(
           file.name +
             " — " +
-            s(
-              "проверьте имя и размер (до 10 МиБ)",
-              "check name and size (up to 10 MiB)",
-            ),
+            translate(locale, "check name and size (up to 10 MiB)"),
         );
         continue;
       }
@@ -348,8 +346,8 @@ export function CodeWorkspace({
           file.name +
             " — " +
             (e instanceof Error && e.message === "FILE_CONFLICT"
-              ? s("файл уже существует", "file already exists")
-              : s("загрузка не подтверждена", "upload unconfirmed")),
+              ? translate(locale, "file already exists")
+              : translate(locale, "upload unconfirmed")),
         );
       }
     }
@@ -373,7 +371,7 @@ export function CodeWorkspace({
     <>
       <section
         className="workspace-panel"
-        aria-label={s("Рабочая область беседы", "Conversation workspace")}
+        aria-label={translate(locale, "Conversation workspace")}
         onKeyDown={(e) => {
           if (
             e.key === "Escape" &&
@@ -391,14 +389,12 @@ export function CodeWorkspace({
           padding="spacing-4"
         >
           <Flex direction="column" gap="spacing-1">
-            <Text variant="subheader-2">
-              {s("Рабочая область", "Workspace")}
-            </Text>
+            <Text variant="subheader-2">{translate(locale, "Workspace")}</Text>
             <Text variant="caption-2" color="secondary">
               {snapshot?.target === "desktop"
-                ? s("Локально · ", "Local · ") + snapshot.location
-                : s(
-                    "Сервер Runóza · файлы этой беседы",
+                ? translate(locale, "Local · ") + snapshot.location
+                : translate(
+                    locale,
                     "Runóza server · this conversation’s files",
                   )}
             </Text>
@@ -406,7 +402,7 @@ export function CodeWorkspace({
           <Button
             autoFocus
             view="flat"
-            aria-label={s("Закрыть рабочую область", "Close workspace")}
+            aria-label={translate(locale, "Close workspace")}
             disabled={busy}
             onClick={() => navigateFiles(onClose, dirtyKey)}
           >
@@ -417,25 +413,25 @@ export function CodeWorkspace({
           <Flex direction="column" gap="spacing-4">
             <Text color="secondary">
               {snapshot?.target === "desktop"
-                ? s(
-                    "Файлы находятся в выбранной папке на вашем компьютере. Открытие терминала требует локального подтверждения; затем команды выполняются сразу.",
+                ? translate(
+                    locale,
                     "Files are in the selected folder on your computer. Opening a terminal requires local approval; subsequent commands run immediately.",
                   )
-                : s(
-                    "Файлы сохраняются между сообщениями и остановками окружения. Команды терминала выполняются сразу.",
+                : translate(
+                    locale,
                     "Files persist between messages and environment stops. Terminal commands execute immediately.",
                   )}
             </Text>
             {snapshot?.expiresAt && snapshot.target !== "desktop" && (
               <Text color="secondary">
-                {s("Окружение активно до ", "Environment active until ") +
+                {translate(locale, "Environment active until ") +
                   new Date(snapshot.expiresAt).toLocaleTimeString(locale, {
                     hour: "2-digit",
                     minute: "2-digit",
                   })}{" "}
                 ·{" "}
-                {s(
-                  "После простоя окружение остановится; файлы сохранятся.",
+                {translate(
+                  locale,
                   "After inactivity the environment stops; files are kept.",
                 )}
               </Text>
@@ -447,8 +443,8 @@ export function CodeWorkspace({
             {snapshot?.state === "offline" && (
               <Alert
                 theme="warning"
-                title={s(
-                  "Компьютер не подключён. Откройте Runóza Desktop на выбранном устройстве.",
+                title={translate(
+                  locale,
                   "Computer is offline. Open Runóza Desktop on the selected device.",
                 )}
               />
@@ -458,8 +454,8 @@ export function CodeWorkspace({
             ) : closed ? (
               <Flex direction="column" gap="spacing-3">
                 <Text>
-                  {s(
-                    "Окружение запускается, когда нужны файлы или команды. Рабочие файлы принадлежат этой беседе.",
+                  {translate(
+                    locale,
                     "The environment starts when files or commands are needed. Working files belong to this conversation.",
                   )}
                 </Text>
@@ -474,7 +470,7 @@ export function CodeWorkspace({
                     })
                   }
                 >
-                  {s("Запустить окружение", "Start environment")}
+                  {translate(locale, "Start environment")}
                 </Button>
               </Flex>
             ) : (
@@ -489,10 +485,10 @@ export function CodeWorkspace({
                   }
                 >
                   <SegmentedRadioGroup.Option value="terminal">
-                    {s("Терминал", "Terminal")}
+                    {translate(locale, "Terminal")}
                   </SegmentedRadioGroup.Option>
                   <SegmentedRadioGroup.Option value="files">
-                    {s("Файлы", "Files")}
+                    {translate(locale, "Files")}
                   </SegmentedRadioGroup.Option>
                 </SegmentedRadioGroup>
                 {tab === "terminal" ? (
@@ -504,7 +500,7 @@ export function CodeWorkspace({
                           selected={current?.id === t.id}
                           onClick={() => setTerminalId(t.id)}
                         >
-                          {s("Терминал ", "Terminal ") + (i + 1)}
+                          {translate(locale, "Terminal ") + (i + 1)}
                         </Button>
                       ))}
                       <Button
@@ -518,7 +514,7 @@ export function CodeWorkspace({
                           })
                         }
                       >
-                        {s("Новый терминал", "New terminal")}
+                        {translate(locale, "New terminal")}
                       </Button>
                       {current && (
                         <Button
@@ -531,7 +527,7 @@ export function CodeWorkspace({
                             })
                           }
                         >
-                          {s("Закрыть терминал", "Close terminal")}
+                          {translate(locale, "Close terminal")}
                         </Button>
                       )}
                     </Flex>
@@ -554,14 +550,14 @@ export function CodeWorkspace({
                               })
                             }
                           >
-                            {s("Подключиться снова", "Reconnect")}
+                            {translate(locale, "Reconnect")}
                           </Button>
                         )}
                       </>
                     ) : (
                       <Text color="secondary">
-                        {s(
-                          "Откройте терминал для работы с файлами и запуска команд.",
+                        {translate(
+                          locale,
                           "Open a terminal to work with files and run commands.",
                         )}
                       </Text>
@@ -572,7 +568,7 @@ export function CodeWorkspace({
                     <Flex gap="spacing-2" alignItems="center" wrap="wrap">
                       <Button
                         disabled={busy || !directory}
-                        aria-label={s("На уровень выше", "Parent directory")}
+                        aria-label={translate(locale, "Parent directory")}
                         onClick={() =>
                           navigateFiles(
                             () =>
@@ -598,7 +594,7 @@ export function CodeWorkspace({
                           navigateFiles(() => void perform(() => list()))
                         }
                       >
-                        {s("Обновить", "Refresh")}
+                        {translate(locale, "Refresh")}
                       </Button>
                       <Button
                         disabled={busy}
@@ -607,7 +603,7 @@ export function CodeWorkspace({
                           setName("");
                         }}
                       >
-                        {s("Новый файл", "New file")}
+                        {translate(locale, "New file")}
                       </Button>
                       <Button
                         disabled={busy}
@@ -616,21 +612,21 @@ export function CodeWorkspace({
                           setName("");
                         }}
                       >
-                        {s("Новая папка", "New folder")}
+                        {translate(locale, "New folder")}
                       </Button>
                     </Flex>
                     <FileDropZone
                       multiple
                       disabled={busy}
-                      title={s(
-                        "Перетащите файлы в текущую папку",
+                      title={translate(
+                        locale,
                         "Drop files into the current folder",
                       )}
-                      description={s(
-                        "До 10 МиБ на файл. Существующие файлы сохранятся.",
+                      description={translate(
+                        locale,
                         "Up to 10 MiB each. Existing files are kept.",
                       )}
-                      buttonText={s("Загрузить файлы", "Upload files")}
+                      buttonText={translate(locale, "Upload files")}
                       onUpdateAccepted={(items) =>
                         navigateFiles(() => void perform(() => upload(items)))
                       }
@@ -640,18 +636,15 @@ export function CodeWorkspace({
                       {entries.length === 0 ? (
                         <Text color="secondary">
                           {busy
-                            ? s("Загрузка файлов…", "Loading files…")
-                            : s("Папка пуста", "Folder is empty")}
+                            ? translate(locale, "Loading files…")
+                            : translate(locale, "Folder is empty")}
                         </Text>
                       ) : (
                         <Flex
                           direction="column"
                           gap="spacing-1"
                           role="group"
-                          aria-label={s(
-                            "Файлы рабочей папки",
-                            "Workspace files",
-                          )}
+                          aria-label={translate(locale, "Workspace files")}
                         >
                           {entries.map((e) => {
                             const path = [directory, e.name]
@@ -727,9 +720,9 @@ export function CodeWorkspace({
                                       busy || (dirty && selected === path)
                                     }
                                     aria-label={
-                                      s("Скачать ", "Download ") + e.name
+                                      translate(locale, "Download ") + e.name
                                     }
-                                    title={s("Скачать файл", "Download file")}
+                                    title={translate(locale, "Download file")}
                                     onClick={() => void download(path)}
                                   >
                                     <Icon data={ArrowDownToLine} />
@@ -747,9 +740,9 @@ export function CodeWorkspace({
                           <Text variant="subheader-2">{selected}</Text>
                           {file.content !== null && (
                             <FieldHelp
-                              label={s("Содержимое файла", "File contents")}
-                              help={s(
-                                "Сохранение заменит текст в рабочей папке. Введите до 60 000 байт в UTF-8. Если файл изменился на диске, скопируйте свои правки и откройте его заново.",
+                              label={translate(locale, "File contents")}
+                              help={translate(
+                                locale,
                                 "Saving replaces the text in the workspace. Use up to 60,000 UTF-8 bytes. If the file changed on disk, copy your edits and reopen it.",
                               )}
                             />
@@ -757,8 +750,8 @@ export function CodeWorkspace({
                         </Flex>
                         {file.content === null ? (
                           <Text>
-                            {s(
-                              "Двоичный или большой файл. Доступно скачивание оригинала.",
+                            {translate(
+                              locale,
                               "Binary or large file. Download the original to view it.",
                             )}
                           </Text>
@@ -769,10 +762,7 @@ export function CodeWorkspace({
                             minRows={8}
                             maxRows={12}
                             controlProps={{
-                              "aria-label": s(
-                                "Содержимое файла",
-                                "File contents",
-                              ),
+                              "aria-label": translate(locale, "File contents"),
                             }}
                             disabled={busy}
                           />
@@ -792,13 +782,13 @@ export function CodeWorkspace({
                               })
                             }
                           >
-                            {s("Сохранить изменения", "Save changes")}
+                            {translate(locale, "Save changes")}
                           </Button>
                           <Button
                             disabled={busy || dirty}
                             onClick={() => void download(selected)}
                           >
-                            {s("Скачать файл", "Download file")}
+                            {translate(locale, "Download file")}
                           </Button>
                         </Flex>
                       </>
@@ -819,7 +809,7 @@ export function CodeWorkspace({
             disabled={busy || !snapshot || closed}
             onClick={() => navigateFiles(() => setConfirmClose(true))}
           >
-            {s("Остановить окружение", "Stop environment")}
+            {translate(locale, "Stop environment")}
           </Button>
         </Flex>
       </section>
@@ -836,15 +826,15 @@ export function CodeWorkspace({
         <Dialog.Header
           caption={
             creating === "file"
-              ? s("Новый файл", "New file")
-              : s("Новая папка", "New folder")
+              ? translate(locale, "New file")
+              : translate(locale, "New folder")
           }
         />
         <Dialog.Body>
           <FieldLabel
-            label={s("Имя", "Name")}
-            help={s(
-              "Введите свободное имя в текущей папке без пути. Для файла добавьте расширение, например notes.md. Новый файл будет пустым.",
+            label={translate(locale, "Name")}
+            help={translate(
+              locale,
               "Enter an unused name in this directory without a path. Include the extension for a file, such as notes.md. New files start empty.",
             )}
           />
@@ -853,12 +843,12 @@ export function CodeWorkspace({
             onUpdate={setName}
             autoFocus
             placeholder={creating === "file" ? "example.py" : "src"}
-            controlProps={{ "aria-label": s("Имя", "Name") }}
+            controlProps={{ "aria-label": translate(locale, "Name") }}
           />
         </Dialog.Body>
         <Dialog.Footer
-          textButtonCancel={s("Отмена", "Cancel")}
-          textButtonApply={s("Создать", "Create")}
+          textButtonCancel={translate(locale, "Cancel")}
+          textButtonApply={translate(locale, "Create")}
           loading={busy}
           propsButtonApply={{
             disabled:
@@ -891,20 +881,21 @@ export function CodeWorkspace({
         />
       </Dialog>
       <Dialog open={confirmClose} onOpenChange={setConfirmClose} maxWidth="s">
-        <Dialog.Header
-          caption={s("Остановить окружение?", "Stop this environment?")}
-        />
+        <Dialog.Header caption={translate(locale, "Stop this environment?")} />
         <Dialog.Body>
           <Text>
-            {s(
-              "Работающие команды и терминалы остановятся. Файлы рабочей области и вложения сохранятся. Можно продолжить в этой беседе позже.",
+            {translate(
+              locale,
               "Running commands and terminals will stop. Workspace files and attachments are kept. You can resume in this conversation later.",
             )}
           </Text>
         </Dialog.Body>
         <Dialog.Footer
-          textButtonCancel={s("Отмена", "Cancel")}
-          textButtonApply={s("Завершить", "Stop environment")}
+          textButtonCancel={translate(locale, "Cancel")}
+          textButtonApply={s(
+            ruCopy.CodeWorkspace["Stop environment"],
+            "Stop environment",
+          )}
           preset="danger"
           loading={busy}
           onClickButtonCancel={() => setConfirmClose(false)}

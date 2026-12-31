@@ -1,3 +1,5 @@
+import { tokenSample } from "../fixtures/locales.ts";
+import { tokenCount as ruFixture } from "./ru-locales.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { getEncoding } from "js-tiktoken";
@@ -12,13 +14,13 @@ for (const name of ["cl100k_base", "o200k_base"] as const) {
       let seed = 714;
       const random = () =>
         (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0);
-      const alphabet = Array.from("aaaAb ккñ猫𐐷😀®️\\_012--==\t\n'<>");
+      const alphabet = Array.from(ruFixture.mixed);
       const cases = [
         "",
         "<|endoftext|>",
         "2.71828",
-        " 我们一起测试！🐈",
-        "Приве́т,\nмир!",
+        tokenSample,
+        ruFixture.combining,
         "can't",
         '{"a":null}',
         "à".repeat(29),

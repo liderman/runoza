@@ -55,18 +55,11 @@ export function useHtmlPreview(
       tab?.close();
       onError(
         error instanceof Error && error.message === "TOO_LARGE"
-          ? locale === "ru"
-            ? "Для просмотра файлов больше 16 МиБ скачайте файл."
-            : translate(
-                locale,
-                "Download files larger than 16 MiB to view them.",
-              )
-          : locale === "ru"
-            ? "Не удалось открыть HTML. Проверьте доступ к файлу и разрешение на открытие вкладок."
-            : translate(
-                locale,
-                "Could not open HTML. Check file access and allow new tabs.",
-              ),
+          ? translate(locale, "Download files larger than 16 MiB to view them.")
+          : translate(
+              locale,
+              "Could not open HTML. Check file access and allow new tabs.",
+            ),
       );
     }
   }
@@ -87,30 +80,22 @@ export function useHtmlPreview(
     >
       {embedded && (
         <MenuItem onClick={() => void open(context.source, false)}>
-          {locale === "ru"
-            ? "Открыть во встроенном браузере"
-            : translate(locale, "Open in embedded browser")}
+          {translate(locale, "Open in embedded browser")}
         </MenuItem>
       )}
       <MenuItem onClick={() => void open(context.source, true)}>
         {preview
-          ? locale === "ru"
-            ? "Открыть в системном браузере"
-            : translate(locale, "Open in system browser")
-          : locale === "ru"
-            ? "Открыть в новой вкладке"
-            : translate(locale, "Open in new tab")}
+          ? translate(locale, "Open in system browser")
+          : translate(locale, "Open in new tab")}
       </MenuItem>
       {context.source.edit && (
         <MenuItem onClick={context.source.edit}>
-          {locale === "ru"
-            ? "Открыть в редакторе"
-            : translate(locale, "Open in editor")}
+          {translate(locale, "Open in editor")}
         </MenuItem>
       )}
       <MenuDivider />
       <MenuItem onClick={context.source.download}>
-        {locale === "ru" ? "Скачать" : translate(locale, "Download")}
+        {translate(locale, "Download")}
       </MenuItem>
     </Menu>
   );

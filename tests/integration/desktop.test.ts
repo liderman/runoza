@@ -1,3 +1,7 @@
+import {
+  checkInstructionLanguage,
+  checkSystemMessages,
+} from "../tool-contract.ts";
 import { decode } from "@toon-format/toon";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -366,6 +370,8 @@ test("desktop linking, ownership, queue fencing, offline and revocation", async 
     model.post("/v1/chat/completions", async (req, reply) => {
       const body = req.body as ModelRequest;
       const { tools, tool_choice } = body;
+      checkSystemMessages(body);
+      checkInstructionLanguage(JSON.stringify(tools), "device tools");
       if (captchaTest) {
         const helper = body.model === "captcha-fixture";
         const step = captchaRequests.length;
@@ -602,8 +608,18 @@ test("desktop linking, ownership, queue fencing, offline and revocation", async 
         assert.doesNotMatch(requestText, /data:image\//);
       }
       if (followUp) {
-        if (next?.[0] === "browser_snapshot" && round === 3)
+        if (next?.[0] === "browser_snapshot" && round === 3) {
           assert.match(requestText, /nextOffset/);
+          const results = body.messages
+            .filter((m) => m.role === "tool")
+            .slice(-2);
+          assert.match(JSON.stringify(results), /nextOffset/);
+          assert.match(JSON.stringify(results), /runoza-browser/);
+          checkInstructionLanguage(
+            JSON.stringify(results),
+            "device skill text and search results",
+          );
+        }
         if (!next && !pretend)
           assert.match(requestText, /## Wait for the result/);
         assert.ok(!requestText.includes(snapshot));

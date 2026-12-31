@@ -1,3 +1,4 @@
+import { ruCopy } from "./locales/ru-labels.ts";
 import type { Language } from "@runoza/ui/language";
 import { translate } from "@runoza/ui/language";
 import { useState } from "react";
@@ -26,7 +27,7 @@ import {
 } from "@runoza/contracts";
 import { Field, FieldLabel } from "@runoza/ui";
 import { useNavigationGuard, useDirtyGuard } from "./NavigationGuard.tsx";
-import { extensionHelp } from "./extension-help.ts";
+import { extensionHelp } from "./extension-help-locales.ts";
 import { SkillDocumentView, SkillMarkdown } from "./SkillDocumentView.tsx";
 import {
   importPackage,
@@ -117,27 +118,24 @@ export function SkillPublicationDialog({
       const code = e instanceof Error ? e.message : "";
       showError(
         code === "SKILL_MANIFEST_INVALID"
-          ? t(
-              "Проверьте SKILL.md. Нужны заголовок YAML между строками --- с полями name и description и инструкции после него. В имени допустимы строчные латинские буквы, цифры и одиночные дефисы.",
+          ? translate(
+              locale,
               "Check SKILL.md. Include a YAML header between --- lines with name and description, followed by instructions. Use lowercase letters, digits and single hyphens in the name.",
             )
           : code === "SKILL_MANIFEST_MISSING"
-            ? t(
-                "В выбранных файлах нет SKILL.md.",
-                "No SKILL.md found in the selected files.",
-              )
+            ? translate(locale, "No SKILL.md found in the selected files.")
             : code === "SKILL_MANIFEST_MULTIPLE"
-              ? t(
-                  "Найдено несколько SKILL.md. Выберите папку одного навыка.",
+              ? translate(
+                  locale,
                   "Multiple SKILL.md files found. Choose a single skill folder.",
                 )
               : code === "SKILL_PACKAGE_LIMIT"
-                ? t(
-                    "Допускается 128 файлов, до 10 МиБ каждый и 20 МиБ вместе.",
+                ? translate(
+                    locale,
                     "Use up to 128 files, 10 MiB each and 20 MiB in total.",
                   )
-                : t(
-                    "Не удалось прочитать пакет. Проверьте ZIP, повторяющиеся пути и файлы вне папки навыка.",
+                : translate(
+                    locale,
                     "Cannot read the package. Check the ZIP, duplicate paths and files outside the skill folder.",
                   ),
       );
@@ -186,17 +184,17 @@ export function SkillPublicationDialog({
     } catch (e) {
       const code = e instanceof Error ? e.message : "";
       showError(
-        t(
-          "Не удалось опубликовать. Проверьте доступ, размер и состав пакета.",
+        translate(
+          locale,
           "Could not publish. Check permissions, size and package contents.",
         ) + (/^\w+$/.test(code) ? " (" + code + ")" : ""),
       );
       save(false);
     }
   }
-  const input = t("Описание", "Description");
-  const fileChoice = t("Выбрать файлы", "Choose files");
-  const folderChoice = t("Выбрать папку", "Choose folder");
+  const input = translate(locale, "Description");
+  const fileChoice = translate(locale, "Choose files");
+  const folderChoice = translate(locale, "Choose folder");
   return (
     <Dialog
       open
@@ -210,29 +208,32 @@ export function SkillPublicationDialog({
       <Dialog.Header
         caption={
           replace
-            ? t("Новая версия навыка", "New skill version")
+            ? t(
+                ruCopy.SkillPublicationDialog["New skill version"],
+                "New skill version",
+              )
             : set
-              ? t("Создать набор", "Create set")
-              : t("Опубликовать навык", "Publish skill")
+              ? translate(locale, "Create set")
+              : translate(locale, "Publish skill")
         }
       />
       <Dialog.Body>
         <Flex gap="spacing-3" direction="column" className="skill-document">
           <Text color="secondary">
             {replace
-              ? t(
-                  "Новый пакет целиком заменит предыдущую версию для той же аудитории. История сохранится.",
+              ? translate(
+                  locale,
                   "Upload the complete package for the same audience. Earlier versions remain in history.",
                 )
-              : t(
-                  "Публикацию увидит вся организация. Проверьте, что в ней нет ключей и личных данных.",
+              : translate(
+                  locale,
                   "Everyone in this organization can see your publication. Leave out private data and credentials.",
                 )}
           </Text>
           {set ? (
             <>
               <Field
-                label={t("Название", "Name")}
+                label={t(ruCopy.SkillPublicationDialog.Name, "Name")}
                 help={h("setName")}
                 maxLength={100}
                 value={name}
@@ -247,8 +248,8 @@ export function SkillPublicationDialog({
                 minRows={4}
                 maxRows={10}
                 controlProps={{ "aria-label": input, maxLength: 4000 }}
-                placeholder={t(
-                  "Для чего подходит набор и как им пользоваться",
+                placeholder={translate(
+                  locale,
                   "When to use this set and how to get started",
                 )}
                 value={description}
@@ -256,9 +257,7 @@ export function SkillPublicationDialog({
               />
               {description.trim() && (
                 <details>
-                  <summary>
-                    {t("Предпросмотр описания", "Preview description")}
-                  </summary>
+                  <summary>{translate(locale, "Preview description")}</summary>
                   <SkillMarkdown content={description} />
                 </details>
               )}
@@ -266,8 +265,8 @@ export function SkillPublicationDialog({
           ) : (
             <>
               <Text>
-                {t(
-                  "Выберите ZIP, папку или несколько файлов с одним SKILL.md. Для вложенных папок используйте ZIP или выбор папки.",
+                {translate(
+                  locale,
                   "Choose a ZIP, folder or files containing one SKILL.md. Use a ZIP or folder to preserve subdirectories.",
                 )}
               </Text>
@@ -278,7 +277,7 @@ export function SkillPublicationDialog({
                   disabled={busy || reading}
                   view="outlined-action"
                 >
-                  {t("Загрузить ZIP", "Choose ZIP")}
+                  {translate(locale, "Choose ZIP")}
                 </Button>
                 <input
                   {...folder.controlProps}
@@ -304,14 +303,12 @@ export function SkillPublicationDialog({
                 </Button>
               </Flex>
               <Text color="secondary" variant="caption-2">
-                {t(
-                  "До 128 файлов, 10 МиБ на файл, 20 МиБ суммарно. Скрипты при публикации не запускаются.",
+                {translate(
+                  locale,
                   "Up to 128 files, 10 MiB per file, 20 MiB total. Publishing does not run scripts.",
                 )}
               </Text>
-              {reading && (
-                <Text>{t("Проверяем файлы…", "Checking files…")}</Text>
-              )}
+              {reading && <Text>{translate(locale, "Checking files…")}</Text>}
               {pack && (
                 <>
                   <Text variant="header-1">{pack.doc.name}</Text>
@@ -323,12 +320,12 @@ export function SkillPublicationDialog({
           {(set || pack) && (
             <>
               <FieldLabel
-                label={t("Категория", "Category")}
+                label={translate(locale, "Category")}
                 help={h("category")}
               />
               <Select
                 width="max"
-                aria-label={t("Категория", "Category")}
+                aria-label={translate(locale, "Category")}
                 value={[category]}
                 options={categoryNames.map((c) => ({
                   value: c,
@@ -342,7 +339,7 @@ export function SkillPublicationDialog({
             <>
               <Flex gap="spacing-2" alignItems="center">
                 <FieldLabel
-                  label={t("Состав набора", "Set members")}
+                  label={translate(locale, "Set members")}
                   help={h("members")}
                 />
                 <Text color="secondary">{members.length} / 256</Text>
@@ -352,17 +349,14 @@ export function SkillPublicationDialog({
                 value={query}
                 onUpdate={search}
                 controlProps={{
-                  "aria-label": t("Поиск навыков", "Search skills"),
+                  "aria-label": translate(locale, "Search skills"),
                 }}
-                placeholder={t(
-                  "Название, категория или автор",
-                  "Name, category or author",
-                )}
+                placeholder={translate(locale, "Name, category or author")}
               />
               <div className="skill-choices">
                 {!matches.length && (
                   <Text color="secondary">
-                    {t("Навыки не найдены", "No matching skills")}
+                    {translate(locale, "No matching skills")}
                   </Text>
                 )}
                 {matches.map((item) => {
@@ -414,8 +408,8 @@ export function SkillPublicationDialog({
         </Flex>
       </Dialog.Body>
       <Dialog.Footer
-        textButtonCancel={t("Отмена", "Cancel")}
-        textButtonApply={t("Опубликовать", "Publish")}
+        textButtonCancel={translate(locale, "Cancel")}
+        textButtonApply={translate(locale, "Publish")}
         propsButtonApply={{
           disabled: busy || reading || !valid,
           loading: busy,

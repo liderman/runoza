@@ -1,3 +1,4 @@
+import { resources as ruFixture } from "./ru-locales.ts";
 import { execFileSync } from "node:child_process";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -447,9 +448,7 @@ test("projects, proxy file transfers and attachments", async (t) => {
         const file = await upload(
           owner,
           "handbook.md",
-          Buffer.from(
-            "# Claims\nA reimbursement claim must arrive within thirty days.\n\n# Отпуск\nЗаявления на отпуск принимаются за месяц.",
-          ),
+          Buffer.from(ruFixture.claimDocument),
           project,
         );
         const index = "/projects/" + project + "/files/" + file.id + "/search";
@@ -464,22 +463,22 @@ test("projects, proxy file transfers and attachments", async (t) => {
             requestId: randomUUID(),
             providerId: provider,
             model: "fixture",
-            content: "Срок заявления на отпуск?",
+            content: ruFixture.applicationDeadline,
             searchProject: true,
           },
         );
         await executeRun(db, key, run.id);
-        assert.match(
-          JSON.stringify(context),
-          /Заявления на отпуск принимаются/,
-        );
+        assert.match(JSON.stringify(context), ruFixture.leavePattern);
         const evidence =
           "/conversations/" +
           chat +
           "/messages/" +
           run.assistant_message_id +
           "/sources/1";
-        assert.match((await call(viewer, evidence)).body, /Заявления/);
+        assert.match(
+          (await call(viewer, evidence)).body,
+          ruFixture.applications,
+        );
         await call(outsider, evidence, "GET", undefined, 404);
         await call(editor, index, "PUT", { enabled: false });
         await call(viewer, evidence, "GET", undefined, 404);

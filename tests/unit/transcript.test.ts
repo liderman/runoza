@@ -1,3 +1,4 @@
+import { transcript as ruFixture } from "./ru-locales.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -75,7 +76,7 @@ test("existing responses hide the echoed suffix while preserving their tool entr
 
 import { windowHistoryHeader } from "../../packages/contracts/src/index.ts";
 test("Assistant replies do not leak the internal window history summary", () => {
-  const text = "Сделано. ";
+  const text = ruFixture.done;
   const echo = windowHistoryHeader + "computer_click (completed)]";
   for (let i = 1; i <= echo.length; i++)
     assert.equal(assistantAnswerText(text + echo.slice(0, i), true), text);

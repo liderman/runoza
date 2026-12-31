@@ -1,3 +1,4 @@
+import { fileEdit as ruFixture } from "./ru-locales.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { editContent, planEdit } from "../../packages/agent/src/file-edit.ts";
@@ -44,22 +45,19 @@ test("exact matches take priority, ambiguous ranges never select a best guess", 
 });
 
 test("bounded line recovery preserves offsets, indentation, CRLF and adjacent text", () => {
-  const text = "Привет😀\r\n    let value = 2;\r\n    ready();\r\nlast";
+  const text = ruFixture.original;
   const from = "  let value = 2;\n  ready();\n";
   const to = "  let value = 3;\n  go();\n";
   const edit = planEdit(text, from, to);
-  assert.equal(edit.offset, "Привет😀\r\n".length);
+  assert.equal(edit.offset, ruFixture.prefix.length);
   assert.equal(
     edit.deleteCount,
     "    let value = 2;\r\n    ready();\r\n".length,
   );
-  assert.equal(
-    editContent(text, from, to),
-    "Привет😀\r\n    let value = 3;\r\n    go();\r\nlast",
-  );
+  assert.equal(editContent(text, from, to), ruFixture.updated);
   assert.equal(
     editContent(text, "    let value = 2;\n    ready();", ""),
-    "Привет😀\r\n\r\nlast",
+    ruFixture.deleted,
   );
   assert.throws(() => editContent("abc", "c", "\ud800"), /FILE_EDIT_INPUT/);
   assert.throws(() => editContent("😀", "\ud83d", "broken"), /FILE_EDIT_INPUT/);

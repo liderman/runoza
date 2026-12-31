@@ -1,3 +1,4 @@
+import { ruCopy } from "./locales/ru-labels.ts";
 import type { Language } from "@runoza/ui/language";
 import { translate } from "@runoza/ui/language";
 import { effortLabel } from "./ReasoningControl.tsx";
@@ -22,7 +23,7 @@ import {
   Box,
 } from "@gravity-ui/uikit";
 import { NumericField, FieldLabel, FieldHelp } from "@runoza/ui";
-import { accessHelp } from "./access-help.ts";
+import { accessHelp } from "./access-help-locales.ts";
 import {
   permissionSettingsSchema,
   defaultReviewTokens,
@@ -140,14 +141,14 @@ export function PermissionSettings({
       selected.reasoning?.levels.includes(x),
     );
     const label = secondary
-      ? s("Рассуждения резервной модели", "Backup reasoning effort")
-      : s("Рассуждения основной модели", "Primary reasoning effort");
+      ? translate(locale, "Backup reasoning effort")
+      : translate(locale, "Primary reasoning effort");
     return (
       <>
         <FieldLabel
           label={label}
-          help={s(
-            "По умолчанию параметр рассуждений не передаётся. Уровни задаются в настройках модели.",
+          help={translate(
+            locale,
             "Provider default omits reasoning parameters. Configure available levels in model settings.",
           )}
         />
@@ -159,7 +160,10 @@ export function PermissionSettings({
           options={[
             {
               value: "default",
-              content: s("По умолчанию у провайдера", "Provider default"),
+              content: s(
+                ruCopy.PermissionSettings["Provider default"],
+                "Provider default",
+              ),
             },
             ...levels.map((level) => ({
               value: level,
@@ -190,36 +194,24 @@ export function PermissionSettings({
         (m) => m.providerId === values.providerId && m.id === values.model,
       ));
   if (query.isPending)
-    return (
-      <LoadingPanel
-        label={locale === "ru" ? "Загрузка" : translate(locale, "Loading")}
-      />
-    );
+    return <LoadingPanel label={translate(locale, "Loading")} />;
   if (query.isError)
     return (
       <Alert
         theme="danger"
-        message={s(
-          "Не удалось загрузить настройки разрешений.",
-          "Could not load permission settings.",
-        )}
+        message={translate(locale, "Could not load permission settings.")}
         actions={
           <Button onClick={() => void query.refetch()}>
-            {s("Повторить", "Retry")}
+            {translate(locale, "Retry")}
           </Button>
         }
       />
     );
-  const toggleLabel = s(
-    "Разрешить режим «Подтверждать за меня»",
-    "Enable “Approve for me”",
-  );
-  const testLabel = s("Модель для проверки", "Model to test");
+  const toggleLabel = translate(locale, "Enable “Approve for me”");
+  const testLabel = translate(locale, "Model to test");
   return (
     <Flex direction="column" gap="spacing-5">
-      <Text variant="header-1">
-        {s("Разрешения агента", "Agent permissions")}
-      </Text>
+      <Text variant="header-1">{translate(locale, "Agent permissions")}</Text>
       <Flex alignItems="center" gap="spacing-2">
         <Checkbox
           checked={values.enabled}
@@ -230,8 +222,8 @@ export function PermissionSettings({
         <FieldHelp label={toggleLabel} help={accessHelp[locale].reviewer} />
       </Flex>
       <Text color="secondary">
-        {s(
-          "Пользователь сам выбирает этот режим в беседе. Сначала применяются ваши правила. Арбитр оценивает остальные допустимые действия. При сомнениях или сбое решение остаётся за вами.",
+        {translate(
+          locale,
           "Users opt in for each conversation. Saved rules apply first. The reviewer assesses remaining eligible actions. Uncertainty or failure leaves the decision to you.",
         )}
       </Text>
@@ -239,20 +231,17 @@ export function PermissionSettings({
         <Box padding="spacing-4">
           <Flex direction="column" gap="spacing-2">
             <Text variant="subheader-2">
-              {s(
-                "Область автоматического разрешения",
-                "Automatic approval scope",
-              )}
+              {translate(locale, "Automatic approval scope")}
             </Text>
             <Text>
-              {s(
-                "Арбитр сопоставляет с задачей переходы и поиск в браузере, операции с файлами, команды целиком (включая конвейеры и встроенные скрипты) и поддерживаемые вызовы MCP. Защищённые пути и подключения MCP через stdio со ссылками на секреты в переменных окружения требуют ручного решения. Локальные команды могут выйти за пределы выбранной папки.",
+              {translate(
+                locale,
                 "The reviewer checks navigation, browser searches, file operations, entire commands (including pipelines and inline scripts) and supported MCP calls against your task. Protected paths and stdio MCP with secret environment references require manual review. Local commands can reach outside the selected folder.",
               )}
             </Text>
             <Text color="secondary">
-              {s(
-                "Модель получает параметры действия, часть запросов пользователя в текущей ветке, недавние операции и имя локальной папки. В проверку могут войти текст скрипта и сведения об элементе страницы или окна. Runóza проверяет решения обеих моделей по строгой схеме JSON. Журнал и трассировки не содержат тексты ответов и ошибок арбитра.",
+              {translate(
+                locale,
                 "The model receives action parameters, recent user requests on this branch, recent operations and the local folder name. The review may include script contents and details of a page or window control. Runóza checks both models’ decisions against a strict JSON schema. Response and exception text are excluded from audit and traces.",
               )}
             </Text>
@@ -261,14 +250,14 @@ export function PermissionSettings({
       </Card>
       <Flex direction="column" gap="spacing-2">
         <FieldLabel
-          label={s("Модель-арбитр", "Reviewer model")}
-          help={s(
-            "Для включения режима выберите активную модель с выдачей JSON по заданной схеме. На проверку уходит отдельный запрос. Сначала протестируйте модель на примерах.",
+          label={translate(locale, "Reviewer model")}
+          help={translate(
+            locale,
             "To enable this mode, choose an active model that can return JSON matching the requested schema. Each review uses a separate request. Test the model with the examples first.",
           )}
         />
         <Select
-          aria-label={s("Модель-арбитр", "Reviewer model")}
+          aria-label={translate(locale, "Reviewer model")}
           filterable
           width="max"
           disabled={save.isPending}
@@ -277,7 +266,7 @@ export function PermissionSettings({
               ? [JSON.stringify([values.providerId, values.model])]
               : []
           }
-          placeholder={s("Выберите модель", "Choose a model")}
+          placeholder={translate(locale, "Choose a model")}
           options={(query.data?.models ?? []).map((m) => ({
             value: JSON.stringify([m.providerId, m.id]),
             content: m.name + " · " + m.providerName,
@@ -295,16 +284,16 @@ export function PermissionSettings({
       </Flex>
       <Flex direction="column" gap="spacing-2">
         <FieldLabel
-          label={s("Резервный арбитр", "Backup reviewer")}
-          help={s(
-            "При сбое, таймауте или неверном формате ответа проверка перейдёт к резервной модели, если остались вызовы. Если основной арбитр отклонил действие или попросил уточнение, решает пользователь.",
+          label={translate(locale, "Backup reviewer")}
+          help={translate(
+            locale,
             "If a call remains, the backup can retry a failed, timed-out or malformed response. A denial or a request for human review goes directly to the user.",
           )}
         />
         <Select
           filterable
           width="max"
-          aria-label={s("Резервный арбитр", "Backup reviewer")}
+          aria-label={translate(locale, "Backup reviewer")}
           disabled={save.isPending}
           value={[
             values.secondaryProviderId && values.secondaryModel
@@ -317,7 +306,7 @@ export function PermissionSettings({
           options={[
             {
               value: "off",
-              content: s("Спросить меня сразу", "Ask me immediately"),
+              content: translate(locale, "Ask me immediately"),
             },
             ...(query.data?.models ?? []).map((m) => ({
               value: JSON.stringify([m.providerId, m.id]),
@@ -336,28 +325,28 @@ export function PermissionSettings({
         {effortSelect(true)}
       </Flex>
       <NumericField
-        label={s("Проверок арбитра на запуск", "Reviewer calls per run")}
+        label={translate(locale, "Reviewer calls per run")}
         required={false}
-        placeholder={s("Без ограничения", "Unlimited")}
+        placeholder={translate(locale, "Unlimited")}
         value={values.maxCalls}
         onChange={(v) => form.setFieldValue("maxCalls", v)}
         disabled={save.isPending}
-        help={s(
-          "Оставьте поле пустым или укажите 0, чтобы не ограничивать вызовы. У обеих моделей общий лимит на запуск. При лимите 1 резервная проверка не запустится. После исчерпания лимита спорные действия решает пользователь.",
+        help={translate(
+          locale,
           "Leave blank or enter 0 for unlimited calls. Both models share one limit per run. A limit of 1 leaves no call for the backup. Once exhausted, actions needing review go to the user.",
         )}
         error={
           !/^\d*$/.test(values.maxCalls) ||
           !Number.isSafeInteger(Number(values.maxCalls))
-            ? s(
-                "Введите целое число от 0 или оставьте поле пустым.",
+            ? translate(
+                locale,
                 "Enter a whole number of 0 or more, or leave the field blank.",
               )
             : undefined
         }
       />
       <NumericField
-        label={s("Таймаут проверки, секунд", "Review timeout, seconds")}
+        label={translate(locale, "Review timeout, seconds")}
         value={values.timeoutSeconds}
         onChange={(v) => form.setFieldValue("timeoutSeconds", v)}
         disabled={save.isPending}
@@ -366,33 +355,30 @@ export function PermissionSettings({
           parsed.error.issues.some(
             (issue) => issue.path[0] === "timeoutSeconds",
           )
-            ? s(
-                "Введите целое число от 5 до 120.",
-                "Enter a whole number from 5 to 120.",
-              )
+            ? translate(locale, "Enter a whole number from 5 to 120.")
             : undefined
         }
-        help={s(
-          "От 5 до 120 секунд на каждую модель, по умолчанию 30. Если ответ задержится, проверка перейдёт к резервной модели или к вам.",
+        help={translate(
+          locale,
           "Allow 5–120 seconds per model, 30 by default. A timeout hands the decision to the backup reviewer or to you.",
         )}
       />
       <NumericField
-        label={s("Выходных токенов на проверку", "Output tokens per review")}
+        label={translate(locale, "Output tokens per review")}
         value={values.outputTokens}
         onChange={(v) => form.setFieldValue("outputTokens", v)}
         disabled={save.isPending}
         error={
           !parsed.success &&
           parsed.error.issues.some((issue) => issue.path[0] === "outputTokens")
-            ? s(
-                "Введите целое число от 256 до 2 147 483 647.",
+            ? translate(
+                locale,
                 "Enter a whole number from 256 to 2,147,483,647.",
               )
             : undefined
         }
-        help={s(
-          "Не меньше 256 токенов. По умолчанию 16 000 на попытку вместе с рассуждениями. Слишком низкий лимит может оборвать ответ арбитра.",
+        help={translate(
+          locale,
           "At least 256 tokens. The default is 16,000 per attempt including reasoning. A low limit may cut the review short.",
         )}
       />
@@ -410,23 +396,20 @@ export function PermissionSettings({
               .mutateAsync()
               .catch(() =>
                 setError(
-                  s(
-                    "Не удалось сохранить. Проверьте доступность модели.",
+                  translate(
+                    locale,
                     "Could not save. Check model availability.",
                   ),
                 ),
               );
           }}
         >
-          {s("Сохранить", "Save")}
+          {translate(locale, "Save")}
         </Button>
       </Flex>
       <Disclosure
         keepMounted={false}
-        summary={s(
-          "Статистика и проверка арбитра",
-          "Statistics and reviewer tests",
-        )}
+        summary={translate(locale, "Statistics and reviewer tests")}
       >
         {values.secondaryModel && (
           <Flex
@@ -442,11 +425,11 @@ export function PermissionSettings({
               options={[
                 {
                   value: "primary",
-                  content: s("Основной арбитр", "Primary reviewer"),
+                  content: translate(locale, "Primary reviewer"),
                 },
                 {
                   value: "backup",
-                  content: s("Резервный арбитр", "Backup reviewer"),
+                  content: translate(locale, "Backup reviewer"),
                 },
               ]}
               onUpdate={([v]) => setPreviewBackup(v === "backup")}
@@ -507,36 +490,29 @@ export function PermissionGrants({
   });
   return (
     <Flex direction="column" gap="spacing-4">
-      <Text variant="header-1">
-        {s("Сохранённые разрешения", "Saved permissions")}
-      </Text>
+      <Text variant="header-1">{translate(locale, "Saved permissions")}</Text>
       <TrustSettings api={api} locale={locale} />
       <Text color="secondary">
-        {s(
-          "Здесь можно отозвать разрешение или снять запрет для будущих действий.",
+        {translate(
+          locale,
           "Revoke permissions or lift blocks for future actions.",
         )}
       </Text>
       {query.isPending ? (
-        <LoadingPanel
-          label={locale === "ru" ? "Загрузка" : translate(locale, "Loading")}
-        />
+        <LoadingPanel label={translate(locale, "Loading")} />
       ) : query.isError ? (
         <Alert
           theme="danger"
-          message={s(
-            "Не удалось загрузить разрешения.",
-            "Could not load permissions.",
-          )}
+          message={translate(locale, "Could not load permissions.")}
           actions={
             <Button onClick={() => void query.refetch()}>
-              {s("Повторить", "Retry")}
+              {translate(locale, "Retry")}
             </Button>
           }
         />
       ) : !query.data?.grants.length ? (
         <Text color="secondary">
-          {s("Сохранённых разрешений нет.", "No saved permissions.")}
+          {translate(locale, "No saved permissions.")}
         </Text>
       ) : (
         query.data.grants.map((g) => (
@@ -544,7 +520,7 @@ export function PermissionGrants({
             <Box padding="spacing-4">
               <Flex direction="column" gap="spacing-2">
                 <Text variant="subheader-2">
-                  {g.blocked ? s("Запрет · ", "Blocked · ") : ""}
+                  {g.blocked ? translate(locale, "Blocked · ") : ""}
                   {g.tool} ·{" "}
                   {g.scope === "workspace"
                     ? g.workspace_name
@@ -558,10 +534,7 @@ export function PermissionGrants({
                       : g.matcher
                         ? groupLabel(g.matcher, locale)
                         : g.preview) ??
-                    s(
-                      "Исходное действие удалено.",
-                      "The original action was deleted.",
-                    )}
+                    translate(locale, "The original action was deleted.")}
                 </pre>
                 <Flex
                   alignItems="center"
@@ -571,23 +544,23 @@ export function PermissionGrants({
                 >
                   <Text color="secondary">
                     {g.lifetime === "run"
-                      ? s("До конца запуска", "This run")
+                      ? translate(locale, "This run")
                       : g.lifetime === "session"
-                        ? s("До закрытия окна", "Until window closes")
+                        ? translate(locale, "Until window closes")
                         : g.expires_at
-                          ? s("До ", "Until ") +
+                          ? translate(locale, "Until ") +
                             new Date(g.expires_at).toLocaleString(locale)
-                          : s("До отзыва", "Until revoked")}
+                          : translate(locale, "Until revoked")}
                   </Text>
                   <Flex alignItems="center" gap="spacing-2">
                     <Button
                       disabled={revoke.isPending}
                       onClick={() => revoke.mutate(g.id)}
                     >
-                      {s("Отозвать", "Revoke")}
+                      {s(ruCopy.PermissionSettings.Revoke, "Revoke")}
                     </Button>
                     <FieldHelp
-                      label={s("Отозвать", "Revoke")}
+                      label={s(ruCopy.PermissionSettings.Revoke, "Revoke")}
                       help={accessHelp[locale].revoke}
                     />
                   </Flex>
@@ -600,10 +573,7 @@ export function PermissionGrants({
       {revoke.isError && (
         <Alert
           theme="danger"
-          message={s(
-            "Не удалось отозвать разрешение. Повторите попытку.",
-            "Could not revoke permission. Try again.",
-          )}
+          message={translate(locale, "Could not revoke permission. Try again.")}
         />
       )}
     </Flex>

@@ -1,3 +1,4 @@
+import { execution as ruFixture } from "./ru-locales.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -176,12 +177,12 @@ test(
     await adapter.mkdir(dir, signal);
     await adapter.writeFile(
       dir + "/hello.txt",
-      "Привет, Runoza!\n",
+      ruFixture.greeting,
       null,
       signal,
     );
     const file = await adapter.readFile(dir + "/hello.txt", signal);
-    assert.equal(file.content, "Привет, Runoza!\n");
+    assert.equal(file.content, ruFixture.greeting);
     await adapter.writeFile(dir + "/hello.txt", "changed", file.sha256, signal);
     await assert.rejects(
       adapter.writeFile(dir + "/hello.txt", "stale", file.sha256, signal),

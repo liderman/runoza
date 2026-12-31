@@ -1,4 +1,7 @@
-import { checkToolDescriptions } from "../tool-contract.ts";
+import {
+  checkToolDescriptions,
+  checkSystemMessages,
+} from "../tool-contract.ts";
 import { decode } from "@toon-format/toon";
 import { createCanvas, loadImage } from "@napi-rs/canvas";
 import { startWorkspaceWorker } from "../../apps/worker/src/workspace.ts";
@@ -1477,6 +1480,15 @@ test(
               ).files,
               [],
             );
+            for (const task of [
+              "TEAM_MAIN",
+              "TEAM_ADA",
+              "TEAM_BOB",
+              "TEAM_LEAF",
+            ]) {
+              for (const request of forAgent(task))
+                checkSystemMessages(request);
+            }
             const main = forAgent("TEAM_MAIN").at(-1)!;
             assert.match(JSON.stringify(main.messages), /INTERIM_OK/);
             assert.match(JSON.stringify(main.messages), /RESUMED_OK/);

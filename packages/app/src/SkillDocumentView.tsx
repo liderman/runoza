@@ -1,3 +1,4 @@
+import { ruCopy } from "./locales/ru-labels.ts";
 import type { Language } from "@runoza/ui/language";
 import { translate } from "@runoza/ui/language";
 import { markdownOptions } from "./markdown.ts";
@@ -134,32 +135,27 @@ export function SkillDocumentView({
   const ru = locale === "ru",
     m = data.manifest ?? {};
   const values = [
-    [ru ? "Формат" : translate(locale, "Format"), m.format ?? "Markdown"],
-    [ru ? "Автор пакета" : translate(locale, "Package author"), m.author],
-    [ru ? "Лицензия" : translate(locale, "License"), m.license],
+    [translate(locale, "Format"), m.format ?? "Markdown"],
+    [translate(locale, "Package author"), m.author],
+    [translate(locale, "License"), m.license],
+    [translate(locale, "Compatibility"), m.compatibility],
+    [translate(locale, "Arguments"), m.argumentHint],
     [
-      ru ? "Совместимость" : translate(locale, "Compatibility"),
-      m.compatibility,
-    ],
-    [ru ? "Аргументы" : translate(locale, "Arguments"), m.argumentHint],
-    [
-      ru ? "Вызов" : translate(locale, "Invocation"),
-      m.manualOnly
-        ? ru
-          ? "Только вручную"
-          : translate(locale, "Manual only")
-        : undefined,
+      translate(locale, "Invocation"),
+      m.manualOnly ? translate(locale, "Manual only") : undefined,
     ],
     [
-      ru ? "Команда /" : translate(locale, "Slash command"),
+      translate(locale, "Slash command"),
       m.userInvocable === false
         ? ru
-          ? "Отключена"
+          ? ruCopy.SkillDocumentView.Disabled
           : translate(locale, "Disabled")
         : undefined,
     ],
     [
-      ru ? "Без поддержки" : translate(locale, "Unsupported"),
+      ru
+        ? ruCopy.SkillDocumentView.Unsupported
+        : translate(locale, "Unsupported"),
       m.unsupported?.join(", "),
     ],
     ["SHA-256", m.digest ?? m.resourceDigest],
@@ -169,23 +165,17 @@ export function SkillDocumentView({
   ].filter(([, v]) => v);
   return (
     <Flex direction="column" gap="spacing-3" className="skill-document">
-      <Text variant="subheader-2">
-        {ru ? "Инструменты" : translate(locale, "Tools")}
-      </Text>
+      <Text variant="subheader-2">{translate(locale, "Tools")}</Text>
       <Flex gap="spacing-1" wrap="wrap">
         {m.allowedTools?.length ? (
           m.allowedTools.map((name) => <Label key={name}>{name}</Label>)
         ) : (
-          <Text color="secondary">
-            {ru ? "Не указаны" : translate(locale, "None declared")}
-          </Text>
+          <Text color="secondary">{translate(locale, "None declared")}</Text>
         )}
       </Flex>
       {values.length > 0 && (
         <>
-          <Text variant="subheader-2">
-            {ru ? "Метаданные" : translate(locale, "Metadata")}
-          </Text>
+          <Text variant="subheader-2">{translate(locale, "Metadata")}</Text>
           <dl className="skill-meta">
             {values.map(([k, v], i) => (
               <div key={i}>
@@ -199,7 +189,7 @@ export function SkillDocumentView({
       {!!data.files?.length && (
         <>
           <Text variant="subheader-2">
-            {ru ? "Файлы" : translate(locale, "Files")} · {data.files.length}
+            {translate(locale, "Files")} · {data.files.length}
           </Text>
           <div className="skill-file-list">
             {data.files.map((f) => (
@@ -211,16 +201,14 @@ export function SkillDocumentView({
                 )}{" "}
                 <Text color="secondary">
                   {Number(f.size).toLocaleString(locale)}{" "}
-                  {ru ? "байт" : translate(locale, "bytes")}
+                  {translate(locale, "bytes")}
                 </Text>
               </div>
             ))}
           </div>
         </>
       )}
-      <Text variant="subheader-2">
-        {ru ? "Инструкции" : translate(locale, "Instructions")}
-      </Text>
+      <Text variant="subheader-2">{translate(locale, "Instructions")}</Text>
       <SkillMarkdown content={data.content} files={data.files} url={url} />
     </Flex>
   );

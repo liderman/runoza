@@ -6,6 +6,14 @@ Run them from the repository root in Bash after `npm run check` finishes. Do not
 in the checkout while tests are running. Use a local Docker daemon and a
 clean shell without production credentials, exported service URLs or Compose overrides.
 
+## Optional Mac window checks
+
+Run native checks only on an idle test Mac with disposable windows. Set `RUNOZA_TEST_APP_BUNDLE`
+to the target application's bundle ID for `--live`, `--navigation` and `--capture`.
+For capture, also set `RUNOZA_TEST_APP_TITLE` to the expected window title.
+The editor tests use `RUNOZA_TEST_ZED_TITLE` to identify a disposable editor window.
+Use `node scripts/build-computer.mjs --test --compile-only` to compile the fixture without interacting with windows.
+
 ## Integration tests
 
 The suite runs serially with `node:test` and tsx. It creates and drops databases, writes to object

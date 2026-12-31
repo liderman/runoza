@@ -1,3 +1,4 @@
+const { computer: ruFixture } = require("./ru-locales.cjs");
 // Run node scripts/build-computer.mjs --test first. Only the fixture's own window is controlled.
 const assert = require("node:assert/strict");
 const { randomUUID } = require("node:crypto");
@@ -80,7 +81,7 @@ app
       const edit = {
         snapshot: a.snapshot,
         ref: field.ref,
-        text: "Hello · Привет",
+        text: ruFixture.greeting,
       };
       await call("computer_fill", edit);
       await assert.rejects(call("computer_fill", edit), /STALE/);

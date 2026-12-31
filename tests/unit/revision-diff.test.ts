@@ -1,3 +1,4 @@
+import { revisionDiff as ruFixture } from "./ru-locales.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
@@ -56,7 +57,7 @@ test("saved diff reconstructs exact Unicode/BOM/CRLF, creation/deletion and no-n
     [null, ""],
     [null, "😀\r\n"],
     ["delete\n", null],
-    ["\ufeffalpha\r\nbeta", "\ufeffalpha\nБета\r\n"],
+    ["\ufeffalpha\r\nbeta", ruFixture.source],
     ["a\nb\na\n", "b\na\nb\n"],
     ["same", "same\n"],
   ] as const)

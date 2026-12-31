@@ -1,3 +1,4 @@
+import { russianLabels } from "./ru-locales.ts";
 import { test, expect } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -63,7 +64,7 @@ for (const theme of ["light", "dark"] as const)
       );
       const user = userEvent.setup(),
         create = await screen.findByRole("button", {
-          name: locale === "ru" ? "Создать задание" : "Create task",
+          name: locale === "ru" ? russianLabels["Create task"] : "Create task",
         });
       await waitFor(() =>
         expect((create as HTMLButtonElement).disabled).toBe(false),
@@ -71,19 +72,22 @@ for (const theme of ["light", "dark"] as const)
       await user.click(create);
       await user.type(
         screen.getByRole("textbox", {
-          name: locale === "ru" ? "Название" : "Name",
+          name: locale === "ru" ? russianLabels["Name"] : "Name",
         }),
         "Nightly report",
       );
       await user.type(
         screen.getByRole("textbox", {
-          name: locale === "ru" ? "Инструкция задания" : "Task instructions",
+          name:
+            locale === "ru"
+              ? russianLabels["Task instructions"]
+              : "Task instructions",
         }),
         "Prepare a concise report",
       );
       const next = () =>
         screen.getByRole("button", {
-          name: locale === "ru" ? "Далее" : "Next",
+          name: locale === "ru" ? russianLabels["Next"] : "Next",
         });
       await waitFor(() =>
         expect((next() as HTMLButtonElement).disabled).toBe(false),
@@ -92,7 +96,9 @@ for (const theme of ["light", "dark"] as const)
       expect(
         screen.getByRole("combobox", {
           name:
-            locale === "ru" ? "Беседа для результата" : "Result conversation",
+            locale === "ru"
+              ? russianLabels["Result conversation"]
+              : "Result conversation",
         }),
       ).toBeTruthy();
       await waitFor(() =>
@@ -101,7 +107,7 @@ for (const theme of ["light", "dark"] as const)
       await user.click(next());
       expect(
         screen.getByRole("combobox", {
-          name: locale === "ru" ? "Периодичность" : "Frequency",
+          name: locale === "ru" ? russianLabels["Frequency"] : "Frequency",
         }),
       ).toBeTruthy();
       await waitFor(() =>
@@ -109,18 +115,18 @@ for (const theme of ["light", "dark"] as const)
       );
       await user.click(next());
       const limit = screen.getByRole("spinbutton", {
-        name: locale === "ru" ? "Максимум запусков" : "Maximum runs",
+        name: locale === "ru" ? russianLabels["Maximum runs"] : "Maximum runs",
       });
       await user.type(limit, "3");
       const save = screen.getByRole("button", {
-        name: locale === "ru" ? "Сохранить" : "Save",
+        name: locale === "ru" ? russianLabels["Save"] : "Save",
       });
       await waitFor(() =>
         expect((save as HTMLButtonElement).disabled).toBe(false),
       );
       await user.click(
         screen.getByRole("button", {
-          name: locale === "ru" ? "Назад" : "Back",
+          name: locale === "ru" ? russianLabels["Back"] : "Back",
         }),
       );
       await waitFor(() =>
@@ -130,13 +136,14 @@ for (const theme of ["light", "dark"] as const)
       expect(
         (
           screen.getByRole("spinbutton", {
-            name: locale === "ru" ? "Максимум запусков" : "Maximum runs",
+            name:
+              locale === "ru" ? russianLabels["Maximum runs"] : "Maximum runs",
           }) as HTMLInputElement
         ).value,
       ).toBe("3");
       await user.click(
         screen.getByRole("button", {
-          name: locale === "ru" ? "Сохранить" : "Save",
+          name: locale === "ru" ? russianLabels["Save"] : "Save",
         }),
       );
       await waitFor(() => expect(saved).not.toBeNull());

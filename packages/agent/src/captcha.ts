@@ -1,3 +1,4 @@
+import { languagePatterns } from "./locales/patterns.ts";
 import { defaultLimits, type AgentLimits } from "@runoza/contracts";
 import { turnPolicy, finishPayload, blockFinalTool } from "./turn-budget.ts";
 import { handleRejectedCalls } from "./tool-feedback.ts";
@@ -142,10 +143,7 @@ export async function resumesCaptcha(
   runId: string,
   request: string,
 ) {
-  if (
-    !/^(?:готово|прош[её]л|прошла|done|completed)[.! ]*$/iu.test(request.trim())
-  )
-    return false;
+  if (!languagePatterns.captchaCompleted.test(request.trim())) return false;
   const previous = await sql`SELECT 1 FROM chat_runs r
     JOIN messages u ON u.id=r.user_message_id
     JOIN chat_runs prev ON prev.assistant_message_id=u.parent_id AND prev.conversation_id=r.conversation_id

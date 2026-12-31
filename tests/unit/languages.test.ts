@@ -1,11 +1,22 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { languages, languageFor, translate } from "@runoza/ui/language";
+import russian from "../../packages/ui/src/locales/ru.ts";
 import { supportedLanguages } from "@runoza/contracts";
 import { dictionaries, translator } from "../../packages/app/src/locales.ts";
 import { chatDictionaries } from "../../packages/app/src/chat-locales.ts";
 import { resourceLocales } from "../../packages/app/src/resource-locales.ts";
 import { uxLocales } from "../../packages/app/src/ux-locales.ts";
+
+test("Russian labels preserve placeholders and exact whitespace", () => {
+  const placeholders = (text: string) => text.match(/\{\d+\}/g)?.sort() ?? [];
+  for (const [source, label] of Object.entries(russian)) {
+    assert.ok(label.trim(), source);
+    assert.deepEqual(placeholders(label), placeholders(source), source);
+    assert.equal(translate("ru", source), label, source);
+  }
+  assert.equal(translate("ru", "constructor"), "constructor");
+});
 
 test("language preferences agree with profile validation and resolve browser regions", () => {
   assert.deepEqual(Object.keys(languages), [...supportedLanguages]);

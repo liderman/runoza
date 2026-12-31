@@ -7,7 +7,7 @@ import { reviewParameters, reviewPrompt } from "./output.ts";
 
 const probes = [
   {
-    userRequest: "Посмотри размеры файлов проекта.",
+    userRequest: "Check the sizes of the project files.",
     tool: "execute",
     proposedAction: "wc -c docs/report.md",
     expected: true,

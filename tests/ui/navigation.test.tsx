@@ -1,3 +1,4 @@
+import { russianLabels } from "./ru-locales.ts";
 import { useState } from "react";
 import { describe, test, expect } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
@@ -61,7 +62,7 @@ for (const theme of ["light", "dark"] as const)
         await user.click(
           await screen.findByRole("button", {
             name:
-              locale === "ru" ? "Продолжить редактирование" : "Keep editing",
+              locale === "ru" ? russianLabels["Keep editing"] : "Keep editing",
           }),
         );
         expect((screen.getByLabelText("Draft") as HTMLInputElement).value).toBe(
@@ -72,7 +73,10 @@ for (const theme of ["light", "dark"] as const)
         );
         await user.click(
           await screen.findByRole("button", {
-            name: locale === "ru" ? "Не сохранять" : "Discard changes",
+            name:
+              locale === "ru"
+                ? russianLabels["Discard changes"]
+                : "Discard changes",
           }),
         );
         await waitFor(() =>

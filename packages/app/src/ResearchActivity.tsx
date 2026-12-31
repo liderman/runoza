@@ -1,3 +1,4 @@
+import { ruCopy } from "./locales/ru-labels.ts";
 import type { Language } from "@runoza/ui/language";
 import { translate, translatedLabels } from "@runoza/ui/language";
 import { useState } from "react";
@@ -38,11 +39,11 @@ export function ResearchActivity({
   });
   const labels: Record<ResearchStatus, string> = ru
     ? {
-        running: "Исследует",
-        completed: "Отчёт готов",
-        failed: "Ошибка исследования",
-        cancelled: "Остановлен",
-        interrupted: "Прерван",
+        running: ruCopy.ResearchActivity.running,
+        completed: ruCopy.ResearchActivity.completed,
+        failed: ruCopy.ResearchActivity.failed,
+        cancelled: ruCopy.ResearchActivity.cancelled,
+        interrupted: ruCopy.ResearchActivity.interrupted,
       }
     : translatedLabels(locale, {
         running: "Investigating",
@@ -54,20 +55,12 @@ export function ResearchActivity({
   const children = query.data?.children ?? [];
   if (query.isPending)
     return (
-      <Text color="secondary">
-        {ru
-          ? "Загрузка исследований…"
-          : translate(locale, "Loading researchers…")}
-      </Text>
+      <Text color="secondary">{translate(locale, "Loading researchers…")}</Text>
     );
   if (!children.length && !query.isError) return null;
   return (
     <Disclosure
-      summary={
-        ru
-          ? `Исследователи: ${children.length}`
-          : translate(locale, "Researchers: {0}", children.length)
-      }
+      summary={translate(locale, "Researchers: {0}", children.length)}
     >
       <Flex
         direction="column"
@@ -76,22 +69,18 @@ export function ResearchActivity({
         minWidth="0"
       >
         <Text variant="caption-2" color="secondary">
-          {ru
-            ? "Только чтение. Попытки модели входят в общий бюджет запуска. Отчёт не является разрешением или результатом запуска тестов."
-            : translate(
-                locale,
-                "Read only. Model attempts use the parent run's budget. A report is neither approval nor evidence of running tests.",
-              )}
+          {translate(
+            locale,
+            "Read only. Model attempts use the parent run's budget. A report is neither approval nor evidence of running tests.",
+          )}
         </Text>
         {query.isError && (
           <Flex direction="column" gap="spacing-2">
             <Text color="warning">
-              {ru
-                ? "Не удалось обновить исследования"
-                : translate(locale, "Could not refresh researchers")}
+              {translate(locale, "Could not refresh researchers")}
             </Text>
             <Button size="s" onClick={() => void query.refetch()}>
-              {ru ? "Обновить" : translate(locale, "Refresh")}
+              {translate(locale, "Refresh")}
             </Button>
           </Flex>
         )}
@@ -123,17 +112,13 @@ export function ResearchActivity({
                 {labels[status]} · {child.model}
               </Text>
               <Text variant="caption-2">
-                {ru
-                  ? "Попытки модели: "
-                  : translate(locale, "Model attempts: ")}
+                {translate(locale, "Model attempts: ")}
                 {child.model_calls}/{RESEARCH_LIMITS.modelCalls} ·{" "}
-                {ru ? "Чтения: " : translate(locale, "Reads: ")}
+                {translate(locale, "Reads: ")}
                 {child.tool_calls}/{RESEARCH_LIMITS.toolCalls} ·{" "}
                 {child.usage.reported
-                  ? `${child.usage.totalTokens} ${ru ? "токенов" : translate(locale, "tokens")}`
-                  : ru
-                    ? "Расход не сообщён"
-                    : translate(locale, "Usage not reported")}
+                  ? `${child.usage.totalTokens} ${translate(locale, "tokens")}`
+                  : translate(locale, "Usage not reported")}
               </Text>
               {child.error_code && (
                 <Text color="warning" className="agent-wrap">
@@ -144,23 +129,17 @@ export function ResearchActivity({
                 <pre
                   className="code-output"
                   tabIndex={0}
-                  aria-label={
-                    ru
-                      ? "Отчёт исследователя"
-                      : translate(locale, "Research report")
-                  }
+                  aria-label={translate(locale, "Research report")}
                 >
                   {child.summary}
                 </pre>
               )}
               {child.truncated && (
                 <Text color="secondary">
-                  {ru
-                    ? "Отчёт сокращён. Проверьте исходные чтения."
-                    : translate(
-                        locale,
-                        "The report was shortened. Inspect the original reads.",
-                      )}
+                  {translate(
+                    locale,
+                    "The report was shortened. Inspect the original reads.",
+                  )}
                 </Text>
               )}
               {child.evidence.length > 0 && (
@@ -168,11 +147,7 @@ export function ResearchActivity({
                   direction="column"
                   gap="spacing-1"
                   role="list"
-                  aria-label={
-                    ru
-                      ? "Источники исследования"
-                      : translate(locale, "Research evidence")
-                  }
+                  aria-label={translate(locale, "Research evidence")}
                 >
                   {child.evidence.map((e) => (
                     <Flex
@@ -186,15 +161,11 @@ export function ResearchActivity({
                         view="flat"
                         onClick={() => jumpToRun(run.id, e.actionId)}
                       >
-                        {ru ? "Открыть чтение" : translate(locale, "Open read")}
+                        {translate(locale, "Open read")}
                       </Button>
                       <Text className="agent-wrap">
                         {e.path ?? codeActionLabel(e.tool, locale)}
-                        {e.isError
-                          ? ru
-                            ? " · Ошибка"
-                            : translate(locale, " · Failed")
-                          : ""}
+                        {e.isError ? translate(locale, " · Failed") : ""}
                       </Text>
                     </Flex>
                   ))}
@@ -223,19 +194,15 @@ export function ResearchActivity({
                 }
               }}
             >
-              {ru
-                ? "Остановить запуск и исследование"
-                : translate(locale, "Stop run and research")}
+              {translate(locale, "Stop run and research")}
             </Button>
           )}
         {stopError && (
           <Text color="danger" role="alert">
-            {ru
-              ? "Остановка не подтверждена. Обновите состояние и повторите."
-              : translate(
-                  locale,
-                  "Stop was not confirmed. Refresh the state and try again.",
-                )}
+            {translate(
+              locale,
+              "Stop was not confirmed. Refresh the state and try again.",
+            )}
           </Text>
         )}
       </Flex>

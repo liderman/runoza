@@ -1,3 +1,4 @@
+import { russianLabels, schedules as ruFixture } from "./ru-locales.ts";
 import userEvent from "@testing-library/user-event";
 import { test, expect } from "vitest";
 import { render, screen, waitFor, act } from "@testing-library/react";
@@ -44,7 +45,7 @@ for (const theme of ["light", "dark"] as const)
       );
       const warning =
         locale === "ru"
-          ? "Связь прервана. Повторяем загрузку…"
+          ? russianLabels["Connection interrupted. Retrying…"]
           : "Connection interrupted. Retrying…";
       expect(await screen.findByText(warning)).toBeTruthy();
       online = true;
@@ -54,15 +55,14 @@ for (const theme of ["light", "dark"] as const)
       await waitFor(() => expect(screen.queryByText(warning)).toBeNull());
       expect(
         await screen.findByText(
-          locale === "ru"
-            ? /нужна хотя бы одна доступная модель/
-            : /you need an available model/,
+          locale === "ru" ? ruFixture.required : /you need an available model/,
         ),
       ).toBeTruthy();
       expect(
         (
           screen.getByRole("button", {
-            name: locale === "ru" ? "Создать задание" : "Create task",
+            name:
+              locale === "ru" ? russianLabels["Create task"] : "Create task",
           }) as HTMLButtonElement
         ).disabled,
       ).toBe(true);
@@ -125,9 +125,10 @@ for (const theme of ["light", "dark"] as const)
         </ThemeProvider>,
       );
       const user = userEvent.setup();
-      const createName = locale === "ru" ? "Создать задание" : "Create task";
-      const cancelName = locale === "ru" ? "Отмена" : "Cancel";
-      const fieldName = locale === "ru" ? "Название" : "Name";
+      const createName =
+        locale === "ru" ? russianLabels["Create task"] : "Create task";
+      const cancelName = locale === "ru" ? russianLabels["Cancel"] : "Cancel";
+      const fieldName = locale === "ru" ? russianLabels["Name"] : "Name";
       const create = await screen.findByRole("button", { name: createName });
       await waitFor(() =>
         expect((create as HTMLButtonElement).disabled).toBe(false),
@@ -146,7 +147,8 @@ for (const theme of ["light", "dark"] as const)
       await user.click(screen.getByRole("button", { name: cancelName }));
       await user.click(
         await screen.findByRole("button", {
-          name: locale === "ru" ? "Продолжить редактирование" : "Keep editing",
+          name:
+            locale === "ru" ? russianLabels["Keep editing"] : "Keep editing",
         }),
       );
       expect(
@@ -159,7 +161,10 @@ for (const theme of ["light", "dark"] as const)
       await user.click(screen.getByRole("button", { name: cancelName }));
       await user.click(
         await screen.findByRole("button", {
-          name: locale === "ru" ? "Не сохранять" : "Discard changes",
+          name:
+            locale === "ru"
+              ? russianLabels["Discard changes"]
+              : "Discard changes",
         }),
       );
       await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());

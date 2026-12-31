@@ -1,3 +1,4 @@
+import { russianLabels, research as ruFixture } from "./ru-locales.ts";
 import { test, expect, vi } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -82,7 +83,8 @@ for (const theme of ["light", "dark"] as const)
       );
       const view = render(tree());
       const disclosure = await screen.findByRole("button", {
-        name: locale === "ru" ? "Исследователи: 1" : "Researchers: 1",
+        name:
+          locale === "ru" ? russianLabels["Researchers: 1"] : "Researchers: 1",
       });
       await user.tab();
       expect(document.activeElement).toBe(disclosure);
@@ -92,7 +94,7 @@ for (const theme of ["light", "dark"] as const)
       const saved = document.getElementById(actionAnchor("read-action"))!;
       saved.scrollIntoView = vi.fn();
       const evidence = screen.getByRole("button", {
-        name: locale === "ru" ? "Открыть чтение" : "Open read",
+        name: locale === "ru" ? russianLabels["Open read"] : "Open read",
       });
       await user.hover(evidence);
       await user.click(evidence);
@@ -101,20 +103,22 @@ for (const theme of ["light", "dark"] as const)
         screen.getByRole("button", {
           name:
             locale === "ru"
-              ? "Остановить запуск и исследование"
+              ? russianLabels["Stop run and research"]
               : "Stop run and research",
         }),
       );
       await screen.findByText(
-        locale === "ru" ? "Остановлен · fixture" : "Stopped · fixture",
+        locale === "ru"
+          ? russianLabels["Stopped · fixture"]
+          : "Stopped · fixture",
       );
       expect(stops).toBe(1);
       expect(
-        screen.queryByRole("button", { name: /Stop run|Остановить запуск/ }),
+        screen.queryByRole("button", { name: ruFixture.stopRun }),
       ).toBeNull();
       view.rerender(tree({ ...run, status: "cancelled" }));
       expect(
-        screen.queryByRole("button", { name: /Approve|Разрешить/ }),
+        screen.queryByRole("button", { name: ruFixture.approve }),
       ).toBeNull();
     });
 test("viewers see evidence and escaped report, but cannot stop a parent", async () => {

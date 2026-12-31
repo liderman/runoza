@@ -8,7 +8,7 @@ func canTypeIntoEmptyEditor(_ current: String?, _ replacement: String) -> Bool {
 
 func isSortable(_ node: AXUIElement) -> Bool {
   let description = string(node, "AXRoleDescription").lowercased()
-  return ["sortable", "draggable", "перетаскиваем", "сортируем"].contains {
+  return dragLabels.contains {
     description.contains($0)
   }
 }

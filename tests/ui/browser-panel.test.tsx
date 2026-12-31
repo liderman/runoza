@@ -1,3 +1,4 @@
+import { russianLabels } from "./ru-locales.ts";
 import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ThemeProvider } from "@gravity-ui/uikit";
@@ -107,13 +108,13 @@ for (const [theme, locale] of [
         </ThemeProvider>,
       );
       const address = screen.getByRole<HTMLInputElement>("textbox", {
-        name: ru ? "Адрес страницы" : "Page address",
+        name: ru ? russianLabels["Page address"] : "Page address",
       });
       await waitFor(() => expect(address.disabled).toBe(false));
       expect(grant).toHaveBeenLastCalledWith("one-grant");
       expect(bridge.shared).not.toHaveBeenCalled();
       const toggle = await screen.findByRole<HTMLInputElement>("switch", {
-        name: ru ? "Обход CAPTCHA" : "CAPTCHA bypass",
+        name: ru ? russianLabels["CAPTCHA bypass"] : "CAPTCHA bypass",
       });
       expect(toggle.checked).toBe(true);
       await user.click(toggle);
@@ -139,7 +140,9 @@ for (const [theme, locale] of [
       expect(openExternal).not.toHaveBeenCalled();
       await user.click(
         screen.getByRole("button", {
-          name: ru ? "Открыть в системном браузере" : "Open in system browser",
+          name: ru
+            ? russianLabels["Open in system browser"]
+            : "Open in system browser",
         }),
       );
       expect(openExternal).toHaveBeenCalledWith(
@@ -147,7 +150,9 @@ for (const [theme, locale] of [
         "https://example.test/result",
       );
       await user.click(
-        screen.getByRole("button", { name: ru ? "Новая вкладка" : "New tab" }),
+        screen.getByRole("button", {
+          name: ru ? russianLabels["New tab"] : "New tab",
+        }),
       );
       expect(tabAction).toHaveBeenLastCalledWith("tab", "open", undefined);
       expect(
@@ -162,7 +167,7 @@ for (const [theme, locale] of [
       expect(toggle.checked).toBe(false);
       await user.click(
         screen.getByRole("button", {
-          name: ru ? "Закрыть активную вкладку" : "Close active tab",
+          name: ru ? russianLabels["Close active tab"] : "Close active tab",
         }),
       );
       expect(tabAction).toHaveBeenLastCalledWith("tab", "close", "first");
@@ -271,7 +276,7 @@ for (const [theme, locale] of [
       );
 
       const address = screen.getByRole<HTMLInputElement>("textbox", {
-        name: ru ? "Адрес страницы" : "Page address",
+        name: ru ? russianLabels["Page address"] : "Page address",
       });
       await waitFor(() => expect(address.disabled).toBe(false));
 
@@ -442,7 +447,7 @@ for (const [theme, locale] of [
       );
 
       const address = screen.getByRole<HTMLInputElement>("textbox", {
-        name: ru ? "Адрес страницы" : "Page address",
+        name: ru ? russianLabels["Page address"] : "Page address",
       });
       await waitFor(() => expect(address.disabled).toBe(false));
 

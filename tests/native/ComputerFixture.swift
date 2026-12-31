@@ -73,8 +73,8 @@ if CommandLine.arguments.last == "picker" {
     picker = modal
     let controls = buttons(content)
     guard let item = controls.first(where: { $0.title == target.label }),
-      let control = controls.first(where: { $0.title.hasPrefix("Управление ·") }),
-      let share = controls.first(where: { $0.title == "Поделиться" })
+      let control = controls.first(where: { $0.title.hasPrefix(RussianFixture.control) }),
+      let share = controls.first(where: { $0.title == RussianFixture.share })
     else { fatalError("Missing picker controls") }
     precondition(control.state == .off)
     item.performClick(nil)
@@ -82,7 +82,7 @@ if CommandLine.arguments.last == "picker" {
     share.performClick(nil)
   }
   RunLoop.main.add(select, forMode: .modalPanel)
-  guard let desktop = choose(true, entries: [Choice(target)]) else { fatalError("No selection") }
+  guard let desktop = choose("ru", entries: [Choice(target)]) else { fatalError("No selection") }
   if ui.isActive { ui.deactivate() }
   DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
     precondition(picker?.isVisible == false && ui.modalWindow == nil)
@@ -135,10 +135,10 @@ precondition(!compactForm(["truncated": true, "elements": initial["elements"]!])
 precondition(!compactForm(["truncated": false, "elements": [["hintOnly": true]]]))
 precondition(!compactForm(["truncated": false, "elements": Array(repeating: ["ref": 1], count: 17)]))
 precondition(
-  !compactForm(["truncated": false, "elements": [["value": String(repeating: "я", count: 2100)]]]))
+  !compactForm(["truncated": false, "elements": [["value": String(repeating: RussianFixture.letter, count: 2100)]]]))
 let fill = findRef(initial, "fill")
-_ = try fixture.perform("computer_fill", ["ref": fill, "text": "Проверка"])
-precondition(field.stringValue == "Проверка")
+_ = try fixture.perform("computer_fill", ["ref": fill, "text": RussianFixture.example])
+precondition(field.stringValue == RussianFixture.example)
 do {
   _ = try fixture.perform("computer_fill", ["ref": fill, "text": "stale"])
   fatalError("Unexpected replay")
@@ -154,7 +154,7 @@ do {
   fatalError("Unexpected overwrite")
 } catch Failure.stale {}
 precondition(field.stringValue == "User edit")
-let longPrefix = String(repeating: "я", count: 4000)
+let longPrefix = String(repeating: RussianFixture.letter, count: 4000)
 field.stringValue = longPrefix + "end"
 let longRef = findRef(try fixture.snapshot(), "fill")
 let page = try fixture.perform("computer_read", ["ref": longRef, "offset": 4000])
@@ -268,7 +268,7 @@ if CommandLine.arguments.last == "web-button" {
   let timeRow: Object = ["role": "AXStaticText", "value": "1 min", "expanded": false]
   precondition(signature([timeRow]) == signature([]))
   precondition(signature([["role": "AXButton", "click": true]]) != signature([]))
-  precondition(canTypeIntoEmptyEditor("\n", "Вычисли 218 + 427"))
+  precondition(canTypeIntoEmptyEditor("\n", RussianFixture.arithmetic))
   precondition(canTypeIntoEmptyEditor("", "Hello"))
   precondition(!canTypeIntoEmptyEditor(nil, "Hello"))
   precondition(!canTypeIntoEmptyEditor("draft", "Hello"))
@@ -425,7 +425,7 @@ if CommandLine.arguments.last == "visual" {
       && events[0].getIntegerValueField(.keyboardEventKeycode) == 3 && events[1].type == .keyUp)
   events.removeAll()
   _ = try fixture.perform("computer_snapshot", [:])
-  _ = try fixture.perform("computer_type", ["text": "Я🌿"])
+  _ = try fixture.perform("computer_type", ["text": RussianFixture.mixedText])
   let generated = events.filter { $0.type == .keyDown }.map { event -> String in
     var buffer = [UniChar](repeating: 0, count: 20)
     var length = 0
@@ -433,7 +433,7 @@ if CommandLine.arguments.last == "visual" {
       maxStringLength: 20, actualStringLength: &length, unicodeString: &buffer)
     return String(utf16CodeUnits: buffer, count: length)
   }.joined()
-  precondition(generated == "Я🌿" && events.count == 4)
+  precondition(generated == RussianFixture.mixedText && events.count == 4)
   events.removeAll()
   _ = try fixture.perform("computer_snapshot", [:])
   field.stringValue = "Manual change"

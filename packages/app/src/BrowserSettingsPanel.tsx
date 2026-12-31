@@ -1,6 +1,6 @@
 import type { Language } from "@runoza/ui/language";
 import { translate } from "@runoza/ui/language";
-import { modelHelp } from "./model-help.ts";
+import { modelHelp } from "./model-help-locales.ts";
 import { FieldHelp, FieldLabel } from "@runoza/ui";
 import { useEffect, useState } from "react";
 import { Alert, Button, Checkbox, Flex, Select, Text } from "@gravity-ui/uikit";
@@ -24,8 +24,6 @@ export function BrowserSettingsPanel({
   api: IdentityClient;
   locale: Language;
 }) {
-  const s = (ru: string, en: string) =>
-    locale === "ru" ? ru : translate(locale, en);
   const [saved, setSaved] = useState<Settings>();
   const [models, setModels] = useState<Model[]>([]);
   const [draft, setDraft] = useState<Settings>({
@@ -44,7 +42,7 @@ export function BrowserSettingsPanel({
   useDirtyGuard(dirty, () => {
     if (saved) setDraft(saved);
   });
-  const label = s("Модель для CAPTCHA", "CAPTCHA model");
+  const label = translate(locale, "CAPTCHA model");
   useEffect(() => {
     const controller = new AbortController();
     setStatus(undefined);
@@ -84,12 +82,10 @@ export function BrowserSettingsPanel({
   }
   return (
     <Flex direction="column" gap="spacing-4" alignItems="flex-start">
-      <Text variant="header-1">
-        {s("Настройки браузера", "Browser settings")}
-      </Text>
+      <Text variant="header-1">{translate(locale, "Browser settings")}</Text>
       <Text color="secondary">
-        {s(
-          "Настройка задаёт начальное положение переключателя для всех пользователей.",
+        {translate(
+          locale,
           "This setting controls the default switch position for all users.",
         )}
       </Text>
@@ -97,17 +93,14 @@ export function BrowserSettingsPanel({
         <>
           <Alert
             theme="danger"
-            title={s(
-              "Не удалось загрузить настройки.",
-              "Could not load settings.",
-            )}
+            title={translate(locale, "Could not load settings.")}
           />
           <Button onClick={() => setReload((n) => n + 1)}>
-            {s("Повторить", "Retry")}
+            {translate(locale, "Retry")}
           </Button>
         </>
       ) : saved === undefined ? (
-        <Text color="secondary">{s("Загрузка…", "Loading…")}</Text>
+        <Text color="secondary">{translate(locale, "Loading…")}</Text>
       ) : (
         <>
           <Flex alignItems="center" gap="spacing-2">
@@ -119,10 +112,10 @@ export function BrowserSettingsPanel({
                 setStatus(undefined);
               }}
             >
-              {s("Обход CAPTCHA", "CAPTCHA bypass")}
+              {translate(locale, "CAPTCHA bypass")}
             </Checkbox>
             <FieldHelp
-              label={s("Обход CAPTCHA", "CAPTCHA bypass")}
+              label={translate(locale, "CAPTCHA bypass")}
               help={modelHelp("captchaDefault", locale)}
             />
           </Flex>
@@ -144,8 +137,8 @@ export function BrowserSettingsPanel({
               options={[
                 {
                   value: "",
-                  content: s(
-                    "Без модели · позвать человека напрямую",
+                  content: translate(
+                    locale,
                     "No model · ask the user directly",
                   ),
                 },
@@ -154,7 +147,7 @@ export function BrowserSettingsPanel({
                       {
                         value: key,
                         content:
-                          s("Недоступна", "Unavailable") +
+                          translate(locale, "Unavailable") +
                           " · " +
                           draft.captchaModel?.id,
                         disabled: true,
@@ -178,16 +171,16 @@ export function BrowserSettingsPanel({
               }}
             />
             <Text color="secondary">
-              {s(
-                "Субагент получит описание задачи и проверки. Ему могут быть доступны данные вкладки и результаты анализа изображений. Основную задачу продолжит модель чата.",
+              {translate(
+                locale,
                 "The helper receives a description of the task and check. It may also access tab details and image analysis results. The chat model continues the main task.",
               )}
             </Text>
             {missing && (
               <Alert
                 theme="warning"
-                title={s(
-                  "Выберите доступную модель или вариант без модели.",
+                title={translate(
+                  locale,
                   "Choose an available model or the no-model option.",
                 )}
               />
@@ -199,20 +192,15 @@ export function BrowserSettingsPanel({
             loading={busy}
             onClick={() => void save()}
           >
-            {s("Сохранить", "Save")}
+            {translate(locale, "Save")}
           </Button>
           {status === "saved" && (
-            <Text color="positive">
-              {s("Настройки сохранены.", "Settings saved.")}
-            </Text>
+            <Text color="positive">{translate(locale, "Settings saved.")}</Text>
           )}
           {status === "saveError" && (
             <Alert
               theme="danger"
-              title={s(
-                "Не удалось сохранить настройки.",
-                "Could not save settings.",
-              )}
+              title={translate(locale, "Could not save settings.")}
             />
           )}
         </>

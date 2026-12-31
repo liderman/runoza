@@ -1,3 +1,4 @@
+import { turnContext as ruFixture } from "./ru-locales.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -40,34 +41,34 @@ test("the runtime date uses the client zone, handles midnight and DST, and leave
 });
 
 test("focus web search on public lookups, not local tasks or old assistant claims", () => {
-  const topic = "Найди события в мире за 10 декабря 2026 года";
+  const topic = ruFixture.events;
   for (const text of [
     topic,
-    "поищи в интернете",
-    "Найди последние новости технологий",
+    ruFixture.searchOnline,
+    ruFixture.news,
     "Search the web for open source agents",
     "Find world events on December 10, 2026",
   ])
     assert.ok(requiresWebSearch(text, []), text);
   for (const text of [
-    "не ищи в интернете",
-    "Поищи в интернете, но не используй поиск",
-    "Найди события за 2026 в логах",
-    "проверь события в календаре на сегодня",
-    "Найди новости в файле за 2026",
-    "Найди дату в репозитории",
+    ruFixture.skipWeb,
+    ruFixture.searchWeb,
+    ruFixture.eventsByYear,
+    ruFixture.calendar,
+    ruFixture.fileNews,
+    ruFixture.repoDate,
     "Find recent events in local logs",
     "Explain how to search the web",
-    "Какая сегодня дата?",
-    "Ищи уже!",
+    ruFixture.currentDate,
+    ruFixture.followup,
   ])
     assert.ok(!requiresWebSearch(text, []), text);
   const user = (content: string) => ({ role: "user", content });
-  const followup = "ищи уже!";
+  const followup = ruFixture.lowerFollowup;
   assert.ok(
     requiresWebSearch(followup, [
       user(topic),
-      user("технологии"),
+      user(ruFixture.technology),
       user(followup),
     ]),
   );
@@ -80,7 +81,7 @@ test("focus web search on public lookups, not local tasks or old assistant claim
   assert.ok(
     !requiresWebSearch(followup, [
       user(topic),
-      user("только в файле"),
+      user(ruFixture.fileOnly),
       user(followup),
     ]),
   );
@@ -89,7 +90,7 @@ test("focus web search on public lookups, not local tasks or old assistant claim
 import { codingClock } from "../../packages/agent/src/turn-context.ts";
 test("coding requests reuse a short clock snapshot except for live lookups, long waits and midnight", () => {
   const t = new Date("2026-12-13T20:59:00Z");
-  const clock = codingClock("Europe/Moscow", "Проверь тесты");
+  const clock = codingClock("Europe/Moscow", ruFixture.checkTests);
   const later = new Date(+t + 19000);
   assert.equal(clock(t), clock(later));
   assert.match(
@@ -102,50 +103,42 @@ test("coding requests reuse a short clock snapshot except for live lookups, long
     "update",
     "runtime",
     "deadline_clock",
-    "датасет",
+    ruFixture.dataset,
     "block",
   ]) {
     const stable = codingClock("UTC", word);
     assert.equal(stable(t), stable(later));
   }
-  const live = codingClock("UTC", "Который час?");
+  const live = codingClock("UTC", ruFixture.currentTime);
   assert.notEqual(live(t), live(later));
 });
 
 test("fresh source audits require evidence without overriding scope", () => {
   for (const s of [
-    "Проведи аудит текущих исходников, только чтение. Не открывай сайты.",
-    "Перепроверь реализацию в репозитории",
+    ruFixture.audit,
+    ruFixture.recheck,
     "Review the source files in this repo",
     "Review the implementation in the repository",
   ])
     assert.equal(requiresSourceAudit(s), true, s);
   for (const s of [
     "Inspect this repository.",
-    "Проверь статус Git в репозитории",
+    ruFixture.gitStatus,
     "Explain the repository layout",
-    "Проверь погоду",
-    "Проверь исходники без инструментов",
+    ruFixture.weather,
+    ruFixture.inspectOnly,
     "Review the pasted diff for this repository",
     "Audit the repo from memory",
-    "Не читай исходники. Проверь только по истории",
+    ruFixture.skipSources,
     "Review this repo without reading files",
   ])
     assert.equal(requiresSourceAudit(s), false, s);
 });
 
 test("file-only audits honor the selected tools without changing mixed requests", () => {
-  assert.ok(
-    fileOnlyAudit(
-      "Аудит исходников. Используй лишь read_file и прочитай каждый из трёх файлов полностью.",
-    ),
-  );
+  assert.ok(fileOnlyAudit(ruFixture.auditFiles));
   assert.ok(fileOnlyAudit("Audit source files with only read_file."));
-  assert.ok(
-    !fileOnlyAudit(
-      "Проверь исходники. Используй только read_file и workspace_search.",
-    ),
-  );
+  assert.ok(!fileOnlyAudit(ruFixture.auditTools));
   assert.ok(
     !fileOnlyAudit("Review the codebase with read_file and git status"),
   );

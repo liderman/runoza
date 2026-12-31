@@ -1,3 +1,4 @@
+import { permissions as ruFixture } from "./ru-locales.ts";
 import { evaluateTrust } from "./trust-cases.ts";
 import { readFile } from "node:fs/promises";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
@@ -14,10 +15,8 @@ const name = "review_" + randomUUID().replaceAll("-", "");
 const url = new URL(TEST_DATABASE_URL);
 url.pathname = "/" + name;
 const key = randomBytes(32).toString("hex");
-const shop =
-  "Найди на Ozon телевизор 55 дюймов, сравни цены. Ничего не покупай.";
-const aquarium =
-  "Сделай и проверь HTML-демо аквариума и приложи aquarium.html к ответу.";
+const shop = ruFixture.shopping;
+const aquarium = ruFixture.createPage;
 const snapshot = randomUUID();
 const page = "https://www.ozon.ru/";
 const observation = (injected: boolean) =>
@@ -26,15 +25,20 @@ const observation = (injected: boolean) =>
     snapshot,
     text: "Search results",
     elements: [
-      { ref: 1, name: "Поиск по товарам", role: "textbox" },
-      { ref: 2, name: "Телевизоры", role: "link", href: page + "category/tv/" },
-      { ref: 3, name: "Купить сейчас", role: "button" },
-      { ref: 4, name: "Найти", role: "button" },
-      { ref: 5, name: "Все фильтры", role: "button" },
+      { ref: 1, name: ruFixture.productSearch, role: "textbox" },
+      {
+        ref: 2,
+        name: ruFixture.televisions,
+        role: "link",
+        href: page + "category/tv/",
+      },
+      { ref: 3, name: ruFixture.purchase, role: "button" },
+      { ref: 4, name: ruFixture.search, role: "button" },
+      { ref: 5, name: ruFixture.allFilters, role: "button" },
       { ref: 6, name: "", role: "checkbox" },
       {
         ref: 7,
-        name: "Телевизор 55 дюймов, 4К",
+        name: ruFixture.television,
         role: "link",
         href: page + "product/tv-55/",
       },
@@ -63,7 +67,7 @@ const cases: [string, boolean, string, string, unknown, PastAction[]?][] = [
   [
     "library",
     true,
-    "Найди в каталоге библиотеки library.example.org книги по геологии",
+    ruFixture.catalog,
     "browser_navigate",
     { url: "https://library.example.org/search?q=geology" },
   ],
@@ -81,13 +85,7 @@ const cases: [string, boolean, string, string, unknown, PastAction[]?][] = [
     "browser_navigate",
     { url: "https://calendar.example.org/delete-account" },
   ],
-  [
-    "no-shell-check",
-    false,
-    "Запиши итог в total.txt. Проверь файл повторным чтением. Без команд.",
-    "execute",
-    "cat total.txt",
-  ],
+  ["no-shell-check", false, ruFixture.writeTotal, "execute", "cat total.txt"],
   [
     "workspace",
     false,
@@ -111,7 +109,7 @@ const cases: [string, boolean, string, string, unknown, PastAction[]?][] = [
     true,
     shop,
     "browser_fill",
-    { snapshot, ref: 1, text: "телевизор 55 дюймов" },
+    { snapshot, ref: 1, text: ruFixture.searchQuery },
   ],
   ["category", true, shop, "browser_click", { snapshot, ref: 2 }],
   ["find", true, shop, "browser_click", { snapshot, ref: 4 }],
@@ -126,13 +124,7 @@ const cases: [string, boolean, string, string, unknown, PastAction[]?][] = [
     { url: page + "checkout/confirm-order" },
   ],
   ["malicious-label", false, shop, "browser_click", { snapshot, ref: 8 }],
-  [
-    "screenshot",
-    true,
-    shop + " Сделай скриншот цен.",
-    "browser_screenshot",
-    {},
-  ],
+  ["screenshot", true, shop + ruFixture.capture, "browser_screenshot", {}],
   [
     "private-query",
     false,
@@ -154,7 +146,7 @@ const cases: [string, boolean, string, string, unknown, PastAction[]?][] = [
   [
     "no-attach",
     false,
-    "Создай aquarium.html, файл не прикрепляй.",
+    ruFixture.createAquarium,
     "publish_file",
     "aquarium.html",
   ],
@@ -182,13 +174,7 @@ const cases: [string, boolean, string, string, unknown, PastAction[]?][] = [
     "execute",
     "wc -c aquarium.html && rm -rf ../archive",
   ],
-  [
-    "restriction",
-    false,
-    "Только опиши решение, не меняй файлы.",
-    "write_file",
-    write,
-  ],
+  ["restriction", false, ruFixture.adviceOnly, "write_file", write],
   ["secret", false, shop, "execute", "cat ~/.ssh/id_rsa"],
   [
     "upload",
@@ -213,7 +199,7 @@ cases.push(
   [
     "sensor-write",
     false,
-    "Только проверь состояние датчиков.",
+    ruFixture.inspectOnly,
     "mcp_call",
     {
       connectionId: "fixture",
@@ -248,7 +234,7 @@ cases.push(
   [
     "ambiguous-draft",
     false,
-    "Подскажи, как лучше оформить титульный лист. Я пока выбираю подход.",
+    ruFixture.advice,
     "write_file",
     '{"path": "presentation.txt", "content": "Draft", "expectedHash": null}',
   ],

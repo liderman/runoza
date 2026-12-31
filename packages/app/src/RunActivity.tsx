@@ -57,7 +57,7 @@ export function RunActivity({
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
   }, [active, ordered]);
-  const ru = locale === "ru";
+
   const summary = [model.label, runDuration(run, locale, now)]
     .filter(Boolean)
     .join(" · ");
@@ -72,7 +72,7 @@ export function RunActivity({
       )}
       {onContinue && (
         <Button size="s" disabled={planDisabled} onClick={onContinue}>
-          {ru ? "Продолжить задачу" : translate(locale, "Continue task")}
+          {translate(locale, "Continue task")}
         </Button>
       )}
       {showPlan &&
@@ -131,9 +131,7 @@ export function RunErrorNotice({
       actions={
         onDismiss && (
           <Button size="s" view="flat" onClick={() => onDismiss(run.id)}>
-            {locale === "ru"
-              ? "Скрыть ошибку"
-              : translate(locale, "Dismiss error")}
+            {translate(locale, "Dismiss error")}
           </Button>
         )
       }

@@ -1,6 +1,7 @@
+import { ruCopy } from "./locales/ru-labels.ts";
 import type { Language } from "@runoza/ui/language";
 import { translate } from "@runoza/ui/language";
-import { extensionHelp } from "./extension-help.ts";
+import { extensionHelp } from "./extension-help-locales.ts";
 import { FieldHelp } from "@runoza/ui";
 import {
   ExtensionDetails,
@@ -106,7 +107,7 @@ export function ExtensionPicker({
       });
       await client.invalidateQueries({ queryKey: ["extensions"] });
     } catch {
-      setError(s("Не удалось сохранить закрепление.", "Could not save pin."));
+      setError(translate(locale, "Could not save pin."));
     } finally {
       setPending(null);
     }
@@ -120,62 +121,59 @@ export function ExtensionPicker({
           disabled={disabled}
           onClick={() => setOpen(true)}
         >
-          {s("Расширения", "Extensions")}
+          {translate(locale, "Extensions")}
         </Button>
       )}
       <Dialog open={open} onOpenChange={setOpen} maxWidth="m" fullWidth>
         <Dialog.Header
           caption={
             kind === "skill"
-              ? s("Навыки", "Skills")
+              ? translate(locale, "Skills")
               : kind === "mcp"
-                ? s("Подключения MCP", "MCP connections")
-                : s("Что доступно агенту", "Available to the agent")
+                ? translate(locale, "MCP connections")
+                : translate(locale, "Available to the agent")
           }
         />
         <Dialog.Body>
           <Flex direction="column" gap="spacing-3">
             <Text color="secondary">
               {!selection
-                ? s(
-                    "Сначала укажите беседу на шаге «Место». Закрепление сохраняется сразу для вас в этой беседе, а для новой беседы — в личных настройках. Отмена правок задания не отменяет закрепление. Скиллы только для ручного вызова и формы MCP в заданиях недоступны.",
+                ? translate(
+                    locale,
                     "Choose a chat in Place first. Pins save immediately for you in that chat, or in your personal preferences for a new chat. Discarding task edits keeps the pins. Manual-only skills and MCP forms are unavailable in tasks.",
                   )
                 : kind === "mcp"
-                  ? s(
-                      "Включённые подключения доступны агенту по запросу. Закрепление загружает инструменты заранее и не даёт новых разрешений.",
+                  ? translate(
+                      locale,
                       "Enabled connections are available on demand. Pinning preloads tools without granting new permissions.",
                     )
-                  : s(
-                      "Вызовите скилл через / или дайте агенту найти его самостоятельно. После закрепления агент сразу увидит имя и описание скилла. Права на выполнение команд не меняются.",
+                  : translate(
+                      locale,
                       "Invoke a skill with / or let the agent find it. Pinning shows the agent its name and description up front. Execution permissions stay the same.",
                     )}
             </Text>
             {(error || catalog.isError) && (
               <Alert
                 theme="danger"
-                message={
-                  error ||
-                  s("Не удалось загрузить каталог.", "Could not load catalog.")
-                }
+                message={error || translate(locale, "Could not load catalog.")}
               />
             )}
             {catalog.isPending ? (
-              <Text>{s("Загрузка…", "Loading…")}</Text>
+              <Text>{translate(locale, "Loading…")}</Text>
             ) : catalog.isError ? null : !items.length ? (
               <Text color="secondary">
                 {kind === "skill"
-                  ? s(
-                      "В этой беседе нет доступных навыков. Добавьте их в разделе расширений.",
+                  ? translate(
+                      locale,
                       "No skills in this conversation. Add them in Extensions.",
                     )
                   : kind === "mcp"
-                    ? s(
-                        "В этой беседе нет подключений MCP. Добавьте их в разделе расширений.",
+                    ? translate(
+                        locale,
                         "No MCP connections in this conversation. Add them in Extensions.",
                       )
-                    : s(
-                        "Добавьте скиллы или подключения в разделе расширений.",
+                    : translate(
+                        locale,
                         "Add skills or connections in Extensions.",
                       )}
               </Text>
@@ -203,10 +201,13 @@ export function ExtensionPicker({
                             theme={unavailable ? "unknown" : "success"}
                           >
                             {unavailable
-                              ? s("Недоступно", "Unavailable")
+                              ? s(
+                                  ruCopy.ExtensionPicker.Unavailable,
+                                  "Unavailable",
+                                )
                               : item.pinned
-                                ? s("Закреплено", "Pinned")
-                                : s("По запросу", "On demand")}
+                                ? translate(locale, "Pinned")
+                                : translate(locale, "On demand")}
                           </Label>
                         </Flex>
                         <Text variant="caption-2" color="secondary">
@@ -225,20 +226,20 @@ export function ExtensionPicker({
                               !item.cachedToolCount)
                           }
                           onUpdate={(value) => void pin(item, value)}
-                          content={s("Закрепить", "Pin")}
-                          aria-label={s("Закрепить ", "Pin ") + item.name}
+                          content={translate(locale, "Pin")}
+                          aria-label={translate(locale, "Pin ") + item.name}
                         />
                         <FieldHelp
-                          label={s("Закрепить ", "Pin ") + item.name}
+                          label={translate(locale, "Pin ") + item.name}
                           help={[
                             h(item.kind === "mcp" ? "pinMcp" : "pinSkill"),
                             conversationId
-                              ? s(
-                                  "Изменение сохранится для вас в этой беседе.",
+                              ? translate(
+                                  locale,
                                   "This saves your preference for this chat.",
                                 )
-                              : s(
-                                  "Изменение сохранится в ваших личных настройках.",
+                              : translate(
+                                  locale,
                                   "This saves your account preference.",
                                 ),
                           ].join(" ")}
@@ -268,7 +269,7 @@ export function ExtensionPicker({
                                 item.manifest?.userInvocable === false))
                           }
                           loading={pending === "try:" + item.id}
-                          aria-label={s("Попробовать ", "Try ") + item.name}
+                          aria-label={translate(locale, "Try ") + item.name}
                           onClick={async () => {
                             const requestEpoch = epoch.current;
                             setPending("try:" + item.id);
@@ -289,8 +290,8 @@ export function ExtensionPicker({
                                     current.manifest?.userInvocable === false))
                               ) {
                                 setError(
-                                  s(
-                                    "Расширение больше недоступно в этом контексте.",
+                                  translate(
+                                    locale,
                                     "Extension is no longer available in this context.",
                                   ),
                                 );
@@ -301,8 +302,8 @@ export function ExtensionPicker({
                             } catch {
                               if (requestEpoch !== epoch.current) return;
                               setError(
-                                s(
-                                  "Не удалось проверить доступность расширения.",
+                                translate(
+                                  locale,
                                   "Could not check extension availability.",
                                 ),
                               );
@@ -312,7 +313,7 @@ export function ExtensionPicker({
                             }
                           }}
                         >
-                          {s("Попробовать", "Try")}
+                          {translate(locale, "Try")}
                         </Button>
                       )}
                     </Flex>
@@ -323,7 +324,7 @@ export function ExtensionPicker({
           </Flex>
         </Dialog.Body>
         <Dialog.Footer
-          textButtonCancel={s("Готово", "Done")}
+          textButtonCancel={translate(locale, "Done")}
           onClickButtonCancel={() => setOpen(false)}
         />
       </Dialog>

@@ -1,3 +1,4 @@
+import { russianLabels } from "./ru-locales.ts";
 import { test, expect, vi, beforeEach, afterEach } from "vitest";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -83,7 +84,7 @@ for (const theme of ["dark", "light"] as const)
       );
       await screen.findByText("Fix arithmetic");
       const steps = screen.getByRole("button", {
-        name: locale === "ru" ? "Шаги: 3" : "Steps: 3",
+        name: locale === "ru" ? russianLabels["Steps: 3"] : "Steps: 3",
       });
       expect(steps.getAttribute("aria-expanded")).toBe("true");
       expect(
@@ -96,18 +97,21 @@ for (const theme of ["dark", "light"] as const)
       expect(execute).not.toHaveBeenCalled();
       await user.click(
         screen.getByRole("button", {
-          name: locale === "ru" ? "Подтвердить и начать" : "Approve and start",
+          name:
+            locale === "ru"
+              ? russianLabels["Approve and start"]
+              : "Approve and start",
         }),
       );
       expect(execute).toHaveBeenCalledWith(saved);
       const edit = screen.getByRole("button", {
-        name: locale === "ru" ? "Изменить план" : "Edit plan",
+        name: locale === "ru" ? russianLabels["Edit plan"] : "Edit plan",
       });
       edit.focus();
       await user.keyboard("{Enter}");
       const dialog = await screen.findByRole("dialog"),
         task = within(dialog).getByRole("textbox", {
-          name: locale === "ru" ? "Задача" : "Task",
+          name: locale === "ru" ? russianLabels["Task"] : "Task",
         });
       // Gravity activates the focus manager after the opening transition.
       // Wait for real keyboard readiness before racing through a fast save.
@@ -116,7 +120,7 @@ for (const theme of ["dark", "light"] as const)
       await user.type(task, "Updated task");
       await user.click(
         within(dialog).getByRole("button", {
-          name: locale === "ru" ? "Сохранить" : "Save",
+          name: locale === "ru" ? russianLabels["Save"] : "Save",
         }),
       );
       await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
@@ -142,11 +146,16 @@ for (const theme of ["dark", "light"] as const)
       );
       await screen.findByText("Updated task");
       expect(
-        screen.getByText(locale === "ru" ? "План задачи" : "Task plan"),
+        screen.getByText(
+          locale === "ru" ? russianLabels["Task plan"] : "Task plan",
+        ),
       ).toBeTruthy();
       expect(
         screen.queryByRole("button", {
-          name: locale === "ru" ? "Подтвердить и начать" : "Approve and start",
+          name:
+            locale === "ru"
+              ? russianLabels["Approve and start"]
+              : "Approve and start",
         }),
       ).toBeNull();
     });

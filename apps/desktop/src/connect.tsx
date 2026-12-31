@@ -35,13 +35,13 @@ function Connect() {
         localStorage.getItem("connect-language") ?? navigator.language,
       ),
     );
-  const ru = locale === "ru";
+
   useEffect(() => {
     document.documentElement.lang = locale;
     document.documentElement.dir = locale === "ar" ? "rtl" : "ltr";
     localStorage.setItem("connect-language", locale);
   }, [locale]);
-  const s = (a: string, b: string) => (ru ? a : translate(locale, b));
+
   useEffect(() => {
     void window.runozaDesktop?.status().then((x) => setUrl(x.server));
     const timer = setInterval(
@@ -77,12 +77,12 @@ function Connect() {
                   setDark(!dark)
                 )}
               >
-                {s("Сменить тему", "Switch theme")}
+                {translate(locale, "Switch theme")}
               </Button>
               <FieldHelp
-                label={s("Язык и тема", "Language and theme")}
-                help={s(
-                  "Язык меняется для текущего экрана подключения, тема сохраняется на этом компьютере. После входа у рабочей области свои настройки.",
+                label={translate(locale, "Language and theme")}
+                help={translate(
+                  locale,
                   "Language changes for this connection screen. This computer remembers the theme. The workspace has its own settings after sign-in.",
                 )}
               />
@@ -91,21 +91,21 @@ function Connect() {
           <Card view="outlined" padding="spacing-6">
             <Flex direction="column" gap="spacing-4">
               <Text variant="header-1">
-                {s("Подключиться к серверу", "Connect to a server")}
+                {translate(locale, "Connect to a server")}
               </Text>
               <Text color="secondary">
-                {s(
-                  "Беседы и модели остаются на вашем сервере. Для выполнения на компьютере выберите папку через «Работать в».",
+                {translate(
+                  locale,
                   "Conversations and models stay on your server. Choose a folder under “Work in” to run commands on this computer.",
                 )}
               </Text>
               <Flex direction="column" gap="spacing-2">
                 <FieldLabel
-                  label={s("Адрес сервера", "Server address")}
+                  label={translate(locale, "Server address")}
                   htmlFor="server-url"
                   required
-                  help={s(
-                    "Введите PUBLIC_ORIGIN сервера без пути, например https://chat.example.org или http://127.0.0.1:3000 для локальной установки. Проверьте порт перед входом.",
+                  help={translate(
+                    locale,
                     "Enter the server’s PUBLIC_ORIGIN without a path, such as https://chat.example.org or http://127.0.0.1:3000 for a local installation. Check the port before signing in.",
                   )}
                 />
@@ -130,16 +130,14 @@ function Connect() {
                     .finally(() => setBusy(false));
                 }}
               >
-                {s("Войти через браузер", "Sign in through browser")}
+                {translate(locale, "Sign in through browser")}
               </Button>
               {code && (
                 <Alert
                   theme="info"
                   title={
-                    s(
-                      "Подтвердите код в браузере: ",
-                      "Confirm this code in your browser: ",
-                    ) + code
+                    translate(locale, "Confirm this code in your browser: ") +
+                    code
                   }
                 />
               )}
@@ -147,10 +145,7 @@ function Connect() {
                 <Flex gap="spacing-2">
                   <Loader size="s" />
                   <Text>
-                    {s(
-                      "Ожидание входа в браузере…",
-                      "Waiting for browser sign-in…",
-                    )}
+                    {translate(locale, "Waiting for browser sign-in…")}
                   </Text>
                 </Flex>
               )}

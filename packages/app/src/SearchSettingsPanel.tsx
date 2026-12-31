@@ -1,6 +1,7 @@
+import { ruCopy } from "./locales/ru-labels.ts";
 import type { Language } from "@runoza/ui/language";
 import { translate } from "@runoza/ui/language";
-import { modelHelp } from "./model-help.ts";
+import { modelHelp } from "./model-help-locales.ts";
 import { useEffect, useState } from "react";
 import {
   Alert,
@@ -26,7 +27,6 @@ export function SearchSettingsPanel({
   api: IdentityClient;
   locale: Language;
 }) {
-  const ru = locale === "ru";
   const s = (ru: string, en: string) =>
     locale === "ru" ? ru : translate(locale, en);
   const [settings, setSettings] = useState<SearchSettings>();
@@ -54,10 +54,7 @@ export function SearchSettingsPanel({
         if (current) setSettings(r);
       })
       .catch(() => {
-        if (current)
-          setError(
-            s("Не удалось загрузить провайдеров.", "Could not load providers."),
-          );
+        if (current) setError(translate(locale, "Could not load providers."));
       });
     return () => {
       current = false;
@@ -84,10 +81,7 @@ export function SearchSettingsPanel({
           ...key,
         });
         setNotice(
-          s(
-            "Провайдер ответил на тестовый запрос.",
-            "The provider responded to the test query.",
-          ),
+          translate(locale, "The provider responded to the test query."),
         );
       } else {
         const path = endpoint + (id ? "/" + id : "");
@@ -105,39 +99,24 @@ export function SearchSettingsPanel({
         setReload((x) => x + 1);
         setNotice(
           action === "delete"
-            ? s("Подключение удалено.", "Connection removed.")
-            : s("Настройки сохранены.", "Settings saved."),
+            ? translate(locale, "Connection removed.")
+            : translate(locale, "Settings saved."),
         );
       }
     } catch (e) {
       const errors: Record<string, string> = {
-        SEARCH_KEY_INVALID: s(
-          "Провайдер отклонил API-ключ.",
-          "Provider rejected the API key.",
-        ),
-        SEARCH_QUOTA: s(
-          "У провайдера закончились кредиты.",
-          "Provider credits exhausted.",
-        ),
-        SEARCH_NAME_TAKEN: s(
-          "Это имя уже используется.",
-          "This name is already in use.",
-        ),
-        SEARCH_RATE_LIMITED: s(
-          "Лимит запросов исчерпан. Повторите позже.",
+        SEARCH_KEY_INVALID: translate(locale, "Provider rejected the API key."),
+        SEARCH_QUOTA: translate(locale, "Provider credits exhausted."),
+        SEARCH_NAME_TAKEN: translate(locale, "This name is already in use."),
+        SEARCH_RATE_LIMITED: translate(
+          locale,
           "Rate limit reached. Try again later.",
         ),
-        SEARCH_TIMEOUT: s(
-          "Провайдер не ответил вовремя.",
-          "Provider timed out.",
-        ),
+        SEARCH_TIMEOUT: translate(locale, "Provider timed out."),
       };
       setError(
         errors[e instanceof IdentityApiError ? e.code : ""] ??
-          s(
-            "Не удалось выполнить операцию. Проверьте настройки и повторите.",
-            "Operation failed. Check settings and retry.",
-          ),
+          translate(locale, "Operation failed. Check settings and retry."),
       );
     } finally {
       setBusy("");
@@ -147,10 +126,10 @@ export function SearchSettingsPanel({
   const canTest = !!(draft?.id || draft?.apiKey.trim());
   return (
     <Flex direction="column" gap="spacing-4">
-      <Text variant="subheader-2">{s("Веб-поиск", "Web search")}</Text>
+      <Text variant="subheader-2">{translate(locale, "Web search")}</Text>
       <Text color="secondary">
-        {s(
-          "Агент сможет искать в интернете и читать найденные страницы. Провайдер получает поисковый запрос и адреса страниц. Список подключений обновится в новом запуске. Перед каждым обращением Runóza проверяет, включено ли подключение, и берёт текущий ключ.",
+        {translate(
+          locale,
           "The agent can search the web and read results. The provider receives search terms and page URLs. New runs use the updated connection list. Each call checks that the connection is still enabled and uses the current key.",
         )}
       </Text>
@@ -164,24 +143,24 @@ export function SearchSettingsPanel({
               setReload((x) => x + 1);
             }}
           >
-            {s("Повторить", "Retry")}
+            {translate(locale, "Retry")}
           </Button>
         ) : (
-          <LoadingPanel label={s("Загрузка настроек", "Loading settings")} />
+          <LoadingPanel label={translate(locale, "Loading settings")} />
         )
       ) : draft ? (
         <Card view="outlined" padding="spacing-4">
           <Flex direction="column" gap="spacing-4">
             <Text variant="subheader-2">
               {draft.id
-                ? s("Изменить подключение", "Edit connection")
-                : s("Добавить провайдера", "Add provider")}
+                ? translate(locale, "Edit connection")
+                : translate(locale, "Add provider")}
             </Text>
             {deleting ? (
               <>
                 <Text>
-                  {s(
-                    "Удалить подключение и сохранённый ключ?",
+                  {translate(
+                    locale,
                     "Delete this connection and its saved key?",
                   )}{" "}
                   {draft.name}
@@ -192,13 +171,13 @@ export function SearchSettingsPanel({
                     loading={disabled}
                     onClick={() => void submit("delete")}
                   >
-                    {s("Удалить", "Delete")}
+                    {translate(locale, "Delete")}
                   </Button>
                   <Button
                     disabled={disabled}
                     onClick={() => setDeleting(false)}
                   >
-                    {s("Отмена", "Cancel")}
+                    {translate(locale, "Cancel")}
                   </Button>
                 </Flex>
               </>
@@ -206,11 +185,11 @@ export function SearchSettingsPanel({
               <>
                 <Flex direction="column" gap="spacing-1">
                   <FieldLabel
-                    label={s("Провайдер", "Provider")}
+                    label={translate(locale, "Provider")}
                     help={modelHelp("searchKind", locale)}
                   />
                   <Select
-                    aria-label={s("Провайдер", "Provider")}
+                    aria-label={translate(locale, "Provider")}
                     disabled={disabled || !!draft.id}
                     value={[draft.kind]}
                     options={settings.kinds.map((k) => ({
@@ -223,7 +202,7 @@ export function SearchSettingsPanel({
                   />
                 </Flex>
                 <Field
-                  label={s("Название", "Name")}
+                  label={s(ruCopy.SearchSettingsPanel.Name, "Name")}
                   help={modelHelp("searchName", locale)}
                   value={draft.name}
                   onChange={(name) => update({ name })}
@@ -231,7 +210,7 @@ export function SearchSettingsPanel({
                   disabled={disabled}
                 />
                 <Field
-                  label={s("API-ключ", "API key")}
+                  label={translate(locale, "API key")}
                   help={modelHelp("searchKey", locale)}
                   type="password"
                   autoComplete="new-password"
@@ -242,10 +221,7 @@ export function SearchSettingsPanel({
                   disabled={disabled}
                   placeholder={
                     draft.id
-                      ? s(
-                          "Оставьте пустым, чтобы сохранить текущий ключ",
-                          "Leave blank to keep the current key",
-                        )
+                      ? translate(locale, "Leave blank to keep the current key")
                       : undefined
                   }
                 />
@@ -257,10 +233,10 @@ export function SearchSettingsPanel({
                       update({ enabled, preferred: enabled && draft.preferred })
                     }
                   >
-                    {s("Доступен агенту", "Available to agent")}
+                    {translate(locale, "Available to agent")}
                   </Checkbox>
                   <FieldHelp
-                    label={s("Доступен агенту", "Available to agent")}
+                    label={translate(locale, "Available to agent")}
                     help={modelHelp("searchEnabled", locale)}
                   />
                 </Flex>
@@ -272,16 +248,16 @@ export function SearchSettingsPanel({
                     }
                     onUpdate={(preferred) => update({ preferred })}
                   >
-                    {s("Использовать по умолчанию", "Use by default")}
+                    {translate(locale, "Use by default")}
                   </Checkbox>
                   <FieldHelp
-                    label={s("Использовать по умолчанию", "Use by default")}
+                    label={translate(locale, "Use by default")}
                     help={modelHelp("searchDefault", locale)}
                   />
                 </Flex>
                 <Text color="secondary">
-                  {s(
-                    "Проверка отправит один пробный поисковый запрос. Провайдер может списать кредиты.",
+                  {translate(
+                    locale,
                     "Testing sends one search request and may use provider credits.",
                   )}
                 </Text>
@@ -297,17 +273,17 @@ export function SearchSettingsPanel({
                     loading={busy === "save"}
                     onClick={() => void submit("save")}
                   >
-                    {s("Сохранить", "Save")}
+                    {translate(locale, "Save")}
                   </Button>
                   <Button
                     disabled={disabled || !canTest}
                     loading={busy === "test"}
                     onClick={() => void submit("test")}
                   >
-                    {s("Проверить подключение", "Test connection")}
+                    {translate(locale, "Test connection")}
                   </Button>
                   <Button disabled={disabled} onClick={() => edit()}>
-                    {s("Отмена", "Cancel")}
+                    {translate(locale, "Cancel")}
                   </Button>
                   {draft.id && (
                     <Button
@@ -315,7 +291,7 @@ export function SearchSettingsPanel({
                       disabled={disabled}
                       onClick={() => setDeleting(true)}
                     >
-                      {s("Удалить", "Delete")}
+                      {translate(locale, "Delete")}
                     </Button>
                   )}
                 </Flex>
@@ -327,8 +303,8 @@ export function SearchSettingsPanel({
         <>
           {!settings.providers.some((p) => p.enabled) && (
             <Text color="secondary">
-              {s(
-                "Поиск выключен. Для включения добавьте провайдера или активируйте сохранённое подключение.",
+              {translate(
+                locale,
                 "Search is off. Add a provider or enable a saved connection.",
               )}
             </Text>
@@ -353,13 +329,13 @@ export function SearchSettingsPanel({
                 <Flex alignItems="center" wrap="wrap" gap="spacing-2">
                   <Label theme={p.enabled ? "success" : "unknown"}>
                     {p.preferred
-                      ? s("По умолчанию", "Default")
+                      ? translate(locale, "Default")
                       : p.enabled
-                        ? s("Включён", "Enabled")
-                        : s("Выключен", "Disabled")}
+                        ? s(ruCopy.SearchSettingsPanel.Enabled, "Enabled")
+                        : s(ruCopy.SearchSettingsPanel.Disabled, "Disabled")}
                   </Label>
                   <Button onClick={() => edit({ ...p, apiKey: "" })}>
-                    {s("Изменить", "Edit")}
+                    {s(ruCopy.SearchSettingsPanel.Edit, "Edit")}
                   </Button>
                 </Flex>
               </Flex>
@@ -380,7 +356,7 @@ export function SearchSettingsPanel({
                 });
               }}
             >
-              {s("Добавить провайдера", "Add provider")}
+              {translate(locale, "Add provider")}
             </Button>
           </Flex>
         </>

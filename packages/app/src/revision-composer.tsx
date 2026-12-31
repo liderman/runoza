@@ -1,3 +1,4 @@
+import { ruCopy } from "./locales/ru-labels.ts";
 import type { Language } from "@runoza/ui/language";
 import { translate } from "@runoza/ui/language";
 import { createContext } from "react";
@@ -10,7 +11,11 @@ export const RevisionComposerContext = createContext<{
 } | null>(null);
 export function referenceLabel(ref: RevisionReference, locale: Language) {
   const side =
-    locale === "ru" ? (ref.side === "before" ? "до" : "после") : ref.side;
+    locale === "ru"
+      ? ref.side === "before"
+        ? ruCopy["revision-composer"]["before"]
+        : ruCopy["revision-composer"]["after"]
+      : ref.side;
   return `${ref.path} · ${side} ${ref.startLine}–${ref.endLine} · ${ref.hash.slice(0, 12)}`;
 }
 export function ReferenceChips({
@@ -29,11 +34,7 @@ export function ReferenceChips({
       direction="column"
       gap="spacing-2"
       role="list"
-      aria-label={
-        locale === "ru"
-          ? "Ссылки на сохранённые версии"
-          : translate(locale, "Saved revision references")
-      }
+      aria-label={translate(locale, "Saved revision references")}
     >
       {references.map((ref, index) => (
         <Flex
@@ -54,14 +55,14 @@ export function ReferenceChips({
               <Flex direction="column" gap="spacing-1" className="agent-wrap">
                 <Text variant="caption-2">SHA-256: {ref.hash}</Text>
                 <Text variant="caption-2">
-                  {locale === "ru"
-                    ? "Беседа-источник"
-                    : translate(locale, "Source conversation")}
-                  : {ref.sourceConversationId}
+                  {translate(locale, "Source conversation")}:{" "}
+                  {ref.sourceConversationId}
                 </Text>
                 <Text variant="caption-2">
-                  {locale === "ru" ? "Запуск" : translate(locale, "Run")}:{" "}
-                  {ref.runId}
+                  {locale === "ru"
+                    ? ruCopy["revision-composer"]["Run"]
+                    : translate(locale, "Run")}
+                  : {ref.runId}
                 </Text>
                 <Text variant="caption-2">
                   Workspace:{" "}
@@ -73,20 +74,12 @@ export function ReferenceChips({
             </Disclosure>
             <Text variant="caption-2" color="secondary">
               {ref.workspace.kind === "desktop"
-                ? locale === "ru"
-                  ? "локальный снимок"
-                  : translate(locale, "local snapshot")
+                ? translate(locale, "local snapshot")
                 : ref.workspace.kind === "server"
-                  ? locale === "ru"
-                    ? "серверный снимок"
-                    : translate(locale, "server snapshot")
-                  : locale === "ru"
-                    ? "место выполнения не сохранено"
-                    : translate(locale, "workspace location not recorded")}
+                  ? translate(locale, "server snapshot")
+                  : translate(locale, "workspace location not recorded")}
               {ref.status !== "completed"
-                ? locale === "ru"
-                  ? " · применение не подтверждено"
-                  : translate(locale, " · application unconfirmed")
+                ? translate(locale, " · application unconfirmed")
                 : ""}
             </Text>
           </Flex>
@@ -96,9 +89,7 @@ export function ReferenceChips({
               view="flat"
               disabled={disabled}
               aria-label={
-                (locale === "ru"
-                  ? "Убрать ссылку: "
-                  : translate(locale, "Remove reference: ")) +
+                translate(locale, "Remove reference: ") +
                 referenceLabel(ref, locale)
               }
               onClick={() => remove(index)}

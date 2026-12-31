@@ -14,7 +14,7 @@
     "test:spike": "tsx --test spikes/stage0/*.test.ts",
     "dev:spike": "vite --config spikes/stage0/vite.config.ts",
     "build": "npm run build:server && npm run build:desktop",
-    "lint": "node scripts/check-boundaries.mjs && prettier --check compose.yaml apps packages scripts tests deploy .github",
+    "lint": "node scripts/check-sources.mjs && node scripts/check-boundaries.mjs && prettier --check compose.yaml apps packages scripts tests deploy .github",
     "test": "tsx --test tests/unit/*.test.ts",
     "test:integration": "tsx --test --test-concurrency=1 tests/integration/*.test.ts",
     "start": "node apps/server/dist/main.js",

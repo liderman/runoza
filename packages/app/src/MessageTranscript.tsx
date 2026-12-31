@@ -1,3 +1,5 @@
+import { ruCopy } from "./locales/ru-labels.ts";
+import { ruMessageTranscript } from "./locales/ru-labels.ts";
 import type { Language } from "@runoza/ui/language";
 import { translate, localize } from "@runoza/ui/language";
 import { markdownOptions } from "./markdown.ts";
@@ -210,11 +212,7 @@ function ToolGroup({ part }: { part: TMessageContent }) {
       id={part.id ?? "work"}
       durationMs={0}
       state="completed"
-      label={
-        context.locale === "ru"
-          ? "Ход работы"
-          : translate(context.locale, "Work done")
-      }
+      label={translate(context.locale, "Work done")}
       steps={[
         {
           id: "work",
@@ -243,7 +241,7 @@ function LiveToolGroup({
   run: ChatRun;
 }) {
   const { api, locale } = context;
-  const ru = locale === "ru";
+
   const hasTool = data.parts.some((p) => p.type === "runoza-tool");
   const hasAttempts = (run.generation_calls ?? 0) > 0;
   const activity = useRunActivity(
@@ -332,35 +330,21 @@ function LiveToolGroup({
       ].includes(model.state)
       ? model.label
       : textOnly && run.recovery_count
-        ? ru
-          ? `Восстановление ответа · попытка ${run.recovery_count}`
-          : translate(
-              locale,
-              "Recovering response · attempt {0}",
-              run.recovery_count,
-            )
+        ? translate(
+            locale,
+            "Recovering response · attempt {0}",
+            run.recovery_count,
+          )
         : textOnly
-          ? ru
-            ? "Модель готовит ответ…"
-            : translate(locale, "Generating response…")
-          : ru
-            ? "Выполняю…"
-            : translate(locale, "Working…")
+          ? translate(locale, "Generating response…")
+          : translate(locale, "Working…")
     : state === "error"
-      ? ru
-        ? "Ошибка выполнения"
-        : translate(locale, "Run error")
+      ? translate(locale, "Run error")
       : state === "cancelled"
-        ? ru
-          ? "Остановлено"
-          : translate(locale, "Stopped")
+        ? translate(locale, "Stopped")
         : textOnly && run.mode === "code"
-          ? ru
-            ? "Ответ без инструментов"
-            : translate(locale, "Response without tools")
-          : ru
-            ? "Ход работы"
-            : translate(locale, "Work done");
+          ? translate(locale, "Response without tools")
+          : translate(locale, "Work done");
   const durationMs = run.created_at
     ? Math.max(
         0,
@@ -491,17 +475,7 @@ function WorkDetails({
 }
 
 const operationLabels = localize({
-  ru: {
-    command: "Команды",
-    mcp: "Вызовы MCP",
-    browser: "Браузер",
-    search: "Веб-поиск",
-    computer: "Компьютер",
-    read: "Чтение файлов",
-    write: "Запись файлов",
-    agent: "Субагенты",
-    other: "Операции",
-  },
+  ru: ruMessageTranscript,
   en: {
     command: "Commands",
     mcp: "MCP calls",
@@ -556,25 +530,14 @@ function OperationGroup({
           {kinds.map((kind) => operationLabels[locale][kind]).join(" · ")}
           {" · "}
           {parts.length}
-          {running
-            ? ru
-              ? " · выполняются"
-              : translate(locale, " · running")
-            : ""}
+          {running ? translate(locale, " · running") : ""}
           {uncertain
             ? ru
-              ? " · без подтверждённого результата " + uncertain
+              ? ruCopy.MessageTranscript.unconfirmed + uncertain
               : translate(locale, " · unconfirmed ") + uncertain
             : ""}
-          {skipped
-            ? (ru ? " · не запущено: " : translate(locale, " · not run: ")) +
-              skipped
-            : ""}
-          {failures
-            ? ru
-              ? ` · ошибок: ${failures}`
-              : translate(locale, " · errors: {0}", failures)
-            : ""}
+          {skipped ? translate(locale, " · not run: ") + skipped : ""}
+          {failures ? translate(locale, " · errors: {0}", failures) : ""}
         </Text>
       }
     >
@@ -645,10 +608,7 @@ export function transcriptContent(
               type: "thinking",
               data: {
                 content: p.text,
-                title:
-                  locale === "ru"
-                    ? "Рассуждения"
-                    : translate(locale, "Reasoning"),
+                title: translate(locale, "Reasoning"),
                 status:
                   active && index === message.parts!.length - 1
                     ? "thinking"

@@ -1,3 +1,4 @@
+import { transcript as ruFixture, russianLabels } from "./ru-locales.ts";
 import { test, expect } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -84,21 +85,20 @@ for (const theme of ["light", "dark"] as const)
         screen.getByText("First result.").closest("[hidden]"),
       ).not.toBeNull();
       expect(screen.getByText("Final answer.")).toBeTruthy();
+      expect(screen.queryByText(ruFixture.noUsage)).toBeNull();
       expect(
-        screen.queryByText("Провайдер не передал текст рассуждений."),
-      ).toBeNull();
-      expect(
-        screen.queryByRole("button", { name: /Allow|Разрешить/ }),
+        screen.queryByRole("button", { name: ruFixture.allow }),
       ).toBeNull();
       const user = userEvent.setup();
       await user.click(
         screen.getAllByRole("button", {
-          name: locale === "ru" ? "Ход работы" : "Work done",
+          name: locale === "ru" ? russianLabels["Work done"] : "Work done",
         })[0]!,
       );
       await user.click(
         screen.getAllByRole("button", {
-          name: locale === "ru" ? "Команды · 1" : "Commands · 1",
+          name:
+            locale === "ru" ? russianLabels["Commands · 1"] : "Commands · 1",
         })[0]!,
       );
       await user.click(
@@ -350,21 +350,21 @@ for (const locale of ["ru", "en"] as const)
       const user = userEvent.setup();
       await user.click(
         screen.getAllByRole("button", {
-          name: ru ? "Ход работы" : "Work done",
+          name: ru ? russianLabels["Work done"] : "Work done",
         })[0]!,
       );
       await user.click(
         screen.getByRole("button", {
-          name: ru ? /не запущено: 1/ : /not run: 1/,
+          name: ru ? ruFixture.notStartedCount : /not run: 1/,
         }),
       );
       await user.click(
         screen.getByRole("button", {
-          name: ru ? /Команда не запущена/ : /Command not run/,
+          name: ru ? ruFixture.skippedCommand : /Command not run/,
         }),
       );
       expect(
-        screen.getByText(ru ? /Runóza не запускала/ : /Runóza skipped/),
+        screen.getByText(ru ? ruFixture.skippedExplanation : /Runóza skipped/),
       ).toBeTruthy();
       expect(screen.queryByText(filteredCheckNotice)).toBeNull();
       expect(screen.queryByText(JSON.stringify({ command: cmd }))).toBeNull();
@@ -424,19 +424,13 @@ for (const locale of ["ru", "en"] as const)
       const view = render(tree(run));
       expect(
         screen.getByRole("button", {
-          name: ru
-            ? /Восстановление ответа · попытка 2/
-            : /Recovering response · attempt 2/,
+          name: ru ? ruFixture.recovery : /Recovering response · attempt 2/,
         }),
       ).toBeTruthy();
       view.rerender(
         tree({ ...run, status: "failed", error_code: "RECOVERY_LIMIT" }),
       );
-      expect(
-        screen.queryByText(
-          /Попытки модели|Model attempts|Last run requests|Запросы последнего запуска/,
-        ),
-      ).toBeNull();
+      expect(screen.queryByText(ruFixture.attempts)).toBeNull();
 
       expect(screen.getByText("Saved answer")).toBeTruthy();
       view.rerender(
@@ -449,7 +443,7 @@ for (const locale of ["ru", "en"] as const)
       );
       expect(
         screen.queryByRole("button", {
-          name: ru ? /Ответ без инструментов/ : /Response without tools/,
+          name: ru ? ruFixture.noTools : /Response without tools/,
         }),
       ).toBeNull();
     },

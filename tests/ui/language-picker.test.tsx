@@ -1,3 +1,5 @@
+import { arabicLanguageTitle } from "../fixtures/locales.ts";
+import { languagePicker as ruFixture } from "./ru-locales.ts";
 import { test, expect, vi } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -23,16 +25,16 @@ test("compact language menu sizes to its options after switching Arabic to Russi
     .mockReturnValue(new DOMRect(10, 10, 40, 28));
   try {
     const { rerender } = render(picker("ru"));
-    await user.click(screen.getByLabelText("Язык · Русский"));
-    await user.click(await screen.findByText("العربية"));
+    await user.click(screen.getByLabelText(ruFixture.languageTitle));
+    await user.click(await screen.findByText(languages.ar));
     expect(onChange).toHaveBeenLastCalledWith("ar");
     rerender(picker("ar"));
-    await user.click(screen.getByLabelText("اللغة · العربية"));
-    await user.click(await screen.findByText("Русский"));
+    await user.click(screen.getByLabelText(arabicLanguageTitle));
+    await user.click(await screen.findByText(ruFixture.languageName));
     expect(onChange).toHaveBeenLastCalledWith("ru");
     rerender(picker("ru"));
-    await user.click(screen.getByLabelText("Язык · Русский"));
-    const longest = await screen.findByText("Português (Brasil)");
+    await user.click(screen.getByLabelText(ruFixture.languageTitle));
+    const longest = await screen.findByText(languages["pt-br"]);
     await waitFor(() => {
       const popup = longest.closest<HTMLElement>(
         "[data-floating-ui-placement]",
@@ -60,17 +62,17 @@ for (const theme of ["light", "dark"] as const)
       await user.click(screen.getByLabelText("Language · English"));
       for (const language of Object.values(languages))
         expect(await screen.findByText(language)).toBeTruthy();
-      await user.click(screen.getByText("العربية"));
+      await user.click(screen.getByText(languages.ar));
       expect(onChange).toHaveBeenCalledWith("ar");
       rerender(
         <Provider theme={theme} lang="ar" direction="rtl">
           <LanguagePicker locale="ar" onChange={onChange} />
         </Provider>,
       );
-      const button = screen.getByLabelText("اللغة · العربية");
+      const button = screen.getByLabelText(arabicLanguageTitle);
       button.focus();
       await user.keyboard("{Enter}");
-      expect(await screen.findByText("简体中文")).toBeTruthy();
+      expect(await screen.findByText(languages["zh-cn"])).toBeTruthy();
       await user.keyboard("{Escape}");
       expect(onChange).toHaveBeenCalledTimes(1);
     },

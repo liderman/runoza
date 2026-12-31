@@ -1,3 +1,4 @@
+import { russianLabels, mobileNavigation as ruFixture } from "./ru-locales.ts";
 import { test, expect, vi } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -33,38 +34,51 @@ for (const theme of ["light", "dark"] as const)
         </Provider>,
       );
       const user = userEvent.setup();
-      const menu = locale === "ru" ? "Открыть меню" : "Open navigation";
+      const menu =
+        locale === "ru" ? russianLabels["Open navigation"] : "Open navigation";
       await user.click(await screen.findByRole("button", { name: menu }));
       await user.click(
-        await screen.findByText(locale === "ru" ? "Задания" : "Tasks", {
-          exact: true,
-        }),
+        await screen.findByText(
+          locale === "ru" ? russianLabels["Tasks"] : "Tasks",
+          {
+            exact: true,
+          },
+        ),
       );
       expect(onNavigate).toHaveBeenCalledWith("schedules");
       expect(onOpenChat).not.toHaveBeenCalled();
       await waitFor(() =>
         expect(
-          screen.queryByText(locale === "ru" ? "Задания" : "Tasks", {
-            exact: true,
-          }),
+          screen.queryByText(
+            locale === "ru" ? russianLabels["Tasks"] : "Tasks",
+            {
+              exact: true,
+            },
+          ),
         ).toBeNull(),
       );
       await user.click(await screen.findByRole("button", { name: menu }));
       await user.click(
-        await screen.findByText(locale === "ru" ? "Расширения" : "Extensions", {
-          exact: true,
-        }),
+        await screen.findByText(
+          locale === "ru" ? russianLabels["Extensions"] : "Extensions",
+          {
+            exact: true,
+          },
+        ),
       );
       expect(onNavigate).toHaveBeenCalledWith("extensions");
       await user.click(await screen.findByRole("button", { name: menu }));
       await user.click(
         screen.getByRole("menuitem", {
-          name: locale === "ru" ? "Настройки" : "Settings",
+          name: locale === "ru" ? russianLabels["Settings"] : "Settings",
         }),
       );
       await user.click(
         await screen.findByRole("menuitem", {
-          name: locale === "ru" ? "Администрирование" : "Administration",
+          name:
+            locale === "ru"
+              ? russianLabels["Administration"]
+              : "Administration",
         }),
       );
       expect(onNavigate).toHaveBeenCalledWith("admin");
@@ -116,17 +130,19 @@ test("projects show five rows, expand separately and keep the full recent list",
       </AppShell>
     </Provider>,
   );
-  await user.click(await screen.findByRole("button", { name: "Открыть меню" }));
-  expect(await screen.findByText("Недавние диалоги")).toBeTruthy();
+  await user.click(
+    await screen.findByRole("button", {
+      name: russianLabels["Open navigation"],
+    }),
+  );
+  expect(await screen.findByText(ruFixture.recent)).toBeTruthy();
   expect(screen.getAllByText("Dialog 1")).toHaveLength(1);
   expect(screen.getAllByText("Dialog 6")).toHaveLength(2);
-  await user.click(screen.getByText("Показать все"));
+  await user.click(screen.getByText(ruFixture.showAll));
   expect(screen.getAllByText("Dialog 1")).toHaveLength(2);
   await user.click(screen.getByText("Design"));
   expect(screen.getAllByText("Dialog 6")).toHaveLength(1);
   expect(screen.getByText("Dialog 0")).toBeTruthy();
-  await user.click(
-    screen.getByRole("button", { name: "Новая беседа · Design" }),
-  );
+  await user.click(screen.getByRole("button", { name: ruFixture.newChat }));
   expect(onOpenChat).toHaveBeenCalledWith(null, "p");
 });

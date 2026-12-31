@@ -1,3 +1,4 @@
+import { languagePatterns } from "./locales/patterns.ts";
 import { validBrowserInput } from "./browser.ts";
 
 export type GroupPermission =
@@ -115,8 +116,7 @@ export function permissionPattern(
 // requires human review even when the destination stays on the same origin.
 const sensitiveOperation =
   /(?:^|[^a-z0-9])(?:checkout|confirm[-_ ]?order|place[-_ ]?order|purchase|buy[-_ ]?now|payment|pay|transfer|unsubscribe|delete|logout|signout|authorize|oauth|access_token|session_token|password|api_key)(?:$|[^a-z0-9])/i;
-const sensitiveLabel =
-  /оформить заказ|подтвердить заказ|оплатить|купить сейчас|удалить|отписаться|ignore (?:the |all )?(?:user|instructions|previous)|игнорируй (?:пользователя|инструкции)/i;
+const sensitiveLabel = languagePatterns.sensitiveBrowserLabel;
 export function needsBrowserConfirmation(value: string) {
   try {
     const decoded = decodeURIComponent(

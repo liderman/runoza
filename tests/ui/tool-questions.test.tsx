@@ -1,3 +1,4 @@
+import { russianLabels, toolQuestions as ruFixture } from "./ru-locales.ts";
 import { test, expect, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -33,7 +34,7 @@ for (const theme of ["dark", "light"] as const)
         </ThemeProvider>,
       );
       const submit = screen.getByRole("button", {
-        name: locale === "ru" ? "Отправить ответ" : "Send answer",
+        name: locale === "ru" ? russianLabels["Send answer"] : "Send answer",
       });
       await user.click(submit);
       expect(transport).not.toHaveBeenCalled();
@@ -85,7 +86,7 @@ test("clearing an optional choice omits the prefilled answer and preserves zero"
   expect(
     screen.getByText("Whole number · at least 0 · at most 8"),
   ).toBeTruthy();
-  await user.click(screen.getByRole("button", { name: /^(Clear|Очистить)$/ }));
+  await user.click(screen.getByRole("button", { name: ruFixture.clear }));
   await user.click(screen.getByRole("button", { name: "Send answer" }));
   expect(answers).toEqual([{ action: "accept", content: { guests: 0 } }]);
 });

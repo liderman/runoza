@@ -1,3 +1,4 @@
+import { russianLabels } from "./ru-locales.ts";
 import { test, expect, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -67,12 +68,12 @@ for (const locale of ["ru", "en"] as const)
           </ThemeProvider>,
         );
         const field = await screen.findByLabelText(
-          ru ? "Модель для распознавания изображений" : "Image analysis model",
+          ru ? russianLabels["Image analysis model"] : "Image analysis model",
         );
         await user.click(field);
         await user.click(await screen.findByText("Sample · Local"));
         const save = screen.getByRole("button", {
-          name: ru ? "Сохранить" : "Save",
+          name: ru ? russianLabels["Save"] : "Save",
         });
         await user.click(save);
         expect(request).toHaveBeenLastCalledWith(
@@ -82,7 +83,9 @@ for (const locale of ["ru", "en"] as const)
         );
         await user.click(field);
         await user.click(
-          await screen.findByRole("option", { name: ru ? "Отключено" : "Off" }),
+          await screen.findByRole("option", {
+            name: ru ? russianLabels["Off"] : "Off",
+          }),
         );
         await user.click(save);
         expect(request).toHaveBeenLastCalledWith(
