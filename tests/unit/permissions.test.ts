@@ -6,6 +6,7 @@ import {
 } from "../../packages/permissions/src/shell.ts";
 import {
   hardBoundary,
+  trustedOperations,
   excludesControl,
 } from "../../packages/permissions/src/risk.ts";
 test("literal grep can use inspection trust but scanning optimizations never grant access", () => {
@@ -585,6 +586,72 @@ test("explicit source limits and advice constrain trust without requiring scenar
 });
 
 import { evaluateOperation } from "../../packages/permissions/src/operation.ts";
+test("only new ordinary dotfiles qualify for workspace creation", () => {
+  const write = (path: string, expectedHash: string | null = null) =>
+    JSON.stringify({ path, expectedHash, content: "example" });
+  for (const path of [
+    ".notes",
+    "app/.test-harness.js",
+    ".x",
+    "reports/.draft-1.json",
+  ]) {
+    const input = write(path);
+    assert.equal(hardBoundary("write_file", input), null, path);
+    assert.deepEqual(trustedOperations("write_file", input), ["create"], path);
+    assert.equal(groupPermission("write_file", input), null, path);
+    assert.equal(trustedOperations("read_file", path), null, path);
+    const replace = write(path, "a".repeat(64));
+    for (const tool of ["edit_file", "write_file"]) {
+      assert.equal(hardBoundary(tool, replace), "PROTECTED_PATH", path);
+      assert.equal(trustedOperations(tool, replace), null, path);
+    }
+  }
+  for (const path of [
+    ".env",
+    "src/.ENV.local",
+    ".git/config",
+    ".gitignore",
+    ".npmrc",
+    ".bash_profile",
+    ".zshrc",
+    ".netrc",
+    ".editorconfig",
+    ".eslintrc.js",
+    ".ssh/.draft",
+    ".config/app",
+    ".github/workflows/test.yml",
+    ".claude/settings.json",
+    ".tmp/notes",
+    ".my.key",
+    ".credentials.json",
+    ".id_ed25519",
+    ".secret-token",
+    ".AGENTS.md",
+    ".package.json",
+    "node_modules/.test.js",
+    "../.test",
+    "/.test",
+    "..test",
+  ]) {
+    assert.equal(
+      hardBoundary("write_file", write(path)),
+      "PROTECTED_PATH",
+      path,
+    );
+    assert.equal(trustedOperations("write_file", write(path)), null, path);
+  }
+  for (const input of [
+    "{",
+    JSON.stringify({ path: ".draft", content: "test" }),
+    JSON.stringify({
+      path: ".draft",
+      content: "test",
+      append: true,
+      expectedHash: null,
+    }),
+  ])
+    assert.equal(hardBoundary("write_file", input), "PROTECTED_PATH");
+});
 test("an in-place update permits review of local preparation only after a verified read", async () => {
   const task = "Доработай приложение. Не создавай копию.";
   const check = (
@@ -613,6 +680,25 @@ test("an in-place update permits review of local preparation only after a verifi
     );
     assert.equal(write.boundary, null);
     assert.equal(write.requireReview, true);
+    const hidden = JSON.stringify({
+      path: "app/.test-harness.js",
+      content: "test",
+      expectedHash: null,
+    });
+    const create = await check(instruction, true, hidden, "write_file");
+    assert.equal(create.boundary, null);
+    assert.equal(create.requireReview, true);
+    assert.equal(
+      (
+        await check(
+          "Read only. Do not edit anything.",
+          true,
+          hidden,
+          "write_file",
+        )
+      ).boundary,
+      "READ_ONLY_REQUEST",
+    );
   }
   for (const extra of [
     " Не создавай файлы.",

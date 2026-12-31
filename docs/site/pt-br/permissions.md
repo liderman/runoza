@@ -51,6 +51,8 @@ Vá para **Configurações → Conta → Permissões do Agente → Espaços de t
 
 Em um chat de projeto, a regra de confiança padrão cobre a criação e edição de arquivos comuns do workspace com `write_file` e `edit_file`. Um comando de shell que altera o mesmo arquivo passa por uma verificação separada, assim como caminhos protegidos. Salvar sua própria seleção para o projeto do servidor ou pasta local substitui o padrão, mesmo que você limpe todas as opções.
 
+Criar um arquivo de trabalho novo como `app/.test.js` segue as mesmas regras que criar `app/test.js`. O ponto inicial por si só não exige confirmação. Pastas ocultas, arquivos sensíveis como `.env` e `.npmrc` e alterações em arquivos ocultos existentes continuam sujeitos a análise separada.
+
 Expanda um workspace, selecione operações e escolha **Permissões de salvamento**. As permissões se aplicam às suas execuções em todos os chats deste workspace até serem revogadas. Blocos explícitos ainda se aplicam. Uma ação sensível ou uma fora do seu pedido ainda pode precisar de revisão.
 
 | Permissão | O que cobre |

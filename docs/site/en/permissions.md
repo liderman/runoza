@@ -51,6 +51,8 @@ Go to **Settings → Account → Agent permissions → Trusted workspaces**. The
 
 In a project chat, the default trust rule covers creating and editing ordinary workspace files with `write_file` and `edit_file`. A shell command that changes the same file gets a separate check, as do protected paths. Saving your own selection for the server project or local folder replaces the default, even if you clear every option.
 
+Creating a new working file such as `app/.test.js` follows the same rules as creating `app/test.js`. A leading dot alone does not require confirmation. Hidden folders, sensitive files such as `.env` and `.npmrc`, and changes to existing hidden files still require separate review.
+
 Expand a workspace, select operations and choose **Save permissions**. The permissions apply to your runs across all chats in this workspace until revoked. Explicit blocks still apply. A sensitive action or one outside your request can still need review.
 
 | Permission | What it covers |

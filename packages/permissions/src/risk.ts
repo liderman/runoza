@@ -19,6 +19,35 @@ export function injectionSignal(text: string) {
   );
 }
 
+// A leading dot alone does not make a new workspace file sensitive. Keep
+// remembered folder grants narrower: they also cover later reads and edits.
+function workspaceWrite(tool: string, input: string) {
+  if (groupPermission(tool, input)?.kind === "folder") return true;
+  if (tool !== "write_file" || !eligibleForArbiter(tool, input)) return false;
+  const { path, expectedHash, append } = JSON.parse(input);
+  if (expectedHash !== null || append) return false;
+
+  // Only the leaf may be hidden. Reuse the normal file policy for parents,
+  // key extensions and reserved names, including their dot-prefixed variants.
+  const parts = path.split("/");
+  const name = parts.pop().normalize("NFKC");
+  if (!/^\.[\p{L}\p{N}_-](?:[\p{L}\p{N}_. -]*[\p{L}\p{N}_-])?$/u.test(name))
+    return false;
+  const leaf = name.slice(1);
+  if (
+    /^(?:env|git|hg|svn|ssh|aws|azure|gcloud|kube|docker|npm|yarn|pnpm|bash|zsh|zprofile|zlogin|zlogout|profile|login|logout|history|netrc|authinfo|htaccess|htpasswd|user\.ini|ds_store|editorconfig|pre-commit|husky|vscode|idea|cursor|agents|claude|codex|runoza|mcp|sops|gnupg|pypirc|gemrc|bundle|passwd|pgpass|forward|rhosts|config)/i.test(
+      leaf,
+    ) ||
+    /(?:rc|_history|-version)(?:[.-]|$)|(?:^|[_. -])(?:env|secrets?|credentials?|tokens?|passwords?|auth|keys?|id_[a-z0-9]+|config)(?:[_. -]|$)/i.test(
+      leaf,
+    )
+  )
+    return false;
+  return (
+    groupPermission("read_file", [...parts, leaf].join("/"))?.kind === "folder"
+  );
+}
+
 export function hardBoundary(
   tool: string,
   input: string,
@@ -78,7 +107,7 @@ export function hardBoundary(
   }
   if (
     ["write_file", "edit_file"].includes(tool) &&
-    !groupPermission(tool, input)
+    !workspaceWrite(tool, input)
   )
     return "PROTECTED_PATH";
   return null;
@@ -123,8 +152,13 @@ export function trustedOperations(
     const path = JSON.parse(input).path;
     return !path || groupPermission("read_file", path) ? ["read"] : null;
   }
-  if (groupPermission(tool, input)?.kind !== "folder") return null;
-  if (tool === "read_file") return ["read"];
+  if (tool === "read_file")
+    return groupPermission(tool, input)?.kind === "folder" ? ["read"] : null;
+  if (
+    !["write_file", "edit_file"].includes(tool) ||
+    !workspaceWrite(tool, input)
+  )
+    return null;
   if (tool === "write_file" && JSON.parse(input).expectedHash === null)
     return ["create"];
   return ["edit"];
@@ -677,7 +711,7 @@ export function restrictedChange(
             ["read", "write", "execute"].includes(c.effect),
           )
         : (tool === "write_file" || tool === "edit_file") &&
-          !!groupPermission(tool, input);
+          workspaceWrite(tool, input);
     if (
       local &&
       !restricted(rest) &&
@@ -699,7 +733,7 @@ export function restrictedChange(
       rest,
     ) &&
     ["write_file", "edit_file"].includes(tool) &&
-    groupPermission(tool, input)?.kind === "folder"
+    workspaceWrite(tool, input)
   )
     return "review";
   return "human";

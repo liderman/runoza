@@ -1025,6 +1025,32 @@ test("scoped permissions and independent reviewer preserve human control, ACL, b
       },
     );
     await t.test(
+      "the reviewer can approve a new dotfile without expanding folder grants",
+      async () => {
+        verdict = "allow";
+        const r = await makeRun("arbiter", bob, "Create a local test script");
+        const baseline = calls;
+        for (const path of [".env.local", "app/.test-harness.js"]) {
+          const id = await action(
+            r.id,
+            JSON.stringify({
+              path,
+              expectedHash: null,
+              content: "console.log(1)",
+            }),
+            "write_file",
+          );
+          await review(id);
+          const protectedFile = path === ".env.local";
+          assert.equal(
+            await status(id),
+            protectedFile ? "pending" : "approved",
+          );
+          assert.equal(calls, baseline + (protectedFile ? 0 : 1));
+        }
+      },
+    );
+    await t.test(
       "project trust is versioned, isolated, injection-sensitive and revocable",
       async () => {
         const id = randomUUID(),
@@ -1057,12 +1083,18 @@ test("scoped permissions and independent reviewer preserve human control, ACL, b
           }),
           "edit_file",
         );
-        for (const entry of [create, edit]) {
+        for (const entry of [
+          create,
+          edit,
+          await write("reports/.draft.json"),
+        ]) {
           await review(entry);
           assert.equal(await status(entry), "approved");
         }
         for (const entry of [
           await write(".env"),
+          await write(".npmrc"),
+          await write(".git/.draft"),
           await action(r.id, "echo report > report.html"),
         ]) {
           await review(entry);

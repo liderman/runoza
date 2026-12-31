@@ -51,6 +51,8 @@ Ve a **Configuración → Cuenta → Permisibles del agente → Espacios de trab
 
 En un chat de proyecto, la regla de confianza predeterminada cubre la creación y edición de archivos ordinarios del espacio de trabajo con `write_file` y `edit_file`. Un comando de shell que modifica el mismo archivo recibe una verificación separada, al igual que las rutas protegidas. Guardar su propia selección para el proyecto del servidor o carpeta local reemplaza el predeterminado, incluso si elimina todas las opciones.
 
+Crear un archivo de trabajo nuevo como `app/.test.js` sigue las mismas reglas que crear `app/test.js`. El punto inicial por sí solo no exige confirmación. Las carpetas ocultas, los archivos sensibles como `.env` y `.npmrc` y los cambios en archivos ocultos existentes se revisan por separado.
+
 Expanda un espacio de trabajo, seleccione operaciones y elija **Permisos de guardado**. Los permisos se aplican a sus ejecuciones en todos los chats de este espacio de trabajo hasta que se revocan. Los bloques explícitos siguen aplicándose. Una acción sensible o una fuera de su solicitud aún puede requerir revisión.
 
 | Permiso | Qué cubre |
