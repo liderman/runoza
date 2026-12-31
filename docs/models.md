@@ -53,4 +53,4 @@ For provider details, see [OpenRouter reasoning](https://openrouter.ai/docs/guid
 
 The [chat picker](../packages/app/src/ComposerModelPicker.tsx) groups models and lets users filter by provider. The [effort control](../packages/app/src/ReasoningControl.tsx) shows the supported levels and adds **Auto** when there is no configured default. Without a selected level or a profile default, Runóza leaves the reasoning parameter out of the request. **Off** explicitly requests disabled reasoning when supported.
 
-The [admin catalog](../packages/app/src/ModelSettings.tsx) sorts by initial enabled state so toggling an entry keeps its position while the page is open. See the [UI check](research/ui-brand-and-header.md) for the original design notes.
+The [admin catalog](../packages/app/src/ModelSettings.tsx) sorts by initial enabled state so toggling an entry keeps its position while the page is open.

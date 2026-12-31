@@ -41,7 +41,7 @@ node --import tsx spikes/stage0/live-model.ts
 
 Uses `openai/gpt-4.1-nano`, at most two calls per scenario, 256 output tokens per request and 30-second request deadlines. The two scenarios are plain text and a harmless addition tool. The tool probe disables parallel calls and forces the first add call; it does not certify autonomous tool selection. The report contains no credential. API usage can be charged by the provider; this script is not part of default tests. A network failure is not proof of model incompatibility.
 
-Actual local inference and cloud S3 remain future checks; the agreed local stage-0 scope uses LiteLLM/OpenRouter and RustFS. See the result matrix in `docs/research/stage0.md`.
+Actual local inference and cloud S3 remain future checks; the agreed local stage-0 scope uses LiteLLM/OpenRouter and RustFS. Probe output is written to `work/stage0/`.
 
 ## Extended local acceptance (2026-11-11)
 

@@ -224,11 +224,6 @@ of the chosen file through the normal permission and tool pipeline. The result
 is a tool message. It cannot grant permissions. Ask mode leaves discovery to the
 model and the usual permission prompts. Never search above the selected root.
 
-Implementation references include [OpenCode's priority and deduplication rules](https://github.com/anomalyco/opencode/blob/7b14f749e797dcdbc8d74f21bf44d4360e059f01/packages/core/src/session/instructions.ts),
-[Kimi's scoped discovery](https://github.com/MoonshotAI/kimi-cli/blob/9ab1286b8fe4e6bcd116949a27ce5e0ac3389c82/src/kimi_cli/soul/agent.py),
-[Qwen Code's system prompt assembly](https://github.com/QwenLM/qwen-code/blob/7dab7f872fbe4286ba67872fbc93fc2b2cb78f86/packages/core/src/core/prompts.ts)
-and [ZCode's request context](https://github.com/zai-org/ZCode/blob/82a618d43999f50b22115cfba5d602ec2c6b9e8b/apps/zcode-cli/packages/core/src/context/sections/request-user-context.ts).
-
 Automatic approvals use a single operation plan for the main agent and its children.
 The run retains its own user intent and policy settings. An explicit block takes
 precedence. Bash syntax trees identify nested effects and redirects. A parse
@@ -236,11 +231,6 @@ result alone can never authorize a command. Unknown constructs require review.
 A reviewer may explicitly scope a decision to ordinary project reads. The
 executor rechecks its validity before use. Shell calls and mutations do not
 inherit that scope. A human refusal can carry text back to the calling agent.
-
-Implementation references include [ZCode's command policy](https://github.com/zai-org/ZCode/blob/82a618d43999f50b22115cfba5d602ec2c6b9e8b/apps/zcode-cli/packages/core/src/tool/handlers/bash-command-permission-policy.ts#L94),
-[OpenCode's shell parser](https://github.com/anomalyco/opencode/blob/v1.1.43/packages/opencode/src/tool/bash.ts#L82-L154),
-[Qwen Code's review of shell effects](https://github.com/QwenLM/qwen-code/blob/d7a948ece42191132a75ef72aa84da99f72f8d9a/packages/core/src/permissions/auto-shell-review.ts#L453)
-and [Kimi Code's approval lifecycle](https://github.com/MoonshotAI/kimi-cli/blob/9ab1286b8fe4e6bcd116949a27ce5e0ac3389c82/src/kimi_cli/soul/approval.py#L200).
 
 For command latency, distinguish approval, bounded workspace observation, the
 `executor.execute` span and the following `model.generate` span. Simple read-only
@@ -297,7 +287,7 @@ the user; rigid eligibility policy is valid until the LLM, errors/doubts return 
 the person. Background tasks use a single constructor of place, time, permissions, notifications
 and stop conditions.
 
-AIKit is saved after the Streamdown Comparative Experiment. The full transition to TanStack is
+Chat messages use AIKit. The full transition to TanStack is
 estimated in [ADR 0003](adr/0003-tanstack-full-stack.md), without automatic replacement of
 Fastify/Pi/Electron. Verification and local delivery - [check and operate](operations.md).
 

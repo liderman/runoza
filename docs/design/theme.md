@@ -2,7 +2,7 @@
 
 A single theme source is `packages/ui/src/theme.css`, connected via `@runoza/ui/theme.css` to
 the web and desktop connect. The basis is obtained from the official [Gravity generator](https://gravity-ui.com/ru/themes): background white / #212121, #0f766e / #7acbb8, contrast
-white / black. The original research export is stored locally in `work/design-research/`.
+white / black.
 
 The full set of private/semantic aliases is left consistent; selection is weakened, sidebar is
 separated by a neutral surface. Statuses retain their color roles. Do not add hex colors to the

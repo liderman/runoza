@@ -1,5 +1,5 @@
 // Explicit live probe: never run as part of the default test suite.
-import {readFile,writeFile} from 'node:fs/promises';
+import {readFile,mkdir,writeFile} from 'node:fs/promises';
 import {Agent,type AgentTool} from '@earendil-works/pi-agent-core';
 import {normalizeContext,type Model} from '@earendil-works/pi-ai';
 import {streamSimple} from '@earendil-works/pi-ai/api/openai-completions';
@@ -18,6 +18,6 @@ for(const useTool of [false,true]){
  results.push({model:model.id,mode:useTool?'tool':'text',success,requests:calls,toolInvocations:invocations,response:text,stopReason:last?.role==='assistant'?last.stopReason:null,error:last?.role==='assistant'?last.errorMessage?.replaceAll(key,'[REDACTED]'):null});
  if(!success)break;
 }
-await writeFile('docs/research/stage0-live-model.json',JSON.stringify(results,null,2)+'\n');
+await mkdir('work/stage0',{recursive:true});await writeFile('work/stage0/stage0-live-model.json',JSON.stringify(results,null,2)+'\n');
 console.log(JSON.stringify(results));
 if(results.length!==2||results.some(x=>!(x as {success:boolean}).success))process.exitCode=1;

@@ -285,9 +285,9 @@ test("batch benchmark compares one and three slots with the same controlled I/O 
       );
       assert.ok(parse(result).items.every((i) => i.status === "completed"));
     }
-  await mkdir("work/zcode", { recursive: true });
+  await mkdir("work/evaluation", { recursive: true });
   await writeFile(
-    "work/zcode/stage10-benchmark.json",
+    "work/evaluation/stage10-benchmark.json",
     JSON.stringify(
       {
         fixture: "8 independent saved-page reads, 30ms controlled I/O per read",

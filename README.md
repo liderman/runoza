@@ -100,7 +100,7 @@ Start with [CONTRIBUTING.md](CONTRIBUTING.md) to run the server and desktop clie
 - [Context compaction](docs/compaction.md) and [bounded tool results and conversation files](docs/tool-result-files.md)
 - [Chat](docs/chat.md), [models](docs/models.md), and [projects and files](docs/files-and-projects.md), [static web artifacts](https://runoza.app/docs/artifacts/)
 - [Desktop client](docs/desktop.md) and [server workspaces](docs/server-code.md)
-- [Каталог скиллов и наборов](docs/skill-library.ru.md) · [Skill catalog and server directories](docs/extensions-guide.md#server-directories)
+- [Skills and sets (Russian)](docs/skill-library.ru.md) · [Skill catalog and server directories](docs/extensions-guide.md#server-directories)
 - [Skills, MCP, and the CLI](docs/extensions-guide.md) and [scheduled tasks](docs/schedules.md)
 - [Users and SSO](docs/identity.md), [deployment](docs/upstream-delivery.md), and [operations and recovery](docs/operations.md)
 - [Development and testing](docs/development.md), [architecture](docs/architecture.md), and [roadmap](docs/roadmap.md)
@@ -108,4 +108,4 @@ Start with [CONTRIBUTING.md](CONTRIBUTING.md) to run the server and desktop clie
 
 ## License
 
-Runóza is licensed under the [Apache License 2.0](LICENSE). Third-party components retain their own licenses and notices; see [Third-party notices](docs/research/THIRD_PARTY_NOTICES.md).
+Runóza is licensed under the [Apache License 2.0](LICENSE). Third-party components retain their own licenses and notices; see [Third-party notices](docs/licenses/THIRD_PARTY_NOTICES.md).

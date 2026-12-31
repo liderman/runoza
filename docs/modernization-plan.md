@@ -9,14 +9,14 @@ security documentation.
 
 | Phase | Volume | Completion criterion |
 |---|---|---|
-| 10.Basic UI checks | Testing Library/user-event, component regressions, browser matrix, UX skills study | Reproduced checks of main scenarios; web/desktop, RU/EN, two themes, hover/focus/keyboard and narrow windows |
+| 10.Basic UI checks | Testing Library/user-event, component regressions, browser matrix, skill workflows | Reproduced checks of main scenarios; web/desktop, RU/EN, two themes, hover/focus/keyboard and narrow windows |
 | 11. Query | Single server data cache, mutations, SSE matching, exit clearing, and user separation | Lists and open pages are agreed; reconnection does not repeat actions |
 | 12. Form + schemas | Providers, models, SSOs, jobs; Zod is consistent with Fastify schemes | Creating/editing, secrets, undoing, dirty/reset and errors behave the same way |
 | 13. Router + Hotkeys | Page addresses, history, deep links, transition blocking; keyboard command registry | In the desktop, immediately after the system buttons - back/forward icons, disabled/tooltip/focus and no-drag area; history and form protection work |
 | 14. Better Auth | Local Login, SSO, Sessions, Devices and Browser Login Desktop | Migration of existing users and passwords verified; roles and ACL Runoza saved; backup/rollback; no mandatory external service |
 | 15. models.dev + catalogue | Local snapshot of models/providers/prices; manual overrides; adapters; Table + Virtual | A large directory has search, groups, mass actions, and stable order; the provider is considered supported only after protocol tests. |
 | 16. OpenTelemetry | API/queue/model/tool/executor; local browsing | Delays and errors are localized; the standard collection does not contain messages and secrets. |
-| 17. Streamdown | Comparative experiment with the current AIKit renderer | Solution for speed, streaming Markdown, security, themes and cost of integration; replacement only with proven benefits |
+| 17. Chat rendering | AIKit renderer | Streaming Markdown, security and theme support |
 | 18 Permits + LLM arbitrator | Once/conversation/limited permanent rule; recall; Confirm for me mode | Administrator includes function and selects model; arbitrator is limited to policies; failure/uncertainty/error leads to person; audit and immutability of confirmed action verified |
 | Background designer | What/when/where/report or act/where the result/up to what condition | Unified UX on existing robust execution; see authority, source, history, offline-device, and waiting for confirmation |
 | Final verification | Remove old implementations, update with data, restore, load, and UI | Matrix passed; restrictions explicitly listed; local delivery reproducible |
@@ -31,9 +31,7 @@ verified; push and publication are not performed. [check and operation](operatio
 - Better Auth is connected; migrations 015–018 are applied after rehearsal to backup.
 - models.dev comes with a local directory, OpenTelemetry is optional.
 - Permission areas, a separate arbiter, and a single task designer are ready. The arbiter is off by default, user participation remains explicit.
-- Streamdown investigated: saved AIKit by comparison. Table is not added without the need for tabular UX.
 - [ADR 0003](adr/0003-tanstack-full-stack.md) records the evaluation of TanStack Start and AI. Adoption requires a concrete use case, and prerelease components are assessed separately.
-- The [skills UX review](research/skills-ux-review.md) documents the research. Changes to skill behavior and turning a conversation into a skill were deferred.
 
 ## Additional components of TanStack
 

@@ -143,8 +143,7 @@ Mobile applications, dynamic autoscaling environments, enhanced VM isolation for
 ## Next cycle: Stages 10–21
 
 Approved [upgrade plan](modernization-plan.md): UI checks, TanStack
-Query/Form/Router/Table/Virtual/Hotkeys, Better Auth, models.dev, OpenTelemetry, Streamdown
-assessment, LLM arbiter permissions and background designer. Final step 21 is to assess the
+Query/Form/Router/Table/Virtual/Hotkeys, Better Auth, models.dev, OpenTelemetry, chat rendering, LLM arbiter permissions and background designer. Final step 21 is to assess the
 benefits of switching to a full stable TanStack stack. Delivery uses ready-made upstream images.
 
 ## Functional Recovery: Steps 29–36

@@ -60,7 +60,7 @@ test(
         /INVALID/,
       );
       const report = await runCodingEvaluation({
-        directory: `work/zcode/budget-fixture-${randomUUID()}`,
+        directory: `work/evaluation/budget-fixture-${randomUUID()}`,
         live: profile,
         profiles: ["coding"],
       });

@@ -1,7 +1,7 @@
 # Runóza: Visual Cycle 22–28
 
 Component and Asset Generation Solutions: [themes and brand](theme.md), [message
-contract](message-parts.md).Based on [Gravity UI audit](gravity-ui-audit.md) and [component
+contract](message-parts.md), and [component
 map](gravity-ui-map.md).
 
 ## The direction taken
@@ -15,7 +15,7 @@ map](gravity-ui-map.md).
 
 ## 22.Basis: brand, palettes and icons
 
-1. Prepare a single theme configuration and connect after the standard UIKit styles to the web and desktop connect. Generator: https://gravity-ui.com/ru/themes. Original research export - `work/design-research/gravity-generated-theme.css`.
+1. Prepare a single theme configuration and connect after the standard UIKit styles to the web and desktop connect. Generator: https://gravity-ui.com/ru/themes.
 2. Check neutral background/panels, border/hover/selection/focus/link and contrast of both topics.Reduce selection saturation for the first export, remove external font imports; export not blindly connect.
 3. Translate fallback themes from light to dark in all entrypoints.The missing preference differs from the explicitly chosen light; there are no mass UPDATE users.
 4. Staff `Logo` Navigation: `iconSrc` + `text`, without the Button wrapper and the effect of the selected item. The clickable logo remains visible keyboard focus.

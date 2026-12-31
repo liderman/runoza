@@ -1,6 +1,6 @@
 # Coding agent: этапы 0–4 и review изменений
 
-Реализация продолжает [план ZCode](research/zcode-implementation-plan.md), сохраняя PiAgentRuntime, PostgreSQL, действующие permissions, исполнители и общий Gravity UI. Миграция `038_coding_foundation` добавляется после `037_agent_files`; существующие миграции не меняются.
+Миграция `038_coding_foundation` добавляется после `037_agent_files`; существующие миграции не меняются.
 
 ## Что включено
 
@@ -25,7 +25,7 @@
 | `RUNOZA_MICROCOMPACTION` | Включено              | Отключить microcompaction и адаптивный токенный бюджет tool results; прежний char ceiling остаётся |
 | `RUNOZA_LOOP_GUARD`      | Включено              | Отключить новые guards; прежние max steps и timeout остаются                                       |
 
-Дополнительно в этапе 10 добавлен opt-in `RUNOZA_READ_BATCH=true` для ограниченного batch сохранённых страниц и метаданных. По умолчанию выключен; `false` сохраняет прежний путь для новых runs. Результаты полного runtime и ограничения — в [отчёте этапа 10](research/zcode-read-batch-results.md).
+Дополнительно в этапе 10 добавлен opt-in `RUNOZA_READ_BATCH=true` для ограниченного batch сохранённых страниц и метаданных. По умолчанию выключен; `false` сохраняет прежний путь для новых runs.
 
 Настройки надо задавать процессу, создающему run, включая API и scheduler worker. Атомарная запись, исправления ACL, UI и чтение сохранённой истории не отключаются. Обычный откат поведения — флаги для новых runs, а не удаление evidence. При откате самой схемы новые поля/журнал теряются; migration down предназначена для проверенной процедуры отката с backup, а не для обычного выключения функции. Применение миграции к рабочей установке в рамках этой задачи не выполняется.
 
@@ -54,11 +54,11 @@ Server text writes и `installResource` используют общую advisory
 - `GET /api/v1/runs/:id/changes/:change/diff` — ограниченный unified diff сохранённых версий. Проверяются SHA-256 bundle и обеих revisions; ACL повторно проверяется после чтения. Бинарные или слишком большие сравнения получают `binary`/`too_large`; нарушение целостности — `409 REVISION_INVALID`, отсутствие сохранённой revision — `404 REVISION_UNAVAILABLE`. Ответ не кэшируется HTTP-кэшем.
 - Revision blobs удаляются стандартным cleanup спустя 30 дней; осиротевшие — спустя час. Исторические path/digest/status остаются, `content_available` становится false. Удаление беседы каскадно удаляет entries; orphan cleanup удаляет её blobs.
 
-Shell observation ограничена 20 файлами, 256 KiB и 10 каталогами, без secret/internal paths и generated folders. Сравниваются только файлы, прочитанные в обеих выборках. Выпадение из бюджета не считается удалением. `observed_shell` означает наблюдаемое изменение, без обещания авторства; `bounded_shell_observation/partial` явно отмечает неполное покрытие, включая создание/удаление и внешние изменения. Read-only UI этапа 6 показывает эти ограничения отдельно от подтверждённых managed writes; описание — в [отчёте review](research/zcode-readonly-review-results.md).
+Shell observation ограничена 20 файлами, 256 KiB и 10 каталогами, без secret/internal paths и generated folders. Сравниваются только файлы, прочитанные в обеих выборках. Выпадение из бюджета не считается удалением. `observed_shell` означает наблюдаемое изменение, без обещания авторства; `bounded_shell_observation/partial` явно отмечает неполное покрытие, включая создание/удаление и внешние изменения. Read-only UI этапа 6 показывает эти ограничения отдельно от подтверждённых managed writes.
 
 ## Ссылки на строки revisions
 
-Миграция `039_revision_references` добавляет структурированные ссылки и проверенные сервером excerpts к сообщениям. `revisionReferences` в запросе нового run — до четырёх `{runId, changeId, side, hash, startLine, endLine}`; каждый диапазон ограничен 100 строками и 16 KiB. Предварительное разрешение: `POST /api/v1/conversations/:id/revision-references/resolve`. При отправке проверка и извлечение повторяются. Публичная история содержит метаданные, а excerpt включается в модельный контекст только при доступном источнике. Контракт live ACL, fork, compaction и rollout описан в [отчёте ссылок](research/zcode-revision-references-results.md).
+Миграция `039_revision_references` добавляет структурированные ссылки и проверенные сервером excerpts к сообщениям. `revisionReferences` в запросе нового run — до четырёх `{runId, changeId, side, hash, startLine, endLine}`; каждый диапазон ограничен 100 строками и 16 KiB. Предварительное разрешение: `POST /api/v1/conversations/:id/revision-references/resolve`. При отправке проверка и извлечение повторяются. Публичная история содержит метаданные, а excerpt включается в модельный контекст только при доступном источнике.
 
 ## Контекст и завершение
 
@@ -81,7 +81,7 @@ Context meter показывает **оценку подготовленного
 После `npm run check` добавьте следующую команду после `npm run test:integration` внутри блока интеграционных тестов, пока доступны временные сервисы и их переменные окружения.
 
 ```sh
-npm run eval:coding -- --output=work/zcode/my-evaluation
+npm run eval:coding -- --output=work/evaluation/my-evaluation
 ```
 
 Используются `TEST_DATABASE_URL`, `TEST_S3_ENDPOINT`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`. Рабочие packages должны быть собраны: `eval:coding` делает это автоматически; прямой запуск integration требует предварительного `npm run build:packages`.
@@ -92,7 +92,7 @@ Deterministic cases проверяют exact и Unicode правки, stale hash
 
 `summary.json` содержит версию, результаты и ограничения; `cases.jsonl` дописывается и fsync-ится после каждого случая. Уже завершённые случаи переживают прерывание. Для следующего эксперимента нужен новый output directory. Метрики включают model calls, HTTP requests/retries, input/output/cache при наличии, compactions, повторные чтения, конфликты, simulated approval wait и время. Deterministic usage — scripted; он не измеряет качество реальной модели и не доказывает экономию стоимости.
 
-UI baseline запускается в `npm run test:ui` и сохраняется в `work/zcode/ui-baseline.json`: 1 000 сообщений, commits/render duration, geometry reads, scroll anchor и bottom-follow. Это jsdom, без порогов «ускорения» и без утверждений о реальной browser latency. Тестируются EN/RU, light/dark, focus/scope, SSE, старые transcripts и сохранение черновика при manual compaction.
+UI baseline запускается в `npm run test:ui` и сохраняется в `work/evaluation/ui-baseline.json`: 1 000 сообщений, commits/render duration, geometry reads, scroll anchor и bottom-follow. Это jsdom, без порогов «ускорения» и без утверждений о реальной browser latency. Тестируются EN/RU, light/dark, focus/scope, SSE, старые transcripts и сохранение черновика при manual compaction.
 
 ## Opt-in реальные модели
 
@@ -116,11 +116,11 @@ UI baseline запускается в `npm run test:ui` и сохраняетс�
 Цены выше — пример конфигурации, а не актуальный прайс провайдера. Подставить свои подтверждённые цены и лимит. Запуск:
 
 ```sh
-npm run eval:coding -- --live=/absolute/path/profile.json --output=work/zcode/live-comparison
+npm run eval:coding -- --live=/absolute/path/profile.json --output=work/evaluation/live-comparison
 ```
 
 До каждого HTTP-вызова резервируется верхняя оценка по полному context window и output cap с ценами профиля. Новый вызов не отправляется, если он превысит `maxUsd` или call limit. Резерв сохраняется до отправки, включая неуспешные attempts. `reservedUsdUpperBound` и его отношение к числу успешных coding tasks не выдаются за реальный invoice: фактические тарифы, reasoning/cache semantics и биллинг определяет провайдер. Неизвестная actual cost остаётся null. Невыполненные случаи имеют `not_run` с причиной; они не считаются PASS. Реальные модели сравниваются на одинаковых задачах/профилях/repeats и с указанием размера выборки.
 
 ## Границы проведённой проверки
 
-Точная итоговая статистика текущего прогона находится в отчёте рядом с планом и в `work/zcode/`. Native Electron smoke, геометрия 390 px в настоящем браузере, desktop Windows/Linux, live Open Terminal cases и платные модели должны отмечаться `not_run`, если соответствующая среда не запускалась. Сборка обоих UI targets и component tests не подменяют эти проверки.
+Native Electron smoke, геометрия 390 px в настоящем браузере, desktop Windows/Linux, live Open Terminal cases и платные модели должны отмечаться `not_run`, если соответствующая среда не запускалась. Сборка обоих UI targets и component tests не подменяют эти проверки.

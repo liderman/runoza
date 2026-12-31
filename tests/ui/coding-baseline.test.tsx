@@ -134,7 +134,7 @@ test(
       act(() => resizeCallbacks.forEach((callback) => callback()));
       expect(viewport.scrollTop).toBe(13400);
       expect(checks.bottomFollowsResize).toBe(true);
-      const directory = join(process.cwd(), "work/zcode");
+      const directory = join(process.cwd(), "work/evaluation");
       mkdirSync(directory, { recursive: true });
       writeFileSync(
         join(directory, "ui-baseline.json"),

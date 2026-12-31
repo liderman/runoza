@@ -6,7 +6,7 @@ test(
   { timeout: 180000 },
   async () => {
     const report = await runCodingEvaluation({
-      directory: `work/zcode/evaluation-${Date.now()}`,
+      directory: `work/evaluation/evaluation-${Date.now()}`,
     });
     assert.equal(report.total, 22);
     assert.equal(report.passed, report.total, JSON.stringify(report.results));

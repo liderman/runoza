@@ -947,7 +947,7 @@ if (process.argv[1]?.endsWith("/coding.ts")) {
     : undefined;
   const directory =
     process.argv.find((a) => a.startsWith("--output="))?.slice(9) ??
-    `work/zcode/evaluation-${Date.now()}`;
+    `work/evaluation/evaluation-${Date.now()}`;
   const report = await runCodingEvaluation({ directory, live });
   process.stdout.write(
     JSON.stringify({

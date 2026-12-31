@@ -1,4 +1,4 @@
-import {Agent,type AgentTool} from '@earendil-works/pi-agent-core';import {normalizeContext,type Model} from '@earendil-works/pi-ai';import {streamSimple} from '@earendil-works/pi-ai/api/openai-completions';import {writeFile} from 'node:fs/promises';import assert from 'node:assert/strict';
+import {Agent,type AgentTool} from '@earendil-works/pi-agent-core';import {normalizeContext,type Model} from '@earendil-works/pi-ai';import {streamSimple} from '@earendil-works/pi-ai/api/openai-completions';import {mkdir,writeFile} from 'node:fs/promises';import assert from 'node:assert/strict';
 const model:Model<'openai-completions'>={id:'runoza-test',name:'Local LiteLLM',api:'openai-completions',provider:'litellm',baseUrl:'http://127.0.0.1:54009/v1',reasoning:false,input:['text'],cost:{input:0,output:0,cacheRead:0,cacheWrite:0},contextWindow:1047576,maxTokens:32768};
 const results=[];
 for(const mode of ['text','auto-tool','cancel']){
@@ -10,4 +10,4 @@ for(const mode of ['text','auto-tool','cancel']){
  const success=mode==='cancel'?stop==='aborted':mode==='auto-tool'?tools===1&&Boolean(text)&&stop==='stop':text.includes('Runoza')&&stop==='stop';
  results.push({mode,success,requests:calls,toolCalls:tools,stopReason:stop,response:text.slice(0,200),error:last?.role==='assistant'?last.errorMessage:undefined});
 }
-await writeFile('docs/research/stage0-gateway.json',JSON.stringify(results,null,2)+'\n');console.log(JSON.stringify(results));assert.ok(results.every(r=>r.success));
+await mkdir('work/stage0',{recursive:true});await writeFile('work/stage0/stage0-gateway.json',JSON.stringify(results,null,2)+'\n');console.log(JSON.stringify(results));assert.ok(results.every(r=>r.success));

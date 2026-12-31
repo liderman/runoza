@@ -479,9 +479,9 @@ test(
               );
               assert.equal(result!.usage.modelCalls, 2);
             }
-          await mkdir("work/zcode", { recursive: true });
+          await mkdir("work/evaluation", { recursive: true });
           await writeFile(
-            "work/zcode/stage10-runtime-benchmark.json",
+            "work/evaluation/stage10-runtime-benchmark.json",
             JSON.stringify(
               {
                 fixture:

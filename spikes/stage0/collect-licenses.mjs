@@ -10,5 +10,5 @@ for(const path of Object.keys(lock.packages)){
  }
  rows.push(item);
 }
-writeFileSync('docs/research/stage0-licenses.json',JSON.stringify(rows,null,2)+'\n');
+writeFileSync('docs/licenses/stage0-licenses.json',JSON.stringify(rows,null,2)+'\n');
 console.log(`Inventoried ${rows.length} installed packages; non-installed optional platforms excluded.`);

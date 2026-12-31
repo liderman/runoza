@@ -220,9 +220,9 @@ test(
         { message: "message-1", ordinal: 1, name: "Original evidence" },
         expect.any(HTMLElement),
       );
-      mkdirSync("work/zcode", { recursive: true });
+      mkdirSync("work/evaluation", { recursive: true });
       writeFileSync(
-        "work/zcode/stage9-history.json",
+        "work/evaluation/stage9-history.json",
         JSON.stringify(
           {
             environment: "jsdom",

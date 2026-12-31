@@ -1,6 +1,6 @@
 # Components and licensing policy
 
-Source verification date: 2026-11-11.License Runoza For the prototype, package-lock.json, SBOM and an inventory of installed licenses in docs/research have been created.
+The [third-party notices](licenses/THIRD_PARTY_NOTICES.md) and [initial dependency inventory](licenses/stage0-licenses.json) cover the prototype. Run `npm run licenses` against the current lockfile before release.
 
 ## Politics
 

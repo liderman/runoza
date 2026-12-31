@@ -23,6 +23,10 @@ Use strict TypeScript, two spaces, double quotes, and semicolons. Use PascalCase
 
 Follow the [Gravity UI guide](.agents/skills/gravity-ui/SKILL.md) and [design plan](docs/design/visual-refresh-plan.md). Verify installed versions. Prefer documented components and semantic tokens. Update all supported UI languages together, including native dialogs. Check the Arabic layout in RTL. Display **Runóza**, retain `runoza` identifiers, and use `assets/branding/`. Default to dark and respect saved preferences.
 
+Keep source code, comments, tests, scripts, development instructions and commit messages in English. Put localized text, language-specific matchers and multilingual test data in locale resources. Translated documentation and website content may use their target languages.
+
+Keep private notes, evaluations and exploratory reports outside the repository or under ignored `work/`. A request to investigate a topic does not authorize committing the investigation, its sources or its results. Review staged files and public links before each commit. Publish such material only with explicit permission.
+
 ## Documentation
 
 For every change, check whether it affects users or administrators. In the same change,

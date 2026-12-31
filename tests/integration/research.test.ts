@@ -958,9 +958,9 @@ test(
           );
           assert.equal(sample.delegated.requests, 4);
           assert.equal(sample.direct.requests, 2);
-          await mkdir("work/zcode", { recursive: true });
+          await mkdir("work/evaluation", { recursive: true });
           await writeFile(
-            "work/zcode/stage12a-context-benchmark.json",
+            "work/evaluation/stage12a-context-benchmark.json",
             JSON.stringify(sample, null, 2) + "\n",
           );
         },

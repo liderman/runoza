@@ -14,8 +14,6 @@ await mkdir(out, { recursive: true });
 const files = execFileSync("git", [
   "ls-files",
   "--cached",
-  "--others",
-  "--exclude-standard",
   "-z",
 ])
   .toString()
@@ -113,7 +111,7 @@ notices.push({
   version: "vendored",
   license: "MIT",
   texts: [
-    await readFile("docs/research/notices/models-dev-LICENSE.txt", "utf8"),
+    await readFile("docs/licenses/notices/models-dev-LICENSE.txt", "utf8"),
   ],
 });
 await writeFile(

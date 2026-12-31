@@ -23,7 +23,7 @@ const allowed = new Set([
   "Zlib",
 ]);
 const baseline = JSON.parse(
-  await readFile("docs/research/stage0-licenses.json", "utf8"),
+  await readFile("docs/licenses/stage0-licenses.json", "utf8"),
 );
 const reviewed = new Set([
   "@xterm/xterm@6.0.0",

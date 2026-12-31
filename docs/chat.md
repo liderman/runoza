@@ -157,7 +157,7 @@ For manual check after assembly: `TEST_DATABASE_URL=... node --import tsx tests/
 
 ## Working area
 
-The chat takes up the entire height of the window, the messages are scrolled separately from the input field. Enter sends a message, Shift+Enter adds a line. In the lower Settings menu, the account is available and, according to the role, the providers / administration. Unsaved forms and messages are protected by a warning when leaving. More: [justification and verification of the interface](research/ui-workspace-redesign.md).
+The chat takes up the entire height of the window, the messages are scrolled separately from the input field. Enter sends a message, Shift+Enter adds a line. In the lower Settings menu, the account is available and, according to the role, the providers / administration. Unsaved forms and messages are protected by a warning when leaving.
 
 ## Catalogue and reasoning
 

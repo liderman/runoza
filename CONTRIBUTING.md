@@ -99,6 +99,12 @@ See [desktop support](docs/desktop.md) for signing and platform limitations.
 For the optional [CLI](docs/extensions-guide.md#cli-and-local-sources), run
 `npm run package:cli` and verify `node work/cli/runoza.mjs --help`.
 
+## What belongs in a change
+
+Write implementation, comments, automation and tests in English. Keep translations, language-specific patterns and localized fixtures in locale files. Write translated guides and website content in their target language.
+
+Use ignored `work/` for local notes and diagnostic output. Check `git diff --cached` before committing. Keep private reports, examples drawn from user data and links to internal material out of public changes.
+
 ## Test and submit
 
 | When               | Run                                                                                                                     |

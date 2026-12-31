@@ -94,26 +94,7 @@ not substitutes for testing. Fixed schemas which fill the window cannot be solve
 by summarizing conversation history. Native provider compaction and speculative
 background summaries are not used in this implementation.
 
-## Research and design rationale
-
-Reviewed on 2026-11-26:
-
-- [OpenCode implementation](https://github.com/anomalyco/opencode/blob/dev/packages/core/src/session/compaction.ts)
-  (file blob `eac9415231c91926315e35515d612f7814f99b51`) and
-  [guide](https://github.com/anomalyco/opencode/blob/dev/services/site/src/docs/content/compaction.mdx).
-  OpenCode uses model-window headroom, structured iterative checkpoints, retained
-  recent context, persisted history, safe-point manual requests and summary
-  validation. Its current implementation additionally supports native compaction
-  and background precomputation. Runoza uses synchronous checkpoints to keep
-  cancellation, billing and lease ownership explicit in its existing worker model.
-- [Pi compaction implementation](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/src/core/compaction/compaction.ts)
-  (file blob `07a58ac6cf6e2141fc07133677583ab18bb97298`) and
-  [guide](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/compaction.md).
-  Pi preserves recent messages at valid boundaries, handles a split inside one
-  long user turn, merges prior summaries and rejects incomplete summaries. Its
-  guidance never cuts at an orphan tool result. Runoza implements these boundaries
-  through the installed Pi core's `prepareRequest` hook; importing Pi core alone
-  does not provide the coding-agent's session compaction.
+Checkpoints run synchronously in the worker so that cancellation, billing and lease ownership remain explicit.
 
 ## Validation
 
@@ -144,9 +125,3 @@ Set `COMPACTION_EVAL_API_KEY` if needed; context/output overrides are
 requests using synthetic diagnostic history and no tools. It prints both summaries
 and exact-reference retention checks for human review. It checks updated requirements,
 prohibitions, already-completed actions and an initially uncertain outcome.
-
-A live synthetic evaluation on the installation's `bigmodel` retained all seven
-checked references in each of two successive summaries. Estimated context changed
-from 60,782 to 1,800 tokens, then from 45,200 to 1,562. The second checkpoint reflected
-the updated threshold/path and newly confirmed device state. This is a smoke test,
-not a broad quality benchmark; generated outcome claims still require inspection.
