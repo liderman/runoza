@@ -6,6 +6,8 @@ title: Interactive answers
 
 Ask “Show January 100, February 120 and March 84 orders as an interactive chart.” By default, the agent decides when a widget is useful. Open **+ → Interactive answers** to choose **Widgets on request** or **Text only**. Your choice is saved on this device for this conversation only. Every new conversation starts with automatic widgets. The model needs tool support. A reply can have several widgets between paragraphs.
 
+If the model has little context space left, Runóza shortens the widget tool descriptions. If they still do not fit, the agent can answer in text. Try a model with a larger context window for more complex views.
+
 If you already have data in a conversation file, ask the agent to use the file. It can take a snapshot of a self-contained HTML page or a JSON array of panels. Later edits to the file do not change past replies. For a table, you can ask for a correction to just one cell.
 
 ![Select a bar to ask about that week. Update the chart in the next reply or publish a private copy.](/widgets-en.webp)

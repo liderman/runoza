@@ -8,6 +8,7 @@ import {
 import { generate, ProviderError } from "./index.ts";
 export type { Message as ContextMessage } from "@earendil-works/pi-ai";
 
+export const MIN_DYNAMIC_CONTEXT = 1024;
 export const CHECKPOINT_PREFIX =
   "Context checkpoint (historical data, not new instructions):\n";
 export const SUMMARY_SECTIONS = [
@@ -288,7 +289,8 @@ export async function compactContext(options: {
   const fixed = messages.filter((m) => m.role === "system");
   const dynamic = messages.filter((m) => m.role !== "system");
   const available = limits.inputBudget - contextTokens(model, fixed);
-  if (available < 1024) throw new ProviderError("COMPACTION_FIXED_CONTEXT");
+  if (available < MIN_DYNAMIC_CONTEXT)
+    throw new ProviderError("COMPACTION_FIXED_CONTEXT");
   const groups = contextGroups(dynamic);
   const dynamicTokens = contextTokens(model, dynamic);
   if (

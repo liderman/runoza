@@ -11,12 +11,64 @@ import {
   type WidgetRecord,
 } from "@runoza/contracts";
 import { validateTools } from "@runoza/execution";
+import type { Database } from "@runoza/db";
+import {
+  fitWidgetTools,
+  widgetTools,
+} from "../../packages/agent/src/widgets.ts";
+import { formattedTool } from "../../packages/agent/src/tool-output.ts";
+import { checkToolDescriptions } from "../tool-contract.ts";
 import { publicationLinks } from "../../packages/agent/src/published-links.ts";
 import {
   finalText,
   widgetReferenceLabel,
   branchWidgets,
 } from "../../packages/app/src/widget-messages.ts";
+test("widget declarations adapt to the actual prompt and preserve the selected mode", () => {
+  const menu = (
+    context: number,
+    mode: "auto" | "requested" | "text",
+    hasWidgets = false,
+    basePrompt = "Instructions",
+  ) => {
+    const widgets = widgetTools({} as Database, "fixture", mode).map((tool) =>
+      formattedTool(tool, async () => assert.fail("No execution")),
+    );
+    const result = fitWidgetTools({
+      model: "fixture",
+      context,
+      output: 256,
+      basePrompt,
+      tools: [],
+      widgets,
+      mode,
+      hasWidgets,
+    });
+    checkToolDescriptions(result.tools.map((tool) => ({ function: tool })));
+    return {
+      names: result.tools.map((tool) => tool.name),
+      prompt: result.prompt,
+      size: JSON.stringify(result.tools).length,
+    };
+  };
+  const full = menu(8192, "auto");
+  assert.deepEqual(full.names, [
+    "widget_create",
+    "widget_read",
+    "widget_update",
+  ]);
+  const compact = menu(3000, "requested");
+  assert.deepEqual(compact.names, full.names);
+  assert.match(compact.prompt, /explicitly asks/);
+  assert.ok(compact.size < full.size);
+  assert.deepEqual(menu(8192, "text", true).names, ["widget_read"]);
+  assert.deepEqual(
+    menu(8192, "auto", false, "Instructions ".repeat(7000)).names,
+    [],
+  );
+  assert.deepEqual(menu(8192, "auto").names, full.names);
+});
+
 const spec = widgetSchema.parse({
   title: "Revenue",
   summary: "Three days",

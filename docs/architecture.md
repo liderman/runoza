@@ -205,6 +205,8 @@ Conventional text-only chat calls Pi AI via packages/providers, without agent to
 
 Migration `067_widgets` adds `inline_widgets`, `widget_comments` and `widget_states`, along with `messages.widget_refs` and `chat_runs.widget_mode`. A new conversation starts in automatic mode. The client stores an explicit override locally for the signed-in user and saved conversation. Restoring an older release requires its matching schema and backup.
 
+Only the main agent receives widget tools. Before recording the tool manifest, Runóza counts the fixed system message with the actual tool declarations and reserves space for the conversation and model output. In a short context it first shortens widget schemas, then prioritizes creation in a new branch or reading and revising an existing view. If display tools do not fit, Markdown remains available. Server-side validation of the widget definition applies in both modes.
+
 The chat ID, branches, widget versions, comments and workspace stay together. The destination determines who can read the chat and who can write. Attachment and citation lookups remain scoped to the current project. Each user's widget view is stored separately. A native form prepares an editable draft. A user change to a supported HTML control can stage a removable preview in the same draft. The isolated frame has no send capability. Submitted references are treated as untrusted data. Standalone reports render native form inputs as fixed values.
 
 ## Local implementation of phase 5

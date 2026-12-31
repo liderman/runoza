@@ -6,6 +6,8 @@ title: Respostas interativas
 
 Peça “Mostre os pedidos em um gráfico interativo. Janeiro 100, fevereiro 120 e março 84”. Por padrão, o agente decide quando usar um widget. Em **+ → Respostas interativas**, escolha **Widgets sob demanda** ou **Só texto**. A escolha fica salva neste dispositivo apenas para esta conversa. Toda nova conversa começa no modo automático. O modelo precisa aceitar ferramentas. A resposta pode ter vários widgets entre parágrafos.
 
+Se restar pouco espaço no contexto do modelo, a Runóza encurta as descrições das ferramentas de widgets. Se ainda assim elas não couberem, o agente poderá responder em texto. Para visualizações complexas, experimente um modelo com uma janela de contexto maior.
+
 Se os dados já estiverem em um arquivo da conversa, peça ao agente para usá-lo. Ele pode salvar uma cópia de uma página HTML autônoma ou de um array JSON de painéis. Alterações posteriores no arquivo não afetam as respostas anteriores. Em uma tabela, você pode pedir a correção de uma única célula.
 
 ![Selecione uma barra e pergunte sobre aquela semana. Atualize o gráfico na próxima resposta ou publique uma cópia privada.](/widgets-pt-br.webp)
