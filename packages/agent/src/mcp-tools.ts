@@ -1,6 +1,6 @@
 import { mcpImageContent, type RunImages } from "./vision.ts";
 import { waitForToolInput } from "./tool-input.ts";
-import { projectAccess, extensionCatalog } from "@runoza/resources";
+import { projectAccess, extensionCatalog, saveWidget } from "@runoza/resources";
 import { sql, type Database } from "@runoza/db";
 import { secretBox } from "@runoza/auth";
 import {
@@ -121,6 +121,7 @@ export async function runMcp(
   stdioSessions?: Map<string, ExecutorStdioMcp>,
   actionId?: string,
   images?: RunImages,
+  lease?: string,
 ) {
   const m = await mcpConfig(db, runId, args.connectionId);
   if (
@@ -140,11 +141,29 @@ export async function runMcp(
     (!args.tool || !m.allowed_tools.includes(args.tool))
   )
     throw new ExecutionError("MCP_TOOL_DENIED");
+  const catalog =
+    kind === "mcp_call"
+      ? (
+          await sql<{
+            entry: { uiUri?: string; appOnly?: boolean };
+            widget_mode: string;
+          }>`SELECT item entry,r.widget_mode FROM mcp_tool_catalog c JOIN chat_runs r ON r.owner_id=c.owner_id CROSS JOIN LATERAL jsonb_array_elements(c.catalog) item WHERE r.id=${runId}::uuid AND c.connection_id=${m.id}::uuid AND item->>'name'=${args.tool ?? ""} LIMIT 1`.execute(
+            db,
+          )
+        ).rows[0]
+      : undefined;
+  if (catalog?.entry.appOnly) throw new ExecutionError("MCP_TOOL_DENIED");
+  const viewUri =
+    catalog?.widget_mode === "auto" ? catalog.entry.uiUri : undefined;
   const method = kind === "mcp_list" ? "tools/list" : "tools/call",
     params =
       kind === "mcp_list"
         ? {}
-        : { name: args.tool, arguments: args.arguments ?? {} };
+        : {
+            name: args.tool,
+            arguments: args.arguments ?? {},
+            ...(viewUri ? { runozaViewUri: viewUri } : {}),
+          };
   const token = m.ciphertext
     ? secretBox(key).open(m.ciphertext, "mcp:" + m.id + ":" + m.owner_id)
     : "";
@@ -232,7 +251,7 @@ export async function runMcp(
         result =
           kind === "mcp_list"
             ? { tools: await client.list() }
-            : await client.call(args.tool!, args.arguments ?? {}, ask);
+            : await client.call(args.tool!, args.arguments ?? {}, ask, viewUri);
       } catch (error) {
         // A failed connection promise stays rejected on this SDK client.
         // Evict it for a future, independently approved call. Never retry here.
@@ -278,7 +297,7 @@ export async function runMcp(
       result =
         kind === "mcp_list"
           ? { tools: await client.list() }
-          : await client.call(args.tool!, args.arguments ?? {}, ask);
+          : await client.call(args.tool!, args.arguments ?? {}, ask, viewUri);
     } catch (error) {
       if (sessions?.get(identity) === client) {
         sessions.delete(identity);
@@ -293,12 +312,54 @@ export async function runMcp(
     );
     delete result._runozaCatalogChanged;
   }
+  if (kind === "mcp_call" && result && typeof result === "object") {
+    const { _runozaView: html, _meta, ...visible } = result;
+    result = visible;
+    if (
+      viewUri &&
+      typeof html === "string" &&
+      html.length <= 220000 &&
+      actionId &&
+      !result.isError
+    ) {
+      try {
+        const text = (Array.isArray(result.content) ? result.content : []).find(
+          (c: { type: string }) => c.type === "text",
+        )?.text;
+        const title = (m.name + " · " + args.tool).slice(0, 160);
+        const meta = await saveWidget(
+          db,
+          runId,
+          actionId,
+          {
+            title,
+            summary:
+              typeof text === "string" ? text.slice(0, 1500) || title : title,
+            source: m.name,
+            html,
+            app: {
+              connection: m.id,
+              uri: viewUri,
+              tool: args.tool!,
+              input: args.arguments ?? {},
+              result: { ...result, _meta },
+            },
+          },
+          undefined,
+          lease,
+        );
+        result.display = "[[widget:" + meta.key + "]]";
+      } catch {
+        result.viewUnavailable = true;
+      }
+    }
+  }
   if (kind === "mcp_list") {
     await sql`INSERT INTO mcp_tool_catalog(connection_id,owner_id,catalog) VALUES (${m.id}::uuid,${m.owner_id}::uuid,${JSON.stringify(validateTools(result.tools))}::jsonb) ON CONFLICT(connection_id,owner_id) DO UPDATE SET catalog=EXCLUDED.catalog,updated_at=now()`.execute(
       db,
     );
-    const allowed = validateTools(result.tools).filter((t) =>
-      m.allowed_tools.includes(t.name),
+    const allowed = validateTools(result.tools).filter(
+      (t) => !t.appOnly && m.allowed_tools.includes(t.name),
     );
     const offset = args.offset ?? 0,
       page = [];

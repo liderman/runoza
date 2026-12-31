@@ -1,3 +1,4 @@
+import { widgetFile } from "./widgets.ts";
 import { createHash } from "node:crypto";
 import type { ArtifactReview } from "./artifact-review.ts";
 import { AuthError } from "@runoza/auth";
@@ -99,7 +100,8 @@ export const artifactTools = [
           properties: {
             source: {
               type: "string",
-              description: "File relative to the workspace root.",
+              description:
+                "Workspace-relative file, or widget:<key> for a self-contained snapshot from this conversation.",
               maxLength: 1024,
             },
             path,
@@ -158,6 +160,7 @@ export async function runArtifactTool(
   acquire: () => Promise<Executor>,
   check: () => Promise<void>,
   review?: Pick<NonNullable<ArtifactReview>, "hashes" | "revision">,
+  runId?: string,
 ) {
   const origin = artifactOrigin();
   try {
@@ -196,11 +199,10 @@ export async function runArtifactTool(
               input.files as { source: string; path: string }[],
               (input.remove ?? []) as string[],
               async (source) => {
-                const data = await snapshotBytes(
-                  await acquire(),
-                  source,
-                  signal,
-                );
+                const data =
+                  runId && source.startsWith("widget:")
+                    ? await widgetFile(db, runId, source)
+                    : await snapshotBytes(await acquire(), source, signal);
                 if (
                   review &&
                   review.hashes.get(source) !==

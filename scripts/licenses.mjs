@@ -65,6 +65,18 @@ for (const [path, item] of Object.entries(lock.packages)) {
       ?.license;
   if (name === "@diplodoc/mdx-extension" && item.version === "1.10.1")
     license = "MIT";
+  // These two transitive packages ship the same Unlicense text without an SPDX field.
+  if (
+    !license &&
+    ["fast-shallow-equal@1.0.0", "react-universal-interface@0.6.2"].includes(
+      `${name}@${item.version}`,
+    ) &&
+    createHash("sha256")
+      .update(await readFile(`${path}/LICENSE`))
+      .digest("hex") ===
+      "6b0382b16279f26ff69014300541967a356a666eb0b91b422f6862f6b7dad17e"
+  )
+    license = "Unlicense";
   // xml-escape uses a non-SPDX label; normalize only this reviewed artifact.
   if (
     name === "xml-escape" &&

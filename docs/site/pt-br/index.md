@@ -13,6 +13,7 @@ tableOfContents: false
 
 - [Faça login na sua conta](guide:team/)
 - [Envie seu primeiro pedido](guide:chat/)
+- [Respostas interativas](guide:widgets/)
 - [Ditar uma mensagem](guide:dictation/)
 - [Transcrever uma gravação com o agente](guide:dictation/#transcrever-uma-gravação-com-o-agente)
 - [Conecte o aplicativo de desktop](guide:desktop/)

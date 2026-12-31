@@ -16,6 +16,8 @@ Each release requires exact versions/digest, SBOM, license texts, copyright noti
 | Gravity Navigation 8.0.0 | Side and mobile navigation | MIT; `@gravity-ui/navigation` package, compatible with UIKit 8 |
 | Gravity Icons 2.23.1 | Interface badges | MIT; `@gravity-ui/icons` package |
 | Gravity AIKit | AI Chat Components | [MIT](https://github.com/gravity-ui/aikit/blob/main/LICENSE) |
+| Gravity Charts and Table | Inline widget charts and data tables | MIT, `@gravity-ui/charts` and `@gravity-ui/table` |
+| MCP Apps | Sandboxed application bridge | MIT, `@modelcontextprotocol/ext-apps` |
 | Gravity UI skills | Development assistance | [MIT](https://github.com/gravity-ui/skills/blob/main/LICENSE) |
 | Fastify | Server HTTP API | [MIT](https://github.com/fastify/fastify/blob/main/LICENSE) |
 | Kysely | SQL and migration | [MIT](https://github.com/kysely-org/kysely/blob/master/LICENSE) |

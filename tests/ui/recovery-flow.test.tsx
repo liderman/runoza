@@ -208,6 +208,82 @@ test("sending the first message navigates to its saved conversation without an u
   view.unmount();
 });
 
+test("each new chat starts with automatic widgets, even with legacy or per-chat text mode", async () => {
+  const saved = new Map([["runoza.widget-mode", "text"]]);
+  vi.stubGlobal("localStorage", {
+    getItem: (key: string) => saved.get(key) ?? null,
+    setItem: (key: string, value: string) => saved.set(key, value),
+    removeItem: (key: string) => saved.delete(key),
+  });
+  const modes: string[] = [];
+  const api = createIdentityClient(
+    "http://widgets.test",
+    async (url, options) => {
+      if (String(url).endsWith("/runs") && options?.method === "POST")
+        modes.push(JSON.parse(String(options.body)).widgetMode);
+      return transport(url, options);
+    },
+  );
+  const renderChat = (path: string) => {
+    window.history.replaceState(null, "", path);
+    return render(
+      <RunozaApp
+        api={api}
+        platform={{
+          readPreference: () => null,
+          writePreference: () => {},
+          navigate: () => {},
+          setLanguage: () => {},
+          preferredLanguage: "en",
+        }}
+      />,
+    );
+  };
+  const u = userEvent.setup();
+  async function checkAndChoose(expected: string, next: string) {
+    const trigger = await screen.findByRole("button", {
+      name: "Add to message",
+    });
+    await waitFor(() =>
+      expect((trigger as HTMLButtonElement).disabled).toBe(false),
+    );
+    await u.click(trigger);
+    await u.hover(await screen.findByText("Interactive answers"));
+    await screen.findByRole("menuitemcheckbox", {
+      name: expected,
+      checked: true,
+    });
+    await u.click(screen.getByRole("menuitemcheckbox", { name: next }));
+    await waitFor(() =>
+      expect(screen.queryByRole("menuitemcheckbox", { name: next })).toBeNull(),
+    );
+  }
+  async function submit() {
+    const prompt = await screen.findByRole("textbox", {
+      name: "Message Runóza…",
+    });
+    await u.type(prompt, "Check the first turn");
+    await u.click(screen.getByRole("button", { name: "Send" }));
+    await waitFor(() =>
+      expect(window.location.pathname).toBe("/chats/" + chat),
+    );
+  }
+  const first = renderChat("/");
+  await checkAndChoose("Automatic widgets", "Text only");
+  await submit();
+  expect(modes).toEqual(["text"]);
+  await checkAndChoose("Text only", "Widgets on request");
+  first.unmount();
+  const reopened = renderChat("/chats/" + chat);
+  await checkAndChoose("Widgets on request", "Text only");
+  reopened.unmount();
+  const fresh = renderChat("/?project=" + org);
+  await checkAndChoose("Automatic widgets", "Automatic widgets");
+  await submit();
+  expect(modes).toEqual(["text", "auto"]);
+  fresh.unmount();
+});
+
 test("a fresh chat restores the selected model, effort and approval mode", async () => {
   window.history.replaceState(null, "", "/");
   const client = createIdentityClient(

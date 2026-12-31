@@ -422,8 +422,6 @@ export default {
     "サイドバーでメンバーが認識できる名前を選択してください。プロジェクトの名前を変更しても、ファイル、チャット、アクセス権限は変更されません。",
   "Choose a non-empty file no larger than 64 MiB.":
     "空でないファイルを選択し、64 MiB 以下にしてください。",
-  "Choose a project before starting a conversation. Its instructions and shared files will be available here. An existing conversation keeps its original space.":
-    "会話を開始する前にプロジェクトを選択してください。その指示と共有ファイルはここで利用可能です。既存の会話はその元のスペースを維持します。",
   "Choose a project to include its extensions. Changing the project resets the settings scope to For me.":
     "拡張機能を含めるプロジェクトを選択してください。プロジェクトを変更すると、設定の範囲が「私用」にリセットされます。",
   "Choose a project where you have write access. Members of that project will be able to see the extension.":
@@ -2643,8 +2641,6 @@ export default {
   To: "To",
   "To change folders or devices, update Work in the chat, then reselect the chat and save the task.":
     "フォルダやデバイスを変更するには、チャットの「作業」を更新し、チャットを再選択してタスクを保存します。",
-  "To choose a different project, start a new conversation.":
-    "異なるプロジェクトを選択するには、新しい会話を開始してください。",
   "To create a task, you need an available model. Ask an administrator to enable one under Models.":
     "タスクを作成するには利用可能なモデルが必要です。Models で有効にするよう管理者に依頼してください。",
   "To disable automatic writes in project chats for this folder, save permissions with create and edit unchecked.":
@@ -2977,4 +2973,83 @@ export default {
   "· unconfirmed": "・未確認",
   "· your approval is required": "・あなたの承認が必要です",
   "← All projects": "← すべてのプロジェクト",
+  "Interactive answers": "インタラクティブな回答",
+  "Create inline charts, tables, forms and HTML widgets. Answer questions about selections, update versions and publish private artifacts on request.":
+    "チャット内でグラフ、表、フォーム、HTML ウィジェットを作成します。選択した範囲の質問に答え、バージョンを更新し、依頼に応じて非公開のアーティファクトを公開します。",
+  "Automatic widgets": "ウィジェットを自動表示",
+  "Widgets on request": "リクエスト時のみ表示",
+  "Text only": "テキストのみ",
+  "Widget unavailable": "ウィジェットを利用できません",
+  "Newer version": "新しいバージョン",
+  "Wait for the current response to finish.":
+    "回答が完了するまでお待ちください。",
+  "Add to question": "質問に追加",
+  "Review before sending": "送信前に確認",
+  "Select rows": "行を選択",
+  "View data": "データを表示",
+  "Pick an element": "要素を指定",
+  "Select element": "要素を選択",
+  "Select area": "範囲を選択",
+  "External app \u00b7 summary export only": "外部アプリ · 要約のみ出力",
+  "Changes could not be saved": "変更を保存できませんでした",
+  "Choose a smaller selection": "選択範囲を狭めてください",
+  "Export failed. Try another format.":
+    "出力できません。別の形式をお試しください。",
+  "Copy current view": "現在の表示をコピー",
+  "Copy formatted": "書式付きでコピー",
+  "Copy for spreadsheet": "表計算用にコピー",
+  "Copy image": "画像をコピー",
+  "Ask about this": "これについて質問",
+  "Ask to fix": "修正を依頼",
+  "Fix this widget.": "このウィジェットを修正してください。",
+  Comments: "コメント",
+  Reply: "返信",
+  Reopen: "再開",
+  Resolve: "解決",
+  "Add a comment": "コメントを追加",
+  "Publish as artifact": "アーティファクトとして公開",
+  "Publish this version as a private artifact and return its link.":
+    "このバージョンを非公開のアーティファクトとして公開し、リンクを返してください。",
+  "Publish only the summary as a private artifact.":
+    "要約のみを非公開のアーティファクトとして公開してください。",
+  Export: "エクスポート",
+  Expand: "展開",
+  Saved: "保存しました",
+  "Original version": "元のバージョン",
+  "Publish current view": "現在の表示を公開",
+  "Select range": "範囲を選択",
+  "Use latest": "最新版を使用",
+  "Attach screenshot": "スクリーンショットを添付",
+  "Select multiple": "複数選択",
+  "Select up to 100 rows.": "最大 100 行まで選べます。",
+  "Use the form values and show the result.":
+    "フォームの入力値を使って結果を表示してください。",
+  "Review the draft, then press Send.": "下書きを確認して送信してください。",
+  "Widget help": "ウィジェットのヘルプ",
+  "Click a point or cell. Use Ctrl or ⌘ to toggle individual rows, Shift for a range, or Select multiple on touch screens. Then choose Ask about this.":
+    "点やセルを選びます。Ctrl または ⌘ で行を追加・解除、Shift で範囲を選択できます。タッチ操作では「複数選択」を使い、選択内容について質問してください。",
+  "The form prepares a message. Check the values and press Send. Publish the result instead of the form, since artifacts cannot ask the agent.":
+    "フォームから下書きが作成されます。値を確認して送信してください。成果物からエージェントを呼び出せないため、計算結果を公開してください。",
+  "Changing a slider, checkbox or list adds a removable preview to your draft. Select an element or area for a more specific question.":
+    "スライダー、チェックボックス、リストを変更すると下書きにプレビューが付きます。削除もできます。要素や範囲を指定して質問できます。",
+  "Original version uses this revision’s defaults. Publish current view applies your filters, sort order and supported controls to the copy.":
+    "元のバージョンではこの版の初期値を使用します。現在の表示を公開すると、フィルター、並び順、対応する操作項目の値がコピーに反映されます。",
+  "Anyone with access to this chat can read comments. Owners and editors can reply. Only Add to question shares a thread with the agent.":
+    "この会話にアクセスできる人はコメントを読めます。所有者と編集者が返信できます。エージェントに共有するには質問に追加してください。",
+  "Leave a note for yourself or your project team":
+    "自分やプロジェクトメンバーへのメモ",
+  "Move or share chat": "会話を移動・共有",
+  "Shared project": "共有プロジェクト",
+  "Move chat": "会話を移動",
+  "Add member": "メンバーを追加",
+  "Create and move": "作成して移動",
+  "Only you will have access.": "アクセスできるのは自分だけです。",
+  "Access follows the project. All branches, comments and the chat workspace move with this chat. Library files stay where they are.":
+    "アクセス権はプロジェクト単位です。すべての分岐、コメント、作業環境が会話とともに移動します。ライブラリのファイルは元の場所に残ります。",
+  "Everyone listed will see the full chat history. Editors can also reply and use the chat workspace.":
+    "一覧の全員が会話履歴全体を閲覧できます。編集者は返信や作業環境の利用も可能です。",
+  "Access changed. Reopen this dialog and check the members.":
+    "アクセス権が変わりました。画面を開き直してメンバーを確認してください。",
+  "Finish active work, clear the queue, close terminals and disconnect local folders or schedules first.":
+    "実行中の処理を終え、キューを空にし、端末を閉じ、ローカルフォルダーを切断してスケジュールを無効にしてください。",
 };

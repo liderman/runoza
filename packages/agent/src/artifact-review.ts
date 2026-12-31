@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+import { widgetFile } from "./widgets.ts";
 import { sql, type Database } from "@runoza/db";
 import { safeRelativePath } from "@runoza/permissions";
 import { webReference } from "@runoza/resources";
@@ -93,7 +95,13 @@ export function privateArtifacts(
         )
           return;
         const paths = args.files.map((f) => f?.source);
-        if (!paths.every(safeRelativePath)) return;
+        for (const path of paths)
+          if (typeof path === "string" && /^widget:[0-9a-f]{12}$/.test(path)) {
+            const data = await widgetFile(db, runId, path);
+            hashes.set(path, createHash("sha256").update(data).digest("hex"));
+          }
+        if (!paths.every((path) => hashes.has(path) || safeRelativePath(path)))
+          return;
         const changes = await sql<{
           path: string;
           after_hash: string;

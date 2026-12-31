@@ -1,3 +1,4 @@
+import { widgetsMigration } from "./widgets-migration.ts";
 import { webArtifactsMigration } from "./web-artifacts-migration.ts";
 import { localeMigration } from "./locale-migration.ts";
 import { dictationMigration } from "./dictation-migration.ts";
@@ -64,7 +65,7 @@ import { agentTeamMigration } from "./agent-team-migration.ts";
 import { runLimitsMigration } from "./run-limits-migration.ts";
 import { deliveryMigration } from "./delivery-migration.ts";
 import { attachmentOrderMigration } from "./attachment-order-migration.ts";
-export const SCHEMA_VERSION = "066_web_artifacts";
+export const SCHEMA_VERSION = "067_widgets";
 export function createDatabase(connectionString: string) {
   const pool = new Pool({
     connectionString,
@@ -167,6 +168,7 @@ export const migrations: Record<string, Migration> = {
   "064_dictation": dictationMigration,
   "065_locales": localeMigration,
   "066_web_artifacts": webArtifactsMigration,
+  "067_widgets": widgetsMigration,
 };
 export function migrator(db: Database) {
   return new Migrator({

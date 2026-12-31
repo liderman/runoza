@@ -70,7 +70,14 @@ function createMcpBroker({ approve, environment, resolveEnvironment }) {
         const client = new Client(
           { name: "Runoza desktop", version: "0.0.0" },
           {
-            capabilities: forms ? { elicitation: { form: {} } } : {},
+            capabilities: {
+              extensions: {
+                "io.modelcontextprotocol/ui": {
+                  mimeTypes: ["text/html;profile=mcp-app"],
+                },
+              },
+              ...(forms ? { elicitation: { form: {} } } : {}),
+            },
             listMaxPages: 64,
             listChanged: {
               tools: {
@@ -132,13 +139,38 @@ function createMcpBroker({ approve, environment, resolveEnvironment }) {
         session.forms?.resume(p.params) ??
         Promise.reject(Error("MCP_QUESTION_EXPIRED"))
       );
+    async function call(signal, timeout = 30000) {
+      const { runozaViewUri: uri, ...params } = p.params;
+      const result = await session.client.callTool(params, { signal, timeout });
+      if (
+        typeof uri === "string" &&
+        /^ui:\/\/[^\s#]{1,1000}$/.test(uri) &&
+        !result.isError
+      ) {
+        try {
+          const resource = await session.client.readResource(
+            { uri },
+            { signal, timeout: 6000 },
+          );
+          const entry = resource.contents.find(
+            (c) => c.uri === uri && c.mimeType === "text/html;profile=mcp-app",
+          );
+          if (
+            entry &&
+            typeof entry.text === "string" &&
+            entry.text.length <= 220000
+          )
+            return { ...result, _runozaView: entry.text };
+        } catch {
+          /* The tool already ran. Do not retry it. */
+        }
+      }
+      return result;
+    }
     if (p.method === "tools/call" && session.forms)
       return session.forms.start(
         async (signal) => ({
-          ...(await session.client.callTool(p.params, {
-            signal,
-            timeout: 630000,
-          })),
+          ...(await call(signal, 630000)),
           _runozaCatalogChanged: session.takeCatalogChanged(),
         }),
         cancellation ?? new AbortController().signal,
@@ -151,7 +183,7 @@ function createMcpBroker({ approve, environment, resolveEnvironment }) {
       const result =
         p.method === "tools/list"
           ? await session.client.listTools(undefined, { signal })
-          : await session.client.callTool(p.params, { signal });
+          : await call(signal);
       return { ...result, _runozaCatalogChanged: session.takeCatalogChanged() };
     } catch (error) {
       if (signal.aborted) {

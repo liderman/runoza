@@ -423,8 +423,6 @@ export default {
     "Escolha um nome que os membros reconhecerão na barra lateral. Você pode renomear o projeto sem alterar seus arquivos, chats ou acesso.",
   "Choose a non-empty file no larger than 64 MiB.":
     "Escolha um arquivo não vazio com tamanho máximo de 64 MiB.",
-  "Choose a project before starting a conversation. Its instructions and shared files will be available here. An existing conversation keeps its original space.":
-    "Escolha um projeto antes de iniciar uma conversa. Suas instruções e arquivos compartilhados estarão disponíveis aqui. Uma conversa existente mantém seu espaço original.",
   "Choose a project to include its extensions. Changing the project resets the settings scope to For me.":
     "Escolha um projeto para incluir suas extensões. Alterar o projeto redefinirá o escopo das configurações para Para mim.",
   "Choose a project where you have write access. Members of that project will be able to see the extension.":
@@ -2646,8 +2644,6 @@ export default {
   To: "Até",
   "To change folders or devices, update Work in the chat, then reselect the chat and save the task.":
     "Para alterar pastas ou dispositivos, atualize 'Trabalhar em' na conversa, depois reseleccione a conversa e salve a tarefa.",
-  "To choose a different project, start a new conversation.":
-    "Para escolher um projeto diferente, inicie uma nova conversa.",
   "To create a task, you need an available model. Ask an administrator to enable one under Models.":
     "Para criar uma tarefa, você precisa de um modelo disponível. Peça a um administrador para habilitar um em Modelos.",
   "To disable automatic writes in project chats for this folder, save permissions with create and edit unchecked.":
@@ -2977,4 +2973,85 @@ export default {
   "· unconfirmed": "· não confirmado",
   "· your approval is required": "· sua aprovação é necessária",
   "← All projects": "← Todos os projetos",
+  "Interactive answers": "Respostas interativas",
+  "Create inline charts, tables, forms and HTML widgets. Answer questions about selections, update versions and publish private artifacts on request.":
+    "Cria gráficos, tabelas, formulários e widgets HTML na conversa. Responde sobre a seleção, atualiza versões e publica artefatos privados quando solicitado.",
+  "Automatic widgets": "Widgets automáticos",
+  "Widgets on request": "Widgets sob demanda",
+  "Text only": "Só texto",
+  "Widget unavailable": "Widget indisponível",
+  "Newer version": "Versão mais recente",
+  "Wait for the current response to finish.":
+    "Aguarde a conclusão da resposta atual.",
+  "Add to question": "Adicionar à pergunta",
+  "Review before sending": "Confira antes de enviar",
+  "Select rows": "Selecionar linhas",
+  "View data": "Ver dados",
+  "Pick an element": "Escolha um elemento",
+  "Select element": "Selecionar elemento",
+  "Select area": "Selecionar área",
+  "External app \u00b7 summary export only":
+    "App externo · exporta apenas o resumo",
+  "Changes could not be saved": "Não foi possível salvar as alterações",
+  "Choose a smaller selection": "Reduza a seleção",
+  "Export failed. Try another format.":
+    "Falha ao exportar. Tente outro formato.",
+  "Copy current view": "Copiar visualização atual",
+  "Copy formatted": "Copiar com formatação",
+  "Copy for spreadsheet": "Copiar para planilha",
+  "Copy image": "Copiar imagem",
+  "Ask about this": "Perguntar",
+  "Ask to fix": "Pedir correção",
+  "Fix this widget.": "Corrija este widget.",
+  Comments: "Comentários",
+  Reply: "Responder",
+  Reopen: "Reabrir",
+  Resolve: "Resolver",
+  "Add a comment": "Adicionar comentário",
+  "Publish as artifact": "Publicar como artefato",
+  "Publish this version as a private artifact and return its link.":
+    "Publique esta versão como artefato privado e envie o link.",
+  "Publish only the summary as a private artifact.":
+    "Publique apenas o resumo como artefato privado.",
+  Export: "Exportar",
+  Expand: "Expandir",
+  Saved: "Salvo",
+  "Original version": "Versão original",
+  "Publish current view": "Publicar visualização atual",
+  "Select range": "Selecionar intervalo",
+  "Use latest": "Usar a mais recente",
+  "Attach screenshot": "Anexar captura",
+  "Select multiple": "Selecionar vários",
+  "Select up to 100 rows.": "Selecione até 100 linhas.",
+  "Use the form values and show the result.":
+    "Use os dados do formulário e mostre o resultado.",
+  "Review the draft, then press Send.":
+    "Confira o rascunho e pressione Enviar.",
+  "Widget help": "Ajuda do widget",
+  "Click a point or cell. Use Ctrl or ⌘ to toggle individual rows, Shift for a range, or Select multiple on touch screens. Then choose Ask about this.":
+    "Clique em um ponto ou célula. Use Ctrl ou ⌘ para adicionar ou remover linhas, Shift para um intervalo ou “Selecionar vários” na tela sensível ao toque. Depois pergunte sobre a seleção.",
+  "The form prepares a message. Check the values and press Send. Publish the result instead of the form, since artifacts cannot ask the agent.":
+    "O formulário prepara uma mensagem. Confira os valores e pressione Enviar. Publique o resultado, pois o artefato não pode consultar o agente.",
+  "Changing a slider, checkbox or list adds a removable preview to your draft. Select an element or area for a more specific question.":
+    "Alterar um controle deslizante, caixa ou lista adiciona uma prévia removível ao rascunho. Selecione um elemento ou área para especificar a pergunta.",
+  "Original version uses this revision’s defaults. Publish current view applies your filters, sort order and supported controls to the copy.":
+    "A versão original usa os padrões desta revisão. A visualização atual aplica filtros, ordenação e valores dos controles compatíveis à cópia.",
+  "Anyone with access to this chat can read comments. Owners and editors can reply. Only Add to question shares a thread with the agent.":
+    "Quem tem acesso à conversa pode ler comentários. O proprietário e os editores podem responder. Adicione a discussão à pergunta para enviá-la ao agente.",
+  "Leave a note for yourself or your project team":
+    "Deixe uma nota para você ou para a equipe do projeto",
+  "Move or share chat": "Mover ou compartilhar conversa",
+  "Shared project": "Projeto compartilhado",
+  "Move chat": "Mover conversa",
+  "Add member": "Adicionar membro",
+  "Create and move": "Criar e mover",
+  "Only you will have access.": "Só você terá acesso.",
+  "Access follows the project. All branches, comments and the chat workspace move with this chat. Library files stay where they are.":
+    "O acesso depende do projeto. Todas as ramificações, comentários e o espaço de trabalho acompanham a conversa. Os arquivos da biblioteca ficam onde estão.",
+  "Everyone listed will see the full chat history. Editors can also reply and use the chat workspace.":
+    "Todos os membros listados verão o histórico completo. Editores também podem responder e usar o espaço de trabalho da conversa.",
+  "Access changed. Reopen this dialog and check the members.":
+    "O acesso mudou. Reabra a janela e confira os membros.",
+  "Finish active work, clear the queue, close terminals and disconnect local folders or schedules first.":
+    "Conclua as tarefas, esvazie a fila, feche os terminais e desconecte pastas locais e agendamentos.",
 };

@@ -19,6 +19,8 @@ En pantallas anchas, expande la barra lateral para ver la búsqueda. La búsqued
 
 El menú **+** también ofrece [adjuntos y búsqueda de proyectos](guide:projects/), [habilidades](guide:skills/) y [MCP](guide:extensions/). Elimina las etiquetas no deseadas antes de enviar. Escribe `/` y elige una habilidad disponible para comenzar con instrucciones guardadas.
 
+Cada conversación nueva empieza en modo automático. El agente decide cuándo mostrar un widget. Cambia el modo en **+ → Respuestas interactivas**. [Preguntar sobre un gráfico, una tabla o un formulario](guide:widgets/)
+
 ## Dictar un mensaje
 
 Selecciona **Dictar** junto a Enviar y permite el acceso al micrófono. Espera al temporizador, di una frase y selecciona **Listo**. Revisa el borrador antes de enviarlo. Selecciona la X para cancelar la grabación.

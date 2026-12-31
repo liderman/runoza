@@ -13,6 +13,7 @@ tableOfContents: false
 
 - [Iniciar sesión en tu cuenta](guide:team/)
 - [Envía tu primera solicitud](guide:chat/)
+- [Respuestas interactivas](guide:widgets/)
 - [Dictar un mensaje](guide:dictation/)
 - [Transcribir una grabación con el agente](guide:dictation/#transcribir-una-grabación-con-el-agente)
 - [Conectar la aplicación de escritorio](guide:desktop/)

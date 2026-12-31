@@ -77,6 +77,7 @@ type ActionGroupPart = TMessageContent<
 >;
 export type ActionPart =
   | SingleActionPart
+  | TMessageContent<"runoza-widget", import("@runoza/contracts").WidgetMeta>
   | ActionGroupPart
   | import("./AnswerFiles.tsx").AnswerPart;
 const Context = createContext<{

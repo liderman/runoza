@@ -1724,4 +1724,85 @@ export default {
   video: "видео",
   "workspace location not recorded": "место выполнения не сохранено",
   "← All projects": "← Все проекты",
+  "Interactive answers": "Интерактивные ответы",
+  "Automatic widgets": "Виджеты автоматически",
+  "Widgets on request": "Виджеты по запросу",
+  "Text only": "Только текст",
+  "Widget unavailable": "Виджет недоступен",
+  "Newer version": "Есть новая версия",
+  "Wait for the current response to finish.":
+    "Дождитесь окончания ответа, чтобы отправить выделение.",
+  "Add to question": "Добавить к вопросу",
+  "Review before sending": "Проверьте перед отправкой",
+  "Select rows": "Выделить строки",
+  "View data": "Данные в таблице",
+  "Pick an element": "Укажите элемент",
+  "Select element": "Выбрать элемент",
+  "Select area": "Выбрать область",
+  "External app \u00b7 summary export only":
+    "Внешнее приложение · экспортируется только описание",
+  "Changes could not be saved": "Не удалось сохранить изменения",
+  "Choose a smaller selection": "Сократите выделение",
+  "Export failed. Try another format.":
+    "Не удалось экспортировать. Выберите другой формат.",
+  "Copy current view": "Копировать текущий вид",
+  "Copy formatted": "Копировать с форматированием",
+  "Copy for spreadsheet": "Копировать для таблицы",
+  "Copy image": "Копировать изображение",
+  "Ask about this": "Спросить",
+  "Ask to fix": "Попросить исправить",
+  "Fix this widget.": "Исправь этот виджет.",
+  Comments: "Комментарии",
+  Reply: "Ответить",
+  Reopen: "Открыть снова",
+  Resolve: "Закрыть обсуждение",
+  "Add a comment": "Добавить комментарий",
+  "Publish as artifact": "Опубликовать как артефакт",
+  "Publish this version as a private artifact and return its link.":
+    "Опубликуй эту версию как приватный артефакт и верни ссылку.",
+  "Publish only the summary as a private artifact.":
+    "Опубликуй только описание как приватный артефакт.",
+  Export: "Экспорт",
+  Expand: "Развернуть",
+  Saved: "Сохранено",
+  Clear: "Очистить",
+  Select: "Выбрать",
+  "Original version": "Исходная версия",
+  "Publish current view": "Опубликовать текущий вид",
+  "Select range": "Выделить диапазон",
+  "Use latest": "Выбрать новую",
+  "Attach screenshot": "Прикрепить снимок",
+  "Select multiple": "Выбрать несколько",
+  "Select up to 100 rows.": "Можно выбрать до 100 строк.",
+  "Use the form values and show the result.":
+    "Используй данные формы и покажи результат.",
+  "Review the draft, then press Send.":
+    "Проверьте черновик и нажмите «Отправить».",
+  "Widget help": "Как пользоваться виджетом",
+  "Click a point or cell. Use Ctrl or ⌘ to toggle individual rows, Shift for a range, or Select multiple on touch screens. Then choose Ask about this.":
+    "Нажмите на столбец, точку или ячейку. С Ctrl или ⌘ можно добавлять и убирать отдельные строки, с Shift — выделить диапазон. На сенсорном экране нажмите «Выбрать несколько». Затем нажмите «Спросить».",
+  "The form prepares a message. Check the values and press Send. Publish the result instead of the form, since artifacts cannot ask the agent.":
+    "Форма готовит сообщение. Проверьте числа и нажмите «Отправить». Опубликовать можно готовый расчёт. В артефакте форма не сможет вызвать агента.",
+  "Changing a slider, checkbox or list adds a removable preview to your draft. Select an element or area for a more specific question.":
+    "При изменении ползунка, флажка или списка в черновике появятся текущие значения. Их можно убрать. Для точного вопроса выберите элемент или область.",
+  "Original version uses this revision’s defaults. Publish current view applies your filters, sort order and supported controls to the copy.":
+    "«Исходная версия» использует начальные настройки открытой версии. «Опубликовать текущий вид» учитывает фильтры, сортировку и поддерживаемые значения элементов управления.",
+  "Anyone with access to this chat can read comments. Owners and editors can reply. Only Add to question shares a thread with the agent.":
+    "Комментарии видны всем, у кого есть доступ к беседе. Отвечать могут владелец и редакторы. Чтобы передать обсуждение агенту, нажмите «Добавить к вопросу».",
+  "Leave a note for yourself or your project team":
+    "Оставьте заметку для себя или команды проекта",
+  "Move or share chat": "Переместить или поделиться",
+  "Shared project": "Общий проект",
+  "Move chat": "Переместить беседу",
+  "Add member": "Добавить участника",
+  "Create and move": "Создать и переместить",
+  "Only you will have access.": "Доступ будет только у вас.",
+  "Access follows the project. All branches, comments and the chat workspace move with this chat. Library files stay where they are.":
+    "Доступ задаётся для всего проекта. Вместе с беседой переносятся все ветки, комментарии и рабочая среда. Файлы библиотеки остаются на прежнем месте.",
+  "Everyone listed will see the full chat history. Editors can also reply and use the chat workspace.":
+    "Все указанные участники увидят всю историю беседы. Редакторы также смогут отвечать и работать в её рабочей среде.",
+  "Access changed. Reopen this dialog and check the members.":
+    "Права изменились. Откройте окно заново и проверьте участников.",
+  "Finish active work, clear the queue, close terminals and disconnect local folders or schedules first.":
+    "Сначала завершите активные операции, очистите очередь, закройте терминалы, отключите локальную папку и задания по расписанию.",
 };

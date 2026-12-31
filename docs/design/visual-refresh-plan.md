@@ -57,6 +57,8 @@ security and idempotency undiminished.
 
 ## 25 Composer, Model Selection, Embedding and Workspace
 
+For compact Gravity UI 8 `Select` triggers, leave `popupWidth` unset. The standard list sizes to its widest option within the viewport. `popupWidth="fit"` forces the trigger width. Check the actual option text for clipping in narrow layouts, including after switching between RTL and LTR. Virtualized lists need a separate sizing check.
+
 - Check the capabilities of `PromptInput`/hooks AIKit for composer; save "Work in", model/effort, permission mode, attachments and send from the keyboard.
 - Settings effort: one main value, secondary recommended Label, without the same bold header/value/recommendation. Animation only of the current intense state, with reduced-motion; no constant glow.
 - Model picker: provider filters, non-switchable group headers, height limit inside viewport, sticky search, scroll list. In desktop popup never hits the draggable area, the keyboard is available throughout the list.

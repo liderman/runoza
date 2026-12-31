@@ -2,6 +2,16 @@ import { ruCopy } from "./locales/ru-labels.ts";
 import type { Language } from "@runoza/ui/language";
 import { translate } from "@runoza/ui/language";
 import { useDictation } from "./Dictation.tsx";
+import {
+  WidgetChips,
+  WidgetContext,
+  branchWidgets,
+  referenceInputForWidget,
+  type DraftSelection,
+} from "./widget-context.tsx";
+import { widgetReferenceLabel } from "./widget-messages.ts";
+import type { WidgetMode, WidgetReference } from "@runoza/contracts";
+import { MoveConversation } from "./MoveConversation.tsx";
 import { approvalClient } from "./approval-session.ts";
 import { RunPlanProgress } from "./RunPlan.tsx";
 import type { RunPlan } from "@runoza/contracts";
@@ -97,8 +107,10 @@ export function ChatWorkspace({
   onExpired,
   onConfigure,
   initialChat,
+  preferenceScope,
   initialProject = "",
   onConversationsChange,
+  onProjectsChange,
   conversationTitle,
   onSelect,
 }: {
@@ -107,8 +119,10 @@ export function ChatWorkspace({
   onExpired: () => void;
   onConfigure?: () => void;
   initialChat: string | null;
+  preferenceScope?: string;
   initialProject?: string;
   conversationTitle?: string;
+  onProjectsChange?: () => Promise<void>;
   onConversationsChange: (chats: Conversation[]) => void;
   onSelect: (id: string | null) => void;
 }) {
@@ -116,7 +130,11 @@ export function ChatWorkspace({
   const capabilities = useCapabilities(api);
   const adoptDraft = useAdoptConversationDraft(draftKey);
   const patchDraft = useDraftPatch();
-  const captureDraft = useDraftAcknowledgement(draftKey);
+  const captureDraft = useDraftAcknowledgement(draftKey, [
+    "prompt",
+    "revision-references",
+    "widget-selections",
+  ]);
   const mounted = useRef(true);
   useEffect(() => {
     mounted.current = true;
@@ -125,7 +143,10 @@ export function ChatWorkspace({
     };
   }, []);
   const selectConversation = (next: string | null) => {
-    if (next && !initialChat) adoptDraft(next);
+    if (next && !initialChat) {
+      adoptDraft(next);
+      saveWidgetMode(next, widgetMode);
+    }
     onSelect(next);
   };
   const [selected, setSelected, hasChoice] = useConversationDraft(
@@ -144,6 +165,29 @@ export function ChatWorkspace({
   const [revisionReferences, setRevisionReferences] = useConversationDraft<
     RevisionReference[]
   >(draftKey + ":revision-references", []);
+  const [selections, setSelections] = useConversationDraft<DraftSelection[]>(
+    draftKey + ":widget-selections",
+    [],
+  );
+  // Only saved conversations have a preference. Never inherit the old device-wide mode.
+  const widgetModeKey = (chatId: string) =>
+    `runoza.widget-mode:${preferenceScope}:${chatId}`;
+  function saveWidgetMode(chatId: string, mode: WidgetMode) {
+    if (!preferenceScope) return;
+    try {
+      const key = widgetModeKey(chatId);
+      if (mode === "auto") localStorage.removeItem(key);
+      else localStorage.setItem(key, mode);
+    } catch {}
+  }
+  const [widgetMode, setWidgetMode] = useState<WidgetMode>(() => {
+    if (!initialChat || !preferenceScope) return "auto";
+    try {
+      const mode = localStorage.getItem(widgetModeKey(initialChat));
+      if (mode === "text" || mode === "requested") return mode;
+    } catch {}
+    return "auto";
+  });
   const promptControl = useRef<HTMLTextAreaElement>(null);
   const [searchProject, setSearchProject] = useConversationDraft(
     draftKey + ":search-project",
@@ -330,6 +374,7 @@ export function ChatWorkspace({
     defaultsQuery.isSuccess,
     hasDefaultModel,
   ]);
+  const [moving, move] = useState(false);
   const [dialog, setDialog] = useState<"rename" | "delete" | "edit" | null>(
       null,
     ),
@@ -635,7 +680,7 @@ export function ChatWorkspace({
     },
     [draftKey],
   );
-  function attachItems(items: FileList) {
+  function attachItems(items: FileList | File[]) {
     if (busy || readOnly || transfer.current || !items.length) return;
     const incoming = Array.from(items);
     const abort = new AbortController();
@@ -729,6 +774,7 @@ export function ChatWorkspace({
                                   content: event.content,
                                   reasoning: event.reasoning ?? m.reasoning,
                                   parts: event.parts ?? m.parts,
+                                  widgets: event.widgets ?? m.widgets,
                                 }
                               : m,
                           ),
@@ -807,8 +853,15 @@ export function ChatWorkspace({
       parentId === undefined &&
       !options.planAcceptance &&
       (active || queueWaiting)
-    )
+    ) {
+      if (selections.length) {
+        setContextError(
+          translate(locale, "Wait for the current response to finish."),
+        );
+        return false;
+      }
       return enqueueDraft(content);
+    }
     if (
       !modelAvailable ||
       (!command && approvalUnavailable) ||
@@ -817,6 +870,12 @@ export function ChatWorkspace({
       readOnly
     )
       return false;
+    const widgetSelections =
+      retryMessageId || command || options.planAcceptance
+        ? []
+        : parentId !== undefined
+          ? (editing?.widget_refs ?? []).map(referenceInputForWidget)
+          : selections.map((s) => s.input);
     const sendingReferences =
       !retryMessageId && !command && !options.planAcceptance
         ? (parentId !== undefined
@@ -897,6 +956,8 @@ export function ChatWorkspace({
         parentId,
         fileIds,
         sendingReferences,
+        widgetMode,
+        widgetSelections,
         searchProject,
         collectionId,
         sharedBrowser,
@@ -949,6 +1010,8 @@ export function ChatWorkspace({
           model,
           reasoning,
           approvalMode: effectiveApprovalMode,
+          widgetMode,
+          ...(widgetSelections.length ? { widgetSelections } : {}),
           skillVersionIds: options.planAcceptance ? [] : skillVersionIds,
           mcpConnectionIds: options.planAcceptance ? [] : mcpConnectionIds,
           ...(retryMessageId
@@ -999,7 +1062,9 @@ export function ChatWorkspace({
       pending.current = null;
       if (!retryMessageId && parentId === undefined && !options.planAcceptance)
         draftAck.acknowledge({
-          ...(!command ? { "revision-references": [] } : {}),
+          ...(!command
+            ? { "revision-references": [], "widget-selections": [] }
+            : {}),
           ...(!options.preserveDraft ? { prompt: "" } : {}),
         });
       if (
@@ -1044,6 +1109,10 @@ export function ChatWorkspace({
         Conversation & {
           draft?: string;
           draftRevisionReferences?: RevisionReference[];
+          draftWidgetReferences?: {
+            reference: WidgetReference;
+            family: string;
+          }[];
         }
       >("/conversations/" + id + "/fork", "POST", { messageId });
       current.current = next.id;
@@ -1051,6 +1120,14 @@ export function ChatWorkspace({
       patchDraft(next.id, {
         prompt: next.draft ?? "",
         "revision-references": next.draftRevisionReferences ?? [],
+        "widget-selections": (next.draftWidgetReferences ?? []).map(
+          ({ reference, family }) => ({
+            label: widgetReferenceLabel(reference),
+            input: referenceInputForWidget(reference),
+            family,
+            version: reference.version,
+          }),
+        ),
         model: selected,
         reasoning,
         files: [],
@@ -1285,6 +1362,14 @@ export function ChatWorkspace({
             >
               {t("rename")}
             </MenuItem>
+            {snapshot?.conversation.canMove && (
+              <MenuItem
+                disabled={busy || Boolean(active) || uploading}
+                onClick={() => move(true)}
+              >
+                {translate(locale, "Move or share chat")}
+              </MenuItem>
+            )}
             <MenuItem
               theme="danger"
               disabled={readOnly || busy || Boolean(active)}
@@ -1511,32 +1596,74 @@ export function ChatWorkspace({
                 </Text>
               </Flex>
             ) : (
-              <ChatHistory
-                api={api}
-                snapshot={snapshot!}
-                locale={locale}
-                readOnly={readOnly}
-                busy={busy}
-                canRetry={Boolean(selected)}
-                keyboardMode={keyboardMode}
-                targetLabel={targetLabel}
-                onFork={historyFork}
-                onVersion={historyVersion}
-                onEdit={historyEdit}
-                onRetry={historyRetry}
-                onSource={historySource}
-                onError={historyError}
-                onDismissError={dismissRunError}
-                onExecutePlan={!readOnly ? executeSavedPlan : undefined}
-                planDisabled={
-                  readOnly ||
-                  busy ||
-                  Boolean(active) ||
-                  !modelAvailable ||
-                  approvalUnavailable
-                }
-                onContinue={!readOnly ? continueTask : undefined}
-              />
+              <WidgetContext.Provider
+                value={{
+                  api,
+                  id: snapshot!.conversation.id,
+                  locale,
+                  versions: branchWidgets(snapshot!),
+                  readOnly,
+                  attach:
+                    readOnly || busy
+                      ? undefined
+                      : (file) => attachItems([file]),
+                  add:
+                    readOnly || busy || selections.length >= 6
+                      ? undefined
+                      : (entry, draft) => {
+                          setSelections((list) => {
+                            const rest = list.filter(
+                              (old) =>
+                                old.input.key !== entry.input.key ||
+                                (!old.live &&
+                                  !(
+                                    entry.input.values &&
+                                    old.input.values &&
+                                    old.input.panel === entry.input.panel
+                                  )),
+                            );
+                            return rest.length >= 6 ? list : [...rest, entry];
+                          });
+                          if (entry.live) return;
+                          if (draft)
+                            setPrompt((text) =>
+                              text.split("\n").includes(draft)
+                                ? text
+                                : [text, draft].filter(Boolean).join("\n"),
+                            );
+                          requestAnimationFrame(() =>
+                            promptControl.current?.focus(),
+                          );
+                        },
+                }}
+              >
+                <ChatHistory
+                  api={api}
+                  snapshot={snapshot!}
+                  locale={locale}
+                  readOnly={readOnly}
+                  busy={busy}
+                  canRetry={Boolean(selected)}
+                  keyboardMode={keyboardMode}
+                  targetLabel={targetLabel}
+                  onFork={historyFork}
+                  onVersion={historyVersion}
+                  onEdit={historyEdit}
+                  onRetry={historyRetry}
+                  onSource={historySource}
+                  onError={historyError}
+                  onDismissError={dismissRunError}
+                  onExecutePlan={!readOnly ? executeSavedPlan : undefined}
+                  planDisabled={
+                    readOnly ||
+                    busy ||
+                    Boolean(active) ||
+                    !modelAvailable ||
+                    approvalUnavailable
+                  }
+                  onContinue={!readOnly ? continueTask : undefined}
+                />
+              </WidgetContext.Provider>
             )}
           </Box>
           <Box
@@ -1812,6 +1939,18 @@ export function ChatWorkspace({
                     ))}
                   </Flex>
                 )}
+                {selections.length > 0 && snapshot && (
+                  <WidgetChips
+                    entries={selections}
+                    versions={branchWidgets(snapshot)}
+                    locale={locale}
+                    remove={(i) =>
+                      setSelections((list) =>
+                        list.filter((_, idx) => i !== idx),
+                      )
+                    }
+                  />
+                )}
                 {revisionReferences.length > 0 && (
                   <ReferenceChips
                     references={revisionReferences}
@@ -1873,6 +2012,11 @@ export function ChatWorkspace({
                   <div className="agent-composer-toolbar">
                     <ComposerAddMenu
                       locale={locale}
+                      widgetMode={widgetMode}
+                      onWidgetModeChange={(mode) => {
+                        setWidgetMode(mode);
+                        if (id) saveWidgetMode(id, mode);
+                      }}
                       onSearchProject={
                         scopeProject &&
                         capabilities.flags.projectSearch !== false &&
@@ -2236,6 +2380,32 @@ export function ChatWorkspace({
               onClickButtonApply={() => setShowFiles(false)}
             />
           </Dialog>
+          {moving && id && (
+            <MoveConversation
+              api={api}
+              locale={locale}
+              id={id}
+              source={scopeProject}
+              projects={projects}
+              onClose={() => move(false)}
+              onMoved={() => {
+                move(false);
+                setFileIds([]);
+                setCollection("");
+                setSearchProject(false);
+                void action(async () => {
+                  await Promise.all([
+                    load(id),
+                    list(),
+                    onProjectsChange?.(),
+                    api
+                      .request<{ projects: ProjectView[] }>("/projects")
+                      .then((result) => setProjects(result.projects)),
+                  ]);
+                });
+              }}
+            />
+          )}
           <Dialog
             open={dialog !== null}
             onOpenChange={(open) => {

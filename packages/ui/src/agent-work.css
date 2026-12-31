@@ -380,3 +380,10 @@
   min-width: 0;
   fill: var(--g-color-text-primary);
 }
+.composer-widget-heading {
+  display: flex;
+  align-items: center;
+  gap: var(--g-spacing-2);
+  padding: var(--g-spacing-2);
+  color: var(--g-color-text-secondary);
+}

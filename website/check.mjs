@@ -136,7 +136,13 @@ try {
       await page.locator("html").getAttribute("dir"),
       lang === "ar" ? "rtl" : "ltr",
     );
-    for (const [i, name] of ["chat", "models", "review", "browser"].entries()) {
+    for (const [i, name] of [
+      "chat",
+      "widgets",
+      "models",
+      "review",
+      "browser",
+    ].entries()) {
       await page.locator("[data-screen]").nth(i).click();
       const shot = page.locator("figure:visible .shot");
       assert.equal(

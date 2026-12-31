@@ -1,3 +1,10 @@
+import { registerWidgets } from "./widgets.ts";
+import { forkWidgets } from "@runoza/resources";
+import {
+  widgetRequestSchema,
+  type WidgetMode,
+  type WidgetSelection,
+} from "@runoza/contracts";
 import { registerDictation } from "./dictation.ts";
 import { runExtensionsSnapshot } from "./run-extensions.ts";
 import { registerRollbackPreview } from "./rollback-preview.ts";
@@ -88,6 +95,7 @@ export async function registerChat(
   const { db, config } = ctx;
   await registerModels(app, ctx);
   registerDictation(app, ctx);
+  registerWidgets(app, ctx);
   const dictationProviders = async (org: string) =>
     (
       await sql<{
@@ -290,6 +298,7 @@ edit_model=CASE WHEN ${edit} THEN EXCLUDED.edit_model ELSE assistant_settings.ed
             trx,
           )
         ).rows[0]!;
+        const widgetKeys = new Map<string, string>();
         let parent: string | null = null;
         for (const m of history) {
           const id = randomUUID();
@@ -324,6 +333,23 @@ edit_model=CASE WHEN ${edit} THEN EXCLUDED.edit_model ELSE assistant_settings.ed
           await sql`INSERT INTO messages(id,conversation_id,parent_id,role,content,reasoning,parts,created_at,search_project,search_collection) VALUES (${id}::uuid,${conversation.id}::uuid,${parent}::uuid,${m.role},${m.content},${m.reasoning ?? ""},${parts === null ? null : JSON.stringify(parts)}::jsonb,${m.created_at},${m.search_project ?? false},${m.search_collection ?? null}::uuid)`.execute(
             trx,
           );
+          if (m.widgets?.length) await forkWidgets(trx, m.id, id, widgetKeys);
+          if (m.widgets?.length || m.widget_refs?.length) {
+            const rewrite = (v: string) =>
+              v.replace(/\[\[widget:([a-f0-9]{12})\]\]/g, (raw, k) =>
+                widgetKeys.has(k)
+                  ? "[[widget:" + widgetKeys.get(k) + "]]"
+                  : raw,
+              );
+            const refs = (m.widget_refs ?? []).flatMap((r) =>
+              widgetKeys.has(r.key)
+                ? [{ ...r, key: widgetKeys.get(r.key) }]
+                : [],
+            );
+            await sql`UPDATE messages SET content=${rewrite(m.content)},parts=${parts ? JSON.stringify(parts.map((p) => (p.type === "text" ? { ...p, text: rewrite(p.text) } : p))) : null}::jsonb,widget_refs=${JSON.stringify(refs)}::jsonb WHERE id=${id}::uuid`.execute(
+              trx,
+            );
+          }
           await sql`UPDATE messages SET revision_references=(SELECT revision_references FROM messages WHERE id=${m.id}::uuid) WHERE id=${id}::uuid`.execute(
             trx,
           );
@@ -342,6 +368,19 @@ edit_model=CASE WHEN ${edit} THEN EXCLUDED.edit_model ELSE assistant_settings.ed
           ...conversation,
           head_id: parent,
           draft,
+          draftWidgetReferences:
+            selectedMessage?.role === "user"
+              ? selectedMessage.widget_refs?.flatMap((ref) => {
+                  const key = widgetKeys.get(ref.key);
+                  const source = history
+                    .flatMap((m) => m.widgets ?? [])
+                    .find((w) => w.key === ref.key);
+                  const family = source && widgetKeys.get(source.family);
+                  return key && family
+                    ? [{ reference: { ...ref, key }, family }]
+                    : [];
+                })
+              : undefined,
           draftRevisionReferences:
             selectedMessage?.role === "user"
               ? selectedMessage.revision_references
@@ -861,6 +900,8 @@ edit_model=CASE WHEN ${edit} THEN EXCLUDED.edit_model ELSE assistant_settings.ed
       collectionId?: string;
       fileIds?: string[];
       revisionReferences?: RevisionReferenceInput[];
+      widgetMode?: WidgetMode;
+      widgetSelections?: WidgetSelection[];
       skillVersionIds?: string[];
       mcpConnectionIds?: string[];
     };
@@ -930,6 +971,7 @@ edit_model=CASE WHEN ${edit} THEN EXCLUDED.edit_model ELSE assistant_settings.ed
             searchProject: { type: "boolean" },
             collectionId: uuid,
             revisionReferences: revisionReferencesSchema,
+            ...widgetRequestSchema,
             fileIds: {
               type: "array",
               items: uuid,

@@ -95,6 +95,11 @@ export default {
   gallery: "Runóza interface",
   zoom: "Enlarge",
   screens: {
+    widgets: {
+      title: "Interactive answers",
+      caption:
+        "Select a bar to ask about that week. Update the chart in the next reply or publish a private copy.",
+    },
     chat: {
       title: "Conversations",
       caption:
@@ -117,6 +122,10 @@ export default {
     },
   },
   items: {
+    widgets: {
+      title: "Interactive answers",
+      text: "Select a bar to ask about that week. Update the chart in the next reply or publish a private copy.",
+    },
     models: {
       title: "Model catalog",
       text: "Connect OpenRouter alongside your own OpenAI-compatible endpoint. Administrators can search by name, group or ID and enable the matching models in bulk. In chat, filter by provider and adjust reasoning effort on supported models.",

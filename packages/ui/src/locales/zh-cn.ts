@@ -411,8 +411,6 @@ export default {
     "选择一个成员可在侧边栏识别的名称。您可以重命名项目而无需更改其文件、聊天或访问权限。",
   "Choose a non-empty file no larger than 64 MiB.":
     "请选择一个非空且不超过 64 MiB 的文件。",
-  "Choose a project before starting a conversation. Its instructions and shared files will be available here. An existing conversation keeps its original space.":
-    "开始对话前请选择一个项目。其指令和共享文件将在此处可用。现有对话保留其原始空间。",
   "Choose a project to include its extensions. Changing the project resets the settings scope to For me.":
     "选择一个项目以包含其扩展。更改项目会将设置范围重置为“仅对我”。",
   "Choose a project where you have write access. Members of that project will be able to see the extension.":
@@ -2520,8 +2518,6 @@ export default {
   To: "至",
   "To change folders or devices, update Work in the chat, then reselect the chat and save the task.":
     "要更改文件夹或设备，请在聊天中更新“工作”，然后重新选择聊天并保存任务。",
-  "To choose a different project, start a new conversation.":
-    "若要选择其他项目，请开始新对话。",
   "To create a task, you need an available model. Ask an administrator to enable one under Models.":
     "创建任务需要可用模型。请向管理员申请在 Models 下启用一个模型。",
   "To disable automatic writes in project chats for this folder, save permissions with create and edit unchecked.":
@@ -2838,4 +2834,78 @@ export default {
   "· unconfirmed": "· 未确认",
   "· your approval is required": "· 需要您的批准",
   "← All projects": "← 所有项目",
+  "Interactive answers": "交互式回答",
+  "Create inline charts, tables, forms and HTML widgets. Answer questions about selections, update versions and publish private artifacts on request.":
+    "在对话中创建图表、表格、表单和 HTML 小组件。回答有关所选内容的问题，更新版本，并按要求发布私密作品。",
+  "Automatic widgets": "自动显示小组件",
+  "Widgets on request": "仅按需显示",
+  "Text only": "仅文本",
+  "Widget unavailable": "小组件不可用",
+  "Newer version": "有新版本",
+  "Wait for the current response to finish.": "请等待当前回答完成。",
+  "Add to question": "添加到问题",
+  "Review before sending": "发送前请确认",
+  "Select rows": "选择行",
+  "View data": "查看数据",
+  "Pick an element": "请点选元素",
+  "Select element": "选择元素",
+  "Select area": "选择区域",
+  "External app \u00b7 summary export only": "外部应用 · 仅可导出摘要",
+  "Changes could not be saved": "无法保存更改",
+  "Choose a smaller selection": "请缩小选择范围",
+  "Export failed. Try another format.": "导出失败。请尝试其他格式。",
+  "Copy current view": "复制当前视图",
+  "Copy formatted": "复制带格式的内容",
+  "Copy for spreadsheet": "复制到电子表格",
+  "Copy image": "复制图片",
+  "Ask about this": "就此提问",
+  "Ask to fix": "请求修复",
+  "Fix this widget.": "请修复这个小组件。",
+  Comments: "评论",
+  Reply: "回复",
+  Reopen: "重新打开",
+  Resolve: "解决",
+  "Add a comment": "添加评论",
+  "Publish as artifact": "发布为作品",
+  "Publish this version as a private artifact and return its link.":
+    "将此版本发布为私有作品并返回链接。",
+  "Publish only the summary as a private artifact.": "仅将摘要发布为私有作品。",
+  Export: "导出",
+  Expand: "展开",
+  Saved: "已保存",
+  "Original version": "原始版本",
+  "Publish current view": "发布当前视图",
+  "Select range": "选择范围",
+  "Use latest": "使用最新版本",
+  "Attach screenshot": "附加截图",
+  "Select multiple": "多选",
+  "Select up to 100 rows.": "最多选择 100 行。",
+  "Use the form values and show the result.": "请使用表单中的数据并显示结果。",
+  "Review the draft, then press Send.": "检查草稿，然后点击发送。",
+  "Widget help": "组件帮助",
+  "Click a point or cell. Use Ctrl or ⌘ to toggle individual rows, Shift for a range, or Select multiple on touch screens. Then choose Ask about this.":
+    "点击数据点或单元格。按住 Ctrl 或 ⌘ 增减单行，按住 Shift 选择范围，也可点“多选”。然后对所选内容提问。",
+  "The form prepares a message. Check the values and press Send. Publish the result instead of the form, since artifacts cannot ask the agent.":
+    "表单会生成消息草稿。核对数据后点击发送。作品无法调用智能体，请发布计算结果。",
+  "Changing a slider, checkbox or list adds a removable preview to your draft. Select an element or area for a more specific question.":
+    "调整滑块、复选框或列表后，草稿会附上可移除的预览。可选择元素或区域进行提问。",
+  "Original version uses this revision’s defaults. Publish current view applies your filters, sort order and supported controls to the copy.":
+    "原始版本使用此修订版的默认值。发布当前视图会将筛选条件、排序和受支持的控件值应用于副本。",
+  "Anyone with access to this chat can read comments. Owners and editors can reply. Only Add to question shares a thread with the agent.":
+    "有权访问此对话的人都能阅读评论。所有者和编辑者可回复。将讨论添加到问题后，智能体才能看到。",
+  "Leave a note for yourself or your project team": "给自己或项目团队留言",
+  "Move or share chat": "移动或共享对话",
+  "Shared project": "共享项目",
+  "Move chat": "移动对话",
+  "Add member": "添加成员",
+  "Create and move": "创建并移动",
+  "Only you will have access.": "只有你可以访问。",
+  "Access follows the project. All branches, comments and the chat workspace move with this chat. Library files stay where they are.":
+    "对话继承项目权限。所有分支、评论和工作区都随对话移动。文件库中的文件保留在原处。",
+  "Everyone listed will see the full chat history. Editors can also reply and use the chat workspace.":
+    "列表中的成员将看到完整对话历史。编辑者还可回复并使用对话工作区。",
+  "Access changed. Reopen this dialog and check the members.":
+    "权限已变更。请重新打开此窗口并核对成员。",
+  "Finish active work, clear the queue, close terminals and disconnect local folders or schedules first.":
+    "请先完成活动任务、清空队列、关闭终端、断开本地文件夹并停用定时任务。",
 };

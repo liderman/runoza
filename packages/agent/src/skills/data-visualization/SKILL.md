@@ -5,6 +5,8 @@ description: Turn tables into accessible charts, choose honest scales, verify ag
 
 # Visualize a table
 
+When available, prefer widget_create for an interactive answer in the conversation. Use native charts and a linked table for exact point selection. For revisions read the current data and use widget_update. Keep reproducible file exports when requested.
+
 ## Decide what the viewer should learn
 
 Identify the comparison, audience and output size. State what one row represents, the period, units, filters and source. Inspect missing values, duplicates, extreme values and category counts before charting. Reconcile grouped counts with the selected rows. For a pooled rate, sum events and exposures separately before dividing. Show group sizes and flag small samples.

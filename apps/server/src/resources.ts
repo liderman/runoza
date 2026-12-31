@@ -1,3 +1,7 @@
+import {
+  registerConversationMove,
+  grantProjectMember,
+} from "./conversation-move.ts";
 import { registerProjectCollections } from "./project-collections.ts";
 import { owned, messagesFor } from "@runoza/chat";
 import { randomUUID } from "node:crypto";
@@ -30,12 +34,13 @@ export async function registerResources(
 ) {
   const { db } = ctx;
   registerProjectCollections(app, ctx);
+  registerConversationMove(app, ctx);
   const store = () => storage ?? fail(503, "STORAGE_UNAVAILABLE");
   app.get("/api/v1/projects", async (req) => {
     const u = await ctx.identity(req);
     return {
       projects: (
-        await sql`SELECT p.id,p.name,p.instructions,p.owner_id,CASE WHEN p.owner_id=${u.id}::uuid THEN 'owner' ELSE m.role END AS role FROM projects p LEFT JOIN project_members m ON m.project_id=p.id AND m.user_id=${u.id}::uuid WHERE p.organization_id=${u.organization_id}::uuid AND (p.owner_id=${u.id}::uuid OR m.user_id IS NOT NULL) ORDER BY p.created_at DESC LIMIT 200`.execute(
+        await sql`SELECT p.id,p.name,p.instructions,p.owner_id,EXISTS(SELECT 1 FROM project_members pm WHERE pm.project_id=p.id) AS shared,CASE WHEN p.owner_id=${u.id}::uuid THEN 'owner' ELSE m.role END AS role FROM projects p LEFT JOIN project_members m ON m.project_id=p.id AND m.user_id=${u.id}::uuid WHERE p.organization_id=${u.organization_id}::uuid AND (p.owner_id=${u.id}::uuid OR m.user_id IS NOT NULL) ORDER BY p.created_at DESC LIMIT 200`.execute(
           db,
         )
       ).rows,
@@ -126,19 +131,7 @@ export async function registerResources(
       const u = await ctx.identity(req);
       await db.transaction().execute(async (trx) => {
         const p = await projectAccess(trx, u, req.params.id, "owner", true);
-        const target = (
-          await sql<{
-            id: string;
-          }>`SELECT u.id FROM users u JOIN memberships m ON m.user_id=u.id WHERE lower(u.email)=lower(${req.body.email}) AND m.organization_id=${u.organization_id}::uuid AND NOT u.disabled`.execute(
-            trx,
-          )
-        ).rows[0];
-        if (!target) fail(404, "NOT_FOUND");
-        if (target.id === p.owner_id) fail(400, "PROJECT_OWNER");
-        await sql`INSERT INTO project_members(project_id,user_id,role) VALUES (${p.id}::uuid,${target.id}::uuid,${req.body.role}) ON CONFLICT(project_id,user_id) DO UPDATE SET role=EXCLUDED.role`.execute(
-          trx,
-        );
-        await audit(trx, u, "project.member_updated", target.id);
+        await grantProjectMember(trx, u, p.id, req.body);
       });
       return { ok: true };
     },

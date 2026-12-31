@@ -2,5 +2,5 @@
   "name": "Data analysis",
   "description": "Stream large datasets, reconcile records and produce clear, verifiable charts.",
   "category": "Data analysis",
-  "skills": ["large-data", "data-validation", "data-visualization"]
+  "skills": ["large-data", "data-validation", "data-visualization", "widgets"]
 }

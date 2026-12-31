@@ -91,6 +91,11 @@ export default {
   gallery: "Runóza 界面",
   zoom: "放大",
   screens: {
+    widgets: {
+      title: "交互式回答",
+      caption:
+        "选择一根柱子即可询问当周的数据。在下一条回复中更新图表，或发布为私有作品。",
+    },
     chat: {
       title: "对话",
       caption: "计划使用本地模型进行封闭测试。相同的对话也可在桌面应用中访问。",
@@ -112,6 +117,10 @@ export default {
     },
   },
   items: {
+    widgets: {
+      title: "交互式回答",
+      text: "选择一根柱子即可询问当周的数据。在下一条回复中更新图表，或发布为私有作品。",
+    },
     models: {
       title: "模型目录",
       text: "将 OpenRouter 与您自己的 OpenAI 兼容端点连接在一起。管理员可以按名称、组或 ID 搜索，并批量启用匹配的模型。在聊天中，按提供商筛选，并调整支持模型的推理强度。",

@@ -199,6 +199,14 @@ Conventional text-only chat calls Pi AI via packages/providers, without agent to
 
 `packages/resources` contains project/file rights, limited text extraction and file lifecycle recovery. `packages/storage` implements multipart and S3 streaming operations. Chat uses Resources for project instructions and attachment context; worker performs background cleaning. Clients receive only public metadata and the Runoza API URL. Specific roles, limitations, export and removal rules are described in [files-and-projects.md](files-and-projects.md).
 
+### Conversation access and inline widgets
+
+`POST /api/v1/conversations/:id/move` requires the conversation owner and ownership of the projects involved. Its body includes the current `source` project ID (empty for a personal chat) and a `members` array of email and role pairs. Supply an existing `projectId` to confirm that project's current audience, a `name` to create a project with those members, or neither and an empty array to return to personal access. Project locks serialize membership changes with moves. A stale selection fails with `MOVE_CHANGED`. Active work, local workspaces and enabled schedules block moves. Creating memberships, changing the project and revoking conversation grants share a transaction.
+
+Migration `067_widgets` adds `inline_widgets`, `widget_comments` and `widget_states`, along with `messages.widget_refs` and `chat_runs.widget_mode`. A new conversation starts in automatic mode. The client stores an explicit override locally for the signed-in user and saved conversation. Restoring an older release requires its matching schema and backup.
+
+The chat ID, branches, widget versions, comments and workspace stay together. The destination determines who can read the chat and who can write. Attachment and citation lookups remain scoped to the current project. Each user's widget view is stored separately. A native form prepares an editable draft. A user change to a supported HTML control can stage a removable preview in the same draft. The isolated frame has no send capability. Submitted references are treated as untrusted data. Standalone reports render native form inputs as fixed values.
+
 ## Local implementation of phase 5
 
 The first server execution release introduced PiAgentRuntime, execute and publish_file tools, approvals, and a two-container pool. Leases were scoped to each run. The UI received run snapshots, SSE events, and a persistent code_actions log through the activity API. The initial Executor supported execution, cancellation, and output, with interactive PTY and automatic pool management arriving later. See [server execution](server-code.md).

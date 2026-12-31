@@ -26,7 +26,7 @@ const t = locales[lang],
     src={screenshot(id, lang)}
     alt={"Runóza · " + title}
     width="1875"
-    height="1155"
+    height={id === "widgets" ? "1391" : "1155"}
     loading={eager ? "eager" : "lazy"}
   />
   <Maximize2 size={33} />

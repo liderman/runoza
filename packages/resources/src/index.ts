@@ -243,3 +243,4 @@ export {
   assertRevisionReferences,
   type RevisionStorage,
 } from "./revision-references.ts";
+export * from "./widgets.ts";

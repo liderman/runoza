@@ -9,7 +9,53 @@ import http from "node:http";
 import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
 import type { Executor } from "./index.ts";
+export const mcpUiCapabilities = {
+  extensions: {
+    "io.modelcontextprotocol/ui": { mimeTypes: ["text/html;profile=mcp-app"] },
+  },
+};
+export function mcpUiUri(value: unknown) {
+  return typeof value === "string" && /^ui:\/\/[^\s#]{1,1000}$/.test(value)
+    ? value
+    : undefined;
+}
+export async function callWithApp(
+  client: Client,
+  name: string,
+  args: unknown,
+  signal: AbortSignal,
+  interactive: boolean,
+  resourceUri?: string,
+) {
+  const result = await client.callTool(
+    { name, arguments: args as Record<string, unknown> },
+    { signal, ...(interactive ? { timeout: 630000 } : {}) },
+  );
+  const uri = mcpUiUri(resourceUri);
+  if (!uri || result.isError) return result;
+  try {
+    const resource = await client.readResource(
+      { uri },
+      { signal, timeout: 6000 },
+    );
+    const entry = resource.contents.find(
+      (c) => c.uri === uri && c.mimeType === "text/html;profile=mcp-app",
+    );
+    if (
+      entry &&
+      "text" in entry &&
+      typeof entry.text === "string" &&
+      entry.text.length <= 220000
+    )
+      return { ...result, _runozaView: entry.text };
+  } catch {
+    /* Preserve the original call result when an optional view fails. */
+  }
+  return result;
+}
 export type McpTool = {
+  uiUri?: string;
+  appOnly?: boolean;
   name: string;
   description?: string;
   inputSchema: Record<string, unknown>;
@@ -200,7 +246,10 @@ export class RemoteMcp {
     this.client = new Client(
       { name: "Runoza", version: "0.0.0" },
       {
-        capabilities: interactive ? { elicitation: { form: {} } } : {},
+        capabilities: {
+          ...mcpUiCapabilities,
+          ...(interactive ? { elicitation: { form: {} } } : {}),
+        },
         listMaxPages: 64,
         listChanged: {
           tools: {
@@ -270,7 +319,12 @@ export class RemoteMcp {
       if (!this.persistent) await this.close();
     }
   }
-  async call(name: string, args: unknown, ask?: AskForInput) {
+  async call(
+    name: string,
+    args: unknown,
+    ask?: AskForInput,
+    resourceUri?: string,
+  ) {
     if (this.ask) throw new McpError("MCP_SESSION_BUSY");
     this.ask = ask;
     const lifetime = new AbortController();
@@ -283,9 +337,13 @@ export class RemoteMcp {
         );
     try {
       await this.connect();
-      return await this.client.callTool(
-        { name, arguments: args as Record<string, unknown> },
-        { signal: this.signal, ...(ask ? { timeout: 630000 } : {}) },
+      return await callWithApp(
+        this.client,
+        name,
+        args,
+        this.signal,
+        !!ask,
+        resourceUri,
       );
     } finally {
       lifetime.abort();
@@ -312,6 +370,22 @@ export function validateTools(value: unknown): McpTool[] {
       throw new McpError("MCP_INVALID");
     return {
       name: t.name,
+      ...(mcpUiUri(
+        t._meta?.ui?.resourceUri ?? t._meta?.["ui/resourceUri"] ?? t.uiUri,
+      )
+        ? {
+            uiUri: mcpUiUri(
+              t._meta?.ui?.resourceUri ??
+                t._meta?.["ui/resourceUri"] ??
+                t.uiUri,
+            ),
+          }
+        : {}),
+      ...((Array.isArray(t._meta?.ui?.visibility) &&
+        !t._meta.ui.visibility.includes("model")) ||
+      t.appOnly === true
+        ? { appOnly: true }
+        : {}),
       description:
         typeof t.description === "string" ? t.description.slice(0, 4000) : "",
       inputSchema: t.inputSchema,

@@ -83,3 +83,5 @@ export * from "./search.ts";
 export * from "./limits.ts";
 export * from "./skill-library.ts";
 export * from "./skill-document.ts";
+export * from "./widgets.ts";
+export * from "./widget-export.ts";

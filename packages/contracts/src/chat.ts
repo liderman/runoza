@@ -10,6 +10,7 @@ export interface Conversation {
   id: string;
   title: string;
   project_id?: string | null;
+  canMove?: boolean;
   accessRole?: "owner" | "editor" | "viewer";
   head_id: string | null;
   created_at: string;
@@ -22,6 +23,8 @@ export interface WorkspaceArtifact {
   desktopId: string | null;
 }
 export interface ChatMessage {
+  widgets?: import("./widgets.ts").WidgetMeta[];
+  widget_refs?: import("./widgets.ts").WidgetReference[];
   artifacts?: WorkspaceArtifact[];
   revision_references?: import("./revision-references.ts").RevisionReference[];
   parts?: MessagePart[] | null;
@@ -149,6 +152,7 @@ export interface RunEvent {
   compaction_count?: number;
   parts?: MessagePart[] | null;
   reasoning?: string;
+  widgets?: import("./widgets.ts").WidgetMeta[];
   seq: number;
   type: string;
   content: string;
@@ -219,6 +223,7 @@ export interface FileView {
   sha256: string | null;
 }
 export interface ProjectView {
+  shared?: boolean;
   id: string;
   name: string;
   instructions: string;

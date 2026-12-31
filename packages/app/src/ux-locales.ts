@@ -86,10 +86,7 @@ const en = {
   unsavedHint: "Your edits have not been saved.",
   edit: "Edit",
   projectScope: "Conversation space",
-  projectScopeHelp:
-    "Choose a project before starting a conversation. Its instructions and shared files will be available here. An existing conversation keeps its original space.",
   personalChat: "Personal conversation",
-  projectLocked: "To choose a different project, start a new conversation.",
   conversationActions: "Conversation actions",
   exportHelp:
     "Exports available conversations and metadata. File contents are downloaded separately.",
@@ -196,10 +193,7 @@ const ru: Record<keyof typeof en, string> = {
   unsavedHint: "Внесённые изменения ещё не сохранены.",
   edit: "Редактировать",
   projectScope: "Пространство беседы",
-  projectScopeHelp:
-    "Выберите проект до начала беседы: здесь будут доступны его инструкции и общие файлы. Пространство существующей беседы изменить нельзя.",
   personalChat: "Личная беседа",
-  projectLocked: "Чтобы выбрать другой проект, начните новую беседу.",
   conversationActions: "Действия с беседой",
   exportHelp:
     "Экспортирует доступные беседы и метаданные. Содержимое файлов скачивается отдельно.",

@@ -20,6 +20,7 @@ import {
   Clock,
   PencilToSquare,
   Folder,
+  Persons,
   Cpu,
   Person,
   Gear,
@@ -256,11 +257,26 @@ export function AppShell({
           view="flat-secondary"
           width="max"
           className="sidebar-group-link"
-          title={title}
+          title={
+            project?.shared
+              ? title + " · " + translate(locale, "Shared project")
+              : title
+          }
+          aria-label={
+            project?.shared
+              ? title + " · " + translate(locale, "Shared project")
+              : undefined
+          }
           aria-expanded={Boolean(query) || !collapsed[id]}
           onClick={() => toggleGroup(id)}
         >
-          {project && <Icon data={Folder} size={16} />}
+          {project && (
+            <Icon
+              data={project.shared ? Persons : Folder}
+              size={16}
+              color={project.shared ? "info" : undefined}
+            />
+          )}
           <span className="sidebar-group-title">{title}</span>
         </Button>
         {project && project.role !== "viewer" && (

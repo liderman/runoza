@@ -13,6 +13,7 @@ tableOfContents: false
 
 - [تسجيل الدخول إلى حسابك](guide:team/)
 - [أرسل طلبك الأول](guide:chat/)
+- [إجابات تفاعلية](guide:widgets/)
 - [أمر رسالة صوتية](guide:dictation/)
 - [تفريغ تسجيل صوتي باستخدام الوكيل](guide:dictation/#تفريغ-تسجيل-صوتي-باستخدام-الوكيل)
 - [اتصال بتطبيق سطح المكتب](guide:desktop/)

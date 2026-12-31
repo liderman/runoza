@@ -2,7 +2,13 @@
 title: Projects, files and search
 ---
 
-For private work, open **Personal files** and start a conversation outside any project. Create a project to share material and replies with colleagues. Choose the space before the first message. An existing conversation cannot move to another project.
+Start outside a project for a private chat. A project with a people icon is shared with members of your organization. There are no public chat links.
+
+## Move or share a chat
+
+Open the chat’s **… → Move or share chat** menu. Choose a project and review its members, or create a project here and enter each colleague’s sign-in email and role. Choose a personal conversation to take it out of a project. You must own the conversation and the projects involved.
+
+Confirm only after checking all branches. The destination controls access to the full history, [widget discussions](guide:widgets/) and chat workspace. Previous participants without access to the destination lose access. Previously copied data stays with them. Library files stay in their original space. Attachments from there are unavailable in the new space, but replies may still contain quotes. Finish runs, clear pending requests, close terminals and disconnect any local folder or active schedule before moving.
 
 ## Set up a shared project
 

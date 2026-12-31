@@ -173,6 +173,14 @@ export const features = [
     screen: null,
   },
   {
+    id: "widgets",
+    doc: "widgets/",
+    icon: ChartNoAxesColumn,
+    topics: ["chat"],
+    home: true,
+    screen: "widgets",
+  },
+  {
     id: "chat",
     doc: "chat/",
     section: {
@@ -856,6 +864,7 @@ export const features = [
 }[];
 export const screens = {
   chat: MessagesSquare,
+  widgets: ChartNoAxesColumn,
   models: Boxes,
   review: ShieldCheck,
   browser: Globe,

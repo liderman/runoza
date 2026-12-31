@@ -95,6 +95,11 @@ export default {
   gallery: "Interface Runóza",
   zoom: "Aumentar",
   screens: {
+    widgets: {
+      title: "Respostas interativas",
+      caption:
+        "Selecione uma barra e pergunte sobre aquela semana. Atualize o gráfico na próxima resposta ou publique uma cópia privada.",
+    },
     chat: {
       title: "Conversas",
       caption:
@@ -117,6 +122,10 @@ export default {
     },
   },
   items: {
+    widgets: {
+      title: "Respostas interativas",
+      text: "Selecione uma barra e pergunte sobre aquela semana. Atualize o gráfico na próxima resposta ou publique uma cópia privada.",
+    },
     models: {
       title: "Catálogo de modelos",
       text: "Conecte o OpenRouter ao seu próprio endpoint compatível com a OpenAI. Administradores podem pesquisar por nome, grupo ou ID e habilitar os modelos correspondentes em lote. No chat, filtre pelo provedor e ajuste o esforço de raciocínio em modelos suportados.",

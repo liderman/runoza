@@ -4,7 +4,13 @@ import {
   type JSONRPCMessage,
 } from "@modelcontextprotocol/client";
 import { randomUUID } from "node:crypto";
-import { type AskForInput, McpError, validateTools } from "./mcp.ts";
+import {
+  type AskForInput,
+  McpError,
+  validateTools,
+  callWithApp,
+  mcpUiCapabilities,
+} from "./mcp.ts";
 import type { Executor } from "./index.ts";
 const quote = (s: string) => "'" + s.replaceAll("'", "'\\''") + "'";
 // Runs only in the selected executor. The trusted API/worker never spawns project code.
@@ -140,7 +146,10 @@ export class ExecutorStdioMcp {
     this.client = new Client(
       { name: "Runoza workspace", version: "0.0.0" },
       {
-        capabilities: interactive ? { elicitation: { form: {} } } : {},
+        capabilities: {
+          ...mcpUiCapabilities,
+          ...(interactive ? { elicitation: { form: {} } } : {}),
+        },
         listMaxPages: 64,
         listChanged: {
           tools: {
@@ -211,7 +220,12 @@ export class ExecutorStdioMcp {
       (await this.client.listTools(undefined, { signal: this.signal })).tools,
     );
   }
-  async call(name: string, args: unknown, ask?: AskForInput) {
+  async call(
+    name: string,
+    args: unknown,
+    ask?: AskForInput,
+    resourceUri?: string,
+  ) {
     if (this.ask) throw new McpError("MCP_SESSION_BUSY");
     const life = new AbortController();
     if (ask)
@@ -219,9 +233,13 @@ export class ExecutorStdioMcp {
         ask(msg, schema, AbortSignal.any([this.signal, sig, life.signal]));
     try {
       await this.connect();
-      return await this.client.callTool(
-        { name, arguments: args as Record<string, unknown> },
-        { signal: this.signal, ...(ask ? { timeout: 630000 } : {}) },
+      return await callWithApp(
+        this.client,
+        name,
+        args,
+        this.signal,
+        !!ask,
+        resourceUri,
       );
     } finally {
       life.abort();

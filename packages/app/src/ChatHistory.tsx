@@ -1,3 +1,7 @@
+import { answerBlocks, copyAnswer } from "@runoza/contracts";
+import { widgetReferenceLabel } from "./widget-messages.ts";
+import { finalText } from "./widget-context.tsx";
+import { WidgetPart } from "./WidgetPart.tsx";
 import { ruCopy } from "./locales/ru-labels.ts";
 import type { Language } from "@runoza/ui/language";
 import { translate } from "@runoza/ui/language";
@@ -50,6 +54,7 @@ type HistoryMessage = TChatMessage<ActionPart> & {
 export const historyTransformOptions = markdownOptions;
 const registry = {
   ...transcriptRegistry,
+  "runoza-widget": { component: WidgetPart },
   "runoza-answer": { component: AnswerText },
 };
 const noRuns: ChatRun[] = [];
@@ -283,6 +288,11 @@ export const ChatHistory = memo(function ChatHistory({
                 </Button>,
               ]
             : []),
+          ...(m.widget_refs ?? []).map((w, i) => (
+            <Text key={"w" + i} color="secondary" title={w.excerpt}>
+              <bdi>{widgetReferenceLabel(w)}</bdi> · v{w.version}
+            </Text>
+          )),
           ...(m.revision_references?.length
             ? [
                 <ReferenceChips
@@ -302,7 +312,7 @@ export const ChatHistory = memo(function ChatHistory({
           </Text>,
           <CopyToClipboard
             key="copy"
-            text={m.content}
+            text={copyAnswer(finalText(m), m.widgets ?? [])}
             timeout={1600}
             onCopy={(_, success) => {
               if (!success) onError();
@@ -317,7 +327,7 @@ export const ChatHistory = memo(function ChatHistory({
                   view="flat"
                   aria-label={label}
                   title={label}
-                  disabled={!m.content}
+                  disabled={!m.content && !m.widgets?.length}
                 >
                   <Icon data={copied ? Check : Copy} />
                 </Button>
@@ -398,7 +408,13 @@ export const ChatHistory = memo(function ChatHistory({
               ]),
         ],
       };
-      if (m.role === "assistant" && /\]\s*[(\[]|!\[/.test(m.content)) {
+      if (
+        m.role === "assistant" &&
+        (m.widgets?.length ||
+          m.content.includes("[[widget:") ||
+          m.content.includes("/a/") ||
+          /\]\s*[(\[]|!\[/.test(m.content))
+      ) {
         const partFor = (text: string, id?: string): AnswerPart => ({
           id,
           type: "runoza-answer",
@@ -411,7 +427,32 @@ export const ChatHistory = memo(function ChatHistory({
           },
         });
         const content = message.content;
-        if (typeof content === "string")
+        if (m.widgets?.length || m.content.includes("[[widget:")) {
+          const work = Array.isArray(content)
+            ? content.filter((p) => p.type === "runoza-tools")
+            : [];
+          const active = !!run && ["running", "queued"].includes(run.status);
+          const blocks = answerBlocks(finalText(m), m.widgets ?? [], active);
+          message.content = [
+            ...work,
+            ...blocks.map(
+              (b, i): ActionPart =>
+                b.type === "widget"
+                  ? {
+                      type: "runoza-widget",
+                      id: "widget-" + b.widget.key,
+                      data: b.widget,
+                    }
+                  : partFor(
+                      b.text.replaceAll(
+                        "[Widget unavailable]",
+                        translate(locale, "Widget unavailable"),
+                      ),
+                      m.id + "-text-" + i,
+                    ),
+            ),
+          ];
+        } else if (typeof content === "string")
           message.content = [partFor(content, m.id)];
         else if (Array.isArray(content))
           message.content = content.map((p) =>

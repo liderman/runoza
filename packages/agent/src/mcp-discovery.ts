@@ -47,6 +47,7 @@ export function createMcpDiscovery(
           name: string;
           allowed_tools: string[];
           tool_catalog: {
+            appOnly?: boolean;
             name: string;
             description?: string;
             inputSchema: Record<string, unknown>;
@@ -80,6 +81,7 @@ export function createMcpDiscovery(
         if (!allowed.has(row.id)) continue;
         for (const tool of row.allowed_tools) {
           const cached = row.tool_catalog.find((x) => x.name === tool);
+          if (cached?.appOnly) continue;
           tools.push({
             connectionId: row.id,
             connection: row.name,

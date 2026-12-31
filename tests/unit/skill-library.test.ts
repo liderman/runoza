@@ -20,7 +20,18 @@ test("Every bundled skill has valid English metadata, belongs to a set, and can 
   );
   const members = new Set(entries.flatMap((e) => e.members ?? []));
   assert.equal(entries.filter((x) => x.members).length, 6);
-  assert.equal(members.size, 22);
+  assert.equal(members.size, 23);
+  assert.deepEqual(
+    entries.find((e) => e.name === "widgets")?.doc?.manifest.allowedTools,
+    [
+      "widget_create",
+      "widget_read",
+      "widget_update",
+      "artifact_create",
+      "artifact_upload",
+      "artifact_publish",
+    ],
+  );
   assert.deepEqual(
     entries.find((e) => e.name === "artifacts")?.doc?.manifest.allowedTools,
     [

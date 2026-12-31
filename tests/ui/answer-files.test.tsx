@@ -138,6 +138,29 @@ test("file pages cannot mix revisions or workspace targets", async () => {
   expect(request).toHaveBeenCalledTimes(2);
 });
 
+test("published artifact URLs are clickable even as plain text, but code stays literal", async () => {
+  const link = "https://example.test/a/report-0123456789abcdefabcd/";
+  render(
+    <ThemeProvider theme="light">
+      <AnswerText
+        part={{
+          type: "runoza-answer",
+          data: {
+            text: link + "\n\n`" + link + "`",
+            message,
+            location,
+            locale: "en",
+            onCitation: vi.fn(),
+          },
+        }}
+      />
+    </ThemeProvider>,
+  );
+  const anchor = await screen.findByRole("link");
+  expect(anchor.getAttribute("href")).toBe(link);
+  expect(anchor.getAttribute("target")).toBe("_blank");
+  expect(screen.getAllByRole("link")).toHaveLength(1);
+});
 test("inline previews enlarge without downloading and can be saved and closed", async () => {
   const click = vi
     .spyOn(HTMLAnchorElement.prototype, "click")

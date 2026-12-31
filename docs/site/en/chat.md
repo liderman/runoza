@@ -19,6 +19,8 @@ On wide screens, expand the sidebar to see search. Search covers the loaded list
 
 The **+** menu also offers [attachments and project search](guide:projects/), [skills](guide:skills/) and [MCP](guide:extensions/). Remove unwanted chips before sending. Type `/` and choose an available skill to start with saved instructions.
 
+Every new conversation starts in automatic mode. The agent decides when to show a widget. Change the mode in **+ → Interactive answers**. [Ask about a chart, table or form](guide:widgets/)
+
 ## Dictate a message
 
 Select **Dictate** beside Send and allow microphone access. Wait for the timer, say a phrase and select **Done**. Review the draft before sending it. Select the cross to cancel recording.

@@ -303,6 +303,33 @@ const transform: ComponentProps<typeof MarkdownRenderer>["transformOptions"] = {
   ...markdownOptions,
   plugins: [
     (md) => {
+      // Only a plain, standalone publication URL should become a link. Leave Markdown links and code untouched.
+      const renderText = md.renderer.rules.text!;
+      md.renderer.rules.text = (tokens, index, options, env, self) => {
+        const { content, level } = tokens[index]!;
+        if (
+          level === 0 &&
+          /^https?:\/\/[\w.\[\]:-]+\/a\/[\p{L}\p{N}%-]+-[a-f0-9]{20}\/$/u.test(
+            content,
+          )
+        ) {
+          try {
+            const url = new URL(content);
+            const path = decodeURIComponent(url.pathname);
+            if (/^\/a\/[\p{L}\p{N}-]+\/$/u.test(path))
+              return (
+                '<a rel="noopener noreferrer" target="_blank" href="' +
+                md.utils.escapeHtml(url.href) +
+                '">' +
+                md.utils.escapeHtml(url.origin + path) +
+                "</a>"
+              );
+          } catch {
+            // A malformed path remains literal.
+          }
+        }
+        return renderText(tokens, index, options, env, self);
+      };
       md.renderer.rules.image = (tokens, index) => {
         const token = tokens[index]!,
           raw = String(token.attrGet("src") ?? "");

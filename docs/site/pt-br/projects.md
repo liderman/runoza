@@ -2,7 +2,13 @@
 title: "Projetos, arquivos e busca"
 ---
 
-Para trabalhos privados, abra **Arquivos pessoais** e inicie uma conversa fora de qualquer projeto. Crie um projeto para compartilhar materiais e respostas com colegas. Escolha o espaço antes da primeira mensagem. Uma conversa existente não pode ser movida para outro projeto.
+Inicie uma conversa fora de um projeto para mantê-la privada. O ícone de pessoas identifica projetos compartilhados com membros da organização. Não há links públicos para conversas.
+
+## Mover ou compartilhar uma conversa
+
+Abra **… → Mover ou compartilhar conversa** no cabeçalho. Escolha um projeto e confira os membros ou crie um projeto ali mesmo, informando o e-mail de acesso e a função de cada colega. Escolha uma conversa pessoal para retirá-la de um projeto. Você precisa ser proprietário da conversa e dos projetos envolvidos.
+
+Confira todas as ramificações antes de confirmar. O destino define o acesso ao histórico completo, aos [comentários dos widgets](guide:widgets/) e ao espaço de trabalho. Participantes anteriores sem permissão no destino perdem o acesso, mas mantêm as cópias já feitas. Os arquivos da biblioteca ficam onde estavam. Os anexos anteriores ficam indisponíveis no novo espaço, mas as respostas podem conter citações. Conclua as tarefas, esvazie a fila, feche os terminais e desconecte pastas locais e agendamentos ativos antes de mover.
 
 ## Configurar um projeto compartilhado
 

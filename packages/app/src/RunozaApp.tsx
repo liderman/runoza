@@ -391,6 +391,7 @@ function RunozaAppContent({
       error ? (error instanceof IdentityApiError ? error.code : "error") : "",
     );
   }, [chatsQuery.error, projectsQuery.error]);
+  const [newChatEpoch, setNewChatEpoch] = useState(0);
   const openChat = (id: string | null, project?: string) =>
     guard.navigate(() => {
       const projectId =
@@ -400,6 +401,14 @@ function RunozaAppContent({
           : (sidebarChats.find((c) => c.id === (id ?? chatId))?.project_id ??
             destination.projectId ??
             ""));
+      // New conversation can be clicked while already on the same blank route.
+      if (
+        !id &&
+        tab === "chat" &&
+        !chatId &&
+        projectId === (destination.projectId ?? "")
+      )
+        setNewChatEpoch((n) => n + 1);
       writeDestination({ page: "chat", chatId: id, projectId });
     });
   const openProject = (id: string) =>
@@ -726,16 +735,19 @@ function RunozaAppContent({
                 key={
                   session.user.id +
                   ":" +
-                  (chatId ?? "new:" + (destination.projectId ?? ""))
+                  (chatId ??
+                    `new:${newChatEpoch}:${destination.projectId ?? ""}`)
                 }
                 initialProject={destination.projectId ?? ""}
                 onConversationsChange={setSidebarChats}
+                onProjectsChange={refreshNavigation}
                 conversationTitle={
                   sidebarChats.find((c) => c.id === chatId)?.title
                 }
                 api={api}
                 locale={locale}
                 initialChat={chatId}
+                preferenceScope={dataScope}
                 onSelect={(id) => {
                   if (router.state.location.href !== routeHref) return;
                   if (!id) {

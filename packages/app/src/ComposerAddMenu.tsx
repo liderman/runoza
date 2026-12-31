@@ -1,7 +1,16 @@
+import { useState } from "react";
+import type { WidgetMode } from "@runoza/contracts";
 import type { Language } from "@runoza/ui/language";
 import { translate } from "@runoza/ui/language";
-import { Paperclip, PlugConnection, Plus, Sparkles } from "@gravity-ui/icons";
-import { Button, Icon, Menu } from "@gravity-ui/uikit";
+import {
+  ChartMixed,
+  Check,
+  Paperclip,
+  PlugConnection,
+  Plus,
+  Sparkles,
+} from "@gravity-ui/icons";
+import { Button, Icon, Menu, Text } from "@gravity-ui/uikit";
 
 export type ComposerAddition = "attachments" | "skill" | "mcp";
 
@@ -11,14 +20,35 @@ export function ComposerAddMenu({
   attachmentCount,
   onChoose,
   onSearchProject,
+  widgetMode,
+  onWidgetModeChange,
 }: {
   locale: Language;
   disabled: boolean;
   attachmentCount: number;
   onSearchProject?: () => void;
+  widgetMode: WidgetMode;
+  onWidgetModeChange: (mode: WidgetMode) => void;
   onChoose: (item: ComposerAddition) => void;
 }) {
   const label = translate(locale, "Add to message");
+  const [compact, setCompact] = useState(false);
+  const widgets = translate(locale, "Interactive answers");
+  const modes: Record<WidgetMode, string> = {
+    auto: translate(locale, "Automatic widgets"),
+    requested: translate(locale, "Widgets on request"),
+    text: translate(locale, "Text only"),
+  };
+  const choices = (["auto", "requested", "text"] as const).map((mode) => (
+    <Menu.Item
+      key={mode}
+      selected={widgetMode === mode}
+      icon={widgetMode === mode ? <Icon data={Check} /> : undefined}
+      onClick={() => onWidgetModeChange(mode)}
+    >
+      {modes[mode]}
+    </Menu.Item>
+  ));
   const attachments =
     translate(locale, "Attachments") +
     (attachmentCount ? ` (${attachmentCount})` : "");
@@ -27,6 +57,9 @@ export function ComposerAddMenu({
       aria-label={label}
       disabled={disabled}
       placement="top-start"
+      onOpenChange={(open) => {
+        if (open) setCompact(window.matchMedia("(max-width: 560px)").matches);
+      }}
       trigger={
         <Button
           view="flat"
@@ -62,6 +95,26 @@ export function ComposerAddMenu({
       >
         {translate(locale, "MCP connections")}
       </Menu.Item>
+      <Menu.Divider />
+      {compact ? (
+        <div role="group" aria-label={widgets}>
+          <div className="composer-widget-heading">
+            <Icon data={ChartMixed} size={16} />
+            {widgets}
+          </div>
+          {choices}
+        </div>
+      ) : (
+        <Menu.Item icon={<Icon data={ChartMixed} />}>
+          <span className="composer-mode-entry">
+            <Text as="span">{widgets}</Text>
+            <Text as="span" variant="caption-2" color="secondary">
+              {modes[widgetMode]}
+            </Text>
+          </span>
+          <Menu aria-label={widgets}>{choices}</Menu>
+        </Menu.Item>
+      )}
     </Menu>
   );
 }

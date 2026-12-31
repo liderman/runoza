@@ -13,6 +13,7 @@ tableOfContents: false
 
 - [登录您的账户](guide:team/)
 - [发送您的第一个请求](guide:chat/)
+- [交互式回答](guide:widgets/)
 - [语音输入消息](guide:dictation/)
 - [使用智能体转写录音](guide:dictation/#使用智能体转写录音)
 - [连接桌面应用](guide:desktop/)

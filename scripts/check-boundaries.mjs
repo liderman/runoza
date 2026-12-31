@@ -106,7 +106,16 @@ async function walk(dir) {
           !spec.startsWith("@runoza/") &&
           // Shared, browser-compatible ZIP and SKILL.md parsers for preview and API validation.
           !(owner === "contracts" && ["fflate", "yaml"].includes(spec)) &&
-          !(owner === "app" && spec === "@gravity-ui/aikit/experimental") &&
+          !(
+            owner === "app" &&
+            [
+              "@gravity-ui/aikit/experimental",
+              "@gravity-ui/charts",
+              "@gravity-ui/table",
+              "@gravity-ui/table/tanstack",
+              "@modelcontextprotocol/ext-apps/app-bridge",
+            ].includes(spec)
+          ) &&
           !(owner === "ui" && spec === "@gravity-ui/uikit/i18n") &&
           ![
             "@tanstack/react-router",

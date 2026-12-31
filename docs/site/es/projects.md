@@ -2,7 +2,13 @@
 title: "Proyectos, archivos y búsqueda"
 ---
 
-Para trabajos privados, abre **Archivos personales** e inicia una conversación fuera de cualquier proyecto. Crea un proyecto para compartir material y respuestas con colegas. Elige el espacio antes del primer mensaje. Una conversación existente no puede moverse a otro proyecto.
+Inicia un chat fuera de un proyecto para mantenerlo privado. El icono de personas indica proyectos compartidos con miembros de la organización. No hay enlaces públicos a los chats.
+
+## Mover o compartir un chat
+
+Abre **… → Mover o compartir chat** en la cabecera. Elige un proyecto y revisa sus miembros o crea uno allí mismo con el correo de acceso y el rol de cada colega. Para sacar el chat del proyecto, elige una conversación personal. Debes ser propietario del chat y de los proyectos implicados.
+
+Revisa todas las ramas antes de confirmar. El destino determina el acceso a todo el historial, los [comentarios de los widgets](guide:widgets/) y el espacio de trabajo. Los participantes anteriores sin acceso al destino lo pierden, pero conservan sus copias. Los archivos de la biblioteca se quedan en su espacio original. Los adjuntos anteriores dejan de estar disponibles en el nuevo espacio, aunque las respuestas pueden conservar citas. Termina las tareas, vacía la cola, cierra las terminales y desvincula las carpetas locales y tareas programadas activas antes de mover el chat.
 
 ## Configurar un proyecto compartido
 

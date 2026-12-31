@@ -417,8 +417,6 @@ export default {
     "اختر اسمًا سيعرفه الأعضاء في القائمة الجانبية. يمكنك إعادة تسمية المشروع دون تغيير ملفاتاته أو محادثاتاته أو صلاحياته.",
   "Choose a non-empty file no larger than 64 MiB.":
     "اختر ملفاً غير فارغ لا يتجاوز حجمه 64 ميغابايت.",
-  "Choose a project before starting a conversation. Its instructions and shared files will be available here. An existing conversation keeps its original space.":
-    "اختر مشروعًا قبل بدء محادثة. ستكون تعليماته والملفات المشتركة متاحة هنا. تحافظ المحادثة الموجودة على مساحتها الأصلية.",
   "Choose a project to include its extensions. Changing the project resets the settings scope to For me.":
     "اختر مشروعًا لضم امتداداته. تغيير المشروع يعيد ضبط نطاق الإعدادات إلى بالنسبة لي.",
   "Choose a project where you have write access. Members of that project will be able to see the extension.":
@@ -2596,8 +2594,6 @@ export default {
   To: "إلى",
   "To change folders or devices, update Work in the chat, then reselect the chat and save the task.":
     "لتغيير المجلدات أو الأجهزة، قم بتحديث قسم العمل في المحادثة، ثم أعد تحديد المحادثة واحفظ المهمة.",
-  "To choose a different project, start a new conversation.":
-    "لاختيار مشروع مختلف، ابدأ محادثة جديدة.",
   "To create a task, you need an available model. Ask an administrator to enable one under Models.":
     "لإنشاء مهمة، تحتاج إلى نموذج متاح. اطلب من المسؤول تفعيل واحد تحت قسم النماذج.",
   "To disable automatic writes in project chats for this folder, save permissions with create and edit unchecked.":
@@ -2925,4 +2921,82 @@ export default {
   "· unconfirmed": "· غير مؤكد",
   "· your approval is required": "· مطلوب موافقتك",
   "← All projects": "← جميع المشاريع",
+  "Interactive answers": "إجابات تفاعلية",
+  "Create inline charts, tables, forms and HTML widgets. Answer questions about selections, update versions and publish private artifacts on request.":
+    "إنشاء الرسوم والجداول والنماذج وأدوات HTML داخل المحادثة والإجابة عن الأسئلة حول العناصر المحددة وتحديث الإصدارات ونشر أعمال خاصة عند الطلب.",
+  "Automatic widgets": "إظهار الأدوات تلقائيًا",
+  "Widgets on request": "الأدوات عند الطلب",
+  "Text only": "نص فقط",
+  "Widget unavailable": "الأداة غير متاحة",
+  "Newer version": "إصدار أحدث",
+  "Wait for the current response to finish.":
+    "انتظر حتى تكتمل الإجابة الحالية.",
+  "Add to question": "إضافة إلى السؤال",
+  "Review before sending": "راجع قبل الإرسال",
+  "Select rows": "تحديد الصفوف",
+  "View data": "عرض البيانات",
+  "Pick an element": "اختر عنصرًا",
+  "Select element": "تحديد عنصر",
+  "Select area": "تحديد منطقة",
+  "External app \u00b7 summary export only": "تطبيق خارجي · تصدير الملخص فقط",
+  "Changes could not be saved": "تعذر حفظ التغييرات",
+  "Choose a smaller selection": "قلّل حجم التحديد",
+  "Export failed. Try another format.": "تعذر التصدير. جرّب صيغة أخرى.",
+  "Copy current view": "نسخ العرض الحالي",
+  "Copy formatted": "نسخ بالتنسيق",
+  "Copy for spreadsheet": "نسخ لجدول البيانات",
+  "Copy image": "نسخ الصورة",
+  "Ask about this": "اسأل عن هذا",
+  "Ask to fix": "طلب إصلاح",
+  "Fix this widget.": "أصلح هذه الأداة.",
+  Comments: "التعليقات",
+  Reply: "رد",
+  Reopen: "إعادة فتح",
+  Resolve: "حلّ النقاش",
+  "Add a comment": "إضافة تعليق",
+  "Publish as artifact": "نشر كعنصر",
+  "Publish this version as a private artifact and return its link.":
+    "انشر هذا الإصدار كعنصر خاص وأرسل الرابط.",
+  "Publish only the summary as a private artifact.":
+    "انشر الملخص فقط كعنصر خاص.",
+  Export: "تصدير",
+  Expand: "توسيع",
+  Saved: "تم الحفظ",
+  "Original version": "الإصدار الأصلي",
+  "Publish current view": "نشر العرض الحالي",
+  "Select range": "تحديد نطاق",
+  "Use latest": "استخدام الأحدث",
+  "Attach screenshot": "إرفاق لقطة شاشة",
+  "Select multiple": "تحديد متعدد",
+  "Select up to 100 rows.": "يمكنك تحديد ما يصل إلى 100 صف.",
+  "Use the form values and show the result.":
+    "استخدم قيم النموذج واعرض النتيجة.",
+  "Review the draft, then press Send.": "راجع المسودة ثم اضغط على إرسال.",
+  "Widget help": "مساعدة الأداة",
+  "Click a point or cell. Use Ctrl or ⌘ to toggle individual rows, Shift for a range, or Select multiple on touch screens. Then choose Ask about this.":
+    "انقر على نقطة أو خلية. استخدم Ctrl أو ⌘ لإضافة صفوف أو إزالتها، وShift لنطاق متصل، أو «تحديد متعدد» على شاشة اللمس. ثم اطرح سؤالاً عن التحديد.",
+  "The form prepares a message. Check the values and press Send. Publish the result instead of the form, since artifacts cannot ask the agent.":
+    "يُعدّ النموذج رسالة. راجع القيم واضغط على إرسال. انشر النتيجة لأن العمل المنشور لا يستطيع استدعاء الوكيل.",
+  "Changing a slider, checkbox or list adds a removable preview to your draft. Select an element or area for a more specific question.":
+    "يضيف تغيير شريط التمرير أو خانة الاختيار أو القائمة معاينة يمكنك إزالتها من المسودة. حدد عنصراً أو منطقة لسؤال أدق.",
+  "Original version uses this revision’s defaults. Publish current view applies your filters, sort order and supported controls to the copy.":
+    "تستخدم النسخة الأصلية القيم الافتراضية لهذا الإصدار. يطبّق نشر العرض الحالي عوامل التصفية والترتيب وقيم عناصر التحكم المدعومة على النسخة.",
+  "Anyone with access to this chat can read comments. Owners and editors can reply. Only Add to question shares a thread with the agent.":
+    "يمكن لكل من لديه حق الوصول للمحادثة قراءة التعليقات. يمكن للمالك والمحررين الرد. أضف النقاش إلى السؤال لمشاركته مع الوكيل.",
+  "Leave a note for yourself or your project team":
+    "اترك ملاحظة لك أو لفريق المشروع",
+  "Move or share chat": "نقل المحادثة أو مشاركتها",
+  "Shared project": "مشروع مشترك",
+  "Move chat": "نقل المحادثة",
+  "Add member": "إضافة عضو",
+  "Create and move": "إنشاء ونقل",
+  "Only you will have access.": "سيكون الوصول متاحاً لك وحدك.",
+  "Access follows the project. All branches, comments and the chat workspace move with this chat. Library files stay where they are.":
+    "يتبع الوصول أذونات المشروع. تنتقل كل الفروع والتعليقات ومساحة العمل مع المحادثة. تبقى ملفات المكتبة في مكانها.",
+  "Everyone listed will see the full chat history. Editors can also reply and use the chat workspace.":
+    "سيرى كل المدرجين سجل المحادثة بالكامل. يمكن للمحررين أيضاً الرد واستخدام مساحة العمل.",
+  "Access changed. Reopen this dialog and check the members.":
+    "تغيرت الأذونات. أعد فتح النافذة وتحقق من الأعضاء.",
+  "Finish active work, clear the queue, close terminals and disconnect local folders or schedules first.":
+    "أكمل العمل الجاري وأفرغ قائمة الانتظار وأغلق الطرفيات وافصل المجلدات المحلية وعطّل المهام المجدولة أولاً.",
 };
