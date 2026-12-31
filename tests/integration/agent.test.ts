@@ -2612,8 +2612,15 @@ test(
         await sql`UPDATE feature_flags SET flags='{"chat":true,"code":false}' WHERE organization_id=${org}::uuid`.execute(
           db,
         );
-        const c = await call("/conversations", "POST", { title: "Disabled" });
-        await call(
+        // Keep this check independent of the send quota used by earlier runs.
+        const owner = await actor();
+        const c = await call(
+          "/conversations",
+          "POST",
+          { title: "Disabled" },
+          owner,
+        );
+        const rejected = await call(
           "/conversations/" + c.id + "/runs",
           "POST",
           {
@@ -2623,9 +2630,10 @@ test(
             model: "code",
             content: "Run",
           },
-          alice,
+          owner,
           403,
         );
+        assert.equal(rejected.code, "CODE_DISABLED");
       });
     } finally {
       try {
