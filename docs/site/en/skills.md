@@ -8,8 +8,10 @@ A skill is a set of instructions you can reuse across conversations. For example
 
 1. Open **Extensions → Skills** or **Extensions → Skill sets**. Search by task, author or title. Set search also matches member names. Filter by category, source or installation status.
 2. Select a card to read the description and Markdown instructions, inspect the author, version, metadata and tools, or download files. Open a member from a set or see which sets include a skill. Use the heart on a card or in the details dialog to add it to **Liked**. Skills and sets have independent rankings. Select the heart again to remove your like. You can also sort by name.
-3. Choose **Install** so the agent can find the skill. For frequent tasks, select **Pin**. The agent sees the name, description and version ID at the start of a request and loads the full instructions when needed. Unpinning keeps the skill installed.
+3. Choose **Install** so the agent can find the skill. For frequent tasks, select **Pin**. The pinned list and search results show the agent only names and descriptions. If it chooses a skill, it starts a subagent by skill name. The subagent receives the instructions and reports back. Unpinning keeps the skill installed.
 4. In a conversation, open the add menu → **Skills** and select **Try**. Edit the suggested prompt before sending. To supply instructions explicitly for one turn, type `/` at the start of a message, choose a skill with the arrow keys and Enter, then add arguments. Escape dismisses the list. If names match, choose the command with the right prefix. For names unsuitable as commands, Runóza generates a command from the version ID.
+
+You can describe the result you want without a `/` command. The agent may choose a skill when its instructions or resources help with that result. For example, “Create a three-slide presentation” can use `presentations`. “Suggest a title for my presentation” usually needs only a text reply. Pinning makes a skill visible without forcing its use. Select `/presentations` to include its instructions explicitly.
 
 You can explicitly include up to 10 skill versions in one request. Their instructions can total up to 64,000 characters after argument substitution. Pinning is handled separately.
 
@@ -64,6 +66,8 @@ You can ask the agent to publish a text skill or a set. Use the publication form
 
 Runóza asks the agent to write new skill names, descriptions and instructions in English. You can still request the skill and receive its results in your language.
 
+In `description`, briefly say when to use the skill and what it helps the user accomplish. Include likely requests even if they omit the file format. Check with both a real task and a similar request that needs only a short answer.
+
 ## Import a package
 
 Create a `weekly-review` folder with a UTF-8 file named `SKILL.md` at its root.
@@ -71,7 +75,7 @@ Create a `weekly-review` folder with a UTF-8 file named `SKILL.md` at its root.
 ```markdown
 ---
 name: weekly-review
-description: Check a weekly report against the source data.
+description: Use this skill to check a weekly report for dates and totals that differ from the source records.
 category: Business
 metadata:
   author: Operations team
@@ -86,7 +90,7 @@ List discrepancies and the row numbers where you found them.
 2. Review file names and size. Keep it personal or select a project. **Import and enable** uploads the package to your server and enables it without pinning. Importing never runs scripts.
 3. In a chat with access to the relevant files, try `/weekly-review April 1–7`. The argument text replaces `$ARGUMENTS`.
 
-The main agent and a delegated skill receive the package file paths. They can read nested text using `skills_resource`. In Code mode the agent can use `skills_copy` to copy a script and its inputs into the workspace, then invoke its interpreter in a separate command. This requires the interpreter and appropriate permissions. Importing never runs code.
+The agent running the skill receives the package file paths and can read supporting text with `skills_resource`. In Code mode the agent can use `skills_copy` to copy a script and its inputs into the workspace, then invoke its interpreter in a separate command. This requires the interpreter and appropriate permissions. Importing never runs code.
 
 **If import fails**, check the header between the `---` lines. Include `name` (up to 64 lowercase letters and digits, with optional hyphens between words) and a nonempty `description` (up to 1,024 characters). Add nonempty instructions after the closing `---`. In `metadata`, use a flat mapping with text, number or boolean values. Limits are 128,000 bytes for `SKILL.md`, 128 files, 10 MiB per file and 20 MiB per package. Remove hidden files, unsafe paths and case-insensitive duplicate names.
 

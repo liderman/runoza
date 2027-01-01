@@ -1,6 +1,6 @@
 ---
 name: web-search
-description: Search the public web, refine queries, read original sources and verify current or historical claims with direct links.
+description: Use this skill to research public information online, verify a current or historical claim against original sources or find supporting links.
 ---
 
 # Find and verify public information

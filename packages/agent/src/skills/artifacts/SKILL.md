@@ -1,6 +1,6 @@
 ---
 name: artifacts
-description: Create, update and publish static web apps in Runóza Artifacts. Upload multiple files, reuse an existing URL and manage read access.
+description: Use this skill to publish a static web app as a Runóza artifact, update files at an existing link or change who can view it.
 allowed-tools: artifact_list artifact_create artifact_read artifact_upload artifact_publish artifact_visibility
 ---
 

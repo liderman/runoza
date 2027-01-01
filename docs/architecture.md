@@ -308,9 +308,11 @@ the organization, project, user and conversation. The launch saves immutable sna
 and MCP identity. Live ACL and capability are re-checked on each search/read/execution: snapshot
 does not issue permissions or revoke access.
 
-Agent receives a small metadata sample and tools `skills_search/read/resource`,
-`mcp_search/schema/list/call`. Instructions and schemas are downloaded as needed; pin pre-fills
-context with an explicit budget estimate/limitation. The executor transfers package files with `skills_copy`. Reading a skill never runs a script.
+Pinned skills and `skills_search` use a two-column TOON catalog with `name` and
+`description`. For automatic use, `run_skill({name, input})` resolves one enabled
+version in the run snapshot, checks live access and supplies the instructions to
+a child agent. The child can inspect supporting files with `skills_resource`.
+External tools use `mcp_search/schema/list/call`. The executor transfers package files with `skills_copy`. Reading a skill never runs a script.
 For a single top-level script the agent gets a copy example bound to the package version.
 The runtime resolves the source from the live catalog and records its origin and digest.
 The arbiter can review a new built-in Python or JavaScript file copied under its original

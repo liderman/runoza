@@ -314,7 +314,7 @@ export function codeFixture(app: FastifyInstance) {
         if (!step)
           next.push(
             invoke("run_skill", {
-              versionId: assignment.split(" ")[1],
+              name: assignment.split(" ")[1],
               input: "TEAM_ADA",
             }),
             invoke("run_subagent", { task: "TEAM_BOB", outputFormat: "json" }),

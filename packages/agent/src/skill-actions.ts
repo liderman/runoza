@@ -3,7 +3,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { sql, type Database } from "@runoza/db";
 import {
   publicationProperties,
-  uuid,
+  skillSummaries,
   type SkillPublication,
 } from "@runoza/contracts";
 import {
@@ -14,6 +14,7 @@ import {
   deferredSkill,
 } from "@runoza/resources";
 import { ExecutionError } from "@runoza/execution";
+import { uniqueSkill } from "./skill-tools.ts";
 import { AuthError } from "@runoza/auth";
 import { dataBlock, executionScope } from "./tool-output.ts";
 
@@ -42,16 +43,17 @@ export function skillActions(
       replay: "never",
       description: publication
         ? "Publish one reusable skill (content) or set (members) under the user's name to everyone in this organization only when explicitly requested. Never share private data."
-        : "Install a skill or set from skills_search for this user. Returns version IDs for immediate skills_read or run_skill. Optional pin adds descriptions to future chats.",
+        : "Install a skill or set by exact name for this user. Returns enabled skill names and descriptions. Optional pin adds descriptions to future chats.",
       parameters: {
         type: "object",
         properties: publication
           ? publicationProperties
           : {
-              id: {
-                ...uuid,
-                description:
-                  "Catalog id of a skill or set from skills_search, not versionId.",
+              name: {
+                type: "string",
+                minLength: 1,
+                maxLength: 100,
+                description: "Exact skill or set name from skills_search.",
               },
               pin: {
                 type: "boolean",
@@ -59,7 +61,7 @@ export function skillActions(
                   "Pin for future chats. Omit to keep existing preference.",
               },
             },
-        required: publication ? ["name", "description", "category"] : ["id"],
+        required: publication ? ["name", "description", "category"] : ["name"],
         additionalProperties: false,
       },
       execute: async (_call, args) => {
@@ -77,8 +79,20 @@ export function skillActions(
         };
         let actionId: string | undefined;
         try {
+          let reviewed: SkillPublication | undefined;
           if (publication) {
-            checkPublication(args as SkillPublication);
+            const request = args as SkillPublication;
+            reviewed = { ...request };
+            if (request.members) {
+              const catalog = (await skillLibrary(db, actor, context)).filter(
+                (s) =>
+                  !s.isSet && s.visibility === "organization" && s.available,
+              );
+              reviewed.members = request.members.map(
+                (name) => uniqueSkill(catalog, name).id,
+              );
+            }
+            checkPublication(reviewed);
             actionId = (
               await sql<{
                 id: string;
@@ -136,10 +150,19 @@ export function skillActions(
             ).rows[0];
             if (!run) throw new ExecutionError("RUN_CANCELLED");
             let result: unknown;
-            if (publication) {
-              result = await publishSkill(trx, actor, args as SkillPublication);
+            if (reviewed) {
+              result = await publishSkill(trx, actor, reviewed);
             } else {
-              const { id, pin } = args as { id: string; pin?: boolean };
+              const { name: skillName, pin } = args as {
+                name: string;
+                pin?: boolean;
+              };
+              const { id } = uniqueSkill(
+                (await skillLibrary(trx, actor, context)).filter(
+                  (s) => s.available && !s.manifest?.manualOnly,
+                ),
+                skillName,
+              );
               const target = await setSkillPreference(
                 trx,
                 actor,
@@ -165,22 +188,13 @@ export function skillActions(
                     !run.deferred_skills.some((d) => d.skillId === s.skillId) &&
                     !run.skill_versions.some((d) => d.id === s.id),
                 );
-              // Keep the original run manifest immutable. Only extend the live read list.
+              // Keep the original run manifest immutable. Only extend the live list of runnable skills.
               const deferred = [...run.deferred_skills, ...added];
               if (added.length)
                 await sql`UPDATE chat_runs SET deferred_skills=${JSON.stringify(deferred)}::jsonb WHERE id=${runId}::uuid`.execute(
                   trx,
                 );
-              result = {
-                id,
-                installed: true,
-                skills: enabled.map((s) => ({
-                  name: s.name,
-                  versionId:
-                    deferred.find((x) => x.skillId === s.id)?.id ?? s.versionId,
-                })),
-                unavailableOrManual: ids.size - enabled.length,
-              };
+              result = skillSummaries(enabled);
             }
             const value = dataBlock(result);
             if (actionId) {

@@ -25,9 +25,6 @@ export const languagePatterns = {
     /\b(?:repo(?:sitory)?|codebase|source code|implement|refactor|migration|fix (?:a |the )?bug|AGENTS\.md|CLAUDE\.md)\b|(?:репозитори|исходник|кодовую баз|реализуй|реализовать|внеси изменени|исправь (?:баг|ошибк|код)|доработай|миграци|в проекте)/iu,
   skipRepository:
     /(?:не (?:читай|открывай|используй|трогай)|без (?:чтения|доступа)|только (?:этот файл|прочитай|посмотри)|(?:прочитай|посмотри|изучи) только|(?:do not|don't) (?:read|open|access)|\b(?:only read|read only|only inspect|inspect only)\b)/iu,
-  readBrowserGuide:
-    /(?:^|\s)(?:прочитай(?:те)?|загрузи(?:те)?|read|load)\s+(?:(?:комплектный|встроенный|навык|the|bundled|browser|skill)\s+)*[`"']?$/iu,
-  skipBrowserGuide: /(?:^|\s)(?:не|без|not|never|don't|without|avoid)\s/iu,
   browserDevelopment:
     /(?:реализуй|реализовать|доработай|исходник|исправь|добавь (?:опцию|кнопку|функци)|\b(?:implement|refactor|codebase|fix the bug)\b)/iu,
   browserInteraction:

@@ -132,9 +132,8 @@ export function searchQueryAllowed(
   );
   return !prior.some(
     (row) =>
-      !["web_search", "web_read", "plan_update", "skills_read"].includes(
-        row.tool,
-      ) && parts.some((s) => row.output.includes(s)),
+      !["web_search", "web_read", "plan_update"].includes(row.tool) &&
+      parts.some((s) => row.output.includes(s)),
   );
 }
 export function trustedOperations(

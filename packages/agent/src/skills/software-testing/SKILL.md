@@ -1,6 +1,6 @@
 ---
 name: software-testing
-description: Reproduce bugs, design regression and boundary tests, diagnose failures and flaky behavior, and verify software changes.
+description: Use this skill to write regression and boundary tests, diagnose failing or flaky tests or verify a software change.
 ---
 
 # Software testing

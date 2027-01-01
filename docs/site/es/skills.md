@@ -8,8 +8,10 @@ Una habilidad es un conjunto de instrucciones que puedes reutilizar en conversac
 
 1. Abre **Extensiones → Habilidades** o **Extensiones → Conjuntos de habilidades**. Busca por tarea, autor o título. La búsqueda también coincide con los nombres de los miembros. Filtra por categoría, fuente o estado de instalación.
 2. Selecciona una tarjeta para leer la descripción e instrucciones Markdown, inspeccionar al autor, versión, metadatos y herramientas, o descargar archivos. Abre un miembro de un conjunto o ve qué conjuntos incluyen una habilidad. Usa el corazón en una tarjeta o en el diálogo de detalles para añadirlo a **Me gustos**. Las habilidades y los conjuntos tienen clasificaciones independientes. Selecciona el corazón nuevamente para eliminar tu like. También puedes ordenar por nombre.
-3. Elige **Instalar** para que el agente pueda encontrar la habilidad. Para tareas frecuentes, selecciona **Fijar**. El agente ve el nombre, la descripción y el ID de versión al inicio de una solicitud y carga las instrucciones completas cuando sea necesario. Desfijar mantiene la habilidad instalada.
+3. Elige **Instalar** para que el agente pueda encontrar la habilidad. Para tareas frecuentes, selecciona **Fijar**. En la lista fijada y en los resultados de búsqueda, el agente solo ve nombres y descripciones. Si elige una habilidad, la ejecuta por nombre en un subagente. Este recibe las instrucciones y devuelve un informe. Al desfijar la habilidad, sigue instalada.
 4. En una conversación, abre el menú de añadir → **Habilidades** y selecciona **Probar**. Edita el prompt sugerido antes de enviar. Para proporcionar instrucciones explícitamente para una sola vuelta, escribe `/` al inicio de un mensaje, selecciona una habilidad con las teclas de flecha y Enter, luego añade argumentos. Escape cierra la lista. Si los nombres coinciden, selecciona el comando con el prefijo correcto. Para nombres inadecuados como comandos, Runóza genera un comando desde el ID de versión.
+
+Puedes describir el resultado sin usar un comando `/`. El agente puede elegir una habilidad si sus instrucciones o recursos ayudan a obtenerlo. Por ejemplo, «Crea una presentación de tres diapositivas» puede requerir `presentations`. Para «Sugiere un título para mi presentación» suele bastar una respuesta de texto. Fijar una habilidad la hace visible y permite que el agente decida si usarla. Selecciona `/presentations` para incluir sus instrucciones explícitamente.
 
 Puedes incluir explícitamente hasta 10 versiones de habilidades en una sola solicitud. Sus instrucciones pueden sumar hasta 64.000 caracteres después de la sustitución de argumentos. El anclaje se maneja por separado.
 
@@ -64,6 +66,8 @@ Puedes pedirle al agente que publique una habilidad de texto o un conjunto. Usa 
 
 Runóza pide al agente que escriba los nombres, las descripciones y las instrucciones de las nuevas habilidades en inglés. Puedes solicitar la habilidad y recibir los resultados en tu idioma.
 
+En `description`, explica brevemente cuándo usar la habilidad y qué permite conseguir. Ten en cuenta las peticiones que omiten el formato de archivo. Prueba con una tarea real y con una petición similar que solo necesite una respuesta breve.
+
 ## Importar un paquete:
 
 Crea una carpeta `weekly-review` con un archivo UTF-8 llamado `SKILL.md` en su raíz.:
@@ -71,7 +75,7 @@ Crea una carpeta `weekly-review` con un archivo UTF-8 llamado `SKILL.md` en su r
 ```markdown
 ---
 name: weekly-review
-description: Check a weekly report against the source data.
+description: Use this skill to check a weekly report for dates and totals that differ from the source records.
 category: Business
 metadata:
   author: Operations team
@@ -86,7 +90,7 @@ List discrepancies and the row numbers where you found them.
 2. Revisa los nombres de archivo y el tamaño. Manténlo personal o selecciona un proyecto. **Importar y habilitar** sube el paquete a tu servidor y lo habilita sin fijarlo. La importación nunca ejecuta scripts.
 3. En un chat con acceso a los archivos relevantes, prueba `/weekly-review April 1–7`. El texto del argumento reemplaza `$ARGUMENTS`.
 
-El agente principal y una habilidad delegada reciben las rutas de archivos del paquete. Pueden leer texto anidado usando `skills_resource`. En modo Código, el agente puede usar `skills_copy` para copiar un script y sus entradas en el espacio de trabajo, luego invocar su intérprete en un comando separado. Esto requiere el intérprete y los permisos apropiados. La importación nunca ejecuta código.
+El agente que ejecuta la habilidad recibe las rutas de los archivos del paquete y puede leer el texto con `skills_resource`. En modo Código, el agente puede usar `skills_copy` para copiar un script y sus entradas en el espacio de trabajo, luego invocar su intérprete en un comando separado. Esto requiere el intérprete y los permisos apropiados. La importación nunca ejecuta código.
 
 **Si la importación falla**, revise el encabezado entre las líneas `---`. Incluya `name` (hasta 64 letras minúsculas y dígitos, con guiones bajos opcionales entre palabras) y un `description` no vacío (hasta 1.024 caracteres). Agregue instrucciones no vacías después de la línea de cierre `---`. En `metadata`, utilice un mapeo plano con valores de texto, número o booleano. Los límites son 128.000 bytes para `SKILL.md`, 128 archivos, 10 MiB por archivo y 20 MiB por paquete. Elimine archivos ocultos, rutas inseguras y nombres duplicados insensibles a mayúsculas/minúsculas.
 

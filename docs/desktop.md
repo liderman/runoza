@@ -78,8 +78,9 @@ The original is retained up to the 1 MiB desktop transfer limit. Larger captures
 are resized before delivery. See [image analysis](chat.md#image-analysis).
 
 The worker ships [Runóza Browser](../packages/agent/src/skills/browser/SKILL.md).
-Browser-enabled runs can discover it through `skills_search` and load it with
-`skills_read` using version ID `builtin:runoza-browser`. Access to imported skills
+When delegation is available, the agent can assign a browser task to
+`run_skill({name: "runoza-browser", input})`. The agent can also inspect the page
+directly with `browser_snapshot`. Access to imported skills
 and browser action approvals follows the existing settings. For dynamic pages,
 `browser_wait` matches a condition in the active tab and returns a fresh snapshot.
 

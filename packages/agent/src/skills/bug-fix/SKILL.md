@@ -1,6 +1,6 @@
 ---
 name: bug-fix
-description: Reproduce a reported bug in an existing codebase, isolate its cause, implement a focused fix and verify behavior.
+description: Use this skill to reproduce a reported software bug, isolate its cause, fix the code and verify the original failure is gone.
 ---
 
 # Fix a reported bug

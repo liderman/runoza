@@ -78,6 +78,7 @@ test(
       seenCursor = false,
       seenSource = false,
       seenOutput = false;
+    let blockedRecursion = false;
     let selectedVersion = "",
       calls = 0;
     llm.post("/v1/chat/completions", async (req, reply) => {
@@ -96,7 +97,7 @@ test(
         if (!child)
           return tools.length
             ? null
-            : call("run_skill", { versionId, input: "READ_PACKAGE" });
+            : call("run_skill", { name: "total", input: "READ_PACKAGE" });
         const path = "scripts/total.py";
         if (!tools.length) {
           seenPackage =
@@ -141,24 +142,43 @@ test(
         seenOutput = wire.includes("TOTAL_IS_42");
         return null;
       }
+      const child = b.messages.some(
+        (m: any) =>
+          m.role === "user" && String(m.content).startsWith("RENDER_DOCUMENT"),
+      );
+      if (child && tools.length === 1)
+        blockedRecursion = String(tools[0].content).includes("SKILL_RECURSION");
       const next = packageVersion
         ? packageTurn()
-        : tools.length === 0
-          ? {
-              name: "skills_search",
-              arguments: JSON.stringify({ query: "render" }),
-            }
-          : tools.length === 1
+        : child
+          ? tools.length === 0
             ? {
-                name: "skills_read",
-                arguments: JSON.stringify({ versionId: selectedVersion }),
+                name: "run_skill",
+                arguments: JSON.stringify({
+                  name: "render-stl",
+                  input: "RENDER_DOCUMENT",
+                }),
               }
-            : tools.length === 2
-              ? {
+            : tools.length > 1
+              ? null
+              : {
                   name: "skills_resource",
                   arguments: JSON.stringify({
                     versionId: selectedVersion,
                     path: "references/format.md",
+                  }),
+                }
+          : tools.length === 0
+            ? {
+                name: "skills_search",
+                arguments: JSON.stringify({ query: "render" }),
+              }
+            : tools.length === 1
+              ? {
+                  name: "run_skill",
+                  arguments: JSON.stringify({
+                    name: "render-stl",
+                    input: "RENDER_DOCUMENT",
                   }),
                 }
               : null;
@@ -426,9 +446,15 @@ test(
       ).rows;
       assert.deepEqual(
         actions.map((a) => a.tool),
-        ["skills_search", "skills_read", "skills_resource"],
+        ["skills_search", "run_skill", "run_skill", "skills_resource"],
       );
-      assert.ok(actions[2]!.output.includes("SUPPORTING_REFERENCE"));
+      assert.equal(
+        actions[0]!.output,
+        "[1]{name,description}:\n  render-stl,Render STL files",
+      );
+      assert.ok(blockedRecursion);
+      assert.match(actions[2]!.output, /SKILL_RECURSION/);
+      assert.ok(actions[3]!.output.includes("SUPPORTING_REFERENCE"));
       await call(alice, "/extensions/bindings", "PUT", {
         kind: "skill",
         resourceId: imported.id,

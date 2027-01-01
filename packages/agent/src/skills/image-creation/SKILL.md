@@ -1,6 +1,6 @@
 ---
 name: image-creation
-description: Generate images, compose multiple references, replace objects, preserve a scene and repair visual defects using Runóza image tools.
+description: Use this skill to generate an image from a description or references, replace objects or repair visual defects while preserving the scene.
 ---
 
 # Create and refine an image

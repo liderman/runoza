@@ -1,6 +1,6 @@
 ---
 name: image-processing
-description: Use scripts to add exact Unicode text, crop, resize, composite transparent layers and export images without regenerating the scene.
+description: Use this skill to crop or resize existing images, add exact text or composite transparent layers while keeping the original scene intact.
 ---
 
 # Precise image edits

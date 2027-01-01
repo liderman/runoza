@@ -6,7 +6,7 @@ import {
   type WidgetDefinition,
 } from "@runoza/contracts";
 import { messages as localizedMessages } from "./locales/messages.ts";
-import { pinnedSkillContext, skillFileContext } from "@runoza/contracts";
+import { skillFileContext } from "@runoza/contracts";
 import {
   dispatchConversationQueues,
   pauseConversationQueue,
@@ -29,7 +29,7 @@ import {
   type RunPlan,
   type PlanTarget,
 } from "@runoza/contracts";
-import { PLANNING_PROMPT } from "@runoza/agent";
+import { pinnedSkillContext, PLANNING_PROMPT } from "@runoza/agent";
 import {
   addActionHistory,
   contextSourceHash,

@@ -606,7 +606,7 @@ test(
         },
       );
       await t.test(
-        "preloading Computer Use permits a fresh observation retry, actual tool dispatch prevents replay",
+        "legacy Computer Use preload permits a fresh observation retry, actual tool dispatch prevents replay",
         async () => {
           const run = await setup("summary", "code", 8),
             lease = randomUUID();

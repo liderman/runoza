@@ -1,6 +1,6 @@
 ---
 name: pptx
-description: Read, create, revise and validate PowerPoint decks, including editable charts, tables, speaker notes and branded templates.
+description: Use this skill when a PowerPoint (.pptx) file is the input or output. Create or edit native charts, tables and speaker notes. Preserve slide masters.
 ---
 
 # PowerPoint decks

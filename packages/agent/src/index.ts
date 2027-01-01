@@ -21,7 +21,6 @@ import {
 } from "./file-revisions.ts";
 import { temporaryTools, tempEnvironment } from "./temporary.ts";
 import {
-  pinnedSkillContext,
   defaultLimits,
   defaultMainSteps,
   MAX_IMAGE_BYTES,
@@ -38,12 +37,14 @@ import {
   diagnosticText,
   errorHint,
 } from "./tool-feedback.ts";
+export { pinnedSkillContext } from "./agent-team-store.ts";
 export { historyOutput } from "./tool-output.ts";
 import { AgentTeam, teamInstructions } from "./delegation.ts";
 import {
   childStore,
   skillLoader,
   pinnedContext,
+  pinnedSkillContext,
   searchLocalTools,
 } from "./agent-team-store.ts";
 import {
@@ -133,7 +134,6 @@ import {
 import { openSkillFile, readRunPlan, writeRunPlan } from "@runoza/resources";
 import {
   BROWSER_ACCESS_PROMPT,
-  requestsBrowserSkill,
   BROWSER_SKILL_HINT,
   PLANNING_PROMPT,
   requestsLiveBrowser,
@@ -286,7 +286,6 @@ import {
   browserObservationValid,
   requestedTabLink,
   controlNotice,
-  COMPUTER_SKILL_ID,
 } from "./device-scope.ts";
 export { deviceScope, deviceInstructions } from "./device-scope.ts";
 import { skillActions } from "./skill-actions.ts";
@@ -2661,9 +2660,8 @@ export class PiAgentRuntime implements AgentRuntime {
             input.onTool,
           ),
         );
-      if (canRunSkill)
-        tools.push(
-          ...createSkillTools(
+      const skillAccess = canRunSkill
+        ? createSkillTools(
             db,
             this.storage,
             input.id,
@@ -2673,8 +2671,9 @@ export class PiAgentRuntime implements AgentRuntime {
             input.onTool,
             devices,
             managedDevices,
-          ),
-        );
+          )
+        : undefined;
+      if (skillAccess) tools.push(...skillAccess.tools);
       // Versions belong to a run, even when the previous conversation turn
       // contains a completed plan. Keep the tool journal's schema immutable.
       let planVersion =
@@ -3055,7 +3054,6 @@ export class PiAgentRuntime implements AgentRuntime {
             !devices.windowTask ||
             isComputerTool(tool.name) ||
             [
-              "skills_read",
               "skills_resource",
               "skills_search",
               "plan_update",
@@ -3220,7 +3218,6 @@ export class PiAgentRuntime implements AgentRuntime {
         );
       }
       if (maxDepth > 0) {
-        const skillRead = permittedTools.find((t) => t.name === "skills_read");
         const project = initialScope.project_id
           ? await projectAccess(
               db,
@@ -3255,9 +3252,6 @@ export class PiAgentRuntime implements AgentRuntime {
           project?.instructions,
           browserEnabled ? BROWSER_ACCESS_PROMPT : "",
           await deviceInstructions(devices, computerPinned),
-          initialScope.flags.skills
-            ? pinnedSkillContext(skillState?.deferred_skills ?? [])
-            : "",
           initialScope.flags.mcp ? pinnedContext(connections) : "",
         ]
           .filter(Boolean)
@@ -3265,7 +3259,7 @@ export class PiAgentRuntime implements AgentRuntime {
         const previousChildren = (
           await sql<{
             name: string | null;
-          }>`SELECT CASE WHEN input IS JSON OBJECT THEN input::jsonb->>'name' END AS name
+          }>`SELECT CASE WHEN input IS JSON OBJECT THEN CASE WHEN input::jsonb ? 'task' THEN input::jsonb->>'name' END END AS name
           FROM code_actions WHERE run_id=${input.id}::uuid AND tool IN ('run_subagent','run_skill')`.execute(
             db,
           )
@@ -3285,6 +3279,9 @@ export class PiAgentRuntime implements AgentRuntime {
           },
           model,
           environment,
+          skillCatalog: initialScope.flags.skills
+            ? pinnedSkillContext(skillState?.deferred_skills ?? [])
+            : "",
           visualInstructions,
           listImages,
           workspaceState,
@@ -3328,11 +3325,11 @@ export class PiAgentRuntime implements AgentRuntime {
             limits.children,
             input.onTool,
           ),
-          skill: skillRead
+          skill: skillAccess
             ? skillLoader(
                 db,
                 input.id,
-                skillRead,
+                skillAccess.load,
                 signal,
                 childTools,
                 connections,
@@ -3512,13 +3509,6 @@ export class PiAgentRuntime implements AgentRuntime {
         return { usage: measured };
       }
       if (devices.nativeOnly && !recovered) {
-        const read = tools.find((t) => t.name === "skills_read");
-        if (computerPinned)
-          await read?.execute(
-            "computer-skill-" + input.id,
-            { versionId: COMPUTER_SKILL_ID },
-            signal,
-          );
         const notice = controlNotice(devices, currentRequest, autonomous);
         if (notice) {
           await authorized();
@@ -3558,8 +3548,6 @@ export class PiAgentRuntime implements AgentRuntime {
       const verifyBrowser =
         resumeCaptcha ||
         (!fileOnly && browserEnabled && requestsLiveBrowser(currentRequest));
-      const asksForBrowserSkill =
-        browserPinned && requestsBrowserSkill(currentRequest);
       const searchAvailable = boundedTools.some((t) => t.name === "web_search");
       let focusSearch =
         !fileOnly &&
@@ -3766,14 +3754,6 @@ export class PiAgentRuntime implements AgentRuntime {
             !verifyComputer &&
             input.newImageIds?.length &&
             !currentResults.has("analyze_image");
-          const browserSkillFirst =
-            verifyBrowser &&
-            asksForBrowserSkill &&
-            !verificationRequired &&
-            !resumeCaptcha &&
-            !imageFirst &&
-            !currentResults.has("skills_read") &&
-            boundedTools.some((tool) => tool.name === "skills_read");
           const firstTool = searchFirst
             ? "web_search"
             : !verificationRequired && !imageFirst && !currentResults.size
@@ -3903,11 +3883,9 @@ export class PiAgentRuntime implements AgentRuntime {
                   body.messages = withClock(
                     stableMessages,
                     instructions +
-                      (browserSkillFirst
-                        ? "\nRead the requested browser skill now with skills_read and versionId builtin:runoza-browser. Wait for its result before observing the live tab."
-                        : firstTool === "workspace_search"
-                          ? "\nUse workspace_search now with a literal query, a relative path (empty for the workspace root) and the requested glob."
-                          : "") +
+                      (firstTool === "workspace_search"
+                        ? "\nUse workspace_search now with a literal query, a relative path (empty for the workspace root) and the requested glob."
+                        : "") +
                       (bareAnswer
                         ? "\nThe user requires an exact answer format. Make tool calls silently. On success return only the requested value or data, without progress text, labels or Markdown wrappers. Never guess a missing result. Report failures or uncertainty honestly."
                         : "") +
@@ -3958,12 +3936,6 @@ export class PiAgentRuntime implements AgentRuntime {
                   body.tools = body.tools.filter(
                     (tool) =>
                       (tool.function?.name ?? tool.name) === "browser_snapshot",
-                  );
-                }
-                if (browserSkillFirst && Array.isArray(body.tools)) {
-                  body.tools = body.tools.filter(
-                    (tool) =>
-                      (tool.function?.name ?? tool.name) === "skills_read",
                   );
                 }
                 if (sourceFirst && Array.isArray(body.tools)) {
@@ -4038,11 +4010,9 @@ export class PiAgentRuntime implements AgentRuntime {
                         ? "web_search"
                         : !verifyBrowser
                           ? verifyComputer
-                          : browserSkillFirst
-                            ? "skills_read"
-                            : browserCalled
-                              ? undefined
-                              : "browser_snapshot",
+                          : browserCalled
+                            ? undefined
+                            : "browser_snapshot",
             },
           );
           finalRetry = false;

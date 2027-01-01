@@ -31,7 +31,6 @@ test("the model gets raw source and intact line cursors, and script callers get 
     read_file: "content",
     files_read: "content",
     skills_resource: "content",
-    skills_read: "instructions",
     history_read: "output",
   })) {
     const object = { sha256: "abc", nextOffset: 202, [key]: content };
@@ -266,6 +265,33 @@ test("failed text stays literal even if it looks like JSON, structured errors ha
     );
   }
 });
+test("skill guidance favors the requested outcome, named delegation only when allowed", () => {
+  for (const child of [false, true]) {
+    const prompt = teamInstructions(true, true, child);
+    assert.match(prompt, /Prefer the most specific skill/);
+    assert.match(prompt, /file extension alone is not enough/);
+    assert.match(prompt, /call run_skill\(name, input\) directly/);
+    assert.doesNotMatch(prompt, /skills_read|versionId/);
+    assert.match(
+      prompt,
+      /skills_search when the user asks .*no listed skill fits/,
+    );
+    assert.doesNotMatch(
+      teamInstructions(true, false, child),
+      /most specific skill|skills_read|skills_search|skills_install|run_skill/,
+    );
+  }
+});
+
+test("a skill child gets execution guidance instead of a fresh selection prompt", () => {
+  const prompt = teamInstructions(true, true, true, { runningSkill: true });
+  assert.match(prompt, /skill is already active/);
+  assert.doesNotMatch(prompt, /Prefer the most specific skill|skills_install/);
+  assert.doesNotMatch(
+    teamInstructions(false, true, true, { runningSkill: true }),
+    /run_skill/,
+  );
+});
 test("prompts match the tools available at this depth and explain dependencies and routing", () => {
   const primary = teamInstructions(true, true, false, {
     mcp: "call",
@@ -276,9 +302,8 @@ test("prompts match the tools available at this depth and explain dependencies a
     "send_message(name, message)",
     "ask the child to use send_to_parent",
     "wait_for_agent",
-    "run_skill(versionId, input)",
+    "run_skill(name, input)",
     "skills_search",
-    "skills_read",
     "tools_search",
     "read_batch",
     "mcp_search",
@@ -294,7 +319,7 @@ test("prompts match the tools available at this depth and explain dependencies a
   const leaf = teamInstructions(false, true, true, { mcp: "metadata" });
   assert.match(leaf, /send_to_parent\(message\)/);
   assert.match(leaf, /ordinary text/);
-  assert.match(leaf, /skills_read/);
+  assert.doesNotMatch(leaf, /skills_read/);
   assert.doesNotMatch(
     leaf,
     /run_skill|run_subagent|send_message|wait_for_agent|mcp_call|read_batch/,
@@ -351,4 +376,15 @@ test("whole historical reads unwrap the recorded data while partial pages and st
     ),
     text,
   );
+});
+
+test("skill search stays in TOON when restoring old JSON history", () => {
+  const rows = [{ name: "slides", description: "Create, review or restyle" }];
+  const legacy = JSON.stringify({
+    skills: [{ ...rows[0], id: "secret-id", versionId: "v1", likes: 12 }],
+    total: 1,
+  });
+  const restored = historyOutput("skills_search", legacy, "json");
+  assert.deepEqual(decode(restored), rows);
+  assert.equal(historyOutput("skills_search", restored, "toon"), restored);
 });

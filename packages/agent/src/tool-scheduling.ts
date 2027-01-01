@@ -11,7 +11,6 @@ const reads = new Set([
   "files_search",
   "files_read",
   "skills_search",
-  "skills_read",
   "skills_resource",
   "tools_search",
   "mcp_search",

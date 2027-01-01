@@ -212,7 +212,6 @@ test("desktop linking, ownership, queue fencing, offline and revocation", async 
     const nextSnapshot = randomUUID();
     const dragSnapshot = randomUUID();
     const followUpCalls = [
-      ["skills_read", { versionId: "builtin:runoza-browser" }, null],
       ["skills_search", { query: "browser" }, null],
       [
         "browser_snapshot",
@@ -369,7 +368,7 @@ test("desktop linking, ownership, queue fencing, offline and revocation", async 
     let keepsSkippingTools = false;
     model.post("/v1/chat/completions", async (req, reply) => {
       const body = req.body as ModelRequest;
-      const { tools, tool_choice } = body;
+      const { tools } = body;
       checkSystemMessages(body);
       checkInstructionLanguage(JSON.stringify(tools), "device tools");
       if (captchaTest) {
@@ -543,7 +542,6 @@ test("desktop linking, ownership, queue fencing, offline and revocation", async 
               "data: [DONE]\n\n",
           );
       }
-      const readingSkill = followUp && !keepsSkippingTools && round === 0;
       const lastPageTool = (followUp ? followUpCalls : calls)
         .slice(0, round)
         .reverse()
@@ -555,21 +553,15 @@ test("desktop linking, ownership, queue fencing, offline and revocation", async 
         )?.[0];
       const pageReady =
         lastPageTool === "browser_snapshot" || lastPageTool === "browser_wait";
-      if (readingSkill)
-        assert.deepEqual(
-          tools.map((entry) => entry.function.name),
-          ["skills_read"],
+      for (const [tool] of calls)
+        assert.equal(
+          tools.some((entry) => entry.function.name === tool),
+          !["browser_click", "browser_fill"].includes(tool) || pageReady,
+          tool,
         );
-      else
-        for (const [tool] of calls)
-          assert.equal(
-            tools.some((entry) => entry.function.name === tool),
-            !["browser_click", "browser_fill"].includes(tool) || pageReady,
-            tool,
-          );
       assert.equal(
         tools.some((entry) => entry.function.name === "computer_snapshot"),
-        followUp && !keepsSkippingTools && !readingSkill,
+        followUp && !keepsSkippingTools,
       );
       assert.equal(
         tools.some((entry) => entry.function.name === "computer_click"),
@@ -583,20 +575,18 @@ test("desktop linking, ownership, queue fencing, offline and revocation", async 
       const next = pretend
         ? undefined
         : (followUp ? followUpCalls : calls)[round++];
-      if (followUp && !pretend && round === 1)
-        assert.equal(tool_choice?.function.name, "skills_read");
       const requestText = JSON.stringify(req.body);
-      assert.ok(tools.some((entry) => entry.function.name === "skills_read"));
+      assert.ok(!tools.some((entry) => entry.function.name === "skills_read"));
       assert.ok(
         !tools.some((entry) => entry.function.name === "skills_resource"),
       );
       assert.equal(
         tools.some((entry) => entry.function.name === "browser_drag"),
-        followUp && !readingSkill && pageReady,
+        followUp && pageReady,
       );
       assert.equal(
         tools.some((entry) => entry.function.name === "browser_press"),
-        followUp && !readingSkill && pageReady,
+        followUp && pageReady,
       );
       if (keepsSkippingTools) {
         assert.ok(!requestText.includes(windowSnapshot));
@@ -608,20 +598,15 @@ test("desktop linking, ownership, queue fencing, offline and revocation", async 
         assert.doesNotMatch(requestText, /data:image\//);
       }
       if (followUp) {
-        if (next?.[0] === "browser_snapshot" && round === 3) {
-          assert.match(requestText, /nextOffset/);
-          const results = body.messages
-            .filter((m) => m.role === "tool")
-            .slice(-2);
-          assert.match(JSON.stringify(results), /nextOffset/);
-          assert.match(JSON.stringify(results), /runoza-browser/);
-          checkInstructionLanguage(
-            JSON.stringify(results),
-            "device skill text and search results",
+        if (next?.[0] === "browser_snapshot" && round === 2) {
+          const result = JSON.stringify(
+            body.messages.filter((m) => m.role === "tool").at(-1),
           );
+          assert.match(result, /\[\d+\]\{name,description\}:/);
+          assert.match(result, /runoza-browser/);
+          assert.match(result, /Use this skill to /);
+          checkInstructionLanguage(result, "device skill search results");
         }
-        if (!next && !pretend)
-          assert.match(requestText, /## Wait for the result/);
         assert.ok(!requestText.includes(snapshot));
         assert.ok(!requestText.includes("Visible fixture"));
       } else if (!next) assert.doesNotMatch(requestText, /data:image\//);
@@ -1102,7 +1087,6 @@ test("desktop linking, ownership, queue fencing, offline and revocation", async 
       "files_write",
       "files_delete",
       "skills_search",
-      "skills_read",
       "plan_update",
     ];
     function checkAssignment(request: ModelRequest, context: string) {
@@ -1195,8 +1179,7 @@ test("desktop linking, ownership, queue fencing, offline and revocation", async 
       {
         ...browserRunPayload,
         requestId: randomUUID(),
-        content:
-          "Use the same tab and read builtin:runoza-browser before checking the page again",
+        content: "Use the same tab and check the page again",
         browserInteractions: true,
         computer: { grant: computerGrant, control: true, visual: true },
       },

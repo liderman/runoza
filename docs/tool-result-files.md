@@ -1,6 +1,6 @@
 # Bounded tool results and conversation files
 
-Every tool accepts an optional `outputFormat`. By default, text stays plain and
+The skill catalog and `skills_search` always use TOON with just `name` and `description`. Other tools accept an optional `outputFormat`. By default, text stays plain and
 structured results use [TOON](https://github.com/toon-format/toon). A source page
 contains its checksum, range and continuation metadata followed by the original text,
 including literal quotes and line endings. Use `outputFormat: "json"` for scripts.

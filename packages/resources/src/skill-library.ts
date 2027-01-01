@@ -1,6 +1,7 @@
 import { sql, type Database } from "@runoza/db";
 import { fail, type Identity } from "@runoza/auth";
 import {
+  skillSummaries,
   localizedSkillDescription,
   skillCategory,
   skillCategories,
@@ -235,24 +236,5 @@ export function searchableSkills(
         a.s.name.localeCompare(b.s.name) ||
         a.s.id.localeCompare(b.s.id),
     );
-  return {
-    skills: sorted.slice(offset, offset + 20).map(({ s }) => ({
-      id: s.id,
-      kind: s.isSet ? "set" : "skill",
-      name: s.name,
-      description: s.description,
-      author: s.author,
-      category: s.category,
-      likes: s.likes,
-      source: s.source,
-      installed: s.enabled,
-      ...(s.isSet
-        ? { members: s.members?.length }
-        : s.enabled
-          ? { versionId: s.versionId, version: s.version }
-          : {}),
-    })),
-    total: sorted.length,
-    nextOffset: offset + 20 < sorted.length ? offset + 20 : null,
-  };
+  return skillSummaries(sorted.slice(offset, offset + 20).map(({ s }) => s));
 }

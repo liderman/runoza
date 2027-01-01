@@ -42,10 +42,13 @@ export function checkToolDescriptions(tools: unknown[]) {
     ).function;
     assert.ok(description.trim(), name + " needs a description");
     checkInstructionLanguage(description, name);
-    assert.ok(
-      parameters.properties?.outputFormat,
-      name + " needs outputFormat",
-    );
+    if (name === "skills_search")
+      assert.equal(parameters.properties?.outputFormat, undefined);
+    else
+      assert.ok(
+        parameters.properties?.outputFormat,
+        name + " needs outputFormat",
+      );
     checkFields(name, parameters);
     if (name === "edit_file") {
       const hash = parameters.properties?.expectedHash?.description ?? "";

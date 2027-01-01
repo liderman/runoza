@@ -36,8 +36,6 @@ export const codingFoundation = {
   readViaTool: "Прочитай data.txt через терминал.",
   explainSearch: "Расскажи о workspace_search",
   skipSearch: "Найди строки, не используй workspace_search.",
-  readFirst: "Сначала прочитай комплектный навык builtin:runoza-browser.",
-  skipSkill: "Не загрузи builtin:runoza-browser.",
 } as const;
 export const compaction = {
   verified: "Проверенные факты и ссылки на исходные результаты. ",

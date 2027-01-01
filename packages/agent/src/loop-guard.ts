@@ -272,8 +272,7 @@ export class InspectionHistory {
   }
   // A tool that might change the workspace starts a new observation window.
   advance(tool: string, dispatched: boolean) {
-    if (dispatched && !["plan_update", "skills_read"].includes(tool))
-      this.clear();
+    if (dispatched && tool !== "plan_update") this.clear();
   }
   observe(result: string, target: string) {
     this.recent.push({ result, target });

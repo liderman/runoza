@@ -1,6 +1,6 @@
 ---
 name: code-review
-description: Review patches and pull requests for functional regressions, verify concrete failure cases and rank findings by impact.
+description: Use this skill to review a patch or pull request for bugs and regressions, verify failure cases and rank findings by impact.
 ---
 
 # Review a change

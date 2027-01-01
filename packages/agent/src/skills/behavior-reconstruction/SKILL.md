@@ -1,6 +1,6 @@
 ---
 name: behavior-reconstruction
-description: Reverse engineer undocumented file formats and legacy behavior for migration or interoperability using controlled examples.
+description: Use this skill to infer an undocumented file format or reproduce a legacy program's behavior from examples for migration or compatibility.
 ---
 
 # Reconstruct a compatibility contract

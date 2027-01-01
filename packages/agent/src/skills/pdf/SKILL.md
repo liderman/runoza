@@ -1,6 +1,6 @@
 ---
 name: pdf
-description: Extract text and tables, create paginated PDFs, edit pages, fill forms, add overlays and check layout.
+description: Use this skill to create or edit PDF pages, extract text and tables, fill forms, add overlays or verify the layout for printing.
 ---
 
 # Work with PDFs

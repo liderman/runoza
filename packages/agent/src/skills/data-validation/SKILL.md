@@ -1,6 +1,6 @@
 ---
 name: data-validation
-description: Clean, validate, join and reconcile tables while preserving identifiers, units, missing values and duplicate evidence.
+description: Use this skill to clean, join or reconcile tables and investigate mismatched totals, duplicate rows, missing values or inconsistent units.
 ---
 
 # Reconcile tables

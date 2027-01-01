@@ -1,3 +1,4 @@
+import { skillSummaries } from "@runoza/contracts";
 import { describeFields, type FieldSchema } from "./tool-fields.ts";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { encode, decode } from "@toon-format/toon";
@@ -64,7 +65,6 @@ const bodies: Record<string, string> = {
 
   files_read: "content",
   skills_resource: "content",
-  skills_read: "instructions",
   history_read: "output",
   web_read: "text",
   analyze_image: "analysis",
@@ -162,6 +162,24 @@ export function renderResult(
       /* A non-JSON response is already text. */
     }
   }
+  if (name === "skills_search") {
+    // Older runs stored a JSON envelope with version IDs and ranking metadata.
+    if (
+      stored &&
+      value &&
+      typeof value === "object" &&
+      "skills" in value &&
+      Array.isArray(value.skills)
+    ) {
+      value = skillSummaries(
+        value.skills.filter(
+          (s) =>
+            typeof s?.name === "string" && typeof s.description === "string",
+        ),
+      );
+    }
+    format = "toon";
+  }
   if (format === "json") {
     const notes = [
       suffix.trim(),
@@ -213,7 +231,9 @@ export function formattedTool(
       ...tool.parameters,
       properties: {
         ...describeFields(tool.name, tool.parameters as FieldSchema).properties,
-        outputFormat: outputFormatProperty,
+        ...(tool.name === "skills_search"
+          ? {}
+          : { outputFormat: outputFormatProperty }),
       },
     },
     execute: (id, input, ...other) => {
@@ -223,7 +243,10 @@ export function formattedTool(
       >;
       if (outputFormat !== "json" && outputFormat !== "toon")
         throw Error("INVALID_OUTPUT_FORMAT");
-      return run([id, args, ...other], outputFormat);
+      return run(
+        [id, args, ...other],
+        tool.name === "skills_search" ? "toon" : outputFormat,
+      );
     },
   };
 }

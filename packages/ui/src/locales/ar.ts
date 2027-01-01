@@ -288,8 +288,6 @@ export default {
   "Browser · wait for result": "انتظار النتيجة",
   "Build and test with project code execution":
     "بناء واختبار باستخدام تنفيذ كود المشروع",
-  "Build, run, diagnose and clean up isolated integration test environments with Docker or Docker Compose.":
-    "قم ببناء وتشخيص وتنظيف بيئات الاختبار المنعزلة باستخدام Docker أو Docker Compose.",
   "Built-in": "مدمج",
   "Built-in and server entries —": "المدخلات المدمجة والسيرفر:",
   "Built-in browser · active tab": "متصفح مدمج · تبويب نشط",
@@ -459,11 +457,7 @@ export default {
     "اختر من سيُحفظ الإعدادات. بالنسبة لي، تُحفظ التفضيلات الشخصية. بالنسبة للمشروع، تُحفظ الإعدادات المشتركة. تنطبق قيود المنظمة على الجميع.",
   "Claude uses OpenAI compatibility mode. Native Messages API features may differ.":
     "يستخدم Claude وضع توافق OpenAI. قد تختلف ميزات API Messages الأصلية.",
-  "Clean, validate, join and reconcile tables while preserving identifiers, units, missing values and duplicate evidence.":
-    "نظف، تحقق من صحة، ادمج وأعد توحيد الجداول مع الحفاظ على المحددات، الوحدات، القيم المفقودة، والأدلة المكررة.",
   Clear: "مسح",
-  "Clear a human-verification check in the open browser tab so the main agent can continue.":
-    "أزل فحص التحقق من قبل الإنسان في تبويب المتصفح المفتاح حتى يتمكن الوكيل الرئيسي من الاستمرار.",
   "Clear all": "مسح الكل",
   "Clear and save to make all models on this connection unavailable. The catalog and settings are kept. Runóza can still request the model list.":
     "مسح وحفظ لجعل جميع النماذج على هذا الاتصال غير متاحة. يتم الاحتفاظ بالمكتبة والإعدادات. لا يزال بإمكان Runóza طلب قائمة النماذج.",
@@ -773,8 +767,6 @@ export default {
   Description: "الوصف",
   "Description pinned": "وصف مثبت",
   Design: "تصميم",
-  "Design software boundaries, compare implementation options, and plan compatible migrations with measurable checks and rollback.":
-    "تصميم حدود البرمجيات، ومقارنة خيارات التنفيذ، وتخطيط عمليات الانتقال المتوافقة مع فحوصات قابلة للقياس واستعادة النسخ.",
   "Desktop devices": "أجهزة سطح المكتب",
   Detach: "فصل",
   "Device access was revoked.": "تم سحب الوصول إلى الجهاز.",
@@ -980,8 +972,6 @@ export default {
   "Extension preferences updated": "تم تحديث تفضيلات الإضافة",
   Extensions: "الإضافات",
   "Extensions at run start": "الإضافات عند بدء التشغيل",
-  "Extract text and tables, create paginated PDFs, edit pages, fill forms, add overlays and check layout.":
-    "استخراج النصوص والجداول، وإنشاء ملفات PDF مقسمة إلى صفحات، وتعديل الصفحات، وملء النماذج، وإضافة طبقات، وفحص التخطيط.",
   Failed: "فشل",
   "Failed to load image": "فشل تحميل الصورة",
   "Feature availability updated": "تم تحديث توفر الميزة",
@@ -1054,13 +1044,7 @@ export default {
     "وصول كامل · الإجراءات المؤهلة معتمدة تلقائياً",
   General: "عام",
   "Generate another answer": "توليد إجابة أخرى",
-  "Generate competing explanations, seek disconfirming evidence, and weigh conflicting findings to answer why something happened.":
-    "أنتج تفسيرات متنافسة، وابحث عن أدلة تنفي، وقارن النتائج المتضاربة للإجابة على سبب حدوث شيء ما.",
   "Generate image": "توليد صورة",
-  "Create, update and publish static web apps in Runóza Artifacts. Upload multiple files, reuse an existing URL and manage read access.":
-    "أنشئ تطبيقات ويب ثابتة وحدّثها وانشرها في مخرجات Runóza. ارفع عدة ملفات وأعد استخدام الروابط وأدر صلاحيات القراءة.",
-  "Generate images, compose multiple references, replace objects, preserve a scene and repair visual defects using Runóza image tools.":
-    "أنتج صوراً، وجمع عدة إشارات مرجعية، واستبدل أجساماً، واحفظ مشهداً، وصحح عيوب بصرية باستخدام أدوات Runóza للصورة.",
   "Generating response…": "جاري توليد الاستجابة…",
   "Generation was interrupted by a worker restart. The saved text is available; you can retry.":
     "تم تقطع التوليد بسبب إعادة تشغيل عامل العمل. النص المحفوظ متاح؛ يمكنك إعادة المحاولة.",
@@ -1132,12 +1116,6 @@ export default {
     "يتجاوز الإدخال الذي يتضمن مخططات مثبتة ميزانية رموز النموذج بعد حجز الاستجابة. قلل من السجل/المخططات أو تحقق من إعدادات سياق النموذج والمخرجات.",
   "Input tokens": "رموز الإدخال:",
   "Input types": "أنواع الإدخال",
-  "Inspect and compare images, read text and license plates, locate repeated objects and measure features in pixels or calibrated units.":
-    "فحص ومقارنة الصور، قراءة النصوص والرقائق المرخصة، وتحديد الأشياء المتكررة وقياس الميزات بالبكسل أو الوحدات المعايرة.",
-  "Inspect and operate shared Mac windows, navigate apps, fill forms and verify changes using Accessibility and visual controls.":
-    "فحص وتشغيل النوافذ المشتركة في ماك، وتصفح التطبيقات، وملء النماذج والتحقق من التغييرات باستخدام أدوات الوصول البصري والتحكم البصري.",
-  "Inspect and operate sites in the visible Runóza browser, including tabs, forms, dynamic results, gestures and screenshots.":
-    "فحص وتشغيل المواقع في متصفح Runóza الظاهر، بما في ذلك التبويبات، والنماذج، والنتائج الديناميكية، والإيماءات، ولقطات الشاشة.",
   "Inspect the partial or interrupted rollback before resuming queued requests.":
     "فحص التراجع الجزئي أو المتوقف قبل استئناف الطلبات المعلقة.",
   "Inspection and syntax checks": "فحص الأخطاء والتحقق من صحة النصوص",
@@ -1173,8 +1151,6 @@ export default {
     "استجابة المراجع غير صالحة؛ يرجى اتخاذ قرار",
   "Invalid search pattern. Check the RE2 syntax or use literal mode.":
     "نمط بحث غير صالح. تحقق من صيغة RE2 أو استخدم وضع النص الحرفي.",
-  "Investigate large CSV, JSONL or log collections with streaming scans, reproducible samples and verified aggregates.":
-    "تحليل مجموعات كبيرة من CSV أو JSONL أو السجلات باستخدام عمليات مسح متدفقة، وعينات قابلة للتكرار، ومجموعات مؤكدة.",
   Investigating: "جاري التحري",
   Invocation: "التنفيذ",
   "Invocation disabled in SKILL.md": "تم تعطيل استدعاء المهارة في ملف SKILL.md",
@@ -1683,13 +1659,7 @@ export default {
     "للقراءة فقط فقط. تحاول النموذج استخدام ميزانية الجريان الأب. لا يعتبر التقرير موافقة ولا دليلاً على تشغيل الاختبارات.",
   "Read skill": "قراءة المهارة",
   "Read web source": "قراءة مصدر الويب",
-  "Read, create, edit and validate Word DOCX reports, templates, styled text, tables, headers and sections using Python.":
-    "اقرأ، أنشئ، عدّل واطلب التحقق من تقارير Word DOCX، القوالب، النص المنسق، الجداول، العناوين والأقسام باستخدام Python.",
-  "Read, create, revise and validate PowerPoint decks, including editable charts, tables, speaker notes and branded templates.":
-    "اقرأ، أنشئ، عدّل واطلب التحقق من عروض PowerPoint، بما في ذلك الرسوم البيانية القابلة للتعديل، الجداول، ملاحظات المتحدث والقوالب المخصصة.",
   "Read, list and search files": "قراءة، سرد، والبحث في الملفات",
-  "Read, reconcile, create and edit Excel workbooks with formulas, tables, validation, charts and verified totals.":
-    "اقرأ، وُحد، أنشئ، وعدّل ملفات عمل Excel مع الصيغ، والجداول، والتحقق من صحة البيانات، والرسوم البيانية، والإجماليات الموثقة.",
   Reading: "القراءة",
   "Reads:": "قراءات:",
   "Ready for chat": "جاهز للحوار",
@@ -1768,10 +1738,6 @@ export default {
     "تستبدل الاختيار بالقائمة الكاملة للأدوات المكتشفة، والتي قد تتضمن أدوات تعدل البيانات. راجعها قبل الحفظ.",
   "Report ready": "التقرير جاهز",
   "Reported tokens": "الرموز المبلغ عنها",
-  "Reproduce a reported bug in an existing codebase, isolate its cause, implement a focused fix and verify behavior.":
-    "أعد إنتاج عيب تم الإبلاغ عنه في قاعدة كود موجودة، وعزل سببه، وقم بتنفيذ إصلاح موجه، واطّبع السلوك.",
-  "Reproduce bugs, design regression and boundary tests, diagnose failures and flaky behavior, and verify software changes.":
-    "أعد إنتاج الأخطاء، وصمم اختبارات الانحدار وحدود، وتشخيص الفشل والسلوك غير المستقر، واطّبع التغييرات في البرنامج.",
   "Request breakdown": "تفصيل الطلب",
   "Request format": "نموذج الطلب",
   "Request queue": "طابور الطلبات",
@@ -1825,8 +1791,6 @@ export default {
   Retry: "إعادة المحاولة",
   "Retry indexing": "إعادة محاولة التصنيف",
   "Retry same submission": "إعادة المحاولة لنفس الإرسال",
-  "Reverse engineer undocumented file formats and legacy behavior for migration or interoperability using controlled examples.":
-    "قم بتفكيك الأنظمة غير الموثقة وتنسيق الملفات القديمة لفهم سلوكها القديم لغرض التحويل أو التوافق باستخدام أمثلة مضبوطة.",
   "Review and approve the plan": "مراجعة واعتماد الخطة",
   "Review call limit reached": "تم الوصول إلى حد استدعاءات المراجعة",
   "Review escalated to the user": "تم ترقية المراجعة إلى المستخدم",
@@ -1835,8 +1799,6 @@ export default {
     "فشل المراجعة أو انتهت مدها؛ مطلوب قرارك",
   "Review input": "مراجعة الإدخال",
   "Review myself": "راجع نفسي",
-  "Review patches and pull requests for functional regressions, verify concrete failure cases and rank findings by impact.":
-    "راجع الإصلاحات وطلبات سحب السحب بحثاً عن حالات عكسية وظيفية، وتأكد من حالات الفشل المحددة، ورتب النتائج حسب الأثر.",
   "Review timed out": "انتهت مهلة المراجعة",
   "Review timeout, seconds": "وقت انتهاء المراجعة، ثوانٍ",
   "Review unavailable": "المراجعة غير متاحة",
@@ -1997,8 +1959,6 @@ export default {
   "Search skills and tools…": "ابحث عن المهارات والأدوات…",
   "Search tasks": "بحث عن المهام",
   "Search tasks…": "بحث عن المهام…",
-  "Search the public web, refine queries, read original sources and verify current or historical claims with direct links.":
-    "ابحث في الويب العام، وتحقق من الاستفسارات، وقراءة المصادر الأصلية وتأكد من الادعاءات الحالية أو التاريخية مع روابط مباشرة.",
   "Search the web": "بحث في الويب",
   "Search this list…": "بحث في هذه القائمة…",
   "Search uses collection files with indexing enabled.":
@@ -2623,8 +2583,6 @@ export default {
   "Total reported tokens": "إجمالي الرموز المبلغ عنها",
   "Total size of the agent’s virtual files across the user’s chats. Each file can be up to 10 MiB. Writes over the quota fail. Lowering it keeps existing files.":
     "إجمالي حجم ملفات الوكيل الافتراضية عبر محادثات المستخدم. يمكن أن يصل حجم كل ملف إلى 10 ميغابايت. فشل الكتابة فوق الحد المسموح به. خفضها يحافظ على الملفات الموجودة.",
-  "Trace behavior in an unfamiliar repository, locate the code responsible for a result, and assess which callers a change affects.":
-    "تتبع السلوك في مستودع غير مألوف، واكتشف الكود المسؤول عن النتيجة، وتقييم أي الدائرات التي تتأثر بالتغيير.",
   "Transcribe audio files": "تحويل ملفات الصوت إلى نص",
   "Transcribe recording": "تفريغ التسجيل",
   "Transcribing…": "جاري التحويل إلى نص…",
@@ -2632,8 +2590,6 @@ export default {
   Transport: "نقل",
   "Trusted workspaces": "مساحات العمل الموثوقة",
   Try: "جرب",
-  "Turn tables into accessible charts, choose honest scales, verify aggregates and deliver reproducible plots with source values.":
-    "حول الجداول إلى رسوم بيانية قابلة للوصول، اختر مقاييس صادقة، تحقق من المجموعات وقدم رسومات قابلة للتكرار مع القيم المصدرة.",
   Type: "نوع",
   "Type the address above exactly to confirm permanent removal. To suspend access temporarily, cancel and use Disabled.":
     "أدخل العنوان أعلاه بدقة لتأكيد الحذف الدائم. لإيقاف الوصول مؤقتًا، ألغِ العملية واستخدم خيار Disabled.",
@@ -2719,8 +2675,6 @@ export default {
   "Use masks": "استخدام الماسكات",
   "Use pwd, ls, wc, cat, head, tail with different arguments, without chaining or redirects. Commands can follow symbolic links.":
     "استخدم pwd، ls، wc، cat، head، tail مع حركات مختلفة، دون تسلسل أو إعادة توجيه. يمكن أن تتبع الأوامر الروابط الرمزية.",
-  "Use scripts to add exact Unicode text, crop, resize, composite transparent layers and export images without regenerating the scene.":
-    "استخدم السكربتات لإضافة نص Unicode دقيق، قص، تكبير وتصغير، دمج طبقات شفافة وتصدير الصور دون إعادة توليد المشهد.",
   "Use set default": "استخدام المجموعة الافتراضية",
   "Use the Azure resource key and the deployment name as the model ID.":
     "استخدم مفتاح المورد Azure واسم النشر كرقم معرف النموذج.",
@@ -2730,6 +2684,56 @@ export default {
     "استخدم رمز الإعداد من إعدادات الخادم لإنشاء المسؤول الأول.",
   "Use the sign-in email of an existing organization member. Granting access shares all project conversations and files, including earlier ones.":
     "استخدم بريد الإلكتروني لتسجيل الدخول لأحد أعضاء المنظمة الحاليين. منحه الصلاحيات يشارك جميع محادثات المشروع والملفات، بما في ذلك القديمة منها.",
+  "Use this skill only in the verification helper when a human-verification check blocks the current browser tab.":
+    "مخصّصة لمساعد التحقّق وحده عندما يتوقّف العمل في علامة التبويب الحالية بسبب طلب التحقّق البشري.",
+  "Use this skill to analyze large CSV, JSONL or log files, sample records and verify counts or totals when the data is too large to load at once.":
+    "حلّل ملفات CSV وJSONL والسجلات الكبيرة، واستخرج عيّنات وتحقّق من الأعداد والمجاميع دون تحميل الملف بالكامل.",
+  "Use this skill to clean, join or reconcile tables and investigate mismatched totals, duplicate rows, missing values or inconsistent units.":
+    "نظّف الجداول أو ادمجها أو طابقها، وابحث عن أسباب اختلاف المجاميع والصفوف المكرّرة والقيم المفقودة وتباين الوحدات.",
+  "Use this skill to compare images, read labels or license plates, locate and count objects or measure features in pixels or calibrated units.":
+    "قارن الصور، واقرأ الملصقات ولوحات السيارات، وحدّد مواقع العناصر وعددها أو قِس أبعادها بالبكسل أو بوحدات مُعايرة.",
+  "Use this skill to create or edit PDF pages, extract text and tables, fill forms, add overlays or verify the layout for printing.":
+    "أنشئ صفحات PDF أو عدّلها، واستخرج النصوص والجداول، واملأ النماذج، وأضف طبقات أو تحقّق من تنسيق الطباعة.",
+  "Use this skill to create or update interactive charts, tables, forms or HTML in chat, answer questions about selections or export a widget as an artifact.":
+    "أنشئ رسومًا وجداول ونماذج ومحتوى HTML تفاعليًا في المحادثة أو حدّثها، وأجب عن الأسئلة حول التحديد أو صدّر أداة تفاعلية إلى المخرجات.",
+  "Use this skill to create slide decks, including offline HTML presentations with charts and navigation. Restyle or convert between HTML, PDF and editable PPTX.":
+    "أنشئ عروضًا تقديمية، بما فيها شرائح HTML مستقلة بمخططات وأزرار للتنقل. غيّر التصميم أو حوّل بين HTML وPDF وPPTX قابل للتحرير.",
+  "Use this skill to crop or resize existing images, add exact text or composite transparent layers while keeping the original scene intact.":
+    "اقتصّ الصور أو غيّر حجمها، وأضف نصًا مطابقًا للمطلوب أو ادمج طبقات شفافة مع الحفاظ على المشهد الأصلي.",
+  "Use this skill to design software components, compare implementation trade-offs or plan a compatible migration with checks and rollback.":
+    "صمّم مكوّنات البرمجيات، وقارن خيارات التنفيذ، أو خطّط لعملية ترحيل تحافظ على التوافق وتشمل التحقّق والتراجع.",
+  "Use this skill to generate an image from a description or references, replace objects or repair visual defects while preserving the scene.":
+    "أنشئ صورة من وصف أو صور مرجعية، أو استبدل عناصر أو أصلح عيوبًا بصرية مع الحفاظ على المشهد.",
+  "Use this skill to infer an undocumented file format or reproduce a legacy program's behavior from examples for migration or compatibility.":
+    "استنتج بنية ملفات غير موثّقة أو أعد إنتاج سلوك برنامج قديم من أمثلة فعلية لترحيل البيانات أو الحفاظ على التوافق.",
+  "Use this skill to inspect or operate a shared Mac app window, navigate menus and file dialogs, fill forms or verify an on-screen change.":
+    "افحص نافذة تطبيق مشتركة على Mac أو تحكّم فيها، وتنقّل بين القوائم ومربعات حوار الملفات، واملأ النماذج وتحقّق من التغييرات على الشاشة.",
+  "Use this skill when a PowerPoint (.pptx) file is the input or output. Create or edit native charts, tables and speaker notes. Preserve slide masters.":
+    "افحص ملفات PowerPoint ‏(.pptx) أو أنشئها أو عدّلها مع المخططات الأصلية والجداول والشرائح الرئيسية وملاحظات المقدّم.",
+  "Use this skill to inspect, create or update Excel workbooks with formulas, tables, data validation or charts and verify totals in XLSX files.":
+    "افحص مصنّفات Excel أو أنشئها أو حدّثها باستخدام الصيغ والجداول وقواعد التحقّق من البيانات والمخططات، وراجع المجاميع في ملفات XLSX.",
+  "Use this skill to investigate why something happened when several causes are plausible or the evidence conflicts. Test competing explanations.":
+    "ابحث عن سبب ما حدث عندما تتعدّد الأسباب المحتملة أو تتعارض الأدلة، واختبر التفسيرات المختلفة.",
+  "Use this skill to navigate live sites in the Runóza browser, switch tabs, fill forms, check dynamic results or capture a page.":
+    "تصفّح المواقع في متصفح Runóza، وتنقّل بين علامات التبويب، واملأ النماذج، وتحقّق من النتائج المتغيّرة أو التقط صورة للصفحة.",
+  "Use this skill to publish a static web app as a Runóza artifact, update files at an existing link or change who can view it.":
+    "انشر تطبيق ويب ثابتًا ضمن مخرجات Runóza، أو حدّث ملفاته مع الاحتفاظ بالرابط نفسه، أو حدّد من يمكنه الاطلاع عليه.",
+  "Use this skill to read, create or edit a Word file or DOCX template with styles, tables and headers. Skip wording requests that need no file.":
+    "اقرأ ملفات Word وقوالب DOCX أو أنشئها أو عدّلها مع تنسيق الأنماط والجداول والرؤوس. يمكن الاستغناء عن المهارة عند صياغة نص لا يتطلب ملفًا.",
+  "Use this skill to reproduce a reported software bug, isolate its cause, fix the code and verify the original failure is gone.":
+    "أعد إنتاج الخلل المبلّغ عنه، وحدّد سببه، وأصلح الشفرة وتحقّق من زوال المشكلة.",
+  "Use this skill to research public information online, verify a current or historical claim against original sources or find supporting links.":
+    "ابحث عن معلومات عامة على الإنترنت، وتحقّق من الوقائع الحالية أو التاريخية بالرجوع إلى المصادر الأصلية، واعثر على روابط تدعمها.",
+  "Use this skill to review a patch or pull request for bugs and regressions, verify failure cases and rank findings by impact.":
+    "راجع التعديلات وطلبات الدمج، وتحقّق من الأخطاء والمشكلات التي عادت للظهور، ورتّب النتائج بحسب أثرها.",
+  "Use this skill to set up, troubleshoot or clean up isolated integration test environments with Docker or Docker Compose.":
+    "أعدّ بيئات معزولة لاختبارات التكامل باستخدام Docker أو Docker Compose، وشخّص المشكلات وأزل موارد الاختبار بعد الانتهاء.",
+  "Use this skill to trace how a feature works in a repository, find the code behind a result or identify which callers a change affects.":
+    "تتبّع كيفية عمل ميزة في المستودع، وحدّد الشفرة المسؤولة عن نتيجة معيّنة أو مواضع الاستدعاء المتأثرة بالتغيير.",
+  "Use this skill to turn data into a readable chart or plot for a report or file, choose scales and verify the plotted values.":
+    "حوّل البيانات إلى رسوم بيانية واضحة للتقارير أو الملفات، واختر المقاييس وتحقّق من القيم المعروضة.",
+  "Use this skill to write regression and boundary tests, diagnose failing or flaky tests or verify a software change.":
+    "اكتب اختبارات الانحدار والحالات الحدّية، وشخّص الاختبارات الفاشلة أو المتذبذبة، وتحقّق من التعديلات البرمجية.",
   "Use up to 100 characters. This searchable task name also becomes the title of each new result conversation.":
     "استخدم ما يصل إلى 100 حرف. هذا اسم المهمة القابل للبحث يصبح أيضًا عنوان كل محادثة نتائج جديدة.",
   "Use up to 128 files, 10 MiB each and 20 MiB in total.":
@@ -2922,8 +2926,6 @@ export default {
   "· your approval is required": "· مطلوب موافقتك",
   "← All projects": "← جميع المشاريع",
   "Interactive answers": "إجابات تفاعلية",
-  "Create inline charts, tables, forms and HTML widgets. Answer questions about selections, update versions and publish private artifacts on request.":
-    "إنشاء الرسوم والجداول والنماذج وأدوات HTML داخل المحادثة والإجابة عن الأسئلة حول العناصر المحددة وتحديث الإصدارات ونشر أعمال خاصة عند الطلب.",
   "Automatic widgets": "إظهار الأدوات تلقائيًا",
   "Widgets on request": "الأدوات عند الطلب",
   "Text only": "نص فقط",

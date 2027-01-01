@@ -310,32 +310,35 @@ test(
 
       const scripted = [
         ["skills_search", { query: "widget" }],
-        ["skills_install", { id: collection.id, pin: true }],
-        ["skills_read", { versionId: single.versionId }],
+        ["skills_install", { name: "Widgets", pin: true }],
+        ["run_skill", { name: "Widget", input: "REVIEW_INSTALLED_WIDGET" }],
         [
           "skills_publish",
           { ...fields, name: "Shared by agent", content: "public example" },
         ],
         [
           "skills_publish",
-          { ...fields, name: "Shared collection", members: [single.id] },
+          { ...fields, name: "Shared collection", members: ["Widget"] },
         ],
         null,
         [
           "skills_publish",
-          { ...fields, name: "Published in full", members: [single.id] },
+          { ...fields, name: "Published in full", members: ["Widget"] },
         ],
       ] as const;
       let calls = 0;
-      const prompts: string[] = [];
+      const prompts: string[] = [],
+        childPrompts: string[] = [];
       llm.post("/v1/chat/completions", async (req, reply) => {
         const body = req.body as any;
-        prompts.push(JSON.stringify(body.messages));
-        const pair = scripted[calls];
+        const child =
+          body.messages.find((m: { role: string }) => m.role === "user")
+            ?.content === "REVIEW_INSTALLED_WIDGET";
+        (child ? childPrompts : prompts).push(JSON.stringify(body.messages));
+        const pair = child ? null : scripted[calls++];
         const next = pair
           ? { name: pair[0], arguments: JSON.stringify(pair[1]) }
           : null;
-        calls++;
         reply.header("content-type", "text/event-stream");
         const chunk = (delta: unknown, finish_reason: string | null) =>
           "data: " +
@@ -360,7 +363,7 @@ test(
                     },
                   ],
                 }
-              : { content: "LIBRARY_OK" },
+              : { content: child ? "WIDGET_REVIEWED" : "LIBRARY_OK" },
             null,
           ) +
           chunk({}, next ? "tool_calls" : "stop") +
@@ -385,7 +388,7 @@ test(
         providerId: provider,
         model: "fixture",
         content:
-          "Install widgets and publish the demonstration skill and collection.",
+          "Install widgets, run Widget and publish the demonstration skill and collection.",
       });
       const runtime = new PiAgentRuntime(
         db,
@@ -424,14 +427,32 @@ test(
       if (!finished) await call(bob, "/runs/" + run.id + "/cancel", "POST", {});
       await work;
       assert.equal(reviewed, 2);
+      assert.equal(childPrompts.length, 1);
+      assert.match(childPrompts[0]!, /UNIQUE_INSTRUCTIONS/);
+      assert.match(childPrompts[0]!, /Active skill/);
+      assert.doesNotMatch(childPrompts[0]!, /Pinned skills\./);
+      assert.ok(
+        prompts.every((prompt) => !prompt.includes("UNIQUE_INSTRUCTIONS")),
+      );
+      assert.ok(prompts.some((prompt) => prompt.includes("WIDGET_REVIEWED")));
       assert.match(prompts[0]!, /bug-fix/);
+      assert.ok(prompts[0]!.includes(slides.description));
+      assert.ok(!prompts[0]!.includes(slides.versionId!));
+      assert.equal(
+        prompts[0]!.match(/Prefer the most specific skill/g)?.length,
+        1,
+      );
+      assert.doesNotMatch(prompts[0]!, /skills_read/);
       assert.doesNotMatch(
         prompts[0]!,
         /UNIQUE_INSTRUCTIONS|Widget assembly|Establish the contract/,
       );
       assert.match(prompts[1]!, /Widgets/);
-      assert.match(prompts[2]!, new RegExp(single.versionId));
-      assert.match(prompts[3]!, /UNIQUE_INSTRUCTIONS/);
+      for (const prompt of prompts.slice(0, 3)) {
+        assert.match(prompt, /\[\d+\]\{name,description\}:/);
+        assert.doesNotMatch(prompt, /UNIQUE_INSTRUCTIONS/);
+        assert.ok(!prompt.includes(single.versionId));
+      }
       assert.ok(await item("Shared by agent"));
       assert.equal(await item("Shared collection"), undefined);
       assert.equal((await item("Widget", bob)).pinned, true);

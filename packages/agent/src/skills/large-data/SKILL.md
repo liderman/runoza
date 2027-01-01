@@ -1,6 +1,6 @@
 ---
 name: large-data
-description: Investigate large CSV, JSONL or log collections with streaming scans, reproducible samples and verified aggregates.
+description: Use this skill to analyze large CSV, JSONL or log files, sample records and verify counts or totals when the data is too large to load at once.
 ---
 
 # Investigate large datasets

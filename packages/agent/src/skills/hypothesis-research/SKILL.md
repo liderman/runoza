@@ -1,6 +1,6 @@
 ---
 name: hypothesis-research
-description: Generate competing explanations, seek disconfirming evidence, and weigh conflicting findings to answer why something happened.
+description: Use this skill to investigate why something happened when several causes are plausible or the evidence conflicts. Test competing explanations.
 ---
 
 # Investigate competing explanations

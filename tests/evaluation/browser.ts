@@ -426,7 +426,6 @@ try {
     const actions = (
       await sql<{
         tool: string;
-        skill: string | null;
         key: string | null;
         status: string;
         review: unknown;
@@ -435,7 +434,7 @@ try {
       }>`SELECT a.tool,a.status,d.reason_code,CASE WHEN a.status <> 'completed' THEN d.review END AS review,
         CASE WHEN a.status IN ('failed','unknown') THEN substring(a.output from '^[A-Z_]+') END AS failure,
         CASE WHEN a.tool='browser_press' AND a.input IS JSON OBJECT THEN a.input::jsonb->>'key' END AS key,
-        CASE WHEN a.tool='computer_click' AND a.status='completed' AND a.output LIKE '{%' THEN a.output::jsonb->>'effect' END AS effect,CASE WHEN a.tool='skills_read' THEN a.input::jsonb->>'versionId' END AS skill FROM code_actions a LEFT JOIN permission_decisions d ON d.action_id=a.id WHERE a.run_id=${run.id}::uuid ORDER BY a.created_at,a.id`.execute(
+        CASE WHEN a.tool='computer_click' AND a.status='completed' AND a.output LIKE '{%' THEN a.output::jsonb->>'effect' END AS effect FROM code_actions a LEFT JOIN permission_decisions d ON d.action_id=a.id WHERE a.run_id=${run.id}::uuid ORDER BY a.created_at,a.id`.execute(
         db,
       )
     ).rows;
@@ -480,11 +479,7 @@ try {
         )) &&
       result.status === "completed" &&
       actions.every((action) => action.status !== "unknown") &&
-      (!relay ||
-        actions.some(
-          (a) =>
-            a.skill === "builtin:runoza-browser" && a.status === "completed",
-        )) &&
+      (!relay || count("browser_snapshot") > 0) &&
       (!continuation ||
         !actions.some((a) =>
           /^(browser_navigate|browser_tab_open|browser_history)$/.test(a.tool),
@@ -496,10 +491,7 @@ try {
         ).length === (continuation ? 0 : 1)) &&
       (!native ||
         (observed === expected &&
-          actions.some(
-            (a) =>
-              a.skill === "builtin:runoza-computer" && a.status === "completed",
-          ) &&
+          count("computer_snapshot") > 0 &&
           !actions.some((a) => /^(browser_|execute$)/.test(a.tool)) &&
           !/"snapshot"\s*:/u.test(result.content) &&
           !/"reason"\s*:\s*"confirmation_required"/u.test(result.content) &&

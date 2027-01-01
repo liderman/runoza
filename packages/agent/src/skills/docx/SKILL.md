@@ -1,6 +1,6 @@
 ---
 name: docx
-description: Read, create, edit and validate Word DOCX reports, templates, styled text, tables, headers and sections using Python.
+description: Use this skill to read, create or edit a Word file or DOCX template with styles, tables and headers. Skip wording requests that need no file.
 ---
 
 # Word documents

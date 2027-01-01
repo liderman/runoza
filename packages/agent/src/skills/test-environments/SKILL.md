@@ -1,6 +1,6 @@
 ---
 name: test-environments
-description: Build, run, diagnose and clean up isolated integration test environments with Docker or Docker Compose.
+description: Use this skill to set up, troubleshoot or clean up isolated integration test environments with Docker or Docker Compose.
 ---
 
 # Reproduce the environment

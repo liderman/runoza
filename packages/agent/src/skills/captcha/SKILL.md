@@ -1,6 +1,6 @@
 ---
 name: captcha
-description: Clear a human-verification check in the open browser tab so the main agent can continue.
+description: Use this skill only in the verification helper when a human-verification check blocks the current browser tab.
 ---
 
 # Captcha

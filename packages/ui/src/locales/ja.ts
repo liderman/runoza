@@ -291,8 +291,6 @@ export default {
   "Browser · wait for result": "結果を待機",
   "Build and test with project code execution":
     "プロジェクトコード実行でビルドとテスト",
-  "Build, run, diagnose and clean up isolated integration test environments with Docker or Docker Compose.":
-    "Docker または Docker Compose を使用して、隔離された統合テスト環境を構築、実行、診断、およびクリーンアップします。",
   "Built-in": "組み込み",
   "Built-in and server entries —": "組み込みおよびサーバーエントリ —",
   "Built-in browser · active tab": "内蔵ブラウザ · アクティブなタブ",
@@ -464,11 +462,7 @@ export default {
     "変更する設定の所有者を選択してください。『私』を選択すると個人設定が保存されます。プロジェクトを選択すると共有設定が変更されます。組織制限は全員に適用されます。",
   "Claude uses OpenAI compatibility mode. Native Messages API features may differ.":
     "Claude は OpenAI 互換モードを使用します。ネイティブ Messages API の機能は異なる場合があります。",
-  "Clean, validate, join and reconcile tables while preserving identifiers, units, missing values and duplicate evidence.":
-    "識別子、単位、欠落値、および重複した証拠を保持しながら、テーブルをクリーンアップ、検証、結合、および整合性調整します。",
   Clear: "クリア",
-  "Clear a human-verification check in the open browser tab so the main agent can continue.":
-    "メインエージェントが継続できるように、開いているブラウザタブで人間確認チェックをクリアします。",
   "Clear all": "すべてクリア",
   "Clear and save to make all models on this connection unavailable. The catalog and settings are kept. Runóza can still request the model list.":
     "この接続にあるすべてのモデルを無効化し、保存します。カタログと設定は保持されます。Runóza は引き続きモデルリストをリクエストできます。",
@@ -784,8 +778,6 @@ export default {
   Description: "説明",
   "Description pinned": "固定された説明",
   Design: "設計",
-  "Design software boundaries, compare implementation options, and plan compatible migrations with measurable checks and rollback.":
-    "ソフトウェアの境界を設計し、実装オプションを比較し、測定可能なチェックとロールバックを含む互換性のある移行を計画する",
   "Desktop devices": "デスクトップデバイス",
   Detach: "離脱",
   "Device access was revoked.": "デバイスのアクセス権が取り消されました。",
@@ -999,8 +991,6 @@ export default {
   "Extension preferences updated": "拡張機能の好みを更新しました",
   Extensions: "拡張機能",
   "Extensions at run start": "実行開始時の拡張機能",
-  "Extract text and tables, create paginated PDFs, edit pages, fill forms, add overlays and check layout.":
-    "テキストとテーブルを抽出し、ページネーション付きの PDF を作成し、ページを編集し、フォームを埋め、オーバーレイを追加し、レイアウトを確認する",
   Failed: "失敗",
   "Failed to load image": "画像の読み込みに失敗しました",
   "Feature availability updated": "機能の可用性が更新されました",
@@ -1073,13 +1063,7 @@ export default {
     "完全アクセス・対象アクションは自動的に承認",
   General: "一般",
   "Generate another answer": "別の回答を生成",
-  "Generate competing explanations, seek disconfirming evidence, and weigh conflicting findings to answer why something happened.":
-    "競合する説明を生成し、否定する証拠を探し、矛盾する結果を評価して、何が起こったかを答えます。",
   "Generate image": "画像を生成する",
-  "Create, update and publish static web apps in Runóza Artifacts. Upload multiple files, reuse an existing URL and manage read access.":
-    "Runóza のアーティファクトで静的ウェブアプリを作成、更新、公開します。複数ファイルのアップロード、既存 URL の再利用、閲覧権限の管理に対応します。",
-  "Generate images, compose multiple references, replace objects, preserve a scene and repair visual defects using Runóza image tools.":
-    "Runóza の画像ツールを使用して、画像を生成し、複数の参照を作成し、オブジェクトを置き換え、シーンを保持し、視覚的な欠陥を修復します。",
   "Generating response…": "応答の生成中…",
   "Generation was interrupted by a worker restart. The saved text is available; you can retry.":
     "生成がワーカーの再起動により中断されました。保存されたテキストは利用可能です。再度お試しください。",
@@ -1151,12 +1135,6 @@ export default {
     "レスポンスを予約した後に、ピン留めされたスキーマを含む入力がモデルのトークン予算を超えています。履歴/スキーマを減らすか、モデルのコンテキストと出力設定を確認してください。",
   "Input tokens": "入力トークン",
   "Input types": "入力タイプ",
-  "Inspect and compare images, read text and license plates, locate repeated objects and measure features in pixels or calibrated units.":
-    "画像を検査し比較し、テキストやナンバープレートを読み取り、繰り返し出現するオブジェクトを検出、ピクセルまたは校正された単位で特徴を測定する。",
-  "Inspect and operate shared Mac windows, navigate apps, fill forms and verify changes using Accessibility and visual controls.":
-    "共有 Mac ウィンドウを検査し操作し、アプリをナビゲートし、フォームを埋め、アクセシビリティおよびビジュアルコントロールを使用して変更を検証する。",
-  "Inspect and operate sites in the visible Runóza browser, including tabs, forms, dynamic results, gestures and screenshots.":
-    "表示されている Runóza ブラウザ内のサイトを検査し操作し、タブ、フォーム、動的な結果、ジェスチャー、スクリーンショットを含む。",
   "Inspect the partial or interrupted rollback before resuming queued requests.":
     "キューに並んでいるリクエストを再開する前に、部分的または中断されたロールバックを確認してください。",
   "Inspection and syntax checks": "検査と構文チェック",
@@ -1192,8 +1170,6 @@ export default {
     "無効なレビューャーの応答です。判断してください。",
   "Invalid search pattern. Check the RE2 syntax or use literal mode.":
     "無効な検索パターンです。RE2 構文を確認するか、文字列モードを使用してください。",
-  "Investigate large CSV, JSONL or log collections with streaming scans, reproducible samples and verified aggregates.":
-    "ストリーミングスキャン、再現性のあるサンプル、検証されたアグリゲートを使用して、大規模な CSV、JSONL、ログコレクションを検証する。",
   Investigating: "検証中",
   Invocation: "呼び出し",
   "Invocation disabled in SKILL.md": "SKILL.md で呼び出しが無効化されています",
@@ -1702,13 +1678,7 @@ export default {
     "読み取り専用。モデルの試行は親実行の予算を使用します。レポートはテスト実行の承認または証拠ではありません。",
   "Read skill": "スキルの読み取り",
   "Read web source": "ウェブソースを読み取る",
-  "Read, create, edit and validate Word DOCX reports, templates, styled text, tables, headers and sections using Python.":
-    "Python を使用して、Word DOCX のレポート、テンプレート、スタイル付きテキスト、表、ヘッダー、セクションを読み取り、作成し、編集し、検証します。",
-  "Read, create, revise and validate PowerPoint decks, including editable charts, tables, speaker notes and branded templates.":
-    "PowerPoint のスライドを読み取り、作成し、修正し、検証します。編集可能なチャート、表、スピーカーノート、ブランディングされたテンプレートを含む。",
   "Read, list and search files": "ファイルの読み取り、リスト表示、検索",
-  "Read, reconcile, create and edit Excel workbooks with formulas, tables, validation, charts and verified totals.":
-    "式、表、バリデーション、チャート、確認済み合計を含む Excel ワークブックを読み取り、整合性を確認し、作成および編集します。",
   Reading: "読み取り",
   "Reads:": "読み取り:",
   "Ready for chat": "チャット準備完了",
@@ -1788,10 +1758,6 @@ export default {
     "選択を、データを変更するツールを含む発見されたリスト全体に置き換えます。保存する前に確認してください。",
   "Report ready": "レポートが準備完了",
   "Reported tokens": "報告されたトークン数",
-  "Reproduce a reported bug in an existing codebase, isolate its cause, implement a focused fix and verify behavior.":
-    "既存のコードベースで報告されたバグを再現し、原因を特定し、集中的な修正を実装して動作を確認します。",
-  "Reproduce bugs, design regression and boundary tests, diagnose failures and flaky behavior, and verify software changes.":
-    "バグを再現し、レグレッションテストと境界条件テストを設計し、失敗や不安定な動作を診断し、ソフトウェアの変更を確認します。",
   "Request breakdown": "リクエストの分解",
   "Request format": "リクエスト形式",
   "Request queue": "リクエストキュー",
@@ -1844,8 +1810,6 @@ export default {
   Retry: "再試行",
   "Retry indexing": "インデックス化を再試行",
   "Retry same submission": "同じ送信を再試行",
-  "Reverse engineer undocumented file formats and legacy behavior for migration or interoperability using controlled examples.":
-    "制御された例を使用して、文書化されていないファイル形式やレガシー動作を逆工程し、移行や相互運用性を目的とします。",
   "Review and approve the plan": "プランを確認して承認",
   "Review call limit reached": "審査呼び出し制限に達しました",
   "Review escalated to the user": "レビューがユーザーに上乗せされました",
@@ -1854,8 +1818,6 @@ export default {
     "レビューに失敗またはタイムアウトが発生しました。あなたの判断が必要です。",
   "Review input": "入力レビュー",
   "Review myself": "自分自身をレビュー",
-  "Review patches and pull requests for functional regressions, verify concrete failure cases and rank findings by impact.":
-    "パッチやプルリクエストの機能回帰を確認し、具体的な失敗ケースを検証し、見出された問題を影響度でランク付けします。",
   "Review timed out": "審査タイムアウト",
   "Review timeout, seconds": "レビュータイムアウト（秒）",
   "Review unavailable": "レビューが利用できません",
@@ -2020,8 +1982,6 @@ export default {
   "Search skills and tools…": "スキルとツールを検索…",
   "Search tasks": "タスクを検索",
   "Search tasks…": "タスクを検索…",
-  "Search the public web, refine queries, read original sources and verify current or historical claims with direct links.":
-    "公開ウェブを検索し、クエリを精査し、元ソースを読み、直接のリンクを使用して現在の主張や歴史的な主張を検証します。",
   "Search the web": "ウェブを検索",
   "Search this list…": "このリストを検索…",
   "Search uses collection files with indexing enabled.":
@@ -2670,8 +2630,6 @@ export default {
   "Total reported tokens": "報告されたトークンの合計数",
   "Total size of the agent’s virtual files across the user’s chats. Each file can be up to 10 MiB. Writes over the quota fail. Lowering it keeps existing files.":
     "エージェントの仮想ファイルのユーザーのチャット全体での総サイズです。各ファイルは最大 10 MiB までです。クォータを超えて書き込みは失敗します。値を下げる既存のファイルは保持されます。",
-  "Trace behavior in an unfamiliar repository, locate the code responsible for a result, and assess which callers a change affects.":
-    "不慣れなリポジトリでの動作を追跡し、結果に責任のあるコードを特定し、変更がどの呼び出し元に影響するかを評価します。",
   "Transcribe audio files": "音声ファイルを逐語",
   "Transcribe recording": "録音の文字起こし",
   "Transcribing…": "認識中…",
@@ -2679,8 +2637,6 @@ export default {
   Transport: "トランスポート",
   "Trusted workspaces": "信頼されたワークスペース",
   Try: "試す",
-  "Turn tables into accessible charts, choose honest scales, verify aggregates and deliver reproducible plots with source values.":
-    "テーブルをアクセス可能なチャートに変換し、誠実なスケールを選択、集計値を検証し、ソース値付きで再現可能なプロットを出力します。",
   Type: "タイプ",
   "Type the address above exactly to confirm permanent removal. To suspend access temporarily, cancel and use Disabled.":
     "上記のアドレスを正確に入力して、永久的な削除を確認してください。一時的にアクセスを停止するには、キャンセルし、無効を使用してください。",
@@ -2767,8 +2723,6 @@ export default {
   "Use masks": "マスクを使用",
   "Use pwd, ls, wc, cat, head, tail with different arguments, without chaining or redirects. Commands can follow symbolic links.":
     "pwd、ls、wc、cat、head、tail を異なる引数で使用し、チェーンリングやリダイレクトなし。コマンドはシンボリックリンクを追跡できます。",
-  "Use scripts to add exact Unicode text, crop, resize, composite transparent layers and export images without regenerating the scene.":
-    "スクリプトを使用して、正確なユニコードテキストを追加、切り取り、サイズ変更、透明なレイヤーのコンポジットを行い、シーンを再生成せずに画像をエクスポートします。",
   "Use set default": "デフォルトセットを使用",
   "Use the Azure resource key and the deployment name as the model ID.":
     "Azure リソースキーとデプロイ名をモデル ID として使用します。",
@@ -2778,6 +2732,56 @@ export default {
     "サーバー設定から取得したセットアップトークンを使用して、最初の管理者を作成します。",
   "Use the sign-in email of an existing organization member. Granting access shares all project conversations and files, including earlier ones.":
     "既存の組織メンバーのサインインメールを使用します。アクセス権を付与すると、すべてのプロジェクトの会話とファイル（以前のものも含む）が共有されます。",
+  "Use this skill only in the verification helper when a human-verification check blocks the current browser tab.":
+    "現在のタブで人間による操作かどうかの確認が求められた場合に、認証用の補助エージェントのみが使用します。",
+  "Use this skill to analyze large CSV, JSONL or log files, sample records and verify counts or totals when the data is too large to load at once.":
+    "一度に読み込めない大容量の CSV、JSONL、ログを分析し、標本を抽出して件数や合計を検証します。",
+  "Use this skill to clean, join or reconcile tables and investigate mismatched totals, duplicate rows, missing values or inconsistent units.":
+    "表の整形、結合、照合を行い、合計の不一致、重複行、欠損値、単位の違いを調べます。",
+  "Use this skill to compare images, read labels or license plates, locate and count objects or measure features in pixels or calibrated units.":
+    "画像の比較、ラベルやナンバープレートの読み取り、物体の位置と個数の確認、ピクセル単位や校正済みの単位での測定を行います。",
+  "Use this skill to create or edit PDF pages, extract text and tables, fill forms, add overlays or verify the layout for printing.":
+    "PDF ページの作成・編集、テキストや表の抽出、フォーム入力、重ね書き、印刷レイアウトの確認を行います。",
+  "Use this skill to create or update interactive charts, tables, forms or HTML in chat, answer questions about selections or export a widget as an artifact.":
+    "チャット内で対話型のグラフ、表、フォーム、HTML を作成・更新し、選択範囲の質問に答えたり、ウィジェットをアーティファクトとして書き出したりします。",
+  "Use this skill to create slide decks, including offline HTML presentations with charts and navigation. Restyle or convert between HTML, PDF and editable PPTX.":
+    "グラフやページ移動機能を備えた単体の HTML スライドなど、プレゼン資料を作成します。デザイン変更や HTML、PDF、編集可能な PPTX 間の変換もできます。",
+  "Use this skill to crop or resize existing images, add exact text or composite transparent layers while keeping the original scene intact.":
+    "元の画像を保ちながら、切り抜き、サイズ変更、指定どおりの文字入れ、透明レイヤーの合成を行います。",
+  "Use this skill to design software components, compare implementation trade-offs or plan a compatible migration with checks and rollback.":
+    "ソフトウェアの構成要素を設計し、実装案を比較します。互換性を保つ移行手順や検証、切り戻しも計画できます。",
+  "Use this skill to generate an image from a description or references, replace objects or repair visual defects while preserving the scene.":
+    "説明や参考画像から画像を生成したり、元の情景を保ちながら被写体を置き換えたり、画像の不自然な箇所を修正したりします。",
+  "Use this skill to infer an undocumented file format or reproduce a legacy program's behavior from examples for migration or compatibility.":
+    "データ移行や互換性の確保に向けて、サンプルから仕様が不明なファイル形式を推定したり、旧プログラムの動作を再現したりします。",
+  "Use this skill to inspect or operate a shared Mac app window, navigate menus and file dialogs, fill forms or verify an on-screen change.":
+    "共有された Mac のアプリウインドウを確認・操作し、メニューやファイルダイアログの操作、フォーム入力、画面の変化の確認を行います。",
+  "Use this skill when a PowerPoint (.pptx) file is the input or output. Create or edit native charts, tables and speaker notes. Preserve slide masters.":
+    "PowerPoint ファイル（.pptx）の確認、作成、編集に使います。標準のグラフ、表、スライドマスター、発表者ノートを扱えます。",
+  "Use this skill to inspect, create or update Excel workbooks with formulas, tables, data validation or charts and verify totals in XLSX files.":
+    "数式、表、入力規則、グラフを含む Excel ブックを確認、作成、更新し、XLSX ファイルの合計を検証します。",
+  "Use this skill to investigate why something happened when several causes are plausible or the evidence conflicts. Test competing explanations.":
+    "原因が複数考えられる場合や証拠が食い違う場合に、仮説を比較・検証して原因を調べます。",
+  "Use this skill to navigate live sites in the Runóza browser, switch tabs, fill forms, check dynamic results or capture a page.":
+    "Runóza ブラウザでサイトを操作し、タブの切り替え、フォーム入力、動的な結果の確認、ページの撮影を行います。",
+  "Use this skill to publish a static web app as a Runóza artifact, update files at an existing link or change who can view it.":
+    "静的ウェブアプリを Runóza のアーティファクトとして公開し、リンクを変えずにファイルを更新したり、閲覧権限を管理したりします。",
+  "Use this skill to read, create or edit a Word file or DOCX template with styles, tables and headers. Skip wording requests that need no file.":
+    "スタイル、表、ヘッダーを含む Word ファイルや DOCX テンプレートの読み取り、作成、編集に使います。ファイルを扱わずに文面だけを整える場合は不要です。",
+  "Use this skill to reproduce a reported software bug, isolate its cause, fix the code and verify the original failure is gone.":
+    "報告された不具合を再現して原因を特定し、コードを修正して問題が解消したことを確認します。",
+  "Use this skill to research public information online, verify a current or historical claim against original sources or find supporting links.":
+    "ウェブ上の公開情報を調べ、現在または過去の事実を一次資料で確認し、出典のリンクを探します。",
+  "Use this skill to review a patch or pull request for bugs and regressions, verify failure cases and rank findings by impact.":
+    "パッチやプルリクエストをレビューし、不具合やリグレッションの再現性を確認して影響の大きい順に報告します。",
+  "Use this skill to set up, troubleshoot or clean up isolated integration test environments with Docker or Docker Compose.":
+    "Docker や Docker Compose で分離した結合テスト環境を構築し、問題の診断や後片付けを行います。",
+  "Use this skill to trace how a feature works in a repository, find the code behind a result or identify which callers a change affects.":
+    "リポジトリ内で機能の実装をたどり、結果を生むコードや変更の影響を受ける呼び出し元を特定します。",
+  "Use this skill to turn data into a readable chart or plot for a report or file, choose scales and verify the plotted values.":
+    "レポートやファイル向けに読みやすいグラフを作成し、目盛りを選んで数値を検証します。",
+  "Use this skill to write regression and boundary tests, diagnose failing or flaky tests or verify a software change.":
+    "回帰テストや境界値テストを作成し、失敗するテストや不安定なテストの原因を調べ、ソフトウェアの変更を検証します。",
   "Use up to 100 characters. This searchable task name also becomes the title of each new result conversation.":
     "100 文字以内で入力してください。この検索可能なタスク名は、各新しい結果会話のタイトルにもなります。",
   "Use up to 128 files, 10 MiB each and 20 MiB in total.":
@@ -2974,8 +2978,6 @@ export default {
   "· your approval is required": "・あなたの承認が必要です",
   "← All projects": "← すべてのプロジェクト",
   "Interactive answers": "インタラクティブな回答",
-  "Create inline charts, tables, forms and HTML widgets. Answer questions about selections, update versions and publish private artifacts on request.":
-    "チャット内でグラフ、表、フォーム、HTML ウィジェットを作成します。選択した範囲の質問に答え、バージョンを更新し、依頼に応じて非公開のアーティファクトを公開します。",
   "Automatic widgets": "ウィジェットを自動表示",
   "Widgets on request": "リクエスト時のみ表示",
   "Text only": "テキストのみ",

@@ -293,8 +293,6 @@ export default {
   "Browser · wait for result": "Aguardar resultado",
   "Build and test with project code execution":
     "Compilar e testar com execução de código do projeto",
-  "Build, run, diagnose and clean up isolated integration test environments with Docker or Docker Compose.":
-    "Construa, execute, diagnostique e limpe ambientes de teste de integração isolados usando Docker ou Docker Compose.",
   "Built-in": "Pré-instalado",
   "Built-in and server entries —": "Entradas incorporadas e do servidor —",
   "Built-in browser · active tab": "Navegador embutido · aba ativa",
@@ -465,11 +463,7 @@ export default {
     "Escolha cujas configurações deseja alterar. Para mim, salva preferências pessoais. Para o projeto, altera configurações compartilhadas. Restrições da organização se aplicam a todos.",
   "Claude uses OpenAI compatibility mode. Native Messages API features may differ.":
     "O Claude usa o modo de compatibilidade OpenAI. Os recursos da API de Mensagens Nativas podem diferir.",
-  "Clean, validate, join and reconcile tables while preserving identifiers, units, missing values and duplicate evidence.":
-    "Limpe, valide, junte e concilie tabelas preservando identificadores, unidades, valores ausentes e evidências duplicadas.",
   Clear: "Limpar",
-  "Clear a human-verification check in the open browser tab so the main agent can continue.":
-    "Limpe uma verificação de verificação humana na aba do navegador aberta para que o agente principal possa continuar.",
   "Clear all": "Limpar tudo",
   "Clear and save to make all models on this connection unavailable. The catalog and settings are kept. Runóza can still request the model list.":
     "Limpar e salvar para tornar todos os modelos nesta conexão indisponíveis. O catálogo e as configurações são mantidos. Runóza ainda pode solicitar a lista de modelos.",
@@ -790,8 +784,6 @@ export default {
   Description: "Descrição",
   "Description pinned": "Descrição fixada",
   Design: "Design",
-  "Design software boundaries, compare implementation options, and plan compatible migrations with measurable checks and rollback.":
-    "Definir limites de software, comparar opções de implementação e planejar migrações compatíveis com verificações mensuráveis e rollback.",
   "Desktop devices": "Dispositivos de desktop",
   Detach: "Desanexar",
   "Device access was revoked.": "O acesso ao dispositivo foi revogado.",
@@ -1000,8 +992,6 @@ export default {
   "Extension preferences updated": "Preferências da extensão atualizadas",
   Extensions: "Extensões",
   "Extensions at run start": "Extensões no início da execução",
-  "Extract text and tables, create paginated PDFs, edit pages, fill forms, add overlays and check layout.":
-    "Extrair texto e tabelas, criar PDFs paginados, editar páginas, preencher formulários, adicionar sobreposições e verificar o layout.",
   Failed: "Falhou",
   "Failed to load image": "Falha ao carregar imagem",
   "Feature availability updated": "Disponibilidade de recursos atualizada",
@@ -1075,13 +1065,7 @@ export default {
     "Acesso completo · ações elegíveis aprovadas automaticamente",
   General: "Geral",
   "Generate another answer": "Gerar outra resposta",
-  "Generate competing explanations, seek disconfirming evidence, and weigh conflicting findings to answer why something happened.":
-    "Gere explicações concorrentes, busque evidências que refutem e avalie achados conflitantes para responder ao motivo de algo ter acontecido.",
   "Generate image": "Gerar imagem",
-  "Create, update and publish static web apps in Runóza Artifacts. Upload multiple files, reuse an existing URL and manage read access.":
-    "Crie, atualize e publique aplicativos web estáticos nos Artefatos do Runóza. Envie vários arquivos, reutilize links e gerencie o acesso de leitura.",
-  "Generate images, compose multiple references, replace objects, preserve a scene and repair visual defects using Runóza image tools.":
-    "Gere imagens, crie múltiplas referências, substitua objetos, preserve uma cena e repare defeitos visuais usando as ferramentas de imagem do Runóza.",
   "Generating response…": "Gerando resposta…",
   "Generation was interrupted by a worker restart. The saved text is available; you can retry.":
     "A geração foi interrompida por um reinício do worker. O texto salvo está disponível; você pode tentar novamente.",
@@ -1153,12 +1137,6 @@ export default {
     "A entrada, incluindo esquemas fixados, excede o orçamento de tokens do modelo após reservar a resposta. Reduza o histórico/esquemas ou verifique as configurações de contexto e saída do modelo.",
   "Input tokens": "Tokens de entrada",
   "Input types": "Tipos de entrada",
-  "Inspect and compare images, read text and license plates, locate repeated objects and measure features in pixels or calibrated units.":
-    "Inspecione e compare imagens, leia texto e placas de veículo, localize objetos repetidos e meça recursos em pixels ou unidades calibradas.",
-  "Inspect and operate shared Mac windows, navigate apps, fill forms and verify changes using Accessibility and visual controls.":
-    "Inspecione e opere janelas Mac compartilhadas, navegue em aplicativos, preencha formulários e verifique alterações usando recursos de acessibilidade e controles visuais.",
-  "Inspect and operate sites in the visible Runóza browser, including tabs, forms, dynamic results, gestures and screenshots.":
-    "Inspecione e opere sites no navegador Runóza visível, incluindo abas, formulários, resultados dinâmicos, gestos e capturas de tela.",
   "Inspect the partial or interrupted rollback before resuming queued requests.":
     "Inspecione o rollback parcial ou interrompido antes de retomar as solicitações em fila.",
   "Inspection and syntax checks": "Inspeção e verificações de sintaxe",
@@ -1194,8 +1172,6 @@ export default {
     "Resposta do revisor inválida; por favor, decida",
   "Invalid search pattern. Check the RE2 syntax or use literal mode.":
     "Padrão de busca inválido. Verifique a sintaxe RE2 ou use o modo literal.",
-  "Investigate large CSV, JSONL or log collections with streaming scans, reproducible samples and verified aggregates.":
-    "Investigue grandes coleções CSV, JSONL ou de logs com varreduras em streaming, amostras reproduzíveis e agregados verificados.",
   Investigating: "Investigando",
   Invocation: "Invocação",
   "Invocation disabled in SKILL.md": "Invocação desativada em SKILL.md",
@@ -1707,13 +1683,7 @@ export default {
     "Apenas leitura. As tentativas do modelo utilizam o orçamento da execução pai. Um relatório não é nem aprovação nem evidência de execução de testes.",
   "Read skill": "Ler habilidade",
   "Read web source": "Ler fonte da web",
-  "Read, create, edit and validate Word DOCX reports, templates, styled text, tables, headers and sections using Python.":
-    "Leia, crie, edite e valide relatórios DOCX, modelos, texto estilizado, tabelas, cabeçalhos e seções do Word usando Python.",
-  "Read, create, revise and validate PowerPoint decks, including editable charts, tables, speaker notes and branded templates.":
-    "Leia, crie, revise e valide apresentações do PowerPoint, incluindo gráficos editáveis, tabelas, notas do orador e modelos com marcação.",
   "Read, list and search files": "Ler, listar e pesquisar arquivos",
-  "Read, reconcile, create and edit Excel workbooks with formulas, tables, validation, charts and verified totals.":
-    "Leia, concilie, crie e edite planilhas Excel com fórmulas, tabelas, validação, gráficos e totais verificados.",
   Reading: "Leitura",
   "Reads:": "Leituras:",
   "Ready for chat": "Pronto para chat",
@@ -1793,10 +1763,6 @@ export default {
     "Substitui a seleção pela lista inteira descoberta, que pode incluir ferramentas que modificam dados. Revise antes de salvar.",
   "Report ready": "Relatório pronto",
   "Reported tokens": "Tokens relatados",
-  "Reproduce a reported bug in an existing codebase, isolate its cause, implement a focused fix and verify behavior.":
-    "Reproduza um bug relatado em um código existente, isole a causa, implemente uma correção focada e verifique o comportamento.",
-  "Reproduce bugs, design regression and boundary tests, diagnose failures and flaky behavior, and verify software changes.":
-    "Reproduza bugs, crie testes de regressão e de limites, diagnose falhas e comportamentos instáveis e verifique alterações de software.",
   "Request breakdown": "Detalhamento do pedido",
   "Request format": "Formato do pedido",
   "Request queue": "Fila de solicitações",
@@ -1852,8 +1818,6 @@ export default {
   Retry: "Tentar novamente",
   "Retry indexing": "Repetir indexação",
   "Retry same submission": "Retentar o mesmo envio",
-  "Reverse engineer undocumented file formats and legacy behavior for migration or interoperability using controlled examples.":
-    "Reverse engineering de formatos de arquivo não documentados e comportamentos legados para migração ou interoperabilidade usando exemplos controlados.",
   "Review and approve the plan": "Revisar e aprovar o plano",
   "Review call limit reached": "Limite de chamadas de revisão atingido",
   "Review escalated to the user": "Revisão escalada para o usuário",
@@ -1862,8 +1826,6 @@ export default {
     "A revisão falhou ou expirou; sua decisão é necessária",
   "Review input": "Revisar entrada",
   "Review myself": "Revisar a mim mesmo",
-  "Review patches and pull requests for functional regressions, verify concrete failure cases and rank findings by impact.":
-    "Revisar patches e pull requests por regressões funcionais, verificar casos concretos de falha e classificar os achados por impacto.",
   "Review timed out": "O tempo de revisão expirou",
   "Review timeout, seconds": "Tempo limite de revisão, segundos",
   "Review unavailable": "Revisão indisponível",
@@ -2028,8 +1990,6 @@ export default {
   "Search skills and tools…": "Pesquisar habilidades e ferramentas…",
   "Search tasks": "Buscar tarefas",
   "Search tasks…": "Buscar tarefas…",
-  "Search the public web, refine queries, read original sources and verify current or historical claims with direct links.":
-    "Pesquisar na web pública, refinar consultas, ler fontes originais e verificar afirmações atuais ou históricas com links diretos.",
   "Search the web": "Pesquisar na web",
   "Search this list…": "Pesquisar nesta lista…",
   "Search uses collection files with indexing enabled.":
@@ -2673,8 +2633,6 @@ export default {
   "Total reported tokens": "Total de tokens relatados",
   "Total size of the agent’s virtual files across the user’s chats. Each file can be up to 10 MiB. Writes over the quota fail. Lowering it keeps existing files.":
     "Tamanho total dos arquivos virtuais do agente em todas as conversas do usuário. Cada arquivo pode ter até 10 MiB. Escrever além do limite falha. Reduzir mantém os arquivos existentes.",
-  "Trace behavior in an unfamiliar repository, locate the code responsible for a result, and assess which callers a change affects.":
-    "Rastrear o comportamento em um repositório desconhecido, localizar o código responsável por um resultado e avaliar quais chamadores são afetados por uma alteração.",
   "Transcribe audio files": "Transcrever arquivos de áudio",
   "Transcribe recording": "Transcrever gravação",
   "Transcribing…": "Transcrevendo…",
@@ -2682,8 +2640,6 @@ export default {
   Transport: "Transporte",
   "Trusted workspaces": "Ambientes de trabalho confiáveis",
   Try: "Tentar",
-  "Turn tables into accessible charts, choose honest scales, verify aggregates and deliver reproducible plots with source values.":
-    "Transforme tabelas em gráficos acessíveis, escolha escalas honestas, verifique agregados e entregue gráficos reprodutíveis com valores de origem.",
   Type: "Tipo",
   "Type the address above exactly to confirm permanent removal. To suspend access temporarily, cancel and use Disabled.":
     "Digite o endereço acima exatamente para confirmar a remoção permanente. Para suspender o acesso temporariamente, cancele e use Desativado.",
@@ -2770,8 +2726,6 @@ export default {
   "Use masks": "Usar máscaras",
   "Use pwd, ls, wc, cat, head, tail with different arguments, without chaining or redirects. Commands can follow symbolic links.":
     "Use pwd, ls, wc, cat, head, tail com diferentes argumentos, sem encadeamento ou redirecionamentos. Os comandos podem seguir links simbólicos.",
-  "Use scripts to add exact Unicode text, crop, resize, composite transparent layers and export images without regenerating the scene.":
-    "Use scripts para adicionar texto Unicode exato, recortar, redimensionar, compor camadas transparentes e exportar imagens sem regenerar a cena.",
   "Use set default": "Usar conjunto padrão",
   "Use the Azure resource key and the deployment name as the model ID.":
     "Use a chave do recurso do Azure e o nome do deployment como ID do modelo.",
@@ -2781,6 +2735,56 @@ export default {
     "Use o token de configuração do seu servidor para criar o primeiro administrador.",
   "Use the sign-in email of an existing organization member. Granting access shares all project conversations and files, including earlier ones.":
     "Use o e-mail de login de um membro existente da organização. Conceder acesso compartilha todas as conversas e arquivos do projeto, incluindo os anteriores.",
+  "Use this skill only in the verification helper when a human-verification check blocks the current browser tab.":
+    "Exclusivo do assistente de verificação quando uma verificação humana bloqueia a aba atual.",
+  "Use this skill to analyze large CSV, JSONL or log files, sample records and verify counts or totals when the data is too large to load at once.":
+    "Analise arquivos CSV, JSONL ou de log muito grandes, extraia amostras e confira contagens ou totais sem carregar tudo de uma vez.",
+  "Use this skill to clean, join or reconcile tables and investigate mismatched totals, duplicate rows, missing values or inconsistent units.":
+    "Limpe, combine ou concilie tabelas e investigue totais divergentes, linhas duplicadas, valores ausentes ou unidades inconsistentes.",
+  "Use this skill to compare images, read labels or license plates, locate and count objects or measure features in pixels or calibrated units.":
+    "Compare imagens, leia rótulos ou placas de veículos, localize e conte objetos ou meça detalhes em pixels ou unidades calibradas.",
+  "Use this skill to create or edit PDF pages, extract text and tables, fill forms, add overlays or verify the layout for printing.":
+    "Crie ou edite páginas de PDF, extraia texto e tabelas, preencha formulários, adicione sobreposições e confira o layout de impressão.",
+  "Use this skill to create or update interactive charts, tables, forms or HTML in chat, answer questions about selections or export a widget as an artifact.":
+    "Crie ou atualize gráficos, tabelas, formulários ou HTML interativos no chat, responda sobre a seleção ou exporte um widget como artefato.",
+  "Use this skill to create slide decks, including offline HTML presentations with charts and navigation. Restyle or convert between HTML, PDF and editable PPTX.":
+    "Crie apresentações, inclusive em HTML independente com gráficos e navegação. Altere o visual ou converta entre HTML, PDF e PPTX editável.",
+  "Use this skill to crop or resize existing images, add exact text or composite transparent layers while keeping the original scene intact.":
+    "Recorte ou redimensione imagens, adicione texto exato ou combine camadas transparentes sem alterar a cena original.",
+  "Use this skill to design software components, compare implementation trade-offs or plan a compatible migration with checks and rollback.":
+    "Projete componentes de software, compare alternativas de implementação ou planeje uma migração compatível com verificações e um plano de reversão.",
+  "Use this skill to generate an image from a description or references, replace objects or repair visual defects while preserving the scene.":
+    "Gere imagens a partir de descrições ou referências, substitua objetos ou corrija defeitos visuais preservando a cena.",
+  "Use this skill to infer an undocumented file format or reproduce a legacy program's behavior from examples for migration or compatibility.":
+    "Identifique formatos de arquivo sem documentação ou reproduza o comportamento de programas legados a partir de exemplos para migração ou compatibilidade.",
+  "Use this skill to inspect or operate a shared Mac app window, navigate menus and file dialogs, fill forms or verify an on-screen change.":
+    "Inspecione ou controle uma janela compartilhada do Mac, navegue por menus e caixas de diálogo de arquivos, preencha formulários e confira alterações na tela.",
+  "Use this skill when a PowerPoint (.pptx) file is the input or output. Create or edit native charts, tables and speaker notes. Preserve slide masters.":
+    "Examine, crie ou edite arquivos do PowerPoint (.pptx) com gráficos nativos, tabelas, slides mestres e anotações do apresentador.",
+  "Use this skill to inspect, create or update Excel workbooks with formulas, tables, data validation or charts and verify totals in XLSX files.":
+    "Examine, crie ou atualize pastas de trabalho do Excel com fórmulas, tabelas, validação de dados ou gráficos e confira os totais de arquivos XLSX.",
+  "Use this skill to investigate why something happened when several causes are plausible or the evidence conflicts. Test competing explanations.":
+    "Investigue o que aconteceu quando houver várias causas possíveis ou evidências conflitantes. Teste as diferentes hipóteses.",
+  "Use this skill to navigate live sites in the Runóza browser, switch tabs, fill forms, check dynamic results or capture a page.":
+    "Navegue em sites pelo navegador do Runóza, alterne entre abas, preencha formulários, confira resultados dinâmicos ou capture páginas.",
+  "Use this skill to publish a static web app as a Runóza artifact, update files at an existing link or change who can view it.":
+    "Publique um aplicativo web estático como artefato do Runóza, atualize os arquivos sem alterar o link ou gerencie quem pode visualizá-lo.",
+  "Use this skill to read, create or edit a Word file or DOCX template with styles, tables and headers. Skip wording requests that need no file.":
+    "Leia, crie ou edite arquivos do Word ou modelos DOCX com estilos, tabelas e cabeçalhos. Para redigir apenas o texto, dispense esta habilidade.",
+  "Use this skill to reproduce a reported software bug, isolate its cause, fix the code and verify the original failure is gone.":
+    "Reproduza uma falha de software, identifique a causa, corrija o código e confirme que o problema foi resolvido.",
+  "Use this skill to research public information online, verify a current or historical claim against original sources or find supporting links.":
+    "Pesquise informações públicas na internet, confira dados atuais ou históricos em fontes originais e encontre links de referência.",
+  "Use this skill to review a patch or pull request for bugs and regressions, verify failure cases and rank findings by impact.":
+    "Revise patches ou pull requests, confirme erros e regressões e classifique os problemas por impacto.",
+  "Use this skill to set up, troubleshoot or clean up isolated integration test environments with Docker or Docker Compose.":
+    "Configure ambientes isolados para testes de integração com Docker ou Docker Compose, diagnostique problemas e remova os recursos de teste.",
+  "Use this skill to trace how a feature works in a repository, find the code behind a result or identify which callers a change affects.":
+    "Investigue como um recurso funciona no repositório, encontre o código responsável por um resultado ou identifique as chamadas afetadas por uma alteração.",
+  "Use this skill to turn data into a readable chart or plot for a report or file, choose scales and verify the plotted values.":
+    "Crie gráficos legíveis para relatórios ou arquivos, escolha as escalas e confira os valores representados.",
+  "Use this skill to write regression and boundary tests, diagnose failing or flaky tests or verify a software change.":
+    "Escreva testes de regressão e de casos limite, investigue falhas em testes ou resultados instáveis e verifique alterações no software.",
   "Use up to 100 characters. This searchable task name also becomes the title of each new result conversation.":
     "Use até 100 caracteres. Este nome de tarefa pesquisável também se torna o título de cada nova conversa de resultados.",
   "Use up to 128 files, 10 MiB each and 20 MiB in total.":
@@ -2974,8 +2978,6 @@ export default {
   "· your approval is required": "· sua aprovação é necessária",
   "← All projects": "← Todos os projetos",
   "Interactive answers": "Respostas interativas",
-  "Create inline charts, tables, forms and HTML widgets. Answer questions about selections, update versions and publish private artifacts on request.":
-    "Cria gráficos, tabelas, formulários e widgets HTML na conversa. Responde sobre a seleção, atualiza versões e publica artefatos privados quando solicitado.",
   "Automatic widgets": "Widgets automáticos",
   "Widgets on request": "Widgets sob demanda",
   "Text only": "Só texto",

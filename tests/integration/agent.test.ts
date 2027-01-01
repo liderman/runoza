@@ -1384,10 +1384,7 @@ test(
             await sql`INSERT INTO skill_versions(id,skill_id,version,content,manifest) VALUES (${version}::uuid,${skill}::uuid,1,'SKILL_SYSTEM_MARKER','{"allowedTools":["files_list"]}'::jsonb)`.execute(
               db,
             );
-            const r = await run(
-              "ask",
-              "TEAM_MAIN " + version + " PRIVATE_PARENT",
-            );
+            const r = await run("ask", "TEAM_MAIN Delegation PRIVATE_PARENT");
             await sql`UPDATE chat_runs SET coding_config=coding_config || '{"maxSubagentDepth":2,"modelJournal":true,"limits":{"subagentSteps":2}}',max_agent_steps=24 WHERE id=${r.id}::uuid`.execute(
               db,
             );
@@ -1455,6 +1452,16 @@ test(
               }),
             );
             assert.equal(children.length, 3);
+            const launch = JSON.parse(
+              children.find((c) => c.tool === "run_skill")!.input,
+            );
+            assert.equal(launch.skillName, "Delegation");
+            assert.equal(launch.versionId, version);
+            assert.ok(
+              requests.every(
+                (r) => !r.tools.some((t) => t.function.name === "skills_read"),
+              ),
+            );
             assert.deepEqual([...names.values()].sort(), ["Ada", "Bob", "Lin"]);
             assert.ok(children.every((c) => c.status === "completed"));
             assert.ok(
@@ -1529,13 +1536,18 @@ test(
               JSON.stringify(resumed.messages),
               /user \d{4}-\d{2}-\d{2}T/,
             );
-            assert.ok(
-              requests.every((p) =>
-                p.tools.every(
-                  (t) => t.function.parameters.properties.outputFormat,
-                ),
-              ),
-            );
+            const schema = forAgent("TEAM_MAIN")[0]!.tools.find(
+              (t) => t.function.name === "run_skill",
+            )!.function.parameters;
+            assert.deepEqual(Object.keys(schema.properties).sort(), [
+              "input",
+              "name",
+              "outputFormat",
+            ]);
+            assert.deepEqual((schema as { required?: string[] }).required, [
+              "name",
+              "input",
+            ]);
           } finally {
             await sql`UPDATE feature_flags SET flags=flags-'skills' WHERE organization_id=${org}::uuid`.execute(
               db,

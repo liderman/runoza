@@ -79,16 +79,21 @@ const hints: Record<string, string> = {
   AGENT_DEPTH_LIMIT: "Finish the assignment directly at this depth.",
   READ_BATCH_INPUT: "Use distinct item IDs and only the listed read tools.",
   SKILL_PUBLICATION_INVALID:
-    "Provide name, category, description and exactly one of content (instructions) or members (shared skill IDs).",
+    "Provide name, category, description and exactly one of content (instructions) or members (shared skill names).",
   SKILL_MEMBERS_INVALID:
-    "Use distinct IDs of shared individual skills, not sets, private skills or version IDs.",
+    "Use distinct names of shared individual skills. Exclude sets and private skills.",
   SKILL_MANUAL_ONLY_PIN:
     "Manual-only skills cannot be pinned. Install without pinning.",
-  SKILL_UNAVAILABLE: "Check skills_search for an enabled versionId.",
+  SKILL_UNAVAILABLE:
+    "Check the exact name in skills_search. If needed and authorized, use skills_install(name) before retrying.",
+  SKILL_RECURSION:
+    "This skill is already running in your delegation chain. Complete your assignment using the supplied instructions or report any blocker. Do not invoke this skill again.",
+  SKILL_AMBIGUOUS:
+    "Multiple skills have this name. Ask the user to select one explicitly or rename it.",
   SKILL_CHANGED: "Refresh skill metadata before using its resources.",
-  SKILL_RESOURCE_MISSING: "Use an exact resource path from skills_read.",
+  SKILL_RESOURCE_MISSING: "Use an exact resource path from the active skill.",
   SKILL_RESOURCE_INVALID:
-    "Use the versionId and relative resource path from skills_read.",
+    "Use the versionId and relative resource path from the active skill.",
   SKILL_RESOURCE_LIMIT: "Use skills_copy for larger resources if available.",
   MCP_TOOL_DENIED:
     "Choose a permitted connectionId and tool name from mcp_search.",

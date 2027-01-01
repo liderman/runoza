@@ -1,6 +1,6 @@
 ---
 name: runoza-browser
-description: Inspect and operate sites in the visible Runóza browser, including tabs, forms, dynamic results, gestures and screenshots.
+description: Use this skill to navigate live sites in the Runóza browser, switch tabs, fill forms, check dynamic results or capture a page.
 ---
 
 # Runóza browser

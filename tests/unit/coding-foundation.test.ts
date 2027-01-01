@@ -9,7 +9,6 @@ import {
   buildAgentPrompt,
   codingConfig,
   requestsLiveBrowser,
-  requestsBrowserSkill,
 } from "../../packages/agent/src/prompt.ts";
 import {
   editContent,
@@ -538,21 +537,6 @@ test("initial workspace tools apply only to direct file or search requests", () 
     "Find mentions of workspace_search in the docs.",
   ])
     assert.equal(initialWorkspaceTool(task), undefined, task);
-});
-
-test("only explicit skill reads take priority in live browser requests", () => {
-  for (const task of [
-    ruFixture.readFirst,
-    "Use the same tab and read builtin:runoza-browser before checking.",
-    "Load the bundled browser skill `builtin:runoza-browser`.",
-  ])
-    assert.equal(requestsBrowserSkill(task), true, task);
-  for (const task of [
-    ruFixture.skipSkill,
-    "Do not read builtin:runoza-browser.",
-    "Find mentions of builtin:runoza-browser on the current page.",
-  ])
-    assert.equal(requestsBrowserSkill(task), false, task);
 });
 
 test("JS edits flag lost statement separators without rewriting source", () => {

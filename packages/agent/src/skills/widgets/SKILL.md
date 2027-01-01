@@ -1,6 +1,6 @@
 ---
 name: widgets
-description: Create inline charts, tables, forms and HTML widgets. Answer questions about selections, update versions and publish private artifacts on request.
+description: Use this skill to create or update interactive charts, tables, forms or HTML in chat, answer questions about selections or export a widget as an artifact.
 allowed-tools: widget_create widget_read widget_update artifact_create artifact_upload artifact_publish
 ---
 

@@ -1,6 +1,6 @@
 ---
 name: data-visualization
-description: Turn tables into accessible charts, choose honest scales, verify aggregates and deliver reproducible plots with source values.
+description: Use this skill to turn data into a readable chart or plot for a report or file, choose scales and verify the plotted values.
 ---
 
 # Visualize a table

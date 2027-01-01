@@ -1,6 +1,6 @@
 ---
 name: code-research
-description: Trace behavior in an unfamiliar repository, locate the code responsible for a result, and assess which callers a change affects.
+description: Use this skill to trace how a feature works in a repository, find the code behind a result or identify which callers a change affects.
 ---
 
 # Trace a behavior through code

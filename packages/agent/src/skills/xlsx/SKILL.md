@@ -1,6 +1,6 @@
 ---
 name: xlsx
-description: Read, reconcile, create and edit Excel workbooks with formulas, tables, validation, charts and verified totals.
+description: Use this skill to inspect, create or update Excel workbooks with formulas, tables, data validation or charts and verify totals in XLSX files.
 ---
 
 # Work with Excel files

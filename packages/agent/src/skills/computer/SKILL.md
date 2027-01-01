@@ -1,6 +1,6 @@
 ---
 name: runoza-computer
-description: Inspect and operate shared Mac windows, navigate apps, fill forms and verify changes using Accessibility and visual controls.
+description: Use this skill to inspect or operate a shared Mac app window, navigate menus and file dialogs, fill forms or verify an on-screen change.
 ---
 
 # Runóza Computer Use

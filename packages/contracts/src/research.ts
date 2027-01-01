@@ -8,7 +8,6 @@ export const RESEARCH_TOOLS = [
   "files_search",
   "history_read",
   "skills_search",
-  "skills_read",
   "skills_resource",
   "mcp_search",
   "mcp_schema",

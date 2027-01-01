@@ -283,8 +283,6 @@ export default {
   "Browser · take screenshot": "浏览器 · 截取屏幕",
   "Browser · wait for result": "等待结果",
   "Build and test with project code execution": "使用项目代码执行构建与测试",
-  "Build, run, diagnose and clean up isolated integration test environments with Docker or Docker Compose.":
-    "使用 Docker 或 Docker Compose 构建、运行、诊断并清理隔离的集成测试环境。",
   "Built-in": "内置",
   "Built-in and server entries —": "内置和服务器条目 —",
   "Built-in browser · active tab": "内置浏览器 · 活动标签页",
@@ -453,11 +451,7 @@ export default {
     "选择要修改的设置。为我保存个人偏好。为项目更改共享设置。组织限制适用于所有人。",
   "Claude uses OpenAI compatibility mode. Native Messages API features may differ.":
     "Claude 使用 OpenAI 兼容模式。原生 Messages API 功能可能有所不同。",
-  "Clean, validate, join and reconcile tables while preserving identifiers, units, missing values and duplicate evidence.":
-    "在保留标识符、单位、缺失值和重复证据的同时，清理、验证、连接和协调表格。",
   Clear: "清除",
-  "Clear a human-verification check in the open browser tab so the main agent can continue.":
-    "清除打开的浏览器标签页中的人工验证检查，以便主代理可以继续。",
   "Clear all": "全部清除",
   "Clear and save to make all models on this connection unavailable. The catalog and settings are kept. Runóza can still request the model list.":
     "清除并保存，使此连接上的所有模型不可用。目录和设置将保留。Runóza 仍可请求模型列表。",
@@ -756,8 +750,6 @@ export default {
   Description: "描述",
   "Description pinned": "固定的描述",
   Design: "设计",
-  "Design software boundaries, compare implementation options, and plan compatible migrations with measurable checks and rollback.":
-    "设计软件边界，比较实施选项，并制定带有可衡量检查和回滚方案的兼容迁移计划。",
   "Desktop devices": "桌面设备",
   Detach: "分离",
   "Device access was revoked.": "设备访问权限已被撤销。",
@@ -957,8 +949,6 @@ export default {
   "Extension preferences updated": "扩展偏好已更新",
   Extensions: "扩展",
   "Extensions at run start": "运行开始时加载的扩展",
-  "Extract text and tables, create paginated PDFs, edit pages, fill forms, add overlays and check layout.":
-    "提取文本和表格，创建分页 PDF，编辑页面，填写表格，添加覆盖层并检查布局。",
   Failed: "失败",
   "Failed to load image": "图片加载失败",
   "Feature availability updated": "功能可用性已更新",
@@ -1031,13 +1021,7 @@ export default {
     "完全访问权限 · 符合条件的操作自动批准",
   General: "通用",
   "Generate another answer": "生成另一个答案",
-  "Generate competing explanations, seek disconfirming evidence, and weigh conflicting findings to answer why something happened.":
-    "生成竞争性解释，寻求证伪证据，并权衡相互冲突的发现，以回答某事发生的原因。",
   "Generate image": "生成图像",
-  "Create, update and publish static web apps in Runóza Artifacts. Upload multiple files, reuse an existing URL and manage read access.":
-    "在 Runóza 的“作品”中创建、更新和发布静态网页应用。支持多文件上传、沿用原链接和管理读取权限。",
-  "Generate images, compose multiple references, replace objects, preserve a scene and repair visual defects using Runóza image tools.":
-    "使用 Runóza 图像工具生成图像、组合多个引用、替换对象、保留场景并修复视觉缺陷。",
   "Generating response…": "生成响应…",
   "Generation was interrupted by a worker restart. The saved text is available; you can retry.":
     "生成因工作进程重启而中断。已保存的文本可用，您可以重试。",
@@ -1109,12 +1093,6 @@ export default {
     "在预留响应后，包含固定模式的输入超过了模型的令牌预算。请减少历史/模式，或检查模型的上下文和输出设置。",
   "Input tokens": "输入 token",
   "Input types": "输入类型",
-  "Inspect and compare images, read text and license plates, locate repeated objects and measure features in pixels or calibrated units.":
-    "检查并比较图像，读取文本和车牌，定位重复对象，并在像素或校准单位中测量特征。",
-  "Inspect and operate shared Mac windows, navigate apps, fill forms and verify changes using Accessibility and visual controls.":
-    "检查并操作共享的 Mac 窗口，浏览应用程序，填写表格，并使用辅助功能和视觉控件验证更改。",
-  "Inspect and operate sites in the visible Runóza browser, including tabs, forms, dynamic results, gestures and screenshots.":
-    "检查并操作可见的 Runóza 浏览器中的网站，包括选项卡、表格、动态结果、手势和截图。",
   "Inspect the partial or interrupted rollback before resuming queued requests.":
     "在恢复排队请求之前，检查部分或中断的回滚。",
   "Inspection and syntax checks": "检查与语法验证",
@@ -1148,8 +1126,6 @@ export default {
   "Invalid reviewer response; please decide": "审核员响应无效，请做出决定",
   "Invalid search pattern. Check the RE2 syntax or use literal mode.":
     "搜索模式无效。请检查 RE2 语法或使用字面量模式。",
-  "Investigate large CSV, JSONL or log collections with streaming scans, reproducible samples and verified aggregates.":
-    "使用流式扫描、可复现样本和验证聚合集调查大型 CSV、JSONL 或日志集合。",
   Investigating: "调查中",
   Invocation: "调用",
   "Invocation disabled in SKILL.md": "SKILL.md 中禁用了调用",
@@ -1641,13 +1617,7 @@ export default {
     "只读。模型尝试使用父运行的预算。报告既不是批准也不是运行测试的证据。",
   "Read skill": "读取技能",
   "Read web source": "读取网页来源",
-  "Read, create, edit and validate Word DOCX reports, templates, styled text, tables, headers and sections using Python.":
-    "使用 Python 读取、创建、编辑和验证 Word DOCX 报告、模板、格式化文本、表格、页眉和页脚。",
-  "Read, create, revise and validate PowerPoint decks, including editable charts, tables, speaker notes and branded templates.":
-    "读取、创建、修订和验证 PowerPoint 演示文稿，包括可编辑的图表、表格、演讲者备注和品牌化模板。",
   "Read, list and search files": "读取、列出和搜索文件",
-  "Read, reconcile, create and edit Excel workbooks with formulas, tables, validation, charts and verified totals.":
-    "读取、核对、创建和编辑包含公式、表格、验证、图表及经核实总计的 Excel 工作簿。",
   Reading: "阅读",
   "Reads:": "读取：",
   "Ready for chat": "准备就绪",
@@ -1726,10 +1696,6 @@ export default {
     "将选择替换为整个已发现的列表，其中可能包含修改数据的工具。保存前请仔细审查。",
   "Report ready": "报告就绪",
   "Reported tokens": "已报告的分词数",
-  "Reproduce a reported bug in an existing codebase, isolate its cause, implement a focused fix and verify behavior.":
-    "在现有代码库中复现已报告的 bug，隔离其根本原因，实施针对性修复并验证行为。",
-  "Reproduce bugs, design regression and boundary tests, diagnose failures and flaky behavior, and verify software changes.":
-    "复现 bug，设计回归测试和边界测试，诊断故障和不稳定行为，并验证软件变更。",
   "Request breakdown": "请求明细",
   "Request format": "请求格式",
   "Request queue": "请求队列",
@@ -1782,8 +1748,6 @@ export default {
   Retry: "重试",
   "Retry indexing": "重试索引",
   "Retry same submission": "重试相同提交",
-  "Reverse engineer undocumented file formats and legacy behavior for migration or interoperability using controlled examples.":
-    "使用受控示例逆向工程未文档化的文件格式和遗留行为，以实现迁移或互操作性。",
   "Review and approve the plan": "审查并批准计划",
   "Review call limit reached": "审核调用次数已达上限",
   "Review escalated to the user": "审查已升级至用户",
@@ -1792,8 +1756,6 @@ export default {
     "审核失败或超时，需要您的决定",
   "Review input": "审查输入",
   "Review myself": "审查我自己",
-  "Review patches and pull requests for functional regressions, verify concrete failure cases and rank findings by impact.":
-    "审查补丁和拉取请求中的功能回归，验证具体故障案例，并按影响程度对发现进行排序。",
   "Review timed out": "审核超时",
   "Review timeout, seconds": "评论超时（秒）",
   "Review unavailable": "审核不可用",
@@ -1953,8 +1915,6 @@ export default {
   "Search skills and tools…": "搜索技能和工具…",
   "Search tasks": "搜索任务",
   "Search tasks…": "搜索任务…",
-  "Search the public web, refine queries, read original sources and verify current or historical claims with direct links.":
-    "搜索公共网络，优化查询，阅读原始来源，并通过直接链接验证当前或历史声明。",
   "Search the web": "搜索网络",
   "Search this list…": "搜索此列表…",
   "Search uses collection files with indexing enabled.":
@@ -2546,8 +2506,6 @@ export default {
   "Total reported tokens": "已报告的总令牌数",
   "Total size of the agent’s virtual files across the user’s chats. Each file can be up to 10 MiB. Writes over the quota fail. Lowering it keeps existing files.":
     "代理在用户聊天中创建的虚拟文件总大小。每个文件最大可达 10 MiB。超出配额写入将失败。降低此限制会保留现有文件。",
-  "Trace behavior in an unfamiliar repository, locate the code responsible for a result, and assess which callers a change affects.":
-    "追踪陌生仓库中的行为，定位导致结果的责任代码，并评估哪些调用方会受到更改影响。",
   "Transcribe audio files": "转录音频文件",
   "Transcribe recording": "转写录音",
   "Transcribing…": "正在转录…",
@@ -2555,8 +2513,6 @@ export default {
   Transport: "传输",
   "Trusted workspaces": "受信任的工作区",
   Try: "尝试",
-  "Turn tables into accessible charts, choose honest scales, verify aggregates and deliver reproducible plots with source values.":
-    "将表格转换为可访问的图表，选择诚实的刻度，验证汇总数据，并提供带有源值的可复现图表。",
   Type: "类型",
   "Type the address above exactly to confirm permanent removal. To suspend access temporarily, cancel and use Disabled.":
     "输入上述地址以确认永久删除。若要暂时暂停访问，请取消并选择“禁用”。",
@@ -2641,8 +2597,6 @@ export default {
   "Use masks": "使用遮罩",
   "Use pwd, ls, wc, cat, head, tail with different arguments, without chaining or redirects. Commands can follow symbolic links.":
     "使用 pwd、ls、wc、cat、head、tail 配合不同参数，不进行链式调用或重定向。命令可跟随符号链接。",
-  "Use scripts to add exact Unicode text, crop, resize, composite transparent layers and export images without regenerating the scene.":
-    "使用脚本添加精确的 Unicode 文本、裁剪、调整大小、合成透明图层，并在不重新生成场景的情况下导出图像。",
   "Use set default": "使用默认设置",
   "Use the Azure resource key and the deployment name as the model ID.":
     "使用 Azure 资源密钥和部署名称作为模型 ID。",
@@ -2652,6 +2606,56 @@ export default {
     "使用服务器配置中的设置令牌创建第一个管理员。",
   "Use the sign-in email of an existing organization member. Granting access shares all project conversations and files, including earlier ones.":
     "使用现有组织成员的登录邮箱。授予访问权限将共享所有项目对话和文件，包括之前的内容。",
+  "Use this skill only in the verification helper when a human-verification check blocks the current browser tab.":
+    "仅供验证助手在当前标签页被人机验证阻挡时使用。",
+  "Use this skill to analyze large CSV, JSONL or log files, sample records and verify counts or totals when the data is too large to load at once.":
+    "分析无法一次载入的大型 CSV、JSONL 或日志文件，抽取样本并核对数量或总计。",
+  "Use this skill to clean, join or reconcile tables and investigate mismatched totals, duplicate rows, missing values or inconsistent units.":
+    "清洗、合并或核对表格，排查总计不符、重复行、缺失值或单位不一致的问题。",
+  "Use this skill to compare images, read labels or license plates, locate and count objects or measure features in pixels or calibrated units.":
+    "比较图像、识别标签或车牌、定位并统计物体，或用像素或标定后的单位测量尺寸。",
+  "Use this skill to create or edit PDF pages, extract text and tables, fill forms, add overlays or verify the layout for printing.":
+    "创建或编辑 PDF 页面、提取文本和表格、填写表单、添加叠加内容或检查打印版式。",
+  "Use this skill to create or update interactive charts, tables, forms or HTML in chat, answer questions about selections or export a widget as an artifact.":
+    "在对话中创建或更新交互式图表、表格、表单或 HTML 内容，回答有关选区的问题，或将小组件导出为作品。",
+  "Use this skill to create slide decks, including offline HTML presentations with charts and navigation. Restyle or convert between HTML, PDF and editable PPTX.":
+    "制作演示文稿，包括带图表和翻页导航的独立 HTML 幻灯片。更换样式或在 HTML、PDF 和可编辑 PPTX 之间转换。",
+  "Use this skill to crop or resize existing images, add exact text or composite transparent layers while keeping the original scene intact.":
+    "裁剪图像、调整大小、精确添加文字或合成透明图层，同时保留原有场景。",
+  "Use this skill to design software components, compare implementation trade-offs or plan a compatible migration with checks and rollback.":
+    "设计软件组件，比较实现方案的优缺点，或制定兼顾兼容性、验证和回滚的迁移计划。",
+  "Use this skill to generate an image from a description or references, replace objects or repair visual defects while preserving the scene.":
+    "根据描述或参考图生成图像，在保留原场景的同时替换物体或修复画面瑕疵。",
+  "Use this skill to infer an undocumented file format or reproduce a legacy program's behavior from examples for migration or compatibility.":
+    "根据样例推断未公开的文件格式或复现旧程序的行为，以便迁移数据或保持兼容性。",
+  "Use this skill to inspect or operate a shared Mac app window, navigate menus and file dialogs, fill forms or verify an on-screen change.":
+    "查看或操作已共享的 Mac 应用窗口，使用菜单和文件对话框，填写表单并确认屏幕上的变化。",
+  "Use this skill when a PowerPoint (.pptx) file is the input or output. Create or edit native charts, tables and speaker notes. Preserve slide masters.":
+    "检查、创建或编辑 PowerPoint 文件（.pptx），处理原生图表、表格、幻灯片母版和演讲者备注。",
+  "Use this skill to inspect, create or update Excel workbooks with formulas, tables, data validation or charts and verify totals in XLSX files.":
+    "查看、创建或更新包含公式、表格、数据验证或图表的 Excel 工作簿，核对 XLSX 文件中的合计值。",
+  "Use this skill to investigate why something happened when several causes are plausible or the evidence conflicts. Test competing explanations.":
+    "当存在多种可能原因或证据相互矛盾时，逐一检验不同假设，探究事件发生的原因。",
+  "Use this skill to navigate live sites in the Runóza browser, switch tabs, fill forms, check dynamic results or capture a page.":
+    "在 Runóza 浏览器中浏览网站、切换标签页、填写表单、查看动态结果或截取页面。",
+  "Use this skill to publish a static web app as a Runóza artifact, update files at an existing link or change who can view it.":
+    "将静态网页应用发布为 Runóza 作品，沿用原链接更新文件或管理查看权限。",
+  "Use this skill to read, create or edit a Word file or DOCX template with styles, tables and headers. Skip wording requests that need no file.":
+    "读取、创建或编辑带有样式、表格和页眉的 Word 文件或 DOCX 模板。只需润色文字而无须处理文件时可跳过此技能。",
+  "Use this skill to reproduce a reported software bug, isolate its cause, fix the code and verify the original failure is gone.":
+    "复现软件故障、定位原因、修复代码并确认问题已解决。",
+  "Use this skill to research public information online, verify a current or historical claim against original sources or find supporting links.":
+    "在网上查找公开信息，根据原始来源核实当前或历史事实，并提供参考链接。",
+  "Use this skill to review a patch or pull request for bugs and regressions, verify failure cases and rank findings by impact.":
+    "审查补丁或拉取请求，验证缺陷和回归问题，并按影响程度排序。",
+  "Use this skill to set up, troubleshoot or clean up isolated integration test environments with Docker or Docker Compose.":
+    "使用 Docker 或 Docker Compose 搭建隔离的集成测试环境、排查故障并清理资源。",
+  "Use this skill to trace how a feature works in a repository, find the code behind a result or identify which callers a change affects.":
+    "追踪代码库中某项功能的实现，定位产生特定结果的代码或找出受改动影响的调用方。",
+  "Use this skill to turn data into a readable chart or plot for a report or file, choose scales and verify the plotted values.":
+    "为报告或文件制作清晰易读的图表，选择合适的刻度并核对图中数值。",
+  "Use this skill to write regression and boundary tests, diagnose failing or flaky tests or verify a software change.":
+    "编写回归测试和边界测试，排查失败或不稳定的测试，验证软件改动。",
   "Use up to 100 characters. This searchable task name also becomes the title of each new result conversation.":
     "最多使用 100 个字符。此可搜索的任务名称也将成为每个新结果对话的标题。",
   "Use up to 128 files, 10 MiB each and 20 MiB in total.":
@@ -2835,8 +2839,6 @@ export default {
   "· your approval is required": "· 需要您的批准",
   "← All projects": "← 所有项目",
   "Interactive answers": "交互式回答",
-  "Create inline charts, tables, forms and HTML widgets. Answer questions about selections, update versions and publish private artifacts on request.":
-    "在对话中创建图表、表格、表单和 HTML 小组件。回答有关所选内容的问题，更新版本，并按要求发布私密作品。",
   "Automatic widgets": "自动显示小组件",
   "Widgets on request": "仅按需显示",
   "Text only": "仅文本",

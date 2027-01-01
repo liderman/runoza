@@ -77,11 +77,10 @@ export async function deviceInstructions(
     "\n" +
     (!pinned
       ? "Use the available computer tools only within the shared windows."
-      : scope.nativeOnly
-        ? await computerSkillText()
-        : "For native controls load skills_read with versionId " +
-          COMPUTER_SKILL_ID +
-          ". Use computer_* for apps, browser_* for embedded web pages. Never transfer references between them.")
+      : "Use computer_* for shared apps. Never reuse references across windows or tools. Start with computer_snapshot. Focus the target before input. Use the latest snapshot ID and its numeric references once, then verify the effect. Stop on revocation or a user focus switch. Never enter secrets, approve system permissions or handle verification challenges." +
+        (scope.nativeOnly
+          ? " In an open file dialog, work inside the panel. For a known absolute Mac path press Meta+Shift+g with computer_key. Wait for the focused pathField, fill it with computer_fill, check valueVerified, press Enter once, then verify the selected file and destination before confirming. Never repeat an uncertain edit or confirm an unauthorized overwrite."
+          : " Use browser_* for embedded web pages."))
   );
 }
 

@@ -1,6 +1,6 @@
 ---
 name: software-architecture
-description: Design software boundaries, compare implementation options, and plan compatible migrations with measurable checks and rollback.
+description: Use this skill to design software components, compare implementation trade-offs or plan a compatible migration with checks and rollback.
 ---
 
 # Software architecture

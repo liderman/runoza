@@ -418,7 +418,9 @@ test("Desktop app settings do not leak browser tools or suggest editing the serv
     assert.ok(deviceScope(prompt, true).screenshotRequested);
   const text = await deviceInstructions(native);
   assert.match(text, /VIEW ONLY/);
-  assert.match(text, /Runóza Computer Use/);
+  assert.match(text, /Start with computer_snapshot/);
+  assert.match(text, /Meta\+Shift\+g/);
+  assert.doesNotMatch(text, /skills_read|run_skill/);
   assert.ok(!text.includes(grant.grant));
   const prompt = buildAgentPrompt({
     ...native,
@@ -1546,7 +1548,7 @@ test("Mac sharing requires observation before another access request", () => {
     name,
   }));
   window.record("computer_request_access", false, '{"control":true}');
-  window.record("skills_read", false, "{}");
+  window.record("skills_search", false, "{}");
   assert.deepEqual(window.restrict(defs), [defs[1]]);
   window.record("computer_snapshot", false, '{"elements":[]}');
   assert.deepEqual(window.restrict(defs), defs);

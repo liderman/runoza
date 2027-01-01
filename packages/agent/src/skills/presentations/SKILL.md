@@ -1,6 +1,6 @@
 ---
 name: presentations
-description: Build, restyle and convert slide decks between standalone HTML, PDF and editable PPTX. Includes a local generator, examples and custom layouts.
+description: Use this skill to create slide decks, including offline HTML presentations with charts and navigation. Restyle or convert between HTML, PDF and editable PPTX.
 allowed-tools: skills_copy write_file execute publish_file skills_resource
 ---
 

@@ -18,11 +18,14 @@ const fields: Record<string, string> = {
   connectionId: "Connection UUID from mcp_search.",
   tool: "Exact tool name within the connection.",
   arguments: "Object matching the selected tool's input schema.",
-  versionId: "Exact versionId from skills_search.",
+  versionId: "Package versionId supplied with the active skill.",
   command: "Shell command in the selected workspace.",
   checkLabel: "Optional label for a command outcome in the activity panel.",
   task: "Assignment in English with constraints, paths and required evidence.",
   input: "Self-contained skill assignment in English.",
+  "run_skill.name":
+    "Exact skill name from the pinned catalog or skills_search.",
+  "skills_search.offset": "Zero-based index. Add 20 for the next full page.",
   name: "Exact name of your direct child.",
   message: "Plain text for the recipient.",
   "send_message.message":
@@ -66,8 +69,8 @@ const fields: Record<string, string> = {
   "files_delete.expectedHash": "Current sha256 from files_read or files_list.",
   "files_export.path":
     "Source path under runoza-files/ or attachment:<imageId> from this conversation.",
-  "skills_copy.path": "Resource path from skills_read.",
-  "skills_resource.path": "Resource path from skills_read.",
+  "skills_copy.path": "Relative resource path from the active skill.",
+  "skills_resource.path": "Relative resource path from the active skill.",
   "history_read.actionId": "Saved action UUID from this conversation.",
   "history_read.offset": "Unicode code point index from nextOffset.",
   "history_read.limit": "Page size, up to 12000 characters.",

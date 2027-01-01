@@ -1,6 +1,6 @@
 ---
 name: visual-analysis
-description: Inspect and compare images, read text and license plates, locate repeated objects and measure features in pixels or calibrated units.
+description: Use this skill to compare images, read labels or license plates, locate and count objects or measure features in pixels or calibrated units.
 ---
 
 # Analyze visual evidence

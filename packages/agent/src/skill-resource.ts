@@ -17,7 +17,11 @@ export async function skillResource(
   versionId: string,
   path: string,
 ) {
-  if (!skillPath(path) || !/^[a-f0-9-]{36}$/i.test(versionId))
+  if (
+    path === "SKILL.md" ||
+    !skillPath(path) ||
+    !/^[a-f0-9-]{36}$/i.test(versionId)
+  )
     throw new ExecutionError("SKILL_RESOURCE_INVALID");
   const run = (
     await sql<{

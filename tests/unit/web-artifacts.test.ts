@@ -11,7 +11,6 @@ import {
 } from "@runoza/resources";
 import { artifactTools } from "../../packages/agent/src/artifact-tools.ts";
 import { skillLoader } from "../../packages/agent/src/agent-team-store.ts";
-import { dataBlock } from "../../packages/agent/src/tool-output.ts";
 
 test("the built-in skill pins all available artifact tools with their actual input schemas", async () => {
   const entries = await scanSkillDirectory(
@@ -19,24 +18,16 @@ test("the built-in skill pins all available artifact tools with their actual inp
     true,
   );
   const doc = entries.find((x) => x.name === "artifacts")!.doc!;
-  const read = {
-    name: "skills_read",
-    label: "skills_read",
-    description: "Read",
-    parameters: { type: "object" as const, properties: {} },
-    execute: async () => ({
-      content: [
-        dataBlock({
-          name: "artifacts",
-          manifest: doc.manifest,
-          instructions: doc.content,
-        }),
-      ],
-      details: {},
-    }),
-  };
+  const resolveSkill = async (name: string) => ({
+    name,
+    versionId: "version",
+    manifest: doc.manifest,
+    instructions: doc.content,
+    files: [],
+  });
   const tools: AgentTool[] = artifactTools.map((t) => ({
-    ...read,
+    label: t.name,
+    execute: async () => ({ content: [], details: {} }),
     name: t.name,
     parameters: t.inputSchema,
     description: t.description,
@@ -45,11 +36,11 @@ test("the built-in skill pins all available artifact tools with their actual inp
     skillLoader(
       {} as Database,
       "run",
-      read,
+      resolveSkill,
       new AbortController().signal,
       active,
       [],
-    )("version");
+    )("artifacts");
   const skill = await load(tools);
   assert.deepEqual(
     skill.allowedTools,

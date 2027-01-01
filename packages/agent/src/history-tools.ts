@@ -49,7 +49,7 @@ export function historyTool(
           status: string;
           output: string;
           total: number;
-        }>`SELECT a.tool,a.status,substring(CASE WHEN a.tool IN ('run_skill','run_subagent') THEN coalesce(a.context_output,'') ELSE a.output END FROM ${offset + 1}::integer FOR ${limit}::integer) AS output,length(CASE WHEN a.tool IN ('run_skill','run_subagent') THEN coalesce(a.context_output,'') ELSE a.output END)::integer AS total FROM code_actions a JOIN chat_runs source ON source.id=a.run_id JOIN chat_runs current ON current.conversation_id=source.conversation_id WHERE current.id=${runId}::uuid AND current.status='running' AND a.id=${actionId}::uuid`.execute(
+        }>`SELECT a.tool,a.status,substring(CASE WHEN a.tool IN ('run_skill','run_subagent') THEN coalesce(a.context_output,'') ELSE a.output END FROM ${offset + 1}::integer FOR ${limit}::integer) AS output,length(CASE WHEN a.tool IN ('run_skill','run_subagent') THEN coalesce(a.context_output,'') ELSE a.output END)::integer AS total FROM code_actions a JOIN chat_runs source ON source.id=a.run_id JOIN chat_runs current ON current.conversation_id=source.conversation_id WHERE current.id=${runId}::uuid AND current.status='running' AND a.id=${actionId}::uuid AND a.tool <> 'skills_read'`.execute(
           db,
         )
       ).rows[0];

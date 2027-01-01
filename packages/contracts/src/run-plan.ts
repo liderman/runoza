@@ -38,7 +38,6 @@ const planningTools = new Set([
   "wait_for_agent",
   "tools_search",
   "skills_search",
-  "skills_read",
   "skills_resource",
   "mcp_search",
   "mcp_schema",

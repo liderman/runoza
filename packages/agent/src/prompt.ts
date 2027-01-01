@@ -5,7 +5,7 @@ export const PLANNING_PROMPT =
 import { createHash } from "node:crypto";
 export const BROWSER_SKILL_ID = "builtin:runoza-browser";
 export const BROWSER_SKILL_HINT =
-  'Before the first browser action in a multi-step task, load the bundled Runóza Browser skill once with skills_read({"versionId":"builtin:runoza-browser"}). A simple page lookup can start with browser_snapshot.';
+  "For multi-step navigation, consider the runoza-browser skill if run_skill is available. A simple page lookup can start with browser_snapshot.";
 
 // Match device intent in prose. File names and project path segments like
 // app, desktop, browser and window must not request control of the Mac.
@@ -18,21 +18,6 @@ export function deviceIntentText(text: string) {
       : word,
   );
 }
-// A reference to the skill in a URL, quotation or prohibition is not an
-// instruction to require its use before any other tool.
-export function requestsBrowserSkill(text: string) {
-  const pos = text.indexOf(BROWSER_SKILL_ID);
-  if (pos < 0) return false;
-  const clause = text
-    .slice(0, pos)
-    .split(/[.!?;\n]/u)
-    .at(-1)!;
-  return (
-    languagePatterns.readBrowserGuide.test(clause) &&
-    !languagePatterns.skipBrowserGuide.test(clause)
-  );
-}
-
 export function requestsLiveBrowser(text: string) {
   text = deviceIntentText(text);
   // Mentioning a browser feature and asking to check code is not a request

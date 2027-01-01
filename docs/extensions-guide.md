@@ -17,9 +17,9 @@ sets. **Reset** restores inheritance. Turning off automatic installation leaves 
 discoverable. Organization restrictions in **Extensions → Manage** and the global skills
 feature switch still limit access. Project and conversation overrides retain their scopes.
 
-Pinning includes the skill's name, short description and exact version identifier in
-the agent context. Instructions load on demand. A manual slash command still supplies full
-instructions for that turn. Pinning MCP preloads cached tool schemas. No skill grants tool
+Pinning puts only the skill’s name and short description in the agent’s context. The agent can choose a skill when its workflow or resources help deliver
+the requested result. A topic or file extension alone does not determine the choice.
+A manual slash command supplies full instructions for that turn. Pinning MCP preloads cached tool schemas. No skill grants tool
 access. Project extensions require membership. Local MCP needs a workspace on its device.
 
 The six built-in sets are installed and pinned by default. Their 24 English skills cover
@@ -38,15 +38,18 @@ openpyxl preserves formulas but does not calculate them.
 Use **Extensions → Versions** for personal or project instructions and version history. For a new version of an imported skill, upload the complete revised package. The text-only endpoint rejects changes to a packaged version.
 
 - `skills_search({query, offset})` finds installed and discoverable skills and sets.
-  Use an empty query to browse by likes. A page contains up to 20 results.
-- `skills_install({id, pin})` takes the catalog ID, enables the item for the current
-  user and returns version IDs usable in the same run. Pinning takes effect on subsequent
-  requests. Disabled members and manual-only skills are excluded from model invocation.
-- `skills_read({versionId})` loads a version. `run_skill({versionId, input})` delegates
-  directly. Both can use a pinned version ID without searching.
+  Like the pinned catalog, it contains only `name` and `description` in TOON.
+  An empty query sorts by likes. If a page contains 20 rows, add 20 to the offset to continue.
+- `skills_install({name, pin})` enables a skill or set by its exact name and returns the
+  names and descriptions of usable members for this run. Pinning applies from the next request.
+- `run_skill({name, input})` sends an assignment to a new subagent. For a pinned skill
+  the agent can use the name directly. Runóza checks access and resolves the version
+  recorded for this run. Only the subagent receives its instructions and package index.
+  Disabled and manual-only skills cannot be launched this way. An ambiguous name fails
+  without starting a subagent. Select the intended skill with its slash command or rename it.
 - `skills_resource({versionId, path, offset, limit})` reads UTF-8 text. Continue at `nextOffset`. Binary resources return metadata. In Code mode, create destination directories, then use `skills_copy({versionId, path, destination, expectedHash: null})` for new files. Preserve relative paths. Running a script with `execute` is a separate action governed by workspace permissions.
 - `skills_publish({name, description, category, content})` shares a skill when requested.
-  To share a set, replace `content` with `members`, an array of shared skill IDs.
+  To share a set, replace `content` with `members`, an array of exact names of shared skills.
   Choose one of the categories listed in the tool schema. Use the UI for packages containing files.
   Publication uses the action review flow. Full access permits autonomous publication.
   Neither mutation tool is offered while planning.
@@ -76,7 +79,7 @@ Keep skill names unique within each root. A minimal `team/weekly/SKILL.md` follo
 ```markdown
 ---
 name: weekly-review
-description: Check a weekly report against source data.
+description: Use this skill to check a weekly report for dates and totals that differ from the source records.
 author: Operations team
 category: Business
 ---
@@ -113,9 +116,9 @@ each resource read and tool call, so revocation also applies to conversations al
 ## Delegating work
 
 `run_subagent({task})` starts an independent conversation on the same model.
-`run_skill({versionId,input})` loads the selected version into a new agent’s system
+`run_skill({name, input})` loads the selected version into a new agent’s system
 instructions before passing the input. A launch returns the assigned name and
-`in-progress`. Children share the execution target, access checks, cancellation
+`in-progress`. A skill can use another skill, but the same skill cannot occur twice in a single chain of active calls. Independent branches may use it separately. Children share the execution target, access checks, cancellation
 signal and active-time budget. Give each child its constraints and the paths it owns.
 Up to eight independent reads can overlap. A batch that includes a dependent
 mutation runs in order. Workspace writes and device actions remain exclusive.
@@ -160,7 +163,7 @@ The package contains the root `SKILL.md` and, if necessary, `references/`, `asse
 ```markdown
 ---
 name: render-stl
-description: Render STL files and explain the result
+description: Use this skill to render an STL model and explain the visible features.
 license: MIT
 ---
 Use references/format.md. Task arguments: $ARGUMENTS
@@ -170,8 +173,10 @@ Use **Extensions → Manage → Catalog** to import a ZIP or folder for yourself
 
 Enter `/` in the composer, select skill and add arguments. Enter, Arrows, Escape and IME are
 supported. Inserted `/render-stl part.stl` can also be used. For the same names, the catalog
-shows namespace. Without slash, the agent uses `skills_search`, `skills_read` and `skills_resource`, downloading the
-necessary instructions as needed. `disable-model-invocation` and `user-invocable` are counted.
+shows the namespace. A manual selection supplies instructions for that request.
+For automatic use the agent delegates by name. It can search with `skills_search` on
+request or when no listed skill covers the specialized work. The subagent reads
+supporting files with `skills_resource`. The catalog respects `disable-model-invocation` and `user-invocable`.
 Claude-specific hooks, subagents, and dynamic shell interpolation are not performed; unsupported
 fields are visible in the directory. `$ARGUMENTS` is substituted as text without shell
 expansion.
