@@ -17,7 +17,7 @@ Puedes pedirle al agente que encuentre e instale una habilidad o un conjunto y u
 
 ## Explora el catálogo integrado
 
-Las nuevas instalaciones incluyen seis conjuntos instalados y anclados que contienen 23 habilidades. Un administrador puede ajustar estos valores predeterminados.
+Las nuevas instalaciones incluyen seis conjuntos instalados y anclados que contienen 24 habilidades. Un administrador puede ajustar estos valores predeterminados.
 
 El conjunto de ingeniería de software incluye [artifacts](guide:artifacts/) con seis herramientas fijadas.
 
@@ -33,6 +33,16 @@ El conjunto Data analysis incluye [widgets](guide:widgets/) para crear respuesta
 | Análisis de datos | Procesa archivos grandes, reconcilia registros y crea gráficos. |
 
 Si una habilidad requiere acceso al navegador, generación de imágenes o comandos, habilita la función relevante y verifica el acceso en el chat objetivo primero.
+
+### Presentaciones en HTML, PDF y PowerPoint
+
+En el modo Código, elige `/presentations` o describe la tarea a un modelo que pueda usar herramientas. Por ejemplo, «Crea tres diapositivas sobre la prueba piloto. Compara los 80 pedidos de enero con los 100 de febrero. Usa un fondo oscuro y guarda la presentación en HTML». Después puedes pedir «Conserva los datos, usa un fondo blanco con detalles en cobre y guarda nuevas copias en HTML, PDF y PPTX editable».
+
+La habilidad incluye un generador en Python, cuatro temas iniciales y un ejemplo. Puedes personalizar los colores, las fuentes, las imágenes y la distribución. El HTML funciona sin conexión. Avanza con las flechas, los botones o un gesto de deslizamiento. El generador solo guarda las notas del ponente en el JSON de trabajo y en el PPTX.
+
+Sube el original a Archivos en el [espacio de trabajo](guide:workspace/) (hasta 10 MiB) o usa un archivo de la carpeta conectada. Indica la ruta y el formato de salida. Adjuntar el resultado al chat puede requerir confirmación. En la vista web sin scripts puedes desplazarte por las diapositivas. Las páginas PDF se importan como imágenes de forma predeterminada. Si el PDF tiene texto seleccionable, puedes pedir que se reconstruyan las diapositivas a partir del texto. Los escaneos pueden requerir OCR. De otros archivos HTML con una sección `section` por diapositiva se puede recuperar el texto. Revisa el resultado. Los patrones de PowerPoint, las animaciones y los formatos complejos pueden cambiar. Los gráficos y las tablas importados pueden convertirse en texto.
+
+Los comandos requieren acceso al espacio de trabajo y siguen las reglas habituales de aprobación. No se necesita un paquete ofimático. El terminal compartido incluido ya tiene las bibliotecas. En local basta Python 3 para HTML sencillo. Las imágenes requieren Pillow, PPTX requiere python-pptx y la salida PDF usa WeasyPrint y pypdf. Para importar páginas PDF como imágenes, añade pdftoppm o pypdfium2 a pypdf. Comprueba las fuentes de tu idioma. El [modelo revisor](guide:review/) puede evaluar la copia de un script integrado con su nombre original en un archivo nuevo en la raíz del espacio de trabajo. La ejecución se evalúa por separado.
 
 ## Escribe instrucciones personales o de proyecto
 

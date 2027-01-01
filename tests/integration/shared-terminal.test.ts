@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { Pool } from "pg";
 import Fastify from "fastify";
@@ -24,7 +25,7 @@ for (const real of [false, true])
       ? "shared terminal: real upstream accounts, files, PTY and persistence"
       : "shared terminal: provisioning, leases, ACL and recovery",
     { skip: real && !process.env.TEST_SHARED_TERMINAL_URL, timeout: 120000 },
-    async () => {
+    async (t) => {
       const admin = new Pool({
         connectionString: process.env.TEST_DATABASE_URL,
       });
@@ -157,6 +158,32 @@ for (const real of [false, true])
           assert.equal(
             (await a.executor.readFile("installed.txt", signal)).content,
             "installed",
+          );
+          await t.test(
+            "convert HTML, PDF and PPTX with the bundled skill",
+            async () => {
+              const skill = "../../packages/agent/src/skills/presentations/";
+              await a.executor.mkdir("scripts", signal);
+              await a.executor.mkdir("assets", signal);
+              for (const [source, target] of [
+                [skill + "scripts/deck.py", "scripts/deck.py"],
+                [skill + "assets/example.json", "assets/example.json"],
+                ["../manual/presentations.py", "presentations.py"],
+              ] as const) {
+                await installResource(
+                  a.executor,
+                  target,
+                  await readFile(new URL(source, import.meta.url)),
+                  null,
+                  signal,
+                );
+              }
+              const result = await exec(
+                a.executor,
+                "python3 presentations.py .",
+              );
+              assert.equal(result.exitCode, 0, result.output);
+            },
           );
           const binary = Buffer.alloc(1048599, 0xaf);
           await installResource(a.executor, "multi.bin", binary, null, signal);

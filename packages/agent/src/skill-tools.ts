@@ -1,3 +1,4 @@
+import { scriptCopyExample } from "@runoza/contracts";
 import { dataBlock, executionScope } from "./tool-output.ts";
 import { readFile } from "node:fs/promises";
 import type { AgentTool } from "@earendil-works/pi-agent-core";
@@ -236,6 +237,13 @@ export function createSkillTools(
           selected.id,
         );
         const files = await skillFiles(db, v.id);
+        const copy =
+          scope.flags.code &&
+          scope.mode === "code" &&
+          scope.intent === "execute"
+            ? scriptCopyExample(v.id, files)
+            : undefined;
+        const copyExample = copy ? { skills_copy: copy } : undefined;
         if (name === "skills_read")
           result = {
             name: v.name,
@@ -244,6 +252,7 @@ export function createSkillTools(
             instructions: v.content,
             manifest: selected.manifest,
             files: files.map(({ path, size }) => ({ path, size })),
+            copyExample,
           };
         else {
           if (!a.path || !skillPath(a.path))
@@ -254,6 +263,7 @@ export function createSkillTools(
             path: f.path,
             size: Number(f.size),
             sha256: f.sha256,
+            copyExample: copy?.path === f.path ? copyExample : undefined,
             downloadPath:
               "/skills/versions/" +
               v.id +

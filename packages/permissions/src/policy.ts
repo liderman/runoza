@@ -88,6 +88,23 @@ export function eligibleForArbiter(tool: string, input: string) {
     }
   }
   if (tool === "read_file") return safeRelativePath(input);
+  if (tool === "skills_copy") {
+    // Only a new, unchanged filename from the built-in catalog can go to
+    // review. The runtime binds source metadata. Execution is a separate action.
+    try {
+      const a = JSON.parse(input);
+      return (
+        a.source?.builtin === true &&
+        /^[a-f0-9]{64}$/.test(a.source.sha256) &&
+        a.expectedHash === null &&
+        safeRelativePath(a.destination) &&
+        /^[a-zA-Z0-9][a-zA-Z0-9_-]*\.(?:py|js|mjs)$/.test(a.destination) &&
+        a.path === "scripts/" + a.destination
+      );
+    } catch {
+      return false;
+    }
+  }
   if (tool === "files_export") {
     try {
       const a = JSON.parse(input);

@@ -17,7 +17,7 @@ Você pode pedir ao agente para encontrar e instalar uma habilidade ou conjunto 
 
 ## Explore o catálogo incorporado
 
-As novas instalações vêm com seis conjuntos instalados e pinados contendo 23 habilidades. Um administrador pode ajustar esses padrões.
+As novas instalações vêm com seis conjuntos instalados e pinados contendo 24 habilidades. Um administrador pode ajustar esses padrões.
 
 O conjunto de engenharia de software inclui [artifacts](guide:artifacts/) com seis ferramentas fixadas.
 
@@ -33,6 +33,16 @@ O conjunto Data analysis inclui [widgets](guide:widgets/) para criar respostas i
 | Análise de dados | Processe arquivos grandes, concilie registros e crie gráficos. |
 
 Se uma habilidade exigir acesso ao navegador, geração de imagens ou comandos, ative a função relevante e verifique o acesso no chat alvo primeiro.
+
+### Apresentações em HTML, PDF e PowerPoint
+
+No modo Código, escolha `/presentations` ou descreva a tarefa para um modelo que use ferramentas. Por exemplo, “Crie três slides sobre o piloto. Compare os 80 pedidos de janeiro com os 100 de fevereiro. Use fundo escuro e salve em HTML”. Em seguida, peça “Mantenha os dados, use fundo branco com detalhes em cobre e salve novas cópias em HTML, PDF e PPTX editável”.
+
+A habilidade inclui um gerador em Python, quatro temas iniciais e um exemplo. Você pode personalizar cores, fontes, imagens e layout. O HTML funciona offline. Use as setas, os botões ou deslize o dedo para mudar de slide. O gerador salva as notas do apresentador apenas no JSON de trabalho e no PPTX.
+
+Envie o original para Arquivos no [espaço de trabalho](guide:workspace/) (até 10 MiB) ou use um arquivo da pasta conectada. Informe o caminho e o formato desejado. Anexar o resultado à conversa pode exigir confirmação. Na visualização web sem scripts, role a página para ver os slides. Por padrão, as páginas do PDF viram imagens. Se for possível selecionar o texto, peça para recriar os slides a partir dele. Digitalizações podem exigir OCR. É possível recuperar o texto de outros arquivos HTML com uma seção `section` por slide. Confira o resultado. Slides mestres, animações e formatação complexa podem mudar. Gráficos e tabelas importados podem virar texto.
+
+Os comandos exigem acesso ao espaço de trabalho e seguem as regras de aprovação habituais. Não é preciso instalar uma suíte de escritório. O terminal compartilhado padrão já inclui as bibliotecas. Em um ambiente local, basta Python 3 para HTML simples. Imagens usam Pillow, PPTX usa python-pptx e a saída em PDF usa WeasyPrint e pypdf. Para importar páginas PDF como imagens, adicione pdftoppm ou pypdfium2 ao pypdf. Confira as fontes para seu idioma. O [modelo revisor](guide:review/) pode avaliar a cópia de um script integrado com o nome original para um novo arquivo na raiz do espaço de trabalho. A execução é avaliada separadamente.
 
 ## Escreva instruções pessoais ou de projeto
 

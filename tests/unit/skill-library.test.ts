@@ -12,7 +12,25 @@ import { searchQueryAllowed } from "@runoza/permissions";
 import {
   localizedSkillDescription,
   pinnedSkillContext,
+  scriptCopyExample,
 } from "@runoza/contracts";
+test("A single package script gets a copy example bound to its version without overwriting files", () => {
+  const files = [{ path: "scripts/deck.py" }, { path: "assets/example.json" }];
+  assert.deepEqual(scriptCopyExample("v1", files), {
+    versionId: "v1",
+    path: "scripts/deck.py",
+    destination: "deck.py",
+    expectedHash: null,
+  });
+  assert.equal(
+    scriptCopyExample("v2", [...files, { path: "scripts/other.mjs" }]),
+    undefined,
+  );
+  assert.equal(
+    scriptCopyExample("v2", [{ path: "scripts/nested/run.py" }]),
+    undefined,
+  );
+});
 test("Every bundled skill has valid English metadata, belongs to a set, and can precede a web search", async () => {
   const entries = await scanSkillDirectory(
     resolve("packages/agent/src/skills"),
@@ -20,7 +38,7 @@ test("Every bundled skill has valid English metadata, belongs to a set, and can 
   );
   const members = new Set(entries.flatMap((e) => e.members ?? []));
   assert.equal(entries.filter((x) => x.members).length, 6);
-  assert.equal(members.size, 23);
+  assert.equal(members.size, 24);
   assert.deepEqual(
     entries.find((e) => e.name === "widgets")?.doc?.manifest.allowedTools,
     [

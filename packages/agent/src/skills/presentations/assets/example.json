@@ -1,0 +1,69 @@
+{
+  "title": "Field notes",
+  "theme": "paper",
+  "accent": "#8C3216",
+  "slides": [
+    {
+      "label": "FIELD TEST  /  04",
+      "title": "A cooler walk to school",
+      "body": "Shade on the west approach",
+      "notes": "Introduce the two routes. All figures in this example are synthetic."
+    },
+    {
+      "title": "The shaded route is 3 degrees cooler",
+      "bars": [
+        ["Open path", 32],
+        ["Under trees", 29]
+      ],
+      "source": "Example measurements, air temperature in degrees Celsius at noon"
+    },
+    {
+      "label": "TRADE-OFF",
+      "title": "The detour adds one block",
+      "metric": "+ 90 m",
+      "body": "Both routes meet at the same crossing."
+    },
+    {
+      "title": "Test the route with families",
+      "layout": "steps",
+      "items": [
+        "Walk both routes at noon",
+        "Record temperature and walking time",
+        "Review the crossing with the school"
+      ]
+    },
+    {
+      "elements": [
+        { "x": 0, "y": 0, "w": 410, "h": 720, "fill": "ink" },
+        {
+          "x": 56,
+          "y": 76,
+          "w": 308,
+          "h": 180,
+          "text": "Next walk",
+          "color": "background",
+          "size": 54,
+          "bold": true
+        },
+        {
+          "x": 474,
+          "y": 225,
+          "w": 742,
+          "h": 154,
+          "text": "Meet by the west gate",
+          "size": 64,
+          "bold": true
+        },
+        {
+          "x": 477,
+          "y": 424,
+          "w": 655,
+          "h": 93,
+          "text": "Saturday at noon",
+          "size": 40,
+          "color": "accent"
+        }
+      ]
+    }
+  ]
+}

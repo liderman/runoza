@@ -78,6 +78,25 @@ test("shell syntax is reviewed, not mistaken for an unsafe verdict before LLM re
   ])
     assert.equal(eligibleForArbiter("read_file", path), false, path);
   assert.equal(eligibleForArbiter("mcp_call", "{}"), false);
+  const copy = {
+    source: { builtin: true, sha256: "e".repeat(64) },
+    path: "scripts/deck.py",
+    destination: "deck.py",
+    expectedHash: null,
+  };
+  assert.ok(eligibleForArbiter("skills_copy", JSON.stringify(copy)));
+  for (const change of [
+    { source: { ...copy.source, builtin: false } },
+    { source: { builtin: true } },
+    { expectedHash: "a".repeat(64) },
+    { destination: "other.py" },
+    { destination: "../deck.py", path: "scripts/../deck.py" },
+    { destination: ".env", path: "scripts/.env" },
+  ])
+    assert.equal(
+      eligibleForArbiter("skills_copy", JSON.stringify({ ...copy, ...change })),
+      false,
+    );
   assert.equal(eligibleForArbiter("publish_file", "report.txt"), false);
   assert.equal(
     eligibleForArbiter(

@@ -47,14 +47,17 @@ export async function skillResource(
     run.conversation_id,
     "skills",
   );
-  if (
-    !catalog.some(
-      (s) =>
-        s.kind === "skill" && s.id === v.skill_id && s.available && s.enabled,
-    )
-  )
-    throw new ExecutionError("SKILL_UNAVAILABLE");
+  const entry = catalog.find(
+    (s) =>
+      s.kind === "skill" && s.id === v.skill_id && s.available && s.enabled,
+  );
+  if (!entry) throw new ExecutionError("SKILL_UNAVAILABLE");
   const file = (await skillFiles(db, versionId)).find((f) => f.path === path);
   if (!file) throw new ExecutionError("SKILL_RESOURCE_MISSING");
-  return { ...file, name: v.name, version: v.version };
+  return {
+    ...file,
+    name: v.name,
+    version: v.version,
+    builtin: entry.source === "builtin",
+  };
 }

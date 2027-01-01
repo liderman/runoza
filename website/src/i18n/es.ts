@@ -262,7 +262,7 @@ export default {
     },
     builtins: {
       title: "Habilidades integradas",
-      text: "Elija entre 21 habilidades en seis conjuntos que cubren documentos, desarrollo, investigación, imágenes, uso del navegador y de la computadora, y análisis de datos. Utilice un comando con barra o deje que el agente elija.",
+      text: "Elija entre 24 habilidades en seis conjuntos que cubren documentos, desarrollo, investigación, imágenes, uso del navegador y de la computadora, y análisis de datos. Utilice un comando con barra o deje que el agente elija.",
     },
     versions: {
       title: "Importaciones de habilidades y versiones",

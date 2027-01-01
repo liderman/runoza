@@ -17,7 +17,7 @@ You can ask the agent to find and install a skill or set and use it in the same 
 
 ## Explore the built-in catalog
 
-New installations come with six installed and pinned sets containing 23 skills. An administrator can adjust these defaults.
+New installations come with six installed and pinned sets containing 24 skills. An administrator can adjust these defaults.
 
 The Software engineering set includes [artifacts](guide:artifacts/) with six pinned tools.
 
@@ -33,6 +33,16 @@ The Data analysis set includes [widgets](guide:widgets/) for interactive answers
 | Data analysis | Process large files, reconcile records and create charts. |
 
 If a skill needs browser access, image generation or commands, enable the relevant feature and check access in the target chat first.
+
+### Presentations in HTML, PDF and PowerPoint
+
+In Code mode, select `/presentations` or describe the deck to a model that can use tools. For example, “Create three slides about the pilot. Compare 80 orders in January with 100 in February. Use a dark background and save as HTML.” Then ask “Keep the data, switch to a white background with a copper accent and save new HTML, PDF and editable PPTX copies.”
+
+The skill includes a Python generator, four starting themes and an example. You can specify your own colors, fonts, images and layout. Open the standalone HTML offline and use the arrow keys, buttons or swipes. The generator keeps speaker notes in the working JSON and PPTX only.
+
+Upload the original under Files in the [workspace](guide:workspace/) (up to 10 MiB) or use a file in the connected folder. Specify the path and desired output. Attaching a generated file to the chat may require confirmation. Script-free web previews show a scrollable stack of slides. PDF pages become images by default. Ask for a text rebuild if the PDF has selectable text. Scans may need OCR. Other HTML with one section per slide can be rebuilt from text. Check the result. PowerPoint masters, animations and complex formatting may change. Imported charts and tables may become text.
+
+Commands need workspace access and follow normal approval rules. No office suite is required. The bundled shared terminal includes the libraries. For a local workspace, plain HTML needs Python 3. Images use Pillow, PPTX uses python-pptx, and PDF output uses WeasyPrint and pypdf. Reading PDF pages as images also needs pdftoppm or pypdfium2. Install fonts for your language. The [reviewer model](guide:review/) can assess copying a built-in script under its original name to a new file at the workspace root. Running it requires a separate decision.
 
 ## Write personal or project instructions
 

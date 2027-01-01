@@ -22,9 +22,9 @@ the agent context. Instructions load on demand. A manual slash command still sup
 instructions for that turn. Pinning MCP preloads cached tool schemas. No skill grants tool
 access. Project extensions require membership. Local MCP needs a workspace on its device.
 
-The six built-in sets are installed and pinned by default. Their 23 English skills cover
-office files (XLSX, PPTX, DOCX and PDF), software engineering, research, images,
-browser and computer operation, and data analysis. The data analysis set includes [inline widgets](site/en/widgets.md). A widget can snapshot a prepared conversation file under `runoza-files/`, either an HTML document or a JSON array of panels. Changes to the file do not affect a saved version. The software engineering set includes `artifacts` with six built-in MCP tools. See [publishing static apps](site/en/artifacts.md). The office skills use workspace
+The six built-in sets are installed and pinned by default. Their 24 English skills cover
+office files (XLSX, HTML presentations, PPTX, DOCX and PDF), software engineering, research, images,
+browser and computer operation, and data analysis. The data analysis set includes [inline widgets](site/en/widgets.md). A widget can snapshot a prepared conversation file under `runoza-files/`, either an HTML document or a JSON array of panels. Changes to the file do not affect a saved version. The software engineering set includes `artifacts` with six built-in MCP tools. See [publishing static apps](site/en/artifacts.md). The [presentations skill](site/en/skills.md) includes a Python script, a JSON example and layout guidance. In Code it can build an offline HTML deck and convert slides between HTML, PPTX and PDF. PDF pages default to images. Imported HTML sections, slide masters and complex PowerPoint objects may require reconstruction. The office skills use workspace
 libraries without requiring desktop office software. Library availability and
 document fidelity still depend on the input format and environment. In particular,
 openpyxl preserves formulas but does not calculate them.

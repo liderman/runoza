@@ -310,9 +310,13 @@ does not issue permissions or revoke access.
 
 Agent receives a small metadata sample and tools `skills_search/read/resource`,
 `mcp_search/schema/list/call`. Instructions and schemas are downloaded as needed; pin pre-fills
-context with an explicit budget estimate/limitation. `skills_copy` transfers binary supporting
-files through executor after separate confirmation; reading SKILL.md does not execute scripts on
-its own.
+context with an explicit budget estimate/limitation. The executor transfers package files with `skills_copy`. Reading a skill never runs a script.
+For a single top-level script the agent gets a copy example bound to the package version.
+The runtime resolves the source from the live catalog and records its origin and digest.
+The arbiter can review a new built-in Python or JavaScript file copied under its original
+simple name to the workspace root. It cannot authorize overwriting a file or copying a
+third-party script this way. Running the interpreter and attaching the result to chat are
+separate actions with their own permission checks.
 
 HTTP MCP works in a trusted server network adapter with exact-origin policy, verification and
 pinning DNS. Stdio only works in the selected server workspace via the bridge or in the desktop

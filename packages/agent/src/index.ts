@@ -1526,6 +1526,7 @@ export class PiAgentRuntime implements AgentRuntime {
                           ...resourceArgs,
                           source: {
                             name: resource.name,
+                            builtin: resource.builtin,
                             version: resource.version,
                             sha256: resource.sha256,
                             size: Number(resource.size),

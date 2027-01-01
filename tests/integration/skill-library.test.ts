@@ -1,7 +1,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { mkdtemp, mkdir, writeFile, rm, symlink } from "node:fs/promises";
+import {
+  readFile,
+  mkdtemp,
+  mkdir,
+  writeFile,
+  rm,
+  symlink,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import Fastify from "fastify";
@@ -130,7 +137,7 @@ test(
       await symlink(tmp, join(tmp, "loop"));
       assert.deepEqual((await syncSkillLibrary(db, org, [tmp])).errors, []);
       const initial = await list();
-      assert.equal(initial.length, 31);
+      assert.equal(initial.length, 32);
       assert.ok(
         (await item("Data analysis")).members.includes(
           (await item("widgets")).id,
@@ -139,11 +146,28 @@ test(
       assert.equal(
         initial.filter((x) => x.source === "builtin" && x.enabled && x.pinned)
           .length,
-        29,
+        30,
       );
       const office = await item("Office documents"),
         pdf = await item("pdf");
-      assert.equal(office.members.length, 4);
+      assert.equal(office.members.length, 5);
+      const slides = await item("presentations");
+      assert.ok(office.members.includes(slides.id));
+      const generator = await app.inject({
+        url:
+          "/api/v1/skills/versions/" +
+          slides.versionId +
+          "/resource?path=scripts%2Fdeck.py",
+        headers: bob.headers,
+      });
+      assert.equal(generator.statusCode, 200);
+      assert.equal(
+        generator.body,
+        await readFile(
+          "packages/agent/src/skills/presentations/scripts/deck.py",
+          "utf8",
+        ),
+      );
       assert.ok(office.members.includes(pdf.id));
       const local = await item("local-guide");
       assert.equal(local.enabled, false);

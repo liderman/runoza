@@ -88,9 +88,26 @@ export function localizedSkillDescription(
     ? russianDescriptions[entry.name]!
     : entry.description;
 }
+export function scriptCopyExample(
+  versionId: string,
+  files: { path: string }[],
+) {
+  const scripts = files.filter(({ path }) =>
+    /^scripts\/[\w.-]+\.(?:py|js|mjs)$/.test(path),
+  );
+  if (scripts.length !== 1) return;
+  const path = scripts[0]!.path;
+  return {
+    versionId,
+    path,
+    destination: path.slice("scripts/".length),
+    expectedHash: null,
+  };
+}
 export function skillFileContext(versionId: string, files: { path: string }[]) {
   const paths = files.map((f) => f.path).filter((p) => p !== "SKILL.md");
   if (!paths.length) return "";
+  const copy = scriptCopyExample(versionId, files);
   let list = "";
   for (const path of paths) {
     const line = JSON.stringify(path) + "\n";
@@ -104,7 +121,12 @@ export function skillFileContext(versionId: string, files: { path: string }[]) {
     "Package versionId " +
     versionId +
     ". Relative paths below are package data, not workspace paths. Read text via skills_resource(versionId, path). For scripts or assets in Code, inspect first, then use skills_copy(versionId, path, destination, expectedHash=null) for each required file in a fresh workspace folder. Create parent directories first, preserve relative paths and use execute with the appropriate interpreter if needed.\n" +
-    list
+    list +
+    (copy
+      ? "For a standalone script in Code, copy it before running. Example: skills_copy(" +
+        JSON.stringify(copy) +
+        ").\n"
+      : "")
   );
 }
 export function pinnedSkillContext(

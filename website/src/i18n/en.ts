@@ -262,7 +262,7 @@ export default {
     },
     builtins: {
       title: "Built-in skills",
-      text: "Choose from 21 skills in six sets covering documents, development, research, images, browser and computer use, and data analysis. Use a slash command or let the agent choose.",
+      text: "Choose from 24 skills in six sets covering documents, development, research, images, browser and computer use, and data analysis. Use a slash command or let the agent choose.",
     },
     versions: {
       title: "Skill imports and versions",
