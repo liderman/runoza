@@ -7,6 +7,15 @@ import type { ChildStore } from "./delegation.ts";
 import { dataBlock } from "./tool-output.ts";
 import { encode } from "@toon-format/toon";
 
+// A recorded run_skill request has a skill name and input even if it was
+// rejected. Only the launch row carries the child's name and task. Older
+// run_subagent launches can contain just the assigned child name.
+export const launchedChildName = sql<
+  string | null
+>`CASE WHEN input IS JSON OBJECT THEN
+  CASE WHEN tool='run_subagent' OR (tool='run_skill' AND input::jsonb ? 'task')
+    THEN input::jsonb->>'name' END END`;
+
 // Both creation paths hold the parent run row lock through insertion. Count
 // persisted identities, including completed launches and earlier worker leases.
 export async function assertChildSlot(
@@ -15,9 +24,8 @@ export async function assertChildSlot(
   maximum: number,
 ) {
   const { rows } = await sql<{ used: number }>`SELECT (
-    (SELECT count(*) FROM code_actions WHERE run_id=${runId}::uuid
-      AND tool IN ('run_subagent','run_skill')
-      AND CASE WHEN input IS JSON OBJECT THEN input::jsonb ? 'name' AND input::jsonb ? 'task' ELSE false END)
+    (SELECT count(${launchedChildName}) FROM code_actions WHERE run_id=${runId}::uuid
+      AND tool IN ('run_subagent','run_skill'))
     + (SELECT count(*) FROM research_runs WHERE parent_run_id=${runId}::uuid)
   )::int AS used`.execute(trx);
   if (rows[0]!.used >= maximum) throw new ExecutionError("AGENT_COUNT_LIMIT");

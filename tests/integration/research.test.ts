@@ -559,6 +559,29 @@ test(
         },
       );
       await t.test(
+        "the child ceiling counts skill launches once and ignores rejected skill requests",
+        async () => {
+          const f = await setup("child-limit");
+          await sql`UPDATE chat_runs SET coding_config=coding_config || '{"limits":{"children":2}}'::jsonb WHERE id=${f.id}::uuid`.execute(
+            db,
+          );
+          await sql`INSERT INTO code_actions(run_id,tool,input,status,output) VALUES
+            (${f.id}::uuid,'run_skill','{"name":"missing","input":"review"}','failed','SKILL_UNAVAILABLE'),
+            (${f.id}::uuid,'run_skill','{"name":"presentations","input":"draft"}','completed',''),
+            (${f.id}::uuid,'run_skill','{"name":"Bob","skillName":"presentations","task":"draft"}','completed','')`.execute(
+            db,
+          );
+          await f.runtime().run(f.input());
+          assert.equal((await children(f.id)).length, 1);
+          assert.equal(f.scenario.childRequests, 2);
+          assert.ok(
+            (await actions(f.id)).some((a) =>
+              a.output.includes("AGENT_COUNT_LIMIT"),
+            ),
+          );
+        },
+      );
+      await t.test(
         "a claimed report with no reads is not accepted as evidence",
         async () => {
           const f = await setup("no-evidence");

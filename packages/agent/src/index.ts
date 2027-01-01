@@ -42,6 +42,7 @@ export { historyOutput } from "./tool-output.ts";
 import { AgentTeam, teamInstructions } from "./delegation.ts";
 import {
   childStore,
+  launchedChildName,
   skillLoader,
   pinnedContext,
   pinnedSkillContext,
@@ -3259,7 +3260,7 @@ export class PiAgentRuntime implements AgentRuntime {
         const previousChildren = (
           await sql<{
             name: string | null;
-          }>`SELECT CASE WHEN input IS JSON OBJECT THEN CASE WHEN input::jsonb ? 'task' THEN input::jsonb->>'name' END END AS name
+          }>`SELECT ${launchedChildName} AS name
           FROM code_actions WHERE run_id=${input.id}::uuid AND tool IN ('run_subagent','run_skill')`.execute(
             db,
           )
