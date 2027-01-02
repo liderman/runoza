@@ -69,6 +69,15 @@ test("overnight windows belong to the day they started", () => {
 test("memory inputs do not grant rights or allow unbounded background settings", () => {
   assert(!memoryInputSchema.safeParse({ role: "owner" }).success);
   assert(!memorySettingsSchema.safeParse({ concurrency: 500 }).success);
+  assert(!memorySettingsSchema.safeParse({ backgroundTimeoutSec: 91 }).success);
+  assert(!memorySettingsSchema.safeParse({ rankTimeoutMs: 0 }).success);
+  assert(!memorySettingsSchema.safeParse({ queryTimeoutMs: 30001 }).success);
+  assert(
+    memorySettingsSchema.safeParse({
+      rankTimeoutMs: 15000,
+      queryTimeoutMs: 2500,
+    }).success,
+  );
   assert(
     memorySettingsSchema.safeParse({
       concurrency: 2,
@@ -127,4 +136,24 @@ test("foreign archives only accept bounded Markdown documents without paths outs
   ]) {
     assert.throws(() => readMemoryArchive(zipSync({ [name]: content }), true));
   }
+});
+import { completionBody, completionResult } from "@runoza/resources";
+test("model-specific JSON compatibility still requires a single object", () => {
+  const ref = { id: "test", url: "https://example.test", model: "model" };
+  const normal = completionBody(ref, "test", []);
+  assert.deepEqual(normal.response_format, { type: "json_object" });
+  assert(!normal.chat_template_kwargs);
+  const tuned = completionBody(
+    { ...ref, promptJson: true, disableThinking: true, maxOutput: 2000 },
+    "test",
+    [],
+  );
+  assert.equal(tuned.response_format, undefined);
+  assert.equal(tuned.chat_template_kwargs?.enable_thinking, false);
+  assert.equal(tuned.max_tokens, 2000);
+  const parse = (content: string) =>
+    completionResult({ choices: [{ message: { content } }] });
+  assert.deepEqual(parse("```json\n{}\n```"), {});
+  for (const v of ["[]", "text {}", "null", "{}{}", ""])
+    assert.throws(() => parse(v));
 });

@@ -30,4 +30,10 @@ En un proyecto, tanto el autor de los mensajes como el propietario del proyecto 
 
 **Estado** muestra los totales diarios por operación en UTC. El símbolo ≈ indica una estimación de cuatro caracteres por token. Batch mide las transferencias. Consulta la factura del proveedor para comprobar el coste.
 
+El vector de consulta tiene un límite de 1800 ms y todos los grupos de reordenamiento comparten 2400 ms. Cada límite admite de 100 a 30 000 ms. Al agotarse el tiempo se conservan los resultados anteriores. Las llamadas en segundo plano esperan 30 segundos por defecto y admiten de 5 a 90 segundos. Mide una consulta de prueba antes de elegir un modelo local lento.
+
+Para extracción, resúmenes y reordenamiento, fija límites independientes de 128 a 8192 tokens de salida, con 1500 por defecto. Si el modelo no admite JSON forzado, elige **Pedir JSON solo en la instrucción**. Las plantillas compatibles permiten desactivar el razonamiento con `chat_template_kwargs.enable_thinking=false`. Prueba el modelo después. El servidor sigue validando la respuesta.
+
+Si se rechaza un lote, comprueba la clave y la configuración antes de iniciar el procesamiento manualmente. Si el resultado es incierto, consulta primero el estado del proveedor. Runóza bloquea el reenvío automático en ese caso.
+
 [OpenRouter Batch API](https://openrouter.ai/docs/guides/features/batch-api)

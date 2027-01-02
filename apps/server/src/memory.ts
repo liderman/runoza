@@ -273,7 +273,7 @@ export function registerMemory(app: FastifyInstance, ctx: AuthContext) {
     const stats = (
       await sql<{
         vector: boolean;
-      }>`SELECT count(*)::int AS queued,count(*) FILTER(WHERE j.expires>now())::int AS running,count(*) FILTER(WHERE j.fault IS NOT NULL)::int AS failed, min(due_at) AS oldest, EXISTS(SELECT 1 FROM pg_extension WHERE extname='vector') AND to_regclass('memory_vectors') IS NOT NULL AS vector FROM memory_jobs j JOIN memory_spaces s ON j.space_id=s.id WHERE s.organization_id=${org}::uuid`.execute(
+      }>`SELECT count(*)::int AS queued,count(*) FILTER(WHERE j.expires>now())::int AS running,count(*) FILTER(WHERE j.fault IS NOT NULL)::int AS failed, count(*) FILTER(WHERE j.fault='BATCH_REJECTED')::int AS rejected, count(*) FILTER(WHERE j.fault IN ('BATCH_UNKNOWN','BATCH_UNRESOLVED','BATCH_STALE'))::int AS uncertain, min(due_at) AS oldest, EXISTS(SELECT 1 FROM pg_extension WHERE extname='vector') AND to_regclass('memory_vectors') IS NOT NULL AS vector FROM memory_jobs j JOIN memory_spaces s ON j.space_id=s.id WHERE s.organization_id=${org}::uuid`.execute(
         db,
       )
     ).rows[0];
@@ -367,6 +367,9 @@ export function registerMemory(app: FastifyInstance, ctx: AuthContext) {
       ).rows[0];
       if (
         !provider ||
+        (provider.kind === "openrouter" &&
+          "disableThinking" in ref &&
+          ref.disableThinking) ||
         ((c.internalOnly || !("model" in ref)) &&
           (provider.kind === "openrouter" ||
             !c.internal?.some((x) => x.id === ref.id && x.url === ref.url)))

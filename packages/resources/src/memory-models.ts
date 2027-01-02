@@ -36,6 +36,7 @@ export async function measureMemory(
     .execute(db)
     .catch(() => undefined);
 }
+export class BatchRejected extends Error {}
 export async function memoryRequest(
   db: Database,
   org: string,
@@ -105,6 +106,11 @@ export async function memoryRequest(
     });
     if (!response.ok || !response.body) {
       await response.body?.cancel();
+      if (
+        path === "batches" &&
+        [400, 401, 403, 413, 422].includes(response.status)
+      )
+        throw new BatchRejected();
       throw Error("MEMORY_PROVIDER");
     }
     const chunks: Buffer[] = [];
@@ -168,15 +174,22 @@ export function completionBody(
       },
       { role: "user", content: JSON.stringify(data) },
     ],
-    response_format: { type: "json_object" },
-    max_tokens: 1500,
+    ...(model.promptJson ? {} : { response_format: { type: "json_object" } }),
+    ...(model.disableThinking
+      ? { chat_template_kwargs: { enable_thinking: false }, temperature: 0 }
+      : {}),
+    max_tokens: model.maxOutput ?? 1500,
   };
 }
 export function completionResult(res: Record<string, unknown>) {
   const value = (res.choices as { message: { content: string } }[])?.[0]
     ?.message?.content;
   if (typeof value !== "string") throw Error("MEMORY_RESPONSE");
-  return JSON.parse(value) as Record<string, unknown>;
+  const fenced = /^\s*```(?:json)?\s*([\s\S]*?)\s*```\s*$/i.exec(value);
+  const object = JSON.parse(fenced?.[1] ?? value);
+  if (!object || typeof object !== "object" || Array.isArray(object))
+    throw Error("MEMORY_RESPONSE");
+  return object as Record<string, unknown>;
 }
 export function vectors(data: unknown, count: number) {
   if (!Array.isArray(data) || data.length !== count)
@@ -253,7 +266,7 @@ export async function rankMemory<T extends { id: string; text: string }>(
             embedding,
             "embeddings",
             { model: embedding.model, input: [query] },
-            1800,
+            settings.config.queryTimeoutMs ?? 1800,
             undefined,
             "queryEmbedding",
           )
@@ -277,7 +290,7 @@ export async function rankMemory<T extends { id: string; text: string }>(
         .map(({ id, text }) => ({ id, text: text.slice(0, 600) }));
       const scores = new Map<string, number>(),
         size = settings.config.rankGroup ?? 8;
-      const deadline = Date.now() + 2400;
+      const deadline = Date.now() + (settings.config.rankTimeoutMs ?? 2400);
       for (let offset = 0; offset < items.length; offset += size) {
         const group = items.slice(offset, offset + size);
         await authorize?.();
@@ -292,7 +305,7 @@ export async function rankMemory<T extends { id: string; text: string }>(
             "chat/completions",
             completionBody(
               rerank,
-              'Score relevance to query and purpose. Output {"scores":[{"id":"...","score":0.0}]} with each ID exactly once, score 0 to 1.',
+              'Score each item independently. Match the retrieval purpose, not just the keywords. For a general question prefer general evidence over personal examples. For a personal question prioritize the matching situation. Score unrelated items zero. Output {"scores":[{"id":"...","score":0.0}]} with each ID exactly once, score 0 to 1.',
               { query, purpose, items: group },
             ),
             remaining,
@@ -367,7 +380,7 @@ export async function indexMemory(
               model: embedding.model,
               input: items.map((i) => i.text),
             },
-            30000,
+            (settings.config.backgroundTimeoutSec ?? 30) * 1000,
             undefined,
             "embedding",
           )

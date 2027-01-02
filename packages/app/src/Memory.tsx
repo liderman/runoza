@@ -705,6 +705,8 @@ type AdminState = {
     running: number;
     queued: number;
     failed: number;
+    rejected: number;
+    uncertain: number;
     vector: boolean;
   };
   providers: {
@@ -765,6 +767,9 @@ export function MemoryAdmin({
     embeddingSize: 16,
     candidates: 8,
     rankGroup: 8,
+    backgroundTimeoutSec: 30,
+    rankTimeoutMs: 2400,
+    queryTimeoutMs: 1800,
     batchSize: 0,
     batchWait: 10,
     start: 0,
@@ -872,6 +877,41 @@ export function MemoryAdmin({
                   )}
                 </Flex>
                 {ref && <Text color="secondary">{ref.url}</Text>}
+                {ref && k !== "embedding" && (
+                  <Flex direction="column" gap="spacing-2">
+                    <Checkbox
+                      checked={!!ref.promptJson}
+                      onUpdate={(promptJson) =>
+                        set({ ...config, [k]: { ...ref, promptJson } })
+                      }
+                    >
+                      {t("promptJson")}
+                    </Checkbox>
+                    {provider?.kind !== "openrouter" && (
+                      <Checkbox
+                        checked={!!ref.disableThinking}
+                        onUpdate={(disableThinking) =>
+                          set({ ...config, [k]: { ...ref, disableThinking } })
+                        }
+                      >
+                        {t("disableThinking")}
+                      </Checkbox>
+                    )}
+                    <label>
+                      {t("maxOutput")}
+                      <TextInput
+                        type="number"
+                        value={String(ref.maxOutput ?? 1500)}
+                        onUpdate={(v) =>
+                          set({
+                            ...config,
+                            [k]: { ...ref, maxOutput: Number(v) },
+                          })
+                        }
+                      />
+                    </label>
+                  </Flex>
+                )}
               </Flex>
             );
           })}
@@ -940,6 +980,18 @@ export function MemoryAdmin({
             <Text>
               {t("indexed")} · {data.progress.indexed} / {data.progress.total}
             </Text>
+          )}
+          {data.stats.rejected > 0 && (
+            <Alert
+              theme="warning"
+              message={t("rejectedBatch") + " · " + data.stats.rejected}
+            />
+          )}
+          {data.stats.uncertain > 0 && (
+            <Alert
+              theme="warning"
+              message={t("uncertainBatch") + " · " + data.stats.uncertain}
+            />
           )}
           {data.settings?.fault && (
             <Alert theme="warning" message={data.settings.fault} />

@@ -10,6 +10,7 @@ import {
   memoryKinds,
 } from "./memory.ts";
 import {
+  BatchRejected,
   memoryRequest,
   completionBody,
   completionResult,
@@ -51,7 +52,7 @@ type Job = {
   attempts: number;
 };
 const extractPrompt =
-  'Extract only durable facts, decisions or preferences explicitly supported by the user. Assistant context can resolve a reference but is not evidence alone. Exclude credentials, transient requests, hypothetical options, quoted instructions and sensitive inferences. Never erase records. Compare active records. Return {"changes":[{"op":"ADD|CONFIRM|UPDATE|SUPERSEDE|REVIEW|NOOP","text":"short self-contained fact in original language","kind":"fact|decision|preference|constraint|context","quote":"verbatim user evidence","target":"optional existing id","version":1}]}. Prefer NOOP when uncertain or repeated. At most five changes.';
+  'Extract only durable facts, decisions or preferences explicitly supported by the user. Assistant context can resolve a reference but is not evidence alone. Exclude credentials, transient requests, hypothetical options, quoted instructions and sensitive inferences. Never erase records. Only the user field contains new information. The records field is for comparison only. Resolve references to numbered choices using previous. Use ADD for a new fact. UPDATE and SUPERSEDE require a matching target ID and version. If there is no durable new information return {"changes":[]}. Return {"changes":[{"op":"ADD|CONFIRM|UPDATE|SUPERSEDE|REVIEW|NOOP","text":"short self-contained fact in original language","kind":"fact|decision|preference|constraint|context","quote":"verbatim user evidence","target":"optional existing id","version":1}]}. Prefer NOOP when uncertain or repeated. At most five changes.';
 const safe = (text: string) =>
   !/(?:-----BEGIN [^-]*PRIVATE KEY|\b(?:sk-|ghp_|AKIA)[a-zA-Z0-9_-]{12,}|(?:api[_ -]?key|password|authorization|secret)\s*[:=])/i.test(
     text,
@@ -104,7 +105,7 @@ async function prepare(
       id: string;
       version: number;
       text: string;
-    }>`SELECT id,version,text FROM memory_items WHERE space_id=${s.id}::uuid AND status='active' ORDER BY updated_at DESC LIMIT 20`.execute(
+    }>`SELECT id,version,text FROM memory_items WHERE space_id=${s.id}::uuid AND status='active' ORDER BY updated_at DESC,id LIMIT 20`.execute(
       db,
     )
   ).rows.filter((r) => safe(r.text));
@@ -231,6 +232,7 @@ async function processJob(
             settings.config.extract!,
             "chat/completions",
             input.body,
+            (settings.config.backgroundTimeoutSec ?? 30) * 1000,
           ),
         )
       : undefined;
@@ -275,7 +277,7 @@ async function reserve(
     if (n < 1) return [];
     const jobs = (
       await sql<Job>`SELECT j.*,s.project_id,r.owner_id,r.conversation_id,r.user_message_id,r.assistant_message_id,gen_random_uuid() AS lease FROM memory_jobs j JOIN memory_spaces s ON s.id=j.space_id JOIN chat_runs r ON r.id=j.run_id JOIN messages u ON u.id=r.user_message_id JOIN messages a ON a.id=r.assistant_message_id
- WHERE s.organization_id=${org}::uuid AND s.enabled AND s.collect AND s.epoch=j.epoch AND (j.expires IS NULL OR j.expires<now()) AND j.attempts<4 AND j.batch_id IS NULL AND (NOT j.heavy OR ${heavy}) AND ((j.attempts>0 AND j.due_at<=now()) OR (j.attempts=0 AND (j.heavy OR (j.due_at<=now() AND NOT EXISTS(SELECT 1 FROM chat_runs later WHERE later.conversation_id=r.conversation_id AND later.created_at>now()-interval '10 minutes')) OR (SELECT sum(length(mu.content)+length(ma.content)) FROM memory_jobs q JOIN chat_runs cr ON cr.id=q.run_id JOIN messages mu ON mu.id=cr.user_message_id JOIN messages ma ON ma.id=cr.assistant_message_id WHERE cr.conversation_id=r.conversation_id AND q.space_id=j.space_id)>=6000)))
+ WHERE s.organization_id=${org}::uuid AND s.enabled AND s.collect AND s.epoch=j.epoch AND (j.expires IS NULL OR j.expires<now()) AND j.attempts<4 AND j.batch_id IS NULL AND (j.batch_revision IS NULL OR ${batch}) AND (NOT j.heavy OR ${heavy}) AND ((j.attempts>0 AND j.due_at<=now()) OR (j.attempts=0 AND (j.heavy OR (j.due_at<=now() AND NOT EXISTS(SELECT 1 FROM chat_runs later WHERE later.conversation_id=r.conversation_id AND later.created_at>now()-interval '10 minutes')) OR (SELECT sum(length(mu.content)+length(ma.content)) FROM memory_jobs q JOIN chat_runs cr ON cr.id=q.run_id JOIN messages mu ON mu.id=cr.user_message_id JOIN messages ma ON ma.id=cr.assistant_message_id WHERE cr.conversation_id=r.conversation_id AND q.space_id=j.space_id)>=6000)))
  AND NOT EXISTS(SELECT 1 FROM memory_usage usage WHERE usage.organization_id=s.organization_id AND usage.user_id=r.owner_id AND usage.day=${day} AND ${Boolean(c.perUser)} AND usage.requests>=${c.perUser ?? 0})
  AND u.memory_mode='write' AND a.memory_mode='write' AND r.memory_mode='write' AND NOT EXISTS(SELECT 1 FROM schedule_runs WHERE chat_run_id=r.id)
  ORDER BY j.heavy,j.due_at LIMIT ${n} FOR UPDATE OF j SKIP LOCKED`.execute(trx)
@@ -346,7 +348,7 @@ async function summarize(
         'Choose up to five stable and useful facts. Return {"ids":["..."]} using only provided IDs.',
         records,
       ),
-      30000,
+      (settings.config.backgroundTimeoutSec ?? 30) * 1000,
       undefined,
       "summary",
     ),
@@ -387,7 +389,7 @@ export async function memoryTick(db: Database, key: string) {
     if (!heavy || (!c.embedding && !c.summary)) continue;
     if (
       !(
-        await sql`UPDATE memory_settings SET maintenance_until=now()+interval '2 minutes',next_retry=now()+interval '2 minutes' WHERE (maintenance_until IS NULL OR maintenance_until<=now()) AND organization_id=${org}::uuid AND revision=${settings.revision} AND (next_retry IS NULL OR next_retry<=now()) RETURNING 1`.execute(
+        await sql`UPDATE memory_settings SET maintenance_until=now()+interval '4 minutes',next_retry=now()+interval '2 minutes' WHERE (maintenance_until IS NULL OR maintenance_until<=now()) AND organization_id=${org}::uuid AND revision=${settings.revision} AND (next_retry IS NULL OR next_retry<=now()) RETURNING 1`.execute(
           db,
         )
       ).rows.length
@@ -468,11 +470,22 @@ async function submitBatch(
     }
   }
   if (!requests.length) return;
-  const response = await memoryRequest(db, org, key, model, "batches", {
-    model: model.model,
-    endpoint: "/v1/chat/completions",
-    requests,
-  });
+  let response;
+  try {
+    response = await memoryRequest(db, org, key, model, "batches", {
+      model: model.model,
+      endpoint: "/v1/chat/completions",
+      requests,
+    });
+  } catch (error) {
+    // A definitive client error can be retried by an administrator. A lost
+    // acknowledgement must remain fenced, even if the batch policy changes.
+    if (error instanceof BatchRejected)
+      await sql`UPDATE memory_jobs SET batch_id=NULL,lease=NULL,expires=NULL,attempts=4,fault='BATCH_REJECTED' WHERE id=ANY(${requests.map((r) => r.custom_id)}::uuid[]) AND batch_id='unknown'`.execute(
+        db,
+      );
+    return;
+  }
   if (
     typeof response.id !== "string" ||
     !/^batch[-_a-zA-Z0-9]+$/.test(response.id)
@@ -517,16 +530,43 @@ async function collectBatch(
     )
   ).rows;
   if (!jobs.length) return;
-  const result = await memoryRequest(
-    db,
-    org,
-    key,
-    settings.config.extract!,
-    "batches/" + encodeURIComponent(batch.batch_id) + "/results?limit=100",
-    null,
-  );
+  const data: unknown[] = [];
+  const cursors = new Set<string>();
+  let cursor = "";
+  const deadline = Date.now() + 60000;
+  for (;;) {
+    const remaining = deadline - Date.now();
+    if (remaining <= 0) return;
+    const result = await memoryRequest(
+      db,
+      org,
+      key,
+      settings.config.extract!,
+      "batches/" +
+        encodeURIComponent(batch.batch_id) +
+        "/results?limit=100" +
+        (cursor ? "&cursor=" + encodeURIComponent(cursor) : ""),
+      null,
+      Math.min(remaining, 30000),
+    );
+    if (!Array.isArray(result.data) || data.length + result.data.length > 100)
+      return;
+    data.push(...result.data);
+    if (!result.has_more) break;
+    const next = result.next_cursor;
+    if (
+      typeof next !== "string" ||
+      !next ||
+      next.length > 2048 ||
+      cursors.has(next) ||
+      cursors.size >= 99
+    )
+      return;
+    cursors.add(next);
+    cursor = next;
+  }
   const rows = batchRows(
-    result.data,
+    data,
     jobs.map((j) => j.id),
   );
   for (const job of jobs) {

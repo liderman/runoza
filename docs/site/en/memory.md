@@ -30,4 +30,10 @@ For a project, both the author and the project owner must allow suggestions. In 
 
 **Status** shows daily operation totals in UTC. The ≈ symbol indicates an estimate of four characters per token. Batch counts measure transfers. Check the provider statement for charges.
 
+Query embedding has a default timeout of 1800 ms. All reranking groups together have 2400 ms. Each limit can range from 100 to 30,000 ms. Timeouts preserve the previous results. Background calls default to 30 seconds each and allow 5 to 90 seconds. Time a sample request before selecting a slower local model.
+
+For extraction, summaries and reranking, set output limits independently from 128 to 8192 tokens. The default is 1500. If the model cannot enforce JSON, select **Request JSON in the prompt only**. Compatible templates can disable thinking via `chat_template_kwargs.enable_thinking=false`. Test the model after changes. The server still validates the response.
+
+For a rejected batch, check the key and settings before starting processing manually. For an uncertain result, check the provider status first. Runóza blocks automatic resubmission in that case.
+
 [OpenRouter Batch API](https://openrouter.ai/docs/guides/features/batch-api)

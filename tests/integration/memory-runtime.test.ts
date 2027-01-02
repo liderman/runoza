@@ -270,13 +270,22 @@ test("isolated memory API, main agent tools, worker leases, hybrid generations a
     globalThis.fetch = async (path, options) => {
       if (path === remote + "/batches") {
         sent++;
+        if (sent === 3)
+          return Response.json({ error: "Unauthorized" }, { status: 401 });
         if (sent > 1) throw Error("Lost acknowledgement");
         ids = JSON.parse(String(options?.body)).requests.map(
           (r: { custom_id: string }) => r.custom_id,
         );
         return Response.json({ id: "batch-synthetic" });
       }
-      assert.equal(path, remote + "/batches/batch-synthetic/results?limit=100");
+      const endpoint = remote + "/batches/batch-synthetic/results?limit=100";
+      if (path === endpoint)
+        return Response.json({
+          data: [{ custom_id: ids[0], error: { type: "failed" } }],
+          has_more: true,
+          next_cursor: "second/page",
+        });
+      assert.equal(path, endpoint + "&cursor=second%2Fpage");
       return Response.json({
         data: [
           {
@@ -302,7 +311,6 @@ test("isolated memory API, main agent tools, worker leases, hybrid generations a
               },
             },
           },
-          { custom_id: ids[0], error: { type: "failed" } },
         ],
       });
     };
@@ -337,6 +345,36 @@ test("isolated memory API, main agent tools, worker leases, hybrid generations a
             db,
           )
         ).rows.length,
+      );
+      await addPair();
+      await api({ action: "history", confirm: true });
+      await sql`UPDATE memory_jobs SET due_at=now()-interval '2 minutes'`.execute(
+        db,
+      );
+      await memoryTick(db, key);
+      await memoryTick(db, key);
+      assert.equal(sent, 3);
+      assert.equal(
+        (
+          await sql`SELECT 1 FROM memory_jobs WHERE fault='BATCH_REJECTED' AND attempts=4 AND batch_id IS NULL`.execute(
+            db,
+          )
+        ).rows.length,
+        1,
+      );
+      await api({ action: "run" }, true);
+      await sql`UPDATE memory_jobs SET due_at=now()-interval '2 minutes'`.execute(
+        db,
+      );
+      await memoryTick(db, key);
+      assert.equal(sent, 4);
+      assert.equal(
+        (
+          await sql`SELECT 1 FROM memory_jobs WHERE fault='BATCH_UNKNOWN'`.execute(
+            db,
+          )
+        ).rows.length,
+        2,
       );
     } finally {
       globalThis.fetch = original;

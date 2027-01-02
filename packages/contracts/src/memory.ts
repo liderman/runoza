@@ -2,7 +2,12 @@ import { z } from "zod";
 const endpoint = z
   .object({ id: z.uuid(), url: z.string().url().max(2048) })
   .strict();
-const model = endpoint.extend({ model: z.string().trim().min(1).max(256) });
+const model = endpoint.extend({
+  model: z.string().trim().min(1).max(256),
+  promptJson: z.boolean().optional(),
+  disableThinking: z.boolean().optional(),
+  maxOutput: z.int().min(128).max(8192).optional(),
+});
 export const memorySettingsSchema = z
   .object({
     extract: model.optional(),
@@ -15,6 +20,9 @@ export const memorySettingsSchema = z
     daily: z.int().min(0).max(1000000).optional(),
     perUser: z.int().min(0).max(1000000).optional(),
     embeddingSize: z.int().min(1).max(128).optional(),
+    backgroundTimeoutSec: z.int().min(5).max(90).optional(),
+    rankTimeoutMs: z.int().min(100).max(30000).optional(),
+    queryTimeoutMs: z.int().min(100).max(30000).optional(),
     rankGroup: z.int().min(1).max(32).optional(),
     candidates: z.int().min(1).max(32).optional(),
     batchSize: z.int().min(0).max(100).optional(),
