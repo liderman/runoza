@@ -1,4 +1,6 @@
 export * from "./generation.ts";
+export * from "./memory.ts";
+export * from "./memory-archive.ts";
 export * from "./run-plan.ts";
 export const API_VERSION = "1";
 export const statusSchema = {

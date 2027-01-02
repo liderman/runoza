@@ -19,7 +19,11 @@ import {
 import { createJobs } from "@runoza/jobs";
 import { startScheduleWorker, startChatWorker } from "@runoza/chat";
 import { createStorage } from "@runoza/storage";
-import { startPdfIndexer, cleanupFiles } from "@runoza/resources";
+import {
+  startMemoryWorker,
+  startPdfIndexer,
+  cleanupFiles,
+} from "@runoza/resources";
 async function main() {
   const telemetry = initializeTelemetry("worker");
   const config = loadConfig(),
@@ -33,6 +37,7 @@ async function main() {
     : new PostgresEnvironmentProvider(db, terminalConfig());
   const runtime = new PiAgentRuntime(db, environments, storage);
   let stopWorkspace: (() => Promise<void>) | undefined;
+  let stopMemory: (() => Promise<void>) | undefined;
   let stopPdf: (() => Promise<void>) | undefined;
   let cleaning = false;
   const sweep = setInterval(() => {
@@ -61,6 +66,7 @@ async function main() {
     await stopSchedules?.();
     clearInterval(sweep);
     await stopWorkspace?.();
+    await stopMemory?.();
     await stopPdf?.();
     storage.close();
     await rm("/tmp/runoza-worker-heartbeat", { force: true });
@@ -88,6 +94,7 @@ async function main() {
     startupStage = "queue";
     await boss.start();
     stopPdf = startPdfIndexer(db, storage);
+    stopMemory = startMemoryWorker(db, process.env.PROVIDER_SECRETS_KEY ?? "");
     await boss.work("system.ping", async (jobs) => {
       for (const job of jobs)
         logEvent("info", "job_completed", { runId: job.id, workerId: id });

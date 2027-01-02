@@ -64,3 +64,9 @@ docker compose ps -a
 ```
 
 `/health/live` verifica o processo da API. `/health/ready` verifica o esquema do banco de dados, o armazenamento de objetos e o batimento cardíaco do worker. Se retornar 503, verifique essas três dependências. Uma vez pronto, tente um pedido de chat. Para falhas de inicialização, inspecione `docker compose logs --tail 100 migrate api worker` localmente. Para problemas de terminal, verifique `terminal-init terminal worker`. `LOG_LEVEL` aceita `info` por padrão, além de `debug`, `warn` e `error`. Mantenha logs brutos e `.env` privados. Siga [instruções de atualização](guide:upgrades/) ao alterar versões.
+
+## Memória
+
+[Memória pessoal e de projeto](guide:memory/)
+
+O Compose usa PostgreSQL 18 com pgvector instalado. Faça backup antes da atualização. Em **Estado**, ative pgvector e atribua um modelo de vetores. Um banco externo precisa da extensão compatível e de permissão para ativá-la. Durante a reconstrução ou sem extensão, a busca textual continua disponível. Trocar de modelo cria um novo índice mesmo com a mesma dimensão.

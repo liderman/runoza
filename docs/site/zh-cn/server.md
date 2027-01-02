@@ -64,3 +64,9 @@ docker compose ps -a
 ```
 
 `/health/live` 检查 API 进程。`/health/ready` 检查数据库架构、对象存储和工作进程心跳。如果返回 503，请检查这三个依赖项。准备好后，尝试一个聊天请求。对于启动失败，请在本地检查 `docker compose logs --tail 100 migrate api worker`。对于终端问题，检查 `terminal-init terminal worker`。`LOG_LEVEL` 默认接受 `info`，以及 `debug`、`warn` 和 `error`。保留原始日志并将 `.env` 设为私有。在更改版本时，遵循 [升级说明](guide:upgrades/)。
+
+## 记忆
+
+[个人和项目记忆](guide:memory/)
+
+Compose 使用已安装 pgvector 的 PostgreSQL 18。升级前请备份数据库。在**状态**中启用 pgvector，再指定嵌入模型。外部数据库需安装兼容的扩展并具备启用权限。重建索引期间或扩展不可用时仍可使用全文搜索。更换模型会创建新索引，即使维度不变。

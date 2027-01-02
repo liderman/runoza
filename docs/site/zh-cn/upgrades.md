@@ -28,3 +28,9 @@ title: "备份与升级"
 3. 验证登录、之前的聊天、文件下载、模型连接、终端和队列处理。在恢复演练期间防止实时外部调用和重复调度任务。验证后切换流量。
 
 [GitHub 技术参考](https://github.com/liderman/runoza/blob/main/docs/releases.md#deploy-or-upgrade)
+
+## 个人和项目记忆
+
+执行迁移 068 前请备份。早期消息默认不纳入记忆。保持 PostgreSQL 主版本一致。若启用了 pgvector，请恢复到提供该扩展的数据库。停止工作进程，在恢复处理前核对待完成的批次。回滚时，从同一份备份恢复应用、数据库、存储和密钥。
+
+[个人和项目记忆](guide:memory/)

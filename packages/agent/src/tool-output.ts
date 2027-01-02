@@ -24,6 +24,14 @@ export function outputLimit(depth = executionScope.getStore()?.depth ?? 0) {
 // The original object can be used by a loader and the conversation renderer.
 // The wire representation never needs to be attached to message.details.
 const values = new WeakMap<TextContent, unknown>();
+function toonOnly(name: string) {
+  return (
+    name === "skills_search" ||
+    name.startsWith("memory_") ||
+    name === "chat_search" ||
+    name === "chat_read"
+  );
+}
 export function dataBlock(
   value: unknown,
   serialized = JSON.stringify(value),
@@ -231,9 +239,7 @@ export function formattedTool(
       ...tool.parameters,
       properties: {
         ...describeFields(tool.name, tool.parameters as FieldSchema).properties,
-        ...(tool.name === "skills_search"
-          ? {}
-          : { outputFormat: outputFormatProperty }),
+        ...(toonOnly(tool.name) ? {} : { outputFormat: outputFormatProperty }),
       },
     },
     execute: (id, input, ...other) => {
@@ -245,7 +251,7 @@ export function formattedTool(
         throw Error("INVALID_OUTPUT_FORMAT");
       return run(
         [id, args, ...other],
-        tool.name === "skills_search" ? "toon" : outputFormat,
+        toonOnly(tool.name) ? "toon" : outputFormat,
       );
     },
   };

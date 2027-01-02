@@ -19,6 +19,7 @@ description: "在 Runóza 中比较 LiteLLM、OpenAI 兼容 API 和 OpenRouter�
 | [图像编辑](guide:images/#3-准备输入) | 接受源图片和指令，然后返回一张新图片。 |
 | [语音输入](guide:dictation/#组织设置) | 将音频文件转录为文本。聊天模型可以是纯文本的。 |
 | [自动批准](guide:review/) | 按审核架构返回 JSON 格式的判定。 |
+| [记忆](guide:memory/) | 手动记录和全文搜索无需额外模型。提取、摘要筛选和重排序需要 JSON 输出。混合搜索需要嵌入 API 和 pgvector。 |
 
 ## 连接矩阵
 

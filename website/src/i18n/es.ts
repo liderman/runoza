@@ -122,6 +122,12 @@ export default {
     },
   },
   items: {
+    memory: {
+      title: "Memoria personal y de proyecto",
+      text: "Guarda tus preferencias o fija una decisión del equipo. Cambia de modelo sin perder los registros de tu servidor.",
+      detail:
+        "Revisa sugerencias, consulta fuentes y olvida información obsoleta. La búsqueda de texto completo funciona sin un modelo de vectores.",
+    },
     widgets: {
       title: "Respuestas interactivas",
       text: "Elige una barra para preguntar por esa semana. Actualiza el gráfico en la siguiente respuesta o publica una copia privada.",

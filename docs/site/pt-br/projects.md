@@ -51,3 +51,5 @@ A repetição usa o índice atual e os membros atuais da coleção selecionada. 
 ## Antes da exclusão
 
 Excluir uma conversa preserva arquivos de biblioteca independentes. Excluir um arquivo remove o acesso ao original e pode quebrar citações. Respostas existentes podem manter citações. Excluir um projeto remove todas as suas conversas e arquivos para cada membro. Pare as respostas ativas e baixe o que você precisa primeiro. O [export de conta](guide:team/) lista arquivos. Baixe seus conteúdos separadamente.
+
+[Memória pessoal e de projeto](guide:memory/)

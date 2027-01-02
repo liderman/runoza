@@ -146,6 +146,7 @@ export function ChatWorkspace({
     if (next && !initialChat) {
       adoptDraft(next);
       saveWidgetMode(next, widgetMode);
+      saveMemoryMode(next, memoryMode);
     }
     onSelect(next);
   };
@@ -180,6 +181,25 @@ export function ChatWorkspace({
       else localStorage.setItem(key, mode);
     } catch {}
   }
+  type MemoryMode = "off" | "read" | "write";
+  const memoryKey = (chat: string) =>
+    "runoza.memory-mode:" + preferenceScope + ":" + chat;
+  function saveMemoryMode(chat: string, mode: MemoryMode) {
+    if (!preferenceScope) return;
+    try {
+      localStorage.setItem(memoryKey(chat), mode);
+    } catch {}
+  }
+  const [memoryMode, setMemoryMode] = useState<MemoryMode>(() => {
+    try {
+      const mode =
+        initialChat &&
+        preferenceScope &&
+        localStorage.getItem(memoryKey(initialChat));
+      if (mode === "read" || mode === "off") return mode;
+    } catch {}
+    return "write";
+  });
   const [widgetMode, setWidgetMode] = useState<WidgetMode>(() => {
     if (!initialChat || !preferenceScope) return "auto";
     try {
@@ -957,6 +977,7 @@ export function ChatWorkspace({
         fileIds,
         sendingReferences,
         widgetMode,
+        memoryMode,
         widgetSelections,
         searchProject,
         collectionId,
@@ -1011,6 +1032,7 @@ export function ChatWorkspace({
           reasoning,
           approvalMode: effectiveApprovalMode,
           widgetMode,
+          ...(capabilities.flags.memory ? { memoryMode } : {}),
           ...(widgetSelections.length ? { widgetSelections } : {}),
           skillVersionIds: options.planAcceptance ? [] : skillVersionIds,
           mcpConnectionIds: options.planAcceptance ? [] : mcpConnectionIds,
@@ -1638,6 +1660,7 @@ export function ChatWorkspace({
                 }}
               >
                 <ChatHistory
+                  memory={capabilities.flags.memory}
                   api={api}
                   snapshot={snapshot!}
                   locale={locale}
@@ -2012,6 +2035,13 @@ export function ChatWorkspace({
                   <div className="agent-composer-toolbar">
                     <ComposerAddMenu
                       locale={locale}
+                      memoryMode={
+                        capabilities.flags.memory ? memoryMode : undefined
+                      }
+                      onMemoryModeChange={(mode) => {
+                        setMemoryMode(mode);
+                        if (id) saveMemoryMode(id, mode);
+                      }}
                       widgetMode={widgetMode}
                       onWidgetModeChange={(mode) => {
                         setWidgetMode(mode);

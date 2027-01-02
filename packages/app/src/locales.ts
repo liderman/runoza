@@ -1,3 +1,4 @@
+import { memoryLabels } from "./memory-locales.ts";
 import type { Language } from "@runoza/ui/language";
 import { localize } from "@runoza/ui/language";
 import { I18N } from "@gravity-ui/i18n";
@@ -363,7 +364,11 @@ export function translator(locale: Locale) {
   i.registerKeysets(locale, { app: dictionaries[locale] });
   i.setLang(locale);
   return (key: string) =>
-    Object.hasOwn(dictionaries.en, key)
-      ? i.i18n("app", key)
-      : i.i18n("app", "error");
+    key === "memory"
+      ? memoryLabels(locale)("memory")
+      : key === "memory.settings.updated"
+        ? memoryLabels(locale)("audit")
+        : Object.hasOwn(dictionaries.en, key)
+          ? i.i18n("app", key)
+          : i.i18n("app", "error");
 }

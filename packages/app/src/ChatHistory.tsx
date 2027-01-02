@@ -1,3 +1,4 @@
+import { SaveMessage, MemoryReferences } from "./Memory.tsx";
 import { answerBlocks, copyAnswer } from "@runoza/contracts";
 import { widgetReferenceLabel } from "./widget-messages.ts";
 import { finalText } from "./widget-context.tsx";
@@ -59,6 +60,7 @@ const registry = {
 };
 const noRuns: ChatRun[] = [];
 type Props = {
+  memory?: boolean;
   api: IdentityClient;
   snapshot: ChatSnapshot;
   locale: Language;
@@ -82,6 +84,7 @@ type Props = {
 export const ChatHistory = memo(function ChatHistory({
   api,
   snapshot,
+  memory,
   locale,
   readOnly,
   busy,
@@ -156,6 +159,7 @@ export const ChatHistory = memo(function ChatHistory({
     [
       api,
       locale,
+      memory,
       readOnly,
       busy,
       canRetry,
@@ -266,6 +270,18 @@ export const ChatHistory = memo(function ChatHistory({
             }),
         timestamp,
         actions: [
+          ...(memory && !readOnly && m.memory_mode === "write"
+            ? [
+                <SaveMessage
+                  key="memory"
+                  api={api}
+                  locale={locale}
+                  project={snapshot.conversation.project_id ?? undefined}
+                  text={m.content}
+                  id={m.id}
+                />,
+              ]
+            : []),
           ...(m.role === "user" && m.content.length > 800
             ? [
                 <Button
@@ -497,6 +513,15 @@ export const ChatHistory = memo(function ChatHistory({
       const sources = original.sources ?? [];
       return (
         <>
+          {memory && !!original.memory_refs?.length && (
+            <MemoryReferences
+              api={api}
+              locale={locale}
+              project={snapshot.conversation.project_id ?? undefined}
+              readOnly={readOnly}
+              refs={original.memory_refs}
+            />
+          )}
           {Boolean(
             original.artifacts?.length || original.attachments?.length,
           ) && (
@@ -575,6 +600,7 @@ export const ChatHistory = memo(function ChatHistory({
       latest,
       onSource,
       readOnly,
+      memory,
       snapshot.conversation.head_id,
       onExecutePlan,
       proposalId,

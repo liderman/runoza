@@ -9,7 +9,7 @@ const docker = (args) =>
     stdio: ["ignore", "pipe", "pipe"],
   }).trim();
 const image =
-  "postgres:18-trixie@sha256:e923a22ac074261dd73970c57edf659475bf0497cb9456f17d98ed7cdd3ca913";
+  "pgvector/pgvector:pg18-trixie@sha256:63e9cea029fb69c2afb405eadc3e39e40d0619028d7745d203c04fd3352d3f2d";
 let started = false;
 try {
   docker([

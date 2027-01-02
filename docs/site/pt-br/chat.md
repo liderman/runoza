@@ -68,3 +68,5 @@ Para comparar um resultado com sua amostra, pergunte: 'Compare a jaqueta na resp
 Para uma tipografia precisa, pergunte: “Use Python to add Happy New Year! to the last poster and return a PNG.” Com a execução de código habilitada, o assistente pode copiar a imagem para o [workspace](guide:workspace/) para processamento. As aprovações de escrita e comando usuais se aplicam.
 
 [Referência técnica no GitHub](https://github.com/liderman/runoza/blob/main/docs/chat.md)
+
+[Memória pessoal e de projeto](guide:memory/)

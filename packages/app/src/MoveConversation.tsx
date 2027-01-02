@@ -1,3 +1,4 @@
+import { memoryLabels } from "./memory-locales.ts";
 import { useEffect, useState } from "react";
 import {
   Alert,
@@ -251,6 +252,9 @@ export function MoveConversation({
                     : t("Only you will have access.")
                 }
               />
+            )}
+            {!!target && (
+              <Alert theme="warning" message={memoryLabels(locale)("move")} />
             )}
             {error && <Alert theme="danger" message={error} />}
           </Flex>

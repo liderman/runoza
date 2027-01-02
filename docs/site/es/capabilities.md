@@ -19,6 +19,7 @@ Comience con la tarea y verifique las capacidades del modelo. Luego [compare las
 | [Edición de imágenes](guide:images/#3-prepare-los-inputs) | Acepta una imagen de origen e instrucciones, luego devuelve una nueva imagen. |
 | [Dictado](guide:dictation/#configuración-de-la-organización) | Transcribe un archivo de audio a texto. El modelo de chat puede ser solo de texto. |
 | [Aprobación automática](guide:review/) | Devolver la decisión en JSON según el esquema del revisor. |
+| [Memoria](guide:memory/) | Los registros manuales y la búsqueda de texto completo no requieren otro modelo. La extracción, la selección del resumen y la reordenación necesitan JSON. La búsqueda híbrida requiere una API de vectores y pgvector. |
 
 ## Matriz de conexión
 

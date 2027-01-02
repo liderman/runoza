@@ -13,6 +13,7 @@ tableOfContents: false
 
 - [Sign in to your account](guide:team/)
 - [Send your first request](guide:chat/)
+- [Personal and project memory](guide:memory/)
 - [Interactive answers](guide:widgets/)
 - [Dictate a message](guide:dictation/)
 - [Transcribe a recording with the agent](guide:dictation/#transcribe-a-recording-with-the-agent)

@@ -1,3 +1,4 @@
+import { memoryLabels } from "./memory-locales.ts";
 import { useState } from "react";
 import type { WidgetMode } from "@runoza/contracts";
 import type { Language } from "@runoza/ui/language";
@@ -22,15 +23,20 @@ export function ComposerAddMenu({
   onSearchProject,
   widgetMode,
   onWidgetModeChange,
+  memoryMode,
+  onMemoryModeChange,
 }: {
   locale: Language;
   disabled: boolean;
   attachmentCount: number;
   onSearchProject?: () => void;
+  memoryMode?: "write" | "read" | "off";
+  onMemoryModeChange?: (value: "write" | "read" | "off") => void;
   widgetMode: WidgetMode;
   onWidgetModeChange: (mode: WidgetMode) => void;
   onChoose: (item: ComposerAddition) => void;
 }) {
+  const mem = memoryLabels(locale);
   const label = translate(locale, "Add to message");
   const [compact, setCompact] = useState(false);
   const widgets = translate(locale, "Interactive answers");
@@ -96,6 +102,27 @@ export function ComposerAddMenu({
         {translate(locale, "MCP connections")}
       </Menu.Item>
       <Menu.Divider />
+      {memoryMode && (
+        <Menu.Item>
+          <span className="composer-mode-entry">
+            {mem("memory")}
+            <Text color="secondary" variant="caption-2">
+              {mem(memoryMode)}
+            </Text>
+          </span>
+          <Menu aria-label={mem("memory")}>
+            {(["write", "read", "off"] as const).map((mode) => (
+              <Menu.Item
+                key={mode}
+                selected={mode === memoryMode}
+                onClick={() => onMemoryModeChange?.(mode)}
+              >
+                {mem(mode)}
+              </Menu.Item>
+            ))}
+          </Menu>
+        </Menu.Item>
+      )}
       {compact ? (
         <div role="group" aria-label={widgets}>
           <div className="composer-widget-heading">

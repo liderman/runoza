@@ -34,6 +34,7 @@ const inputProperties = {
     ],
   },
   approvalMode: { enum: ["ask", "arbiter", "full"] },
+  memoryMode: { enum: ["off", "read", "write"] },
   mode: { enum: ["chat", "code"] },
   executionTarget: { enum: ["server"] },
   intent: { enum: ["plan", "execute"] },

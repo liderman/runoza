@@ -42,7 +42,12 @@ export function checkToolDescriptions(tools: unknown[]) {
     ).function;
     assert.ok(description.trim(), name + " needs a description");
     checkInstructionLanguage(description, name);
-    if (name === "skills_search")
+    if (
+      name === "skills_search" ||
+      name.startsWith("memory_") ||
+      name === "chat_read" ||
+      name === "chat_search"
+    )
       assert.equal(parameters.properties?.outputFormat, undefined);
     else
       assert.ok(

@@ -68,3 +68,5 @@ sidebar:
 للتدقيق الدقيق في الحروف، اطلب: 'استخدم Python لإضافة Happy New Year! إلى آخر لوحة وعرض PNG.' مع تفعيل تنفيذ الكود، يمكن للمساعد نسخ الصورة إلى [workspace](guide:workspace/) للمعالجة. تنطبق عادة موافقات الكتابة والأوامر.
 
 [المراجع التقنية على GitHub](https://github.com/liderman/runoza/blob/main/docs/chat.md)
+
+[ذاكرة شخصية وذاكرة للمشروع](guide:memory/)

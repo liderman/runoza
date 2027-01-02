@@ -51,3 +51,5 @@ Retrying uses the current index and current members of the selected collection. 
 ## Before deletion
 
 Deleting a conversation preserves independent library files. Deleting a file removes access to the original and may break citations. Existing replies can retain quotations. Deleting a project removes all its conversations and files for every member. Stop active responses and download what you need first. The [account export](guide:team/) lists files. Download their contents separately.
+
+[Personal and project memory](guide:memory/)

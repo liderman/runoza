@@ -68,3 +68,5 @@ sidebar:
 为了精确添加文字，请询问“使用 Python 在最后一张海报上添加'新年快乐!'并返回 PNG 图片。”启用代码执行后，助手可以将图片复制到 [workspace](guide:workspace/) 进行处理。通常的写入和命令批准流程同样适用。
 
 [GitHub 技术参考](https://github.com/liderman/runoza/blob/main/docs/chat.md)
+
+[个人和项目记忆](guide:memory/)

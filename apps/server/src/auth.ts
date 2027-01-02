@@ -296,7 +296,12 @@ export async function registerAuth(
       )
     ).rows[0];
     return {
-      flags: { projectSearch: true, mcpForms: true, ...features?.flags },
+      flags: {
+        memory: false,
+        projectSearch: true,
+        mcpForms: true,
+        ...features?.flags,
+      },
       runtime,
     };
   });

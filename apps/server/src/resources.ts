@@ -2,6 +2,7 @@ import {
   registerConversationMove,
   grantProjectMember,
 } from "./conversation-move.ts";
+import { registerMemory } from "./memory.ts";
 import { registerProjectCollections } from "./project-collections.ts";
 import { owned, messagesFor } from "@runoza/chat";
 import { randomUUID } from "node:crypto";
@@ -34,6 +35,7 @@ export async function registerResources(
 ) {
   const { db } = ctx;
   registerProjectCollections(app, ctx);
+  registerMemory(app, ctx);
   registerConversationMove(app, ctx);
   const store = () => storage ?? fail(503, "STORAGE_UNAVAILABLE");
   app.get("/api/v1/projects", async (req) => {

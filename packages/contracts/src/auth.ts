@@ -75,6 +75,7 @@ export const authBodies = {
       mcp: { type: "boolean" },
       schedules: { type: "boolean" },
       projectSearch: { type: "boolean" },
+      memory: { type: "boolean" },
       mcpForms: { type: "boolean" },
     },
     ["chat", "code", "skills", "mcp", "schedules"],

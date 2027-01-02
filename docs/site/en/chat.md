@@ -68,3 +68,5 @@ To compare a result with its sample, ask “Compare the jacket in the latest ans
 For precise lettering, ask “Use Python to add Happy New Year! to the last poster and return a PNG.” With code execution enabled, the assistant can copy the image into the [workspace](guide:workspace/) for processing. The usual write and command approvals apply.
 
 [Technical reference on GitHub](https://github.com/liderman/runoza/blob/main/docs/chat.md)
+
+[Personal and project memory](guide:memory/)

@@ -1,5 +1,6 @@
 import type { locales, Lang } from "./locales";
 import {
+  Brain,
   Boxes,
   ShieldCheck,
   ScanEye,
@@ -55,6 +56,14 @@ import {
 } from "@lucide/astro";
 type Copy = typeof locales.en;
 export const features = [
+  {
+    id: "memory",
+    doc: "memory/",
+    icon: Brain,
+    topics: ["chat", "team"],
+    home: true,
+    screen: null,
+  },
   {
     id: "models",
     doc: "models/",

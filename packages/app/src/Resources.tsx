@@ -35,6 +35,8 @@ import {
 } from "@gravity-ui/uikit";
 import { IdentityApiError, type IdentityClient } from "@runoza/api-client";
 import type { FileView, ProjectView, Conversation } from "@runoza/contracts";
+import { MemoryPanel } from "./Memory.tsx";
+import { memoryLabels } from "./memory-locales.ts";
 import { resourceText } from "./resource-locales.ts";
 type Props = {
   api: IdentityClient;
@@ -521,6 +523,7 @@ export function Resources(
   const { api, locale, onExpired } = props,
     t = resourceText(locale),
     u = uxText(locale);
+  const memory = useCapabilities(api).flags.memory;
   const [id, setId] = useState(props.initialProject ?? ""),
     [creating, setCreating] = useState(false),
     [personalFiles, setPersonalFiles] = useState(false),
@@ -662,10 +665,23 @@ export function Resources(
               <Tab value="chats">{translate(locale, "Chats")}</Tab>
               <Tab value="instructions">{u("settingsTab")}</Tab>
               <Tab value="files">{u("filesTab")}</Tab>
+              {memory && (
+                <Tab value="memory">{memoryLabels(locale)("memory")}</Tab>
+              )}
               {p.role === "owner" && (
                 <Tab value="members">{u("membersTab")}</Tab>
               )}
             </TabList>
+            {memory && section === "memory" && (
+              <TabPanel value="memory">
+                <MemoryPanel
+                  key={p.id}
+                  api={api}
+                  locale={locale}
+                  project={p.id}
+                />
+              </TabPanel>
+            )}
             <TabPanel value="chats">
               <Flex
                 direction="column"

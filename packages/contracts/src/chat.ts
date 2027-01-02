@@ -23,6 +23,8 @@ export interface WorkspaceArtifact {
   desktopId: string | null;
 }
 export interface ChatMessage {
+  memory_mode?: "read" | "write" | "off";
+  memory_refs?: { id: string; version: number; action: string }[];
   widgets?: import("./widgets.ts").WidgetMeta[];
   widget_refs?: import("./widgets.ts").WidgetReference[];
   artifacts?: WorkspaceArtifact[];

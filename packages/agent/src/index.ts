@@ -1,3 +1,4 @@
+import { fitMemory, memoryMenu } from "./memory.ts";
 import { fitWidgetTools, widgetTools, widgetContext } from "./widgets.ts";
 import type { WidgetMode } from "@runoza/contracts";
 import { languagePatterns } from "./locales/patterns.ts";
@@ -331,6 +332,7 @@ import {
   type SearchPage,
 } from "@runoza/execution";
 export interface RuntimeInput {
+  memoryKey?: string;
   lease?: string;
   userRequest?: string;
   imageIds?: string[];
@@ -2836,10 +2838,14 @@ export class PiAgentRuntime implements AgentRuntime {
                   unknown
                 >;
                 if (typeof details.actionId !== "string") {
+                  const privateResult =
+                    tool.name.startsWith("memory_") ||
+                    tool.name === "chat_search" ||
+                    tool.name === "chat_read";
                   const a = (
                     await sql<{
                       id: string;
-                    }>`INSERT INTO code_actions(run_id,tool,input,status,output) VALUES (${input.id}::uuid,${tool.name},${JSON.stringify(args[1])},${result.isError ? "failed" : "completed"},${resultText(result)}) RETURNING id`.execute(
+                    }>`INSERT INTO code_actions(run_id,tool,input,status,output) VALUES (${input.id}::uuid,${tool.name},${privateResult ? "{}" : JSON.stringify(args[1])},${result.isError ? "failed" : "completed"},${privateResult ? "" : resultText(result)}) RETURNING id`.execute(
                       db,
                     )
                   ).rows[0]!;
@@ -3386,14 +3392,44 @@ export class PiAgentRuntime implements AgentRuntime {
         );
       // Only the main agent can display a widget. Build its menu after the helper
       // and delegated menus have been scoped, before recording the replay manifest.
+      let checkMemory:
+        | ((messages: readonly unknown[]) => Promise<void>)
+        | undefined;
       let systemPrompt = basePrompt;
+      if (!fileOnly && !devices.windowTask) {
+        const memory = await memoryMenu(
+          db,
+          input.id,
+          initialScope.intent === "plan",
+          () => authorized(),
+          input.memoryKey,
+        );
+        if (memory) {
+          const selected = fitMemory(
+            input.model,
+            input.contextLimit,
+            Number(input.reasoning?.max_tokens) || undefined,
+            systemPrompt + memory.prompt,
+            boundedTools,
+            memory.tools.map((tool) => bound(tool)),
+          );
+          if (selected.length) {
+            boundedTools.push(...selected);
+            checkMemory = async (messages) => {
+              await memory.check();
+              await memory.measure(selected, messages);
+            };
+            systemPrompt += memory.prompt;
+          }
+        }
+      }
       if (widgetsEnabled) {
         const hasWidgets = await widgetContext(db, input.id, messages);
         const menu = fitWidgetTools({
           model: input.model,
           context: input.contextLimit,
           output: Number(input.reasoning?.max_tokens) || undefined,
-          basePrompt,
+          basePrompt: systemPrompt,
           tools: boundedTools,
           widgets: widgetTools(
             db,
@@ -4084,6 +4120,7 @@ export class PiAgentRuntime implements AgentRuntime {
         },
         prepareRequest: async ({ context }) => {
           await authorized();
+          await checkMemory?.(context.messages);
           if (fatal) throw new ExecutionError(fatal);
           const row = (
             await sql<{

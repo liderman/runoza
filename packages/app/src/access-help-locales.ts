@@ -1,3 +1,4 @@
+import { memoryLabels } from "./memory-locales.ts";
 import { localizedPair, localize } from "@runoza/ui/language";
 import type { Locale } from "./locales.ts";
 import type { TrustCapability } from "@runoza/contracts";
@@ -149,7 +150,9 @@ const featureHints: Record<string, [string, string]> = {
   ],
 };
 export function featureHelp(key: string, locale: Locale) {
-  return localizedPair(locale, featureHints[key]);
+  return key === "memory"
+    ? memoryLabels(locale)("help")
+    : localizedPair(locale, featureHints[key]);
 }
 
 export const trustHelp: Record<TrustCapability, Record<"en" | "ru", string>> = {

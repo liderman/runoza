@@ -1,4 +1,7 @@
 export * from "./web-artifacts.ts";
+export * from "./memory.ts";
+export * from "./memory-models.ts";
+export * from "./memory-worker.ts";
 export { readRunPlan, writeRunPlan } from "./run-plan.ts";
 import { isImageAttachment } from "@runoza/contracts";
 import { sql, type Database } from "@runoza/db";

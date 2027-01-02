@@ -64,3 +64,9 @@ docker compose ps -a
 ```
 
 `/health/live` checks the API process. `/health/ready` checks the database schema, object storage and worker heartbeat. If it returns 503, check those three dependencies. Once ready, try a chat request. For startup failures inspect `docker compose logs --tail 100 migrate api worker` locally. For terminal issues check `terminal-init terminal worker`. `LOG_LEVEL` accepts `info` by default, plus `debug`, `warn` and `error`. Keep raw logs and `.env` private. Follow [upgrade instructions](guide:upgrades/) when changing versions.
+
+## Memory
+
+[Personal and project memory](guide:memory/)
+
+Compose uses PostgreSQL 18 with pgvector available. Back up the database before upgrading. In **Status**, enable pgvector, then assign an embedding model. External PostgreSQL needs the matching extension installed and permission to activate it. While rebuilding or if the extension is missing, full-text search remains available. Changing the embedding model starts a new index even at the same dimension.

@@ -28,3 +28,9 @@ Confirm both initialization jobs exited with code 0. Check `/health/ready`, sign
 3. Verify sign-in, an earlier chat, a file download, the model connection, terminal and queue processing. Prevent live external calls and duplicate scheduled tasks during a restore drill. Switch traffic after verification.
 
 [Technical reference on GitHub](https://github.com/liderman/runoza/blob/main/docs/releases.md#deploy-or-upgrade)
+
+## Personal and project memory
+
+Back up before applying migration 068. Earlier messages start excluded from memory. Keep the same major PostgreSQL version. If you enabled pgvector, restore to a database with that extension available. Stop workers and check pending batches before resuming. For rollback, restore the application, database, storage and keys from the same backup.
+
+[Personal and project memory](guide:memory/)

@@ -65,6 +65,8 @@ import {
   Dialog,
 } from "@gravity-ui/uikit";
 import { Field, FieldLabel, FieldHelp, Panel } from "@runoza/ui";
+import { MemoryAdmin, MemoryPanel } from "./Memory.tsx";
+import { memoryLabels } from "./memory-locales.ts";
 import { accessHelp, featureHelp } from "./access-help-locales.ts";
 import type { PlatformAdapter } from "@runoza/platform";
 import { IdentityApiError, type IdentityClient } from "@runoza/api-client";
@@ -426,6 +428,7 @@ function RunozaAppContent({
         });
       });
   };
+  const mem = memoryLabels(locale);
   const ct = chatText(locale),
     u = uxText(locale),
     h = accessHelp[locale];
@@ -789,9 +792,10 @@ function RunozaAppContent({
                   title: translate(locale, "Profile and data"),
                 },
                 {
-                  id: "security",
-                  title: translate(locale, "Security"),
+                  id: "memory",
+                  title: mem("memory"),
                 },
+                { id: "security", title: translate(locale, "Security") },
                 {
                   id: "permissions",
                   title: translate(locale, "Agent permissions"),
@@ -817,6 +821,9 @@ function RunozaAppContent({
                 })
               }
             >
+              {settingsSection === "memory" && (
+                <MemoryPanel api={api} locale={locale} />
+              )}
               {settingsSection === "permissions" && (
                 <PermissionGrants api={api} locale={locale} />
               )}
@@ -945,6 +952,7 @@ function RunozaAppContent({
               sections={[
                 { id: "users", title: t("users") },
                 { id: "features", title: t("flags") },
+                { id: "memory", title: mem("memory") },
                 ...(session.user.systemAdmin
                   ? [
                       {
@@ -1076,6 +1084,13 @@ function RunozaAppContent({
                   </form>
                 </Dialog.Body>
               </Dialog>
+              {settingsSection === "memory" && (
+                <MemoryAdmin
+                  system={session.user.systemAdmin}
+                  api={api}
+                  locale={locale}
+                />
+              )}
               {settingsSection === "features" && (
                 <Panel title={t("flags")} description={u("flagsHelp")}>
                   {Object.entries(flags).map(([key, value]) => (
@@ -1087,10 +1102,10 @@ function RunozaAppContent({
                           setFlags({ ...flags, [key]: value })
                         }
                       >
-                        {t(key)}
+                        {key === "memory" ? mem("memory") : t(key)}
                       </Checkbox>
                       <FieldHelp
-                        label={t(key)}
+                        label={key === "memory" ? mem("memory") : t(key)}
                         help={featureHelp(key, locale) ?? u("flagsHelp")}
                       />
                     </Flex>

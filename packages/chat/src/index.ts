@@ -167,7 +167,8 @@ export function branch(messages: ChatMessage[], head: string | null) {
 }
 export async function messagesFor(db: Database, id: string) {
   return (
-    await sql<ChatMessage>`SELECT m.id,m.parent_id,m.role,m.content,m.reasoning,m.parts,m.widget_refs,(SELECT jsonb_agg(w.meta ORDER BY w.created_at) FROM inline_widgets w WHERE w.message_id=m.id) AS widgets,m.created_at,m.search_project,m.search_collection,
+    await sql<ChatMessage>`SELECT m.id,m.parent_id,m.role,m.content,m.reasoning,m.parts,m.widget_refs,m.memory_mode,
+ (SELECT jsonb_agg(DISTINCT jsonb_build_object('id',i.id,'version',mc.version,'action',mc.action)) FROM chat_runs cr JOIN memory_calls mc ON mc.run_id=cr.id JOIN memory_items i ON i.id=mc.item_id AND i.status='active' WHERE cr.assistant_message_id=m.id AND cr.memory_mode<>'off') AS memory_refs,(SELECT jsonb_agg(w.meta ORDER BY w.created_at) FROM inline_widgets w WHERE w.message_id=m.id) AS widgets,m.created_at,m.search_project,m.search_collection,
     COALESCE((SELECT jsonb_agg(latest.artifact ORDER BY latest.created_at) FROM (
       SELECT DISTINCT ON (a.input) a.artifact,a.created_at FROM code_actions a JOIN chat_runs r ON r.id=a.run_id WHERE r.assistant_message_id=m.id AND a.artifact IS NOT NULL AND a.status='completed' ORDER BY a.input,a.created_at DESC,a.id DESC
     ) latest),'[]'::jsonb) AS artifacts,
@@ -353,6 +354,7 @@ export async function createRun(
     collectionId?: string;
     fileIds?: string[];
     revisionReferences?: RevisionReferenceInput[];
+    memoryMode?: "read" | "write" | "off";
     widgetMode?: WidgetMode;
     widgetSelections?: WidgetSelection[];
     skillVersionIds?: string[];
@@ -426,6 +428,7 @@ export async function createRun(
       ...(input.widgetSelections?.length
         ? ["widgets", input.widgetSelections]
         : []),
+      ...(input.memoryMode ? ["memory-mode", input.memoryMode] : []),
       ...(input.widgetMode ? ["widget-mode", input.widgetMode] : []),
       ...(input.revisionReferences?.length ? [input.revisionReferences] : []),
       ...(input.intent ? ["intent", input.intent] : []),
@@ -1092,7 +1095,35 @@ export async function createRun(
         trx,
       )
     ).rows[0]!;
-    await sql`UPDATE chat_runs SET widget_mode=${input.widgetMode ?? "auto"},coding_config=${JSON.stringify(config)}::jsonb,prompt_fingerprint=${digest(systemPrompt)},extension_manifest=${JSON.stringify({ version: 1, skills: [...skills.map((s) => ({ id: s.id, skillId: s.skill_id, name: s.name, version: s.version, manifest: s.manifest, loaded: true })), ...deferredSkills.map((s) => ({ ...s, loaded: false }))], mcp: mcpSnapshot.map(({ tool_catalog, ...m }) => ({ ...m, pinnedSchemas: pinnedTools.find((p) => p.connectionId === m.id)?.tools ?? [] })) })}::jsonb,deferred_skills=${JSON.stringify(deferredSkills)}::jsonb,approval_mode=${approvalMode},trace_parent=${currentTraceParent()},context_limit=${limits.contextTokens},max_agent_steps=${settings.settings.max_agent_steps},mode=${input.mode ?? "chat"},project_instructions=${projectInstructions},skill_versions=${JSON.stringify(skills.map((s) => ({ id: s.id, name: s.name, version: s.version, manifest: s.manifest, invocation: "manual" })))}::jsonb,mcp_connections=${JSON.stringify(mcpIds)}::jsonb,reasoning_config=${JSON.stringify(reasoning)}::jsonb WHERE id=${r.id}::uuid`.execute(
+    let memoryMode = extensionFlags.memory
+      ? (input.memoryMode ?? "write")
+      : "off";
+    if (memoryMode !== "off") {
+      const space = (
+        await sql<{
+          enabled: boolean;
+        }>`SELECT enabled FROM memory_spaces WHERE organization_id=${u.organization_id}::uuid AND project_id IS NOT DISTINCT FROM ${c.project_id ?? null}::uuid AND (user_id IS NULL OR user_id=${u.id}::uuid)`.execute(
+          trx,
+        )
+      ).rows[0];
+      if (space?.enabled === false) memoryMode = "off";
+      if (input.retryMessageId) {
+        const prior = (
+          await sql<{
+            memory_mode: string;
+          }>`SELECT memory_mode FROM messages WHERE id=${userId}::uuid`.execute(
+            trx,
+          )
+        ).rows[0];
+        if (prior?.memory_mode === "off") memoryMode = "off";
+        if (prior?.memory_mode === "read" && memoryMode === "write")
+          memoryMode = "read";
+      }
+    }
+    await sql`UPDATE messages SET memory_mode=${memoryMode} WHERE id=${assistant}::uuid OR (id=${userId}::uuid AND NOT EXISTS(SELECT 1 FROM chat_runs WHERE user_message_id=${userId}::uuid AND id<>${r.id}::uuid))`.execute(
+      trx,
+    );
+    await sql`UPDATE chat_runs SET memory_mode=${memoryMode},widget_mode=${input.widgetMode ?? "auto"},coding_config=${JSON.stringify(config)}::jsonb,prompt_fingerprint=${digest(systemPrompt)},extension_manifest=${JSON.stringify({ version: 1, skills: [...skills.map((s) => ({ id: s.id, skillId: s.skill_id, name: s.name, version: s.version, manifest: s.manifest, loaded: true })), ...deferredSkills.map((s) => ({ ...s, loaded: false }))], mcp: mcpSnapshot.map(({ tool_catalog, ...m }) => ({ ...m, pinnedSchemas: pinnedTools.find((p) => p.connectionId === m.id)?.tools ?? [] })) })}::jsonb,deferred_skills=${JSON.stringify(deferredSkills)}::jsonb,approval_mode=${approvalMode},trace_parent=${currentTraceParent()},context_limit=${limits.contextTokens},max_agent_steps=${settings.settings.max_agent_steps},mode=${input.mode ?? "chat"},project_instructions=${projectInstructions},skill_versions=${JSON.stringify(skills.map((s) => ({ id: s.id, name: s.name, version: s.version, manifest: s.manifest, invocation: "manual" })))}::jsonb,mcp_connections=${JSON.stringify(mcpIds)}::jsonb,reasoning_config=${JSON.stringify(reasoning)}::jsonb WHERE id=${r.id}::uuid`.execute(
       trx,
     );
     await sql`UPDATE chat_runs SET intent=${intent},plan_target=${planTarget ? JSON.stringify(planTarget) : null}::jsonb,accepted_plan=${acceptedPlan ? JSON.stringify(acceptedPlan) : null}::jsonb WHERE id=${r.id}::uuid`.execute(
@@ -1541,6 +1572,7 @@ async function executeRunInternal(
         ? await recoverRunInputs(db, run)
         : [];
       const result = await runtime.run({
+        memoryKey: providerKey,
         lease,
         userRequest,
         imageIds: history.flatMap((m) =>

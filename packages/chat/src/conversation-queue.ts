@@ -70,6 +70,7 @@ async function snapshot(
   const r = (
     await sql<
       ChatRun & {
+        memory_mode: string;
         reasoning_config: unknown;
         extension_manifest: unknown;
         project_instructions: string;
@@ -105,6 +106,7 @@ async function snapshot(
         instructions: r.project_instructions,
         context: r.context_limit,
         approval: r.approval_mode,
+        ...(r.memory_mode !== "off" ? { memory: r.memory_mode } : {}),
         mode: r.mode,
         intent: r.intent,
         target: c,

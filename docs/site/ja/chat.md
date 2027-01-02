@@ -68,3 +68,5 @@ sidebar:
 正確な文字配置のため、「最後のポスターに Happy New Year! を追加し、PNG を返す」とPython を使って実行してください。コード実行が有効になっている場合、アシスタントは画像を [workspace](guide:workspace/) にコピーして処理できます。通常の書き込みとコマンド承認が適用されます。
 
 [GitHub 上の技術リファレンス](https://github.com/liderman/runoza/blob/main/docs/chat.md)
+
+[個人とプロジェクトのメモリ](guide:memory/)

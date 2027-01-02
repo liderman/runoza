@@ -19,6 +19,7 @@ Start with the task and check the model's capabilities. Then [compare the APIs](
 | [Image editing](guide:images/#3-prepare-the-inputs) | Accept a source image and instructions, then return a new image. |
 | [Dictation](guide:dictation/#organization-setup) | Transcribe an audio file to text. The chat model can be text-only. |
 | [Auto-approval](guide:review/) | Return a JSON decision matching the reviewer schema. |
+| [Memory](guide:memory/) | Manual records and full-text search need no extra model. Extraction, summary selection and reranking require JSON output. Hybrid search needs an embeddings endpoint and pgvector. |
 
 ## Connection matrix
 

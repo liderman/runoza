@@ -122,6 +122,12 @@ export default {
     },
   },
   items: {
+    memory: {
+      title: "Personal and project memory",
+      text: "Save a preference once or pin a team decision. Switch chat models and keep the same records on your own server.",
+      detail:
+        "Review suggestions, inspect sources and forget outdated information. Full-text search works without an embedding model.",
+    },
     widgets: {
       title: "Interactive answers",
       text: "Select a bar to ask about that week. Update the chart in the next reply or publish a private copy.",

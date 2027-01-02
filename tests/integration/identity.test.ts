@@ -237,7 +237,14 @@ test("identity: local accounts, policy, sessions and signed OIDC code flow", asy
           schedules: true,
           projectSearch: true,
           mcpForms: true,
+          memory: false,
         });
+        assert.equal((await call(memberA, "/admin/memory")).statusCode, 403);
+        assert.equal(
+          (await call(orgAdmin, "/admin/memory", "PUT", { action: "vector" }))
+            .statusCode,
+          403,
+        );
         const flags = {
           chat: true,
           code: false,
@@ -281,9 +288,14 @@ test("identity: local accounts, policy, sessions and signed OIDC code flow", asy
             await call(admin, "/admin/features", "PUT", {
               ...flags,
               code: true,
+              memory: true,
             })
           ).statusCode,
           200,
+        );
+        assert.equal(
+          (await call(memberA, "/features")).json().flags.memory,
+          true,
         );
         assert.equal(
           (await call(memberA, "/features")).json().flags.code,

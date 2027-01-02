@@ -51,3 +51,5 @@ La repetición utiliza el índice actual y los miembros actuales de la colecció
 ## Antes de eliminar
 
 Eliminar una conversación preserva los archivos de biblioteca independientes. Eliminar un archivo elimina el acceso al original y puede romper las citas. Las respuestas existentes pueden conservar las citas. Eliminar un proyecto elimina todas sus conversaciones y archivos para cada miembro. Detenga las respuestas activas y descargue lo que necesita primero. La [exportación de cuenta](guide:team/) lista archivos. Descargue sus contenidos por separado.
+
+[Memoria personal y de proyecto](guide:memory/)

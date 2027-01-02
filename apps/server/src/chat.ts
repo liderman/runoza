@@ -900,6 +900,7 @@ edit_model=CASE WHEN ${edit} THEN EXCLUDED.edit_model ELSE assistant_settings.ed
       collectionId?: string;
       fileIds?: string[];
       revisionReferences?: RevisionReferenceInput[];
+      memoryMode?: "read" | "write" | "off";
       widgetMode?: WidgetMode;
       widgetSelections?: WidgetSelection[];
       skillVersionIds?: string[];

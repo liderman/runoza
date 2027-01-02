@@ -179,6 +179,7 @@ export type WidgetComment = {
   resolved: boolean;
 };
 export const widgetRequestSchema = {
+  memoryMode: { type: "string", enum: ["read", "write", "off"] },
   widgetMode: { type: "string", enum: ["auto", "requested", "text"] },
   widgetSelections: { type: "array", maxItems: 6, items: { type: "object" } },
 };

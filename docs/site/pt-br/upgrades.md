@@ -28,3 +28,9 @@ Confirme que ambas as tarefas de inicialização terminaram com o código 0. Ver
 3. Verifique o login, uma conversa anterior, o download de um arquivo, a conexão do modelo, o terminal e o processamento da fila. Impede chamadas externas ao vivo e tarefas agendadas duplicadas durante um teste de restauração. Altere o tráfego após a verificação.
 
 [Referência técnica no GitHub](https://github.com/liderman/runoza/blob/main/docs/releases.md#deploy-or-upgrade)
+
+## Memória pessoal e de projeto
+
+Faça backup antes da migração 068. Mensagens antigas começam excluídas da memória. Mantenha a versão principal do PostgreSQL. Se ativou pgvector, restaure em um banco com essa extensão. Pare os processos de trabalho e confira lotes pendentes antes de retomá-los. Para reverter, restaure o aplicativo, o banco, o armazenamento e as chaves do mesmo backup.
+
+[Memória pessoal e de projeto](guide:memory/)

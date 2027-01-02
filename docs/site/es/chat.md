@@ -68,3 +68,5 @@ Para comparar un resultado con su muestra, pregunte: 'Compare the jacket in the 
 Para una tipografía precisa, pide: 'Usa Python para agregar ¡Feliz Año Nuevo! al último póster y devuelve un PNG.' Con la ejecución de código habilitada, el asistente puede copiar la imagen en el [workspace](guide:workspace/) para procesamiento. Se aplican las aprobaciones habituales de escritura y comandos.
 
 [Referencia técnica en GitHub](https://github.com/liderman/runoza/blob/main/docs/chat.md)
+
+[Memoria personal y de proyecto](guide:memory/)

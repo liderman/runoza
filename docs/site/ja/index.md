@@ -13,6 +13,7 @@ tableOfContents: false
 
 - [アカウントにサインイン](guide:team/)
 - [最初のリクエストを送信](guide:chat/)
+- [個人とプロジェクトのメモリ](guide:memory/)
 - [インタラクティブな回答](guide:widgets/)
 - [メッセージを口頭で入力](guide:dictation/)
 - [エージェントで録音を文字起こしする](guide:dictation/#エージェントで録音を文字起こしする)
